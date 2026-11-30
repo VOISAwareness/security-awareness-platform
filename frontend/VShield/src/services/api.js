@@ -196,6 +196,29 @@ export const api = {
         method: 'DELETE',
       }),
   },
+  // The ready-made scenario covers (docs/database.md 1.27). The API answers
+  // in the canonical camelCase/PascalCase shape; the picker and the scenario
+  // mapper have always worked in { id, title, image }, so the names are
+  // reconciled here rather than in the Lambda (AGENTS.md section 7).
+  //
+  // `image` is a permanent CloudFront URL, and catalogueCoverName() takes its
+  // last segment as the key a scenario row stores, exactly as it did for the
+  // bundled catalogue's paths. So what gets written to CoverImageID is
+  // unchanged: CovImg-001.png.
+  coverImages: {
+    async list({ fresh = false } = {}) {
+      const rows = await request('/cover-images', { fresh });
+      return (Array.isArray(rows) ? rows : []).map((row) => ({
+        id: row.CoverImageID,
+        title: row.CoverImageName || row.CoverImageID,
+        image: row.url,
+        tags: String(row.CoverImageTags || '')
+          .split(',')
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+      }));
+    },
+  },
   landingPages: {
     list: () => request('/landing-pages'),
     create: (item) => request('/landing-pages', { method: 'POST', body: item }),

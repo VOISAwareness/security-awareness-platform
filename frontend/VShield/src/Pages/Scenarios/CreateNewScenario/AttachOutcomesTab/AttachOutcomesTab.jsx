@@ -1,17 +1,15 @@
 import { useState } from "react";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import OutcomeRichTextEditorModal from "./OutcomeRichTextEditorModal";
-import imageCatalogue from "../../imageCatalogue.json";
 import initialLandingCatalogues from "../../../LandingPageCatalogue/LandingPageCatalogues.json";
 import TrainingPathGrid from "./TrainingPathGrid";
+import CoverImageCatalogueModal from "../../../CoverImageCatalogue/CoverImageCatalogueModal";
 
 import {
   ChevronRight,
   Link2,
   Image as ImageIcon,
   X,
-  Eye,
-  CheckCircle2,
   Award,
   Play,
   CircleHelp,
@@ -1242,240 +1240,6 @@ const AttachOutcomesTab = ({
     </div>
   );
 
-  /* ============================================================
-     IMAGE CATALOGUE MODAL
-  ============================================================ */
-
-  const ImageCatalogueModal = ({ isOpen, onClose, onSelect }) => {
-    if (!isOpen) {
-      return null;
-    }
-
-    return (
-      <div
-        className="
-          fixed
-          inset-0
-          z-[9999]
-          flex
-          items-center
-          justify-center
-          p-4
-          bg-black/70
-          backdrop-blur-sm
-        "
-        onClick={onClose}
-      >
-        <div
-          className="
-            relative
-            w-full
-            max-w-[900px]
-            max-h-[85vh]
-            rounded-xl
-            bg-white
-            dark:bg-[#15161a]
-            border
-            border-slate-200
-            dark:border-white/10
-            shadow-2xl
-            overflow-hidden
-          "
-          onClick={(event) => event.stopPropagation()}
-        >
-          {/* HEADER */}
-
-          <div
-            className="
-              h-[58px]
-              px-5
-              flex
-              items-center
-              justify-between
-              border-b
-              border-slate-200
-              dark:border-white/10
-            "
-          >
-            <div>
-              <h2
-                className="
-                  text-[13px]
-                  font-voda
-                  font-bold
-                  uppercase
-                  tracking-tight
-                  text-slate-900
-                  dark:text-white
-                "
-              >
-                Cover Image Catalogue
-              </h2>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="
-                w-7
-                h-7
-                rounded-md
-                flex
-                items-center
-                justify-center
-                text-slate-500
-                hover:bg-slate-100
-                dark:hover:bg-white/10
-                dark:text-slate-300
-                transition-all
-              "
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* CONTENT */}
-
-          <div
-            className="
-              p-5
-              overflow-y-auto
-              max-h-[calc(85vh-58px)]
-            "
-          >
-            <div
-              className="
-                grid
-                grid-cols-1
-                sm:grid-cols-2
-                lg:grid-cols-4
-                gap-4
-              "
-            >
-              {imageCatalogue.map((item) => (
-                <div
-                  key={item.id}
-                  className="
-                    rounded-lg
-                    border
-                    border-slate-200
-                    dark:border-white/10
-                    bg-white
-                    dark:bg-[#202127]
-                    overflow-hidden
-                    transition-all
-                    hover:shadow-md
-                    hover:border-slate-300
-                    dark:hover:border-white/20
-                  "
-                >
-                  {/* IMAGE */}
-
-                  <div
-                    className="
-                      w-full
-                      h-[135px]
-                      bg-slate-100
-                      dark:bg-[#18191f]
-                      overflow-hidden
-                    "
-                  >
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      className="
-                        w-full
-                        h-full
-                        object-cover
-                        transition-transform
-                        duration-300
-                        hover:scale-[1.03]
-                      "
-                    />
-                  </div>
-
-                  {/* CONTENT */}
-
-                  <div className="p-3">
-                    <h3
-                      className="
-                        text-[10px]
-                        font-voda
-                        font-bold
-                        uppercase
-                        dark:text-white
-                        truncate
-                      "
-                      title={item.title}
-                    >
-                      {item.title}
-                    </h3>
-
-                    <div className="grid grid-cols-2 gap-2 mt-3">
-                      {/* PREVIEW */}
-
-                      <button
-                        type="button"
-                        className="
-                          h-[30px]
-                          rounded-md
-                          border
-                          border-slate-300
-                          dark:border-white/10
-                          bg-white
-                          dark:bg-[#18191f]
-                          text-slate-700
-                          dark:text-slate-300
-                          text-[8px]
-                          font-bold
-                          uppercase
-                          flex
-                          items-center
-                          justify-center
-                          gap-1
-                          hover:bg-slate-100
-                          dark:hover:bg-white/10
-                          transition-all
-                        "
-                      >
-                        <Eye className="w-3 h-3" />
-                        Preview
-                      </button>
-
-                      {/* SELECT */}
-
-                      <button
-                        type="button"
-                        onClick={() => onSelect(item)}
-                        className="
-                          h-[30px]
-                          rounded-md
-                          bg-[#06080D]
-                          text-white
-                          text-[8px]
-                          font-bold
-                          uppercase
-                          flex
-                          items-center
-                          justify-center
-                          gap-1
-                          hover:opacity-90
-                          transition-all
-                        "
-                      >
-                        <CheckCircle2 className="w-3 h-3" />
-                        Select
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   /* ============================================================
      LANDING PAGE CATALOGUE MODAL
@@ -2461,10 +2225,11 @@ const AttachOutcomesTab = ({
           IMAGE CATALOGUE
       ====================================================== */}
 
-      <ImageCatalogueModal
+      <CoverImageCatalogueModal
         isOpen={isImageCatalogueOpen}
         onClose={() => setIsImageCatalogueOpen(false)}
         onSelect={handleCatalogueImageSelect}
+        selectedId={formData.selectedCatalogueImageId}
       />
 
       {/* ======================================================

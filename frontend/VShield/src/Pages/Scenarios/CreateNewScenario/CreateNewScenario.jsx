@@ -2,7 +2,6 @@ import { useState, useRef, useEffect } from "react";
 import { useUserType } from "../../../UserTypeContext/UserTypeContext";
 import Toast from "../../../GlobalComponents/Toast";
 import ReviewPublishDashboard from "./ReviewPublishTab/ReviewPublishDashboard";
-import imageCatalogue from "../imageCatalogue.json";
 import { api } from "../../../services/api";
 import {
   catalogueCoverName,
@@ -45,6 +44,7 @@ import {
   trainingSnapshot,
   useTrainingCatalog,
 } from "../../../services/trainingCatalog";
+import { coverSnapshot, loadCovers } from "../../../services/coverCatalogue";
 import {
   DEFAULT_EMAIL_BODY,
   SCENARIO_DRAFT_DEFAULTS,
@@ -208,7 +208,7 @@ const ScenarioTabs = ({ activeTab, onTabChange }) => {
 // training path picked again from the catalogues the wizard offers.
 const editPrefill = (row) =>
   toEditFormData(row, {
-    coverImages: imageCatalogue,
+    coverImages: coverSnapshot(),
     landingPages: initialLandingCatalogues?.landingPages || [],
     trainingPaths: trainingSnapshot().paths,
     trainingQuizzes: trainingSnapshot().quizzes,
@@ -481,6 +481,10 @@ const ScenarioEditor = ({ opening }) => {
           editContext(row, viewer).mode === "copy"
             ? await takenScenarioIds(viewer)
             : null;
+        // The cover catalogue too: editForm matches the stored cover against
+        // it to show which one was chosen. Failing to read it only costs the
+        // preview — the stored CoverImageID is carried either way.
+        await loadCovers().catch(() => []);
         return { row, takenIds };
       })
       .then(({ row, takenIds }) => {
@@ -505,6 +509,36 @@ const ScenarioEditor = ({ opening }) => {
       active = false;
     };
   }, [editRequest, editRowReady, blankForm, viewer]);
+
+  // The cover catalogue is read from the API, so a form built synchronously
+  // (the Scenarios list handing a row straight over) can be laid out before it
+  // has arrived. Name the scenario's cover once it does. Only the fields that
+  // say WHICH catalogue cover this is are filled; nothing the author has since
+  // chosen is touched, and a form that already shows a cover is left alone.
+  useEffect(() => {
+    let active = true;
+    loadCovers()
+      .then((covers) => {
+        if (!active || !covers.length) return;
+        setFormData((previous) => {
+          if (previous.coverImageSource || previous.coverImagePreview) return previous;
+          const key = String(previous.CoverImageID || "");
+          const match = covers.find((cover) => catalogueCoverName(cover.image) === key);
+          if (!match) return previous;
+          return {
+            ...previous,
+            coverImageSource: "catalogue",
+            selectedCatalogueImageId: match.id,
+            coverImageName: match.title || key,
+            coverImagePreview: match.image,
+          };
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // A draft of a template's edit begun before versions had IDs of their own
   // still carries the template's ID (or none): it gets its own new one, once
@@ -932,10 +966,12 @@ useEffect(() => {
       if (formData.coverImageSource === "upload") {
         coverImageId = await resolveUploadedCoverKey();
       } else if (formData.selectedCatalogueImageId) {
-        const chosen = imageCatalogue.find(
-          (img) => img.id === formData.selectedCatalogueImageId,
-        );
-        coverImageId = catalogueCoverName(chosen?.image);
+        // The picker stores the chosen cover's URL, and its file name is the
+        // key the scenario row carries (CovImg-001.png) — the same name the
+        // bundled catalogue's paths produced, so stored rows are unchanged.
+        // The catalogue is 50 entries fetched from the API now, so there is
+        // no bundled list here to look the id up in.
+        coverImageId = catalogueCoverName(formData.coverImagePreview);
       }
 
       // A new scenario is its author's: a draft only they see until they
@@ -992,10 +1028,8 @@ useEffect(() => {
         coverImageId = formData.coverImageKey;
       }
     } else if (formData.selectedCatalogueImageId) {
-      const chosen = imageCatalogue.find(
-        (img) => img.id === formData.selectedCatalogueImageId,
-      );
-      coverImageId = catalogueCoverName(chosen?.image) || undefined;
+      // As above: the cover's file name comes from the URL the picker stored.
+      coverImageId = catalogueCoverName(formData.coverImagePreview) || undefined;
     }
     const request = toSavePayload(formData, {
       mode: target.mode,

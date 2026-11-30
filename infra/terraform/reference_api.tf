@@ -72,6 +72,9 @@ resource "aws_lambda_function" "reference_api" {
       EXTRACT_FUNCTION = aws_lambda_function.package_extract.function_name
       # Hosted pictures for emails and browser pages (scorm_cdn.tf: /media/*).
       MEDIA_BASE_URL = "https://${aws_cloudfront_distribution.scorm.domain_name}/media"
+      # The ready-made scenario covers (scorm_cdn.tf: /covers/*). GET
+      # /cover-images hands these URLs to the picker.
+      COVER_BASE_URL = "https://${aws_cloudfront_distribution.scorm.domain_name}/covers"
     }
   }
 }
@@ -108,6 +111,9 @@ resource "aws_iam_role_policy" "reference_api_s3" {
           "${aws_s3_bucket.assets.arn}/uploads/scenario-covers/*",
           "${aws_s3_bucket.assets.arn}/uploads/training-packages/*",
           "${aws_s3_bucket.assets.arn}/uploads/training-media/*",
+          # The cover catalogue's manifest, for GET /cover-images. The images
+          # themselves are read by CloudFront, not by this role.
+          "${aws_s3_bucket.assets.arn}/cover-catalogue/index.json",
         ]
       },
       {
@@ -265,6 +271,8 @@ locals {
     # Insights' targets, set by an admin (tables.tf: settings).
     "GET /insights-targets",
     "PUT /insights-targets",
+    # The ready-made scenario covers (s3.tf: cover-catalogue/, docs 1.27).
+    "GET /cover-images",
     # The notification bell (tables.tf: notification_reads keeps what was read).
     "GET /notifications",
     "POST /notifications/read",
