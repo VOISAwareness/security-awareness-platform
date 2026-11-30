@@ -35,31 +35,28 @@ Counts are from the code; "paged" means the code follows `LastEvaluatedKey`.
 | --- | --- | --- | --- | --- | --- | --- |
 | insights-api | 28 s / 1024 MB | **5 full-table** (users, paths, assignments, campaigns, recipients) | 1 (board index, paged) | Builds everything in memory | Reads board `GLOBAL` | **Breaks at scale** (R1) |
 | reference-api | 10 s / 1024 MB | **21** (users, scenarios, packages, assignments, announcements, landing pages, catalogue lists) | 9, paged | `next_sequence_id` scans for the highest ID | Reads board `GLOBAL` | **Breaks at scale** (R2, R5) |
-| email-sender | click-ops (to confirm) | 0 | 1, paged | **One run loops every recipient**, one `send_email` + 1–2 writes each | — | **Breaks at scale** (R3) |
-| tracking | click-ops (to confirm) | 0 | 3, single-item | **5–7 sequential calls per click** (campaign, landing page, assignments, users, assignment put, recipient update, event put) | events PK `campaignId` | Correctness + latency risk (R4, R6) |
+| email-sender | **3 s / 128 MB** | 0 | 1, paged | **One run loops every recipient**, one `send_email` + 1–2 writes each | — | **Breaks at scale** (R3) |
+| tracking | **3 s / 128 MB** | 0 | 3, single-item | **5–7 sequential calls per click** (campaign, landing page, assignments, users, assignment put, recipient update, event put) | events PK `campaignId` | Correctness + latency risk (R4, R6) |
 | points-engine | 30 s / 256 MB | 1 (gamification rules, small) | 0 | Writes person totals | **Writes board `GLOBAL`** (one index key) | Hot key (R7) |
 | campaigns-api | 10 s / 1024 MB | 1 (`GET /campaigns` with no status) | 2, paged | Summary strips HTML **after** reading it | — | Slow growth (R9) |
 | recipient-ingest | 60 s / 256 MB | 0 | 0 | Whole CSV in memory; `batch_writer` for every row | — | Large lists may time out (R8) |
 | announcement-sender | 900 s / 256 MB | 0 | 2, paged | Chains to a new run before the timeout | — | OK; pattern to reuse for email-sender |
 | campaign-scheduler | 30 s / 128 MB | 0 | 2, paged (status index) | Invokes senders async | — | OK |
 | announcement-feedback | 30 s / 128 MB | 0 | 0 | One conditional update per SES event | — | OK |
-| approval | click-ops (to confirm) | 0 | 0 | 1 conditional update | — | OK |
-| campaign-reader | click-ops (to confirm) | 0 | 0 | 1 get | — | OK |
-| report-event | click-ops (to confirm) | 0 | 1, single-item | 1 update + 1 put | — | To retire: reports come from SharePoint (2c) |
+| approval | 3 s / 128 MB | 0 | 0 | 1 conditional update | — | OK |
+| campaign-reader | 3 s / 128 MB | 0 | 0 | 1 get | — | OK |
+| report-event | 3 s / 128 MB | 0 | 1, single-item | 1 update + 1 put | — | To retire: reports come from SharePoint (2c) |
 | package-extract | 600 s / 1024 MB | 0 | 0 | Unzips one package | — | OK (admin-only, rare) |
 
-The timeout and memory of the five click-ops Lambdas are not in Terraform yet;
-0b imports them. To read them now:
-
-```
-aws lambda get-function-configuration --function-name security-awareness-poc-<name> \
-  --query '{t:Timeout,m:MemorySize,r:Runtime}' --profile vshield --region ap-south-1
-```
+The five click-ops Lambdas run with AWS's defaults (read 30 Nov 2026):
+python3.14, x86_64, **3 s timeout, 128 MB**, the shared `lambda-role`. 0b
+imports them into Terraform unchanged; right-sizing them is its own change.
 
 ## 3. Ranked risks
 
 | # | Risk | Where | Effect at 100k users | Fix (PR) |
 | --- | --- | --- | --- | --- |
+| R0 | email-sender and tracking run with a 3 s timeout and 128 MB | email-sender, tracking (AWS defaults) | email-sender is cut off after ~2–3 emails at the sandbox's 1/s (any rate in production: ~3 s of work per run); a slow click on 128 MB (~0.07 vCPU) can time out | Right-size now (email-sender up to 900 s until fan-out; tracking 10 s / 512 MB), then fan-out (3) |
 | R1 | Insights is built from full scans of five tables every 5 minutes | `insights-api/lambda_function.py:492-509` | About 2.5M recipient rows after a year: minutes per build, over the 30 s API limit and ~$55/day in reads | Pre-computed totals + a roll-up job (1b) |
 | R2 | `GET /users` (and the leaderboard and assignments lists, which join on it) scans every user and returns everyone | `reference-api/lambda_function.py:1245`, `:1261`, `:2350` | ~20 MB response: over Lambda's 6 MB limit, so the people directory and role picker fail | Paged lists with server-side search; role index (1a, 1c) |
 | R3 | One email-sender run loops every recipient | `email-sender/lambda_function.py:841` | 100k at a typical approved SES rate (~14/s) needs ~2 h; a Lambda stops at 15 min, so sends never finish | Chunks on SQS, rate-limited workers, resumable (3) |
