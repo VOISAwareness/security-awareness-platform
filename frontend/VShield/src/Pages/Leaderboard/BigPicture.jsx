@@ -104,7 +104,7 @@ function Item({ f, onOpen }) {
       style={{ position: 'relative', width: 'calc(100% + 24px)', boxSizing: 'border-box', minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, padding: '0 34px 0 12px', margin: '0 -12px', border: 'none', borderRadius: 12, background: 'none', color: 'var(--text)', textAlign: 'left', cursor: f.link ? 'pointer' : 'default' }}
     >
       <span style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
-        <span className="vs-rank" style={{ fontSize: 26, fontWeight: 500, lineHeight: 1, letterSpacing: '-0.02em' }}>{f.value}</span>
+        <span className="vs-rank" style={{ fontSize: 26, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.02em', fontFamily: "'Outfit', sans-serif", }}>{f.value}</span>
         {f.unit && <span style={{ ...small, fontWeight: 800 }}>{f.unit}</span>}
       </span>
       <span style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.3 }}>{f.headline}</span>

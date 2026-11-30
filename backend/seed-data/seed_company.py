@@ -221,6 +221,11 @@ def build(today, people_count=800, seed=2026):
         "jobTitle": "Head of " + p["department"] if head[p["department"]] == p["email"] else "Associate",
         "managerEmail": head[p["department"]], "location": p["country"],
         "active": True, "source": "seed", "seed": True,
+        # the users table's directory-index (as backfill_user_directory.directory_attrs)
+        "directory": "ALL",
+        "nameKey": f"{(' '.join(p['name'].split()) or p['email']).lower()}#{p['id']}",
+        "searchText": " ".join(x for x in (" ".join(p["name"].split()).lower(), p["email"].strip().lower(),
+                                           " ".join(p["department"].split()).lower()) if x),
     } for p in people]
 
     campaigns, recipients, events, assignments = [], [], [], []

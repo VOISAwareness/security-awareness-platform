@@ -916,16 +916,17 @@ const Leaderboard = () => {
         </AnimatePresence>
 
         {/* top black bar */}
-        <div style={{ background: isDark ? '#FFFFFF' : '#000000', color: isDark ? '#000000' : '#FFFFFF', borderRadius: 10, height: 38, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 8px 0 24px', flexShrink: 0 }}>
-          <span style={{ fontSize: '13.5px', fontWeight: 700, letterSpacing: '-0.025em', textTransform: 'uppercase' }}>Leaderboard</span>
+        <div style={{ background: isDark ? '#FFFFFF' : '#000000', color: isDark ? '#000000' : '#FFFFFF', borderRadius: 10, height: 38, display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: '1.5rem', paddingRight: '1.5rem', flexShrink: 0 }}>
+          <span style={{ fontSize: '13.5px', fontWeight: 700, letterSpacing: '-0.025em', textTransform: 'uppercase' }}><span>Leaderboard</span></span>
           <button
             type="button"
             data-lb-back
             onClick={() => (back ? navigate(back.path, { state: { restore: back.restore } }) : navigate('/my-space'))}
             aria-label={back ? `Back to ${back.label}` : 'Back to My Space'}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 8, border: isDark ? '1px solid rgba(15,23,42,0.18)' : '1px solid rgba(255,255,255,0.2)', background: isDark ? 'rgba(15,23,42,0.05)' : 'rgba(255,255,255,0.08)', color: 'inherit', fontSize: 10, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', cursor: 'pointer' }}
+            className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${
+                    isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
+                  } cursor-pointer transition-all scale-100 active:scale-98`}
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
             {back ? back.label : 'My Space'}
           </button>
         </div>

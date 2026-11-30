@@ -192,6 +192,7 @@ locals {
     # Ask SES to send the address its verification email again.
     "POST /sender-identities/{id}/verify",
     "GET /users",
+    "POST /users/lookup",
     "GET /users/{id}",
     "GET /scenarios",
     "GET /scenarios/{id}",
