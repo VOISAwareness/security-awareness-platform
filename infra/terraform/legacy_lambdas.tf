@@ -1,9 +1,10 @@
 # The five Lambdas that were first set up by hand (click-ops), now managed by
 # Terraform so their settings change only through review.
 #
-# - Imported exactly as they run (30 Nov 2026: python3.14, x86_64, 3 s,
-#   128 MB, the shared ${var.name_prefix}-lambda-role), so this import plans no
-#   change. Sizing them properly is a separate change.
+# - Imported as they ran (30 Nov 2026: python3.14, x86_64, 3 s, 128 MB, the
+#   shared ${var.name_prefix}-lambda-role). AWS's default 3 s / 128 MB stays for
+#   the three small ones; email-sender and tracking are sized for their work
+#   (scale audit R0, below).
 # - Their CODE still ships through .github/workflows/deploy-lambda.yml
 #   (AGENTS.md: Terraform owns infra, Actions owns Lambda code): Terraform
 #   ignores the code it holds, so an apply never overwrites a deploy.
@@ -33,8 +34,11 @@ locals {
       }
     }
     email-sender = {
-      timeout = 3
-      memory  = 128
+      # One run sends a whole campaign until phase 3 splits sending into
+      # chunks: at 3 s it was cut off after ~3 emails. A retried run cannot
+      # send twice: the APPROVED -> SENDING lock stops it.
+      timeout = 900
+      memory  = 256
       env = {
         API_BASE_URL            = aws_apigatewayv2_api.main.api_endpoint
         CAMPAIGNS_TABLE         = aws_dynamodb_table.campaigns.name
@@ -58,8 +62,10 @@ locals {
       }
     }
     tracking = {
-      timeout = 3
-      memory  = 128
+      # A click makes 5-7 database calls and renders the landing page; 128 MB
+      # (~0.07 vCPU) and 3 s left a slow click timing out. 512 MB is ~0.3 vCPU.
+      timeout = 10
+      memory  = 512
       env = {
         RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
         EVENTS_TABLE         = aws_dynamodb_table.events.name
