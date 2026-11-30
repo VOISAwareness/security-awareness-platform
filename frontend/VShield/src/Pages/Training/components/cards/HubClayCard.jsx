@@ -3,7 +3,7 @@ import { useTraining } from "../../TrainingContext";
 
 // Constants matching UserDLsLandingPage L-shaped bento cards
 export const VarTopCardHeight = 220; // in px
-export const VarCapsuleWidth = 116;  // in px (was 150; 77% of it)
+export const VarCapsuleWidth = 128;  // in px
 export const VarCapsuleHeight = 104; // in px: tall enough for a two-line
                                      // title over an untruncated subtitle
 export const VarCutoutGap = 8;       // in px
@@ -36,11 +36,12 @@ export const HubClayCard = ({
   // design, and roomier on a wide screen, so the card is not mostly empty.
   // Roomier than the first design so the heading and its 3–4 line
   // description fit in the arm beside it.
-  const capW = `clamp(${VarCapsuleWidth + 8}px, 20.9cqw, 177px)`;
+  const capW = `clamp(${VarCapsuleWidth + 8}px, 23cqw, 195px)`;
   // The capsule (and the arm beside it) also grows with the card's height,
-  // towards the bottom row, but no taller than 0.95 of its width, so it stays a tile.
+  // towards the bottom row, but no taller than 0.86 of its width, so the
+  // 10% it gained in width did not make it 10% taller as well.
   const bottomRow = "calc(var(--hub-pad) * 2 + clamp(20px, 3.2cqw, 26px))";
-  const capH = `clamp(calc(${capW} * ${VarCapsuleHeight / VarCapsuleWidth}), calc(100cqh - ${bottomRow} - ${VarCutoutGap}px), calc(${capW} * 0.95))`;
+  const capH = `clamp(calc(${capW} * ${VarCapsuleHeight / VarCapsuleWidth}), calc(100cqh - ${bottomRow} - ${VarCutoutGap}px), calc(${capW} * 0.86))`;
   const cutoutRight = `calc(${capW} + ${VarCutoutGap}px)`;
   const cutoutBottom = `calc(${capH} + ${VarCutoutGap}px)`;
 
@@ -89,7 +90,7 @@ export const HubClayCard = ({
           <h3 className="text-[clamp(14px,2.2cqw,15px)] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-[1.2]">
             {squareTitle}
           </h3>
-          <p className="text-[clamp(10px,1.3cqw,11.5px)] font-medium text-slate-700 dark:text-slate-300 leading-snug max-w-[80%] [text-wrap:balance]">
+          <p className="text-[clamp(9px,1.2cqw,10.5px)] font-medium text-slate-700 dark:text-slate-300 leading-snug max-w-[56%] [text-wrap:balance]">
             {squareSubtitle}
           </p>
         </div>
