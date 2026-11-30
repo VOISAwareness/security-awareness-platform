@@ -64,3 +64,48 @@ variable "announcement_max_per_second" {
   type        = number
   default     = 1
 }
+
+# --- Monitoring (monitoring.tf). Defaults suit the free rehearsal account; ---
+# --- production sets its own values (e.g. concurrency 800 of 1,000).       ---
+
+variable "alarm_email" {
+  description = "Email address that receives alarm notifications (blank: alarms show in CloudWatch only). The address must confirm the SNS subscription."
+  type        = string
+  default     = ""
+}
+
+variable "alarm_api_5xx_per_5min" {
+  description = "API 5xx responses in 5 minutes that raise the alarm"
+  type        = number
+  default     = 5
+}
+
+variable "alarm_api_p95_latency_ms" {
+  description = "API p95 latency (ms, API Gateway's own measure) that raises the alarm when exceeded for 3 periods of 5 minutes"
+  type        = number
+  default     = 1000
+}
+
+variable "alarm_lambda_errors_per_5min" {
+  description = "Lambda errors in 5 minutes, all functions together, that raise the alarm"
+  type        = number
+  default     = 5
+}
+
+variable "alarm_lambda_concurrency" {
+  description = "Concurrent Lambda executions that raise the alarm (80% of the account limit: 8 of 10 here, 800 of 1,000 in production)"
+  type        = number
+  default     = 8
+}
+
+variable "alarm_ses_bounce_rate" {
+  description = "SES bounce rate (fraction) that raises the alarm; SES reviews an account at 5% and may pause sending at 10%"
+  type        = number
+  default     = 0.05
+}
+
+variable "alarm_ses_complaint_rate" {
+  description = "SES complaint rate (fraction) that raises the alarm; SES reviews an account at 0.1%"
+  type        = number
+  default     = 0.001
+}
