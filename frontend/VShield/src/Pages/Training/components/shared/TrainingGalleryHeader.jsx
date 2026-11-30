@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from "react";
-import { Search, ChevronDown } from "lucide-react";
+import { Search } from "lucide-react";
+
+import SortDropdown from "./SortDropdown";
 
 const DEFAULT_TRAINING_SORT_OPTIONS = [
   "Latest Updated",
@@ -20,23 +21,6 @@ export const TrainingGalleryHeader = ({
   sortOptions = DEFAULT_TRAINING_SORT_OPTIONS,
   actionButton = null,
 }) => {
-  const [showSortDropdown, setShowSortDropdown] = useState(false);
-  const dropdownRef = useRef(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setShowSortDropdown(false);
-      }
-    };
-    if (showSortDropdown) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [showSortDropdown]);
-
   return (
     <div className="w-full flex items-center justify-between flex-shrink-0 relative z-30 select-none">
       {/* Left Side: Dynamic Big Counter + Category Headline */}
@@ -68,41 +52,11 @@ export const TrainingGalleryHeader = ({
 
         {/* Row below search: Sort Dropdown on the left, Action Button on the end */}
         <div className="flex items-center justify-between gap-2 w-full">
-          {/* Sort By Dropdown (z-[100] to float over lower base) */}
-          <div className="relative w-40 flex-shrink-0" ref={dropdownRef}>
-            <button
-              type="button"
-              onClick={() => setShowSortDropdown(!showSortDropdown)}
-              className="w-full h-6 px-2.5 rounded-lg bg-[#EEF2F6] dark:bg-[#12141A] text-slate-700 dark:text-slate-300 text-[8px] font-bold flex items-center justify-between border border-black/5 dark:border-white/5 cursor-pointer shadow-2xs"
-            >
-              <span className="truncate">
-                Sort By: {sortBy.split(" ").slice(0, 2).join(" ")}
-              </span>
-              <ChevronDown className="w-3 h-3 text-slate-500 shrink-0 ml-1" />
-            </button>
-
-            {showSortDropdown && (
-              <div className="absolute top-7 left-0 w-44 bg-white dark:bg-[#161820] rounded-md shadow-2xl border border-black/10 dark:border-white/10 py-1 z-[100] flex flex-col">
-                {sortOptions.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => {
-                      setSortBy && setSortBy(option);
-                      setShowSortDropdown(false);
-                    }}
-                    className={`px-3 py-1 text-left text-[9px] font-bold cursor-pointer transition-colors ${
-                      sortBy === option
-                        ? "bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-300"
-                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    }`}
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <SortDropdown
+            value={sortBy}
+            onChange={setSortBy}
+            options={sortOptions}
+          />
 
           {/* Action Button (e.g. Add Video, Add Course, etc.) */}
           {actionButton}

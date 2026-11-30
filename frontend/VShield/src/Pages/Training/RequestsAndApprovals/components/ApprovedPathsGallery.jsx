@@ -1,12 +1,12 @@
 import { useState, useMemo } from "react";
 import {
   Search,
-  ChevronDown,
   ExternalLink,
   User,
   Check
 } from 'lucide-react';
 import { formatShortDate as shortDateUK } from '../../../../shared/dateTime';
+import SortDropdown from '../../components/shared/SortDropdown';
 
 export const VarOverallCornerRoundednessAdjuster = 0.6;
 export const VarGallaryCardLenghtAdjuster = 1.0;
@@ -31,7 +31,6 @@ const ApprovedPathsGallery = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('Latest Approved Date');
-  const [showSortDropdown, setShowSortDropdown] = useState(false);
   const [detailModalItem, setDetailModalItem] = useState(null);
 
   const lCardBg = getLCardBg(isDark);
@@ -128,38 +127,14 @@ const ApprovedPathsGallery = ({
               <Search className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 pointer-events-none" />
             </div>
 
-            <div className="relative w-48">
-              <button
-                type="button"
-                onClick={() => setShowSortDropdown(!showSortDropdown)}
-                className="w-full h-6 px-2.5 rounded-lg bg-[#EEF2F6] dark:bg-[#12141A] text-slate-700 dark:text-slate-300 text-[8px] font-bold flex items-center justify-between border border-black/5 dark:border-white/5 cursor-pointer shadow-2xs"
-              >
-                <span className="truncate">Sort: {sortBy}</span>
-                <ChevronDown className="w-3 h-3 text-slate-500 shrink-0 ml-1" />
-              </button>
-
-              {showSortDropdown && (
-                <div className="absolute top-7 left-0 w-48 bg-white dark:bg-[#161820] rounded-md shadow-2xl border border-black/10 dark:border-white/10 py-1 z-[100] flex flex-col">
-                  {['Latest Approved Date', 'Oldest Approved Date'].map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => {
-                        setSortBy(option);
-                        setShowSortDropdown(false);
-                      }}
-                      className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${
-                        sortBy === option
-                          ? 'bg-[#D9F2D0] text-[#16A34A] dark:bg-emerald-950 dark:text-emerald-300'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <SortDropdown
+              value={sortBy}
+              onChange={setSortBy}
+              options={['Latest Approved Date', 'Oldest Approved Date']}
+              accentClass="bg-[#D9F2D0] text-[#16A34A] dark:bg-emerald-950 dark:text-emerald-300"
+              width="w-48"
+              panelWidth="w-48"
+            />
           </div>
 
           {/* Dynamic Big Counter */}

@@ -18,8 +18,8 @@ import TrainingGalleryHeader from "./TrainingGalleryHeader";
 
 // The same values the other galleries carry (Announcement History, the
 // approval queues): one roundedness scale and one panel colour.
-export const VarOverallCornerRoundednessAdjuster = 0.6;
-export const getLCardBg = (isDark) => (isDark ? "#0B1121" : "#FFFFFF");
+const VarOverallCornerRoundednessAdjuster = 0.6;
+const getLCardBg = (isDark) => (isDark ? "#0B1121" : "#FFFFFF");
 
 const radius = (px) => `${Math.round(px * VarOverallCornerRoundednessAdjuster)}px`;
 
