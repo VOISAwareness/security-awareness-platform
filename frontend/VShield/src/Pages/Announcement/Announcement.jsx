@@ -955,7 +955,7 @@ const Announcement = () => {
                       isDark ? "text-white" : "text-[#0B1121]"
                     }`}
                   >
-                    No scenarios found.
+                    No announcements found.
                   </div>
                 ) : (
                   <div className="flex-1 min-h-0 overflow-y-auto pr-3 items-start flex flex-wrap gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
