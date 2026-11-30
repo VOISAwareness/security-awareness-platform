@@ -11,7 +11,7 @@ import ExcelIcon from "../../assets/UserListScreenAssets/ExcelIconUserListsScree
 import ExchangeIcon from "../../assets/UserListScreenAssets/ExchangeIconUserListScreens.png";
 
 // Fallback data & master user lookup
-import { usePeople } from "../../services/people";
+import { usePeopleByEmail } from "../../services/people";
 import { api } from "../../services/api";
 import { listUsageCounts, timesUsed } from "../../services/listUsage";
 import PageLoading from "../../GlobalComponents/PageLoading";
@@ -76,9 +76,10 @@ const getGalleryCardBg = (index, isDark) => {
   return "#EDFAF4"; // Soft Mint
 };
 
+// A big list's first members are enough for the rates shown beside them.
+const MEMBER_LOOKUP_MAX = 1000;
+
 const UserDLsLandingPage = ({ onNavigateToBulkUpload, onNavigateToAddDL }) => {
-  // The people directory, from the backend (services/people.js).
-  const { byEmail: peopleByEmail } = usePeople();
   const navigate = useNavigate();
   const userContext = useUserType?.() || {};
 
@@ -266,7 +267,13 @@ const UserDLsLandingPage = ({ onNavigateToBulkUpload, onNavigateToAddDL }) => {
     });
   }, [userLists, searchQuery, typeFilter]);
 
-  // Modal members, with each person's rates from the people directory
+  // Modal members, with each person's rates from the people directory: the
+  // first MEMBER_LOOKUP_MAX members' emails are looked up (POST /users/lookup).
+  const memberEmails = useMemo(
+    () => listMembers.slice(0, MEMBER_LOOKUP_MAX).map((m) => m.email),
+    [listMembers],
+  );
+  const { byEmail: peopleByEmail } = usePeopleByEmail(memberEmails);
   const modalMembers = useMemo(() => {
     return listMembers.map((member, idx) => {
       const email = member.email || "";

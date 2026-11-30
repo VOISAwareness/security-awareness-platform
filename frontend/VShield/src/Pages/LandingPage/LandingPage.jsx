@@ -20,7 +20,7 @@ import {
 
 import HeroImage from "../../LandingPageImage.png";
 import AnimatedShackleGif from "../../assets/v-shield-animated-shackle.webp";
-import { useRolePeople } from "../../services/people";
+import { usePeopleSearch } from "../../services/people";
 // IMPORT PART 2 SECTION
 import LandingPagePart2 from "./LandingPagePart2";
 import { SUPPORT_EMAIL } from "../../appConfig";
@@ -45,7 +45,11 @@ const LandingPage = () => {
 
   // Who can sign in with the chosen role (GET /users?role=): read only while
   // the sign-in window is open, so the landing page itself loads no one.
-  const { people: roleUsers, loading: peopleLoading, error: peopleError, reload: reloadPeople } = useRolePeople(role, showLoginModal);
+  // Who can sign in with the chosen role, searched on the server a page at a
+  // time (name or email), read only while the sign-in window is open.
+  const [pickerSearch, setPickerSearch] = useState("");
+  const peopleSearch = usePeopleSearch(pickerSearch, { role, enabled: showLoginModal && Boolean(role) });
+  const { people: roleUsers, loading: peopleLoading, error: peopleError, reload: reloadPeople } = peopleSearch;
   const navigate = useNavigate();
   const { scrollYProgress, scrollY } = useScroll();
 
@@ -555,10 +559,20 @@ const LandingPage = () => {
                         {role} User Identity
                       </label>
                       <span className="text-[10px] font-bold text-[#E60000]">
-                        {currentRoleUsers.length} Active{" "}
+                        {currentRoleUsers.length}
+                        {peopleSearch.hasMore ? "+" : ""} Active{" "}
                         {currentRoleUsers.length === 1 ? "Profile" : "Profiles"}
                       </span>
                     </div>
+
+                    <input
+                      type="search"
+                      value={pickerSearch}
+                      onChange={(e) => setPickerSearch(e.target.value)}
+                      placeholder="Find a profile by name or email"
+                      aria-label="Find a profile by name or email"
+                      className="w-full bg-slate-50 dark:bg-white/[0.03] border border-black/10 dark:border-white/10 rounded-xl px-3.5 py-2 text-slate-900 dark:text-white outline-none focus:border-[#E60000] shadow-sm transition-all text-xs"
+                    />
 
                     <div className="relative group">
                       <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
@@ -583,6 +597,16 @@ const LandingPage = () => {
                         <ChevronDown className="h-4 w-4 text-slate-400" />
                       </div>
                     </div>
+                    {peopleSearch.hasMore && (
+                      <button
+                        type="button"
+                        onClick={peopleSearch.loadMore}
+                        disabled={peopleLoading}
+                        className="text-[10px] font-bold text-[#E60000] underline disabled:opacity-60 cursor-pointer"
+                      >
+                        {peopleLoading ? "Loading…" : "Show more profiles"}
+                      </button>
+                    )}
                   </div>
 
                   {/* The directory is still loading, failed, or has no one in this role */}
@@ -597,6 +621,8 @@ const LandingPage = () => {
                             Try again
                           </button>
                         </>
+                      ) : pickerSearch.trim() ? (
+                        "No one matches."
                       ) : (
                         "No one has this role yet."
                       )}
