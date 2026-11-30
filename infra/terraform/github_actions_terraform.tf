@@ -83,6 +83,32 @@ resource "aws_iam_role_policy" "github_terraform" {
         Resource = aws_s3_bucket.assets.arn
       },
       {
+        # Alarms and the dashboard (monitoring.tf), by this project's names.
+        Sid    = "AlarmsAndDashboards"
+        Effect = "Allow"
+        Action = [
+          "cloudwatch:PutMetricAlarm",
+          "cloudwatch:DeleteAlarms",
+          "cloudwatch:ListTagsForResource",
+          "cloudwatch:TagResource",
+          "cloudwatch:UntagResource",
+          "cloudwatch:PutDashboard",
+          "cloudwatch:GetDashboard",
+          "cloudwatch:DeleteDashboards",
+        ]
+        Resource = [
+          "arn:aws:cloudwatch:${local.region}:${local.account_id}:alarm:${var.name_prefix}-*",
+          "arn:aws:cloudwatch::${local.account_id}:dashboard/${var.name_prefix}-*",
+        ]
+      },
+      {
+        # Reading alarms and dashboards has no resource-level scope.
+        Sid      = "DescribeAlarmsAndDashboards"
+        Effect   = "Allow"
+        Action   = ["cloudwatch:DescribeAlarms", "cloudwatch:ListDashboards"]
+        Resource = "*"
+      },
+      {
         Sid    = "Tables"
         Effect = "Allow"
         Action = [
