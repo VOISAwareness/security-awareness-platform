@@ -28,9 +28,13 @@ export function uploadTarget(url, { dev = Boolean(typeof import.meta !== 'undefi
 // marks every cached read stale, so the next read after a change is current.
 // `keepalive` lets a request outlive the page (sent as it closes). Browsers
 // refuse a keepalive body over 64 KB, so callers check the size first.
+// `envelope: true` returns the whole answer ({ data, next, ... }), not just
+// `data`; `read: true` is a POST that only reads (a lookup), so it does not
+// mark the cached reads stale.
 async function request(path, options = {}) {
-  const { method = 'GET', fresh = false } = options;
+  const { method = 'GET', fresh = false, read = false } = options;
   if (method === 'GET') return cachedGet(path, () => send(path, options), { fresh });
+  if (read) return send(path, options);
   try {
     return await send(path, options);
   } finally {
@@ -39,7 +43,7 @@ async function request(path, options = {}) {
   }
 }
 
-async function send(path, { method = 'GET', body, keepalive = false } = {}) {
+async function send(path, { method = 'GET', body, keepalive = false, envelope = false } = {}) {
   const res = await fetch(`${BASE_URL}${method === 'GET' ? readUrl(path) : path}`, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
@@ -72,7 +76,7 @@ async function send(path, { method = 'GET', body, keepalive = false } = {}) {
     throw error;
   }
   // Endpoints wrap results as { data, ... }; return the data.
-  return payload?.data ?? payload;
+  return envelope ? payload : (payload?.data ?? payload);
 }
 
 // Like request(), but keeps the envelope's `result` beside `data` (a POST).
@@ -125,8 +129,18 @@ export const api = {
   // memory cache (a retry); `forRole` is the login picker's list: who can
   // sign in with one role, with just their profile.
   users: {
-    list: ({ fresh = false } = {}) => request('/users', { fresh }),
-    forRole: (role) => request(`/users?role=${encodeURIComponent(role || '')}`),
+    // One page of the directory, A to Z by name: { data: [people], next }.
+    // `q` matches name, email or department; `role` is the login picker's;
+    // `next` is the previous page's token (null after the last page).
+    page: ({ q = '', role = '', limit = 50, next = null } = {}) => {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (q) params.set('q', q);
+      if (role) params.set('role', role);
+      if (next) params.set('next', next);
+      return request(`/users?${params}`, { envelope: true });
+    },
+    // The people with these emails (at most 200 per call); unknown emails are left out.
+    lookup: (emails) => request('/users/lookup', { method: 'POST', body: { emails }, read: true }),
   },
   // Ownership (scenarioOwnership.js): `viewer` asks for what that person may
   // see, each row annotated with its `ownership`; `actor` says who is changing

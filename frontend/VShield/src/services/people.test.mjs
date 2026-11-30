@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
-import { PEOPLE_TTL_MS, ROLES, emailIndex, findPerson, forgetPeople, loadPeople, loadRolePeople, peopleByRole, personByEmail, tidyPeople } from './people.js';
+import { PEOPLE_TTL_MS, forgetLookups, lookupPeople, searchPeople, tidyPeople } from './people.js';
 
 const ROWS = [
   { UserID: 'U3', UserName: 'Zoe Weber', UserEMailID: 'zoe@x.example', role: 'Regular User' },
@@ -12,100 +12,62 @@ const ROWS = [
   null,
 ];
 
-beforeEach(() => forgetPeople());
+beforeEach(() => forgetLookups());
 
 test('tidyPeople: real, active rows only, by name', () => {
   assert.deepEqual(tidyPeople(ROWS).map((p) => p.UserID), ['U1', 'U2', 'U3']);
   assert.deepEqual(tidyPeople(null), []);
 });
 
-test('loadPeople: one request within the time to live, another after it', async () => {
-  let calls = 0;
-  const list = async () => {
-    calls += 1;
-    return ROWS;
-  };
-  const first = await loadPeople({ list, now: 1000 });
-  assert.equal(first.length, 3);
-  assert.equal(await loadPeople({ list, now: 1000 + PEOPLE_TTL_MS - 1 }), first);
-  assert.equal(calls, 1);
-  await loadPeople({ list, now: 1000 + PEOPLE_TTL_MS });
-  assert.equal(calls, 2);
-  await loadPeople({ list, now: 1000 + PEOPLE_TTL_MS, force: true });
-  assert.equal(calls, 3);
-});
+// --- the paged directory ---
 
-test('loadPeople: callers at the same moment share one request', async () => {
-  let calls = 0;
-  const list = () => new Promise((resolve) => setTimeout(() => resolve(ROWS), 5, (calls += 1)));
-  const [a, b] = await Promise.all([loadPeople({ list }), loadPeople({ list })]);
-  assert.equal(calls, 1);
-  assert.equal(a, b);
-});
-
-test('loadPeople: a failure is not remembered', async () => {
-  await assert.rejects(loadPeople({ list: () => Promise.reject(new Error('down')) }));
-  assert.equal((await loadPeople({ list: async () => ROWS })).length, 3);
-});
-
-test('peopleByRole: each role has its people; anyone can be a Regular User', () => {
-  const by = peopleByRole(tidyPeople(ROWS));
-  assert.deepEqual(Object.keys(by), [...ROLES]);
-  assert.deepEqual(by.Admin.map((p) => p.UserID), ['U1']);
-  assert.deepEqual(by['Regular User'].map((p) => p.UserID), ['U1', 'U2', 'U3']);
-  assert.deepEqual(by.GMT, []);
-  assert.deepEqual(peopleByRole([{ UserID: 'U9', UserEMailID: 'a@b', role: 'Wizard' }]).Admin, []);
-});
-
-test('personByEmail ignores letter case and blanks', () => {
-  const people = tidyPeople(ROWS);
-  assert.equal(personByEmail(people, ' ANA@x.example ').UserID, 'U1');
-  assert.equal(personByEmail(people, ''), undefined);
-  assert.equal(personByEmail(people, 'nobody@x.example'), undefined);
-});
-
-test('loadPeople: force asks the API for a fresh read', async () => {
+test('searchPeople: one page from GET /users?limit=, tidied, with its next token', async () => {
   const asked = [];
-  const list = async (opts) => {
-    asked.push(opts);
-    return ROWS;
+  const page = async (p) => {
+    asked.push(p);
+    return { data: [{ UserID: 'U2', UserName: 'Ben', UserEMailID: 'b@x' }, { UserID: 'U1', UserName: 'Ana', UserEMailID: 'a@x' }, { UserID: 'U3', UserEMailID: 'c@x', active: false }], next: 'tok' };
   };
-  await loadPeople({ list, now: 1 });
-  await loadPeople({ list, now: 2, force: true });
-  assert.deepEqual(asked, [{ fresh: false }, { fresh: true }]);
+  const res = await searchPeople({ q: '  ana ', role: 'Admin', next: 'prev' }, { page });
+  assert.deepEqual(asked, [{ q: 'ana', role: 'Admin', limit: 50, next: 'prev' }]);
+  assert.deepEqual(res.people.map((p) => p.UserID), ['U1', 'U2']); // sorted, the inactive one left out
+  assert.equal(res.next, 'tok');
+  assert.equal((await searchPeople({}, { page: async () => ({ data: [] }) })).next, null);
 });
 
-test('emailIndex: one lower-case map per list, built once', () => {
-  const people = tidyPeople(ROWS);
-  const index = emailIndex(people);
-  assert.equal(index.get('ana@x.example').UserID, 'U1');
-  assert.equal(emailIndex(people), index); // the same map for the same list
-  assert.equal(personByEmail(people, '  ANA@x.example '), people[0]);
-  assert.equal(personByEmail(people, 'nobody@x.example'), undefined);
-  assert.equal(emailIndex(null).size, 0);
-});
-
-test('findPerson: reads again once a minute for someone not in the list yet', async () => {
-  const added = [...ROWS, { UserID: 'U9', UserName: 'New Hire', UserEMailID: 'new@x.example' }];
+test('lookupPeople: batches of 200, case ignored, unknown and inactive left out', async () => {
+  forgetLookups();
   const calls = [];
-  const load = async (opts = {}) => {
-    calls.push(Boolean(opts.force));
-    return tidyPeople(opts.force ? added : ROWS);
+  const lookup = async (batch) => {
+    calls.push(batch.length);
+    return batch.filter((e) => !e.startsWith('ghost')).map((e) => ({ UserID: e, UserEMailID: e.toUpperCase(), active: !e.startsWith('left') }));
   };
-  assert.equal((await findPerson('ben@x.example', { load, now: 1_000_000 })).UserID, 'U2');
-  assert.deepEqual(calls, [false]); // found: no second read
-  assert.equal((await findPerson('NEW@x.example', { load, now: 2_000_000 })).UserID, 'U9');
-  assert.deepEqual(calls, [false, false, true]);
-  assert.equal(await findPerson('ghost@x.example', { load, now: 2_030_000 }), undefined);
-  assert.deepEqual(calls, [false, false, true, false]); // within the minute: no forced read
+  const emails = [...Array.from({ length: 450 }, (_, i) => `p${i}@x.example`), 'GHOST@x.example', 'left@x.example', 'P1@X.EXAMPLE', 'not-an-email'];
+  const found = await lookupPeople(emails, { lookup, now: 1000 });
+  assert.deepEqual(calls.sort((a, b) => b - a), [200, 200, 52]); // 452 distinct emails, three calls
+  assert.equal(found.size, 450);
+  assert.ok(found.has('p1@x.example') && !found.has('ghost@x.example') && !found.has('left@x.example'));
 });
 
-test('loadRolePeople: a role\'s people from GET /users?role=, tidied', async () => {
-  const asked = [];
-  const got = await loadRolePeople('Admin', { list: async (r) => (asked.push(r), ROWS) });
-  assert.deepEqual(asked, ['Admin']);
-  assert.deepEqual(got.map((p) => p.UserID), ['U1']); // only Admins, even from an API that sends everyone
-  const everyone = await loadRolePeople('Regular User', { list: async () => ROWS });
-  assert.deepEqual(everyone.map((p) => p.UserID), ['U1', 'U2', 'U3']);
-  assert.deepEqual(await loadRolePeople('', { list: async () => ROWS }), []);
+test('lookupPeople: emails asked recently are not asked again, found or not', async () => {
+  forgetLookups();
+  let asked = [];
+  const lookup = async (batch) => {
+    asked = asked.concat(batch);
+    return batch.filter((e) => e === 'a@x.example').map((e) => ({ UserID: 'A', UserEMailID: e }));
+  };
+  await lookupPeople(['a@x.example', 'nobody@x.example'], { lookup, now: 0 });
+  assert.equal(asked.length, 2);
+  const again = await lookupPeople(['A@x.example', 'nobody@x.example'], { lookup, now: PEOPLE_TTL_MS - 1 });
+  assert.equal(asked.length, 2); // both remembered: no new request
+  assert.equal(again.get('a@x.example').UserID, 'A');
+  await lookupPeople(['a@x.example'], { lookup, now: PEOPLE_TTL_MS + 1 });
+  assert.equal(asked.length, 3); // stale after the time to live
+});
+
+test('lookupPeople: nothing to ask, no request', async () => {
+  forgetLookups();
+  let n = 0;
+  const res = await lookupPeople(['', null, 'no-at-sign'], { lookup: async () => { n += 1; return []; } });
+  assert.equal(n, 0);
+  assert.equal(res.size, 0);
 });
