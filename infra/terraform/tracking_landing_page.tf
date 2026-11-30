@@ -1,15 +1,12 @@
-# tracking was created by hand (click-ops); its role is looked up, not managed.
+# tracking was created by hand (click-ops) and is now managed in
+# legacy_lambdas.tf; its shared role is not managed here.
 # Terraform only attaches this one inline policy: it reads the clicked
 # campaign and its landing page, so the phishing link opens the landing page
 # chosen in the wizard, and assigns the campaign's training path.
 
-data "aws_lambda_function" "tracking" {
-  function_name = "${var.name_prefix}-tracking"
-}
-
 locals {
   # role ARNs end in the role's name (after any path)
-  tracking_role_name = regex("[^/]+$", data.aws_lambda_function.tracking.role)
+  tracking_role_name = regex("[^/]+$", aws_lambda_function.legacy["tracking"].role)
 }
 
 resource "aws_iam_role_policy" "tracking_landing_page" {
