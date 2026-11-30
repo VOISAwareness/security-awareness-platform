@@ -16,7 +16,7 @@ export const VarGalleryLowerBaseHeightAdjuster = 460;
 // =========================================================================
 //  1.  CAPSULE HEADER (TOP-LEFT)                            //
 // =========================================================================
-const getLCardBg = (isDark) => (isDark ? '#0B1121' : '#FFFFFF');
+const getLCardBg = (isDark) => (isDark ? '#1C1E24' : '#FFFFFF');
 
 const CAPSULE_THEME_COLOR = '#D9F2D0';
 const CAPSULE_COUNTER_COLOR = '#16A34A';
@@ -179,7 +179,7 @@ const ApprovedPathsGallery = ({
                   transform: `scale(${VarGallaryCardsScaleAdjuster})`,
                   width: `${100 * VarGallaryCardLenghtAdjuster}%`
                 }}
-                className="mx-auto px-3 pt-1 pb-2 bg-[#EEF2F6] dark:bg-[#15171E] text-slate-900 dark:text-white shadow-2xs flex flex-col gap-2 relative overflow-hidden transition-all hover:shadow-xs hover:scale-[1.01] cursor-pointer border border-black/5 dark:border-white/5 origin-top flex-shrink-0"
+                className="mx-auto px-3 pt-1 pb-2 bg-[#EEF2F6] dark:bg-[#15161A] text-slate-900 dark:text-white shadow-2xs flex flex-col gap-2 relative overflow-hidden transition-all hover:shadow-xs hover:scale-[1.01] cursor-pointer border border-black/5 dark:border-white/5 origin-top flex-shrink-0"
               >
                 {/* Top Meta Line */}
                 <div className="flex items-center justify-between">
@@ -190,8 +190,8 @@ const ApprovedPathsGallery = ({
                     </span>
                     <span className={`px-2.5 py-0.5 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${
                       path.isZipPath
-                        ? 'bg-amber-100 text-amber-800 border-amber-300/40'
-                        : 'bg-violet-100 text-violet-800 border-violet-300/40'
+                        ? 'bg-amber-100 text-amber-800 border-amber-300/40 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800/50'
+                        : 'bg-violet-100 text-violet-800 border-violet-300/40 dark:bg-violet-950/60 dark:text-violet-200 dark:border-violet-800/50'
                     }`}>
                       {path.isZipPath ? 'Package + Certificate' : 'Videos + Quiz + Certificate'}
                     </span>
@@ -264,10 +264,10 @@ const ApprovedPathsGallery = ({
               style={{
                 borderRadius: `${Math.round(24 * VarOverallCornerRoundednessAdjuster)}px`
               }}
-              className="w-full max-w-2xl bg-white border border-black/10 p-6 relative overflow-hidden shadow-2xl flex flex-col gap-3.5 text-slate-900 transition-colors"
+              className="w-full max-w-2xl bg-white dark:bg-[#181A20] border border-black/10 dark:border-white/10 p-6 relative overflow-hidden shadow-2xl flex flex-col gap-3.5 text-slate-900 dark:text-white transition-colors"
             >
               <div className="flex items-center justify-between">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-900 shadow-2xs border border-black/5">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-black/60 text-slate-900 dark:text-white shadow-2xs border border-black/5 dark:border-white/10">
                   <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
                   <span>{detailModalItem.TrainingPathID} (Approved)</span>
                 </div>
@@ -282,14 +282,14 @@ const ApprovedPathsGallery = ({
               </div>
 
               <div className="flex flex-col gap-1 text-left">
-                <h3 className="text-xl font-voda font-bold tracking-tight text-slate-950">
+                <h3 className="text-xl font-voda font-bold tracking-tight text-slate-950 dark:text-white">
                   {detailModalItem.TrainingPathName}
                 </h3>
-                <p className="text-[12px] font-medium text-slate-700 mb-2 leading-relaxed">
+                <p className="text-[12px] font-medium text-slate-700 dark:text-slate-300 mb-2 leading-relaxed">
                   <strong>Description: </strong>
                   {detailModalItem.Description || 'No description provided.'}
                 </p>
-                <div className="text-[11px] font-bold text-slate-800 mt-0.5">
+                <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 mt-0.5">
                   Created on: {formatShortDate(detailModalItem.CreatedOn)} &bull; Created By: {detailModalItem.createdBy || 'Editor'}
                   {detailModalItem.approvedBy && (
                     <span className="ml-2 font-bold text-[#16A34A]">
@@ -299,12 +299,12 @@ const ApprovedPathsGallery = ({
                 </div>
               </div>
 
-              <div className="w-full h-px bg-black/10" />
+              <div className="w-full h-px bg-black/10 dark:bg-white/10" />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3.5 gap-x-6 text-[12px] font-medium text-slate-800 text-left bg-slate-50 p-4 rounded-xl border border-black/5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3.5 gap-x-6 text-[12px] font-medium text-slate-800 dark:text-slate-200 text-left bg-slate-50 dark:bg-black/30 p-4 rounded-xl border border-black/5 dark:border-white/10">
                 <div>
                   <strong>Estimated Duration: </strong>
-                  <span className="font-bold text-indigo-600">{detailModalItem.UsedTime} Mins</span>
+                  <span className="font-bold text-indigo-600 dark:text-indigo-300">{detailModalItem.UsedTime} Mins</span>
                 </div>
                 <div>
                   <strong>Always Available: </strong>
@@ -312,7 +312,7 @@ const ApprovedPathsGallery = ({
                 </div>
                 <div className="sm:col-span-2">
                   <strong>Attached Videos:</strong>
-                  <ul className="list-disc pl-5 mt-1 text-[11px] text-slate-600 space-y-1">
+                  <ul className="list-disc pl-5 mt-1 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
                     {detailModalItem.TrainingVideoAttached?.map(vidId => {
                       const v = videos.find(x => x.TrainingVideoID === vidId);
                       return <li key={vidId}>{v ? v.TrainingVideoName : vidId}</li>;
@@ -321,7 +321,7 @@ const ApprovedPathsGallery = ({
                 </div>
                 <div className="sm:col-span-2">
                   <strong>Attached Quiz:</strong>
-                  <div className="text-[11px] text-slate-600 mt-0.5">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                     {(() => {
                       const qzId = detailModalItem.TrainingQuizAttached?.[0];
                       const q = quizzes.find(x => x.TrainingQuizID === qzId);
@@ -331,7 +331,7 @@ const ApprovedPathsGallery = ({
                 </div>
                 <div className="sm:col-span-2">
                   <strong>Attached Certificate:</strong>
-                  <div className="text-[11px] text-slate-600 mt-0.5">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                     {(() => {
                       const certId = detailModalItem.TrainingCertificateAttached?.[0];
                       const cert = certificates.find(x => x.TrainingCertificateID === certId);
