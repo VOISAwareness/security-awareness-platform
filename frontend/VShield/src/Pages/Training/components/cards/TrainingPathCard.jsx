@@ -1,13 +1,11 @@
 import { useMemo } from "react";
 import { Play, HelpCircle, Award, Settings, ExternalLink, UploadCloud } from "lucide-react";
 
-const getCoverImage = (imgName) => {
-  try {
-    return new URL(`../../../Scenarios/` + imgName, import.meta.url).href;
-  } catch {
-    return `/assets/Scenarios/${imgName}`;
-  }
-};
+import { coverImageUrl } from "../../../../services/coverCatalogue";
+
+// Covers come from the catalogue (services/coverCatalogue.js), the one source
+// of truth for them. A screen showing these cards reads it with useCovers().
+const getCoverImage = coverImageUrl;
 
 export const TrainingPathCard = ({
   path,

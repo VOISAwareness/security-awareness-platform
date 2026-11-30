@@ -4,6 +4,7 @@ import OutcomeRichTextEditorModal from "./OutcomeRichTextEditorModal";
 import initialLandingCatalogues from "../../../LandingPageCatalogue/LandingPageCatalogues.json";
 import TrainingPathGrid from "./TrainingPathGrid";
 import CoverImageCatalogueModal from "../../../CoverImageCatalogue/CoverImageCatalogueModal";
+import { coverImageUrl, useCovers } from "../../../../services/coverCatalogue";
 
 import {
   ChevronRight,
@@ -141,13 +142,8 @@ const SelectedTrainingPreview = ({ formData, onRedo, isDark }) => {
     training.coverImage ||
     "CovImg-001.png";
 
-  let coverSrc = "";
-
-  try {
-    coverSrc = new URL(`../Scenarios/` + coverImage, import.meta.url).href;
-  } catch {
-    coverSrc = `/assets/Scenarios/${coverImage}`;
-  }
+  // Covers come from the catalogue (services/coverCatalogue.js).
+  const coverSrc = coverImageUrl(coverImage);
 
   return (
     <div
@@ -659,6 +655,11 @@ const AttachOutcomesTab = ({
   onDesignNewLandingPage,
 }) => {
   const { isDark } = useUserType?.() || { isDark: false };
+
+  // Read the cover catalogue so coverImageUrl() can resolve the covers the
+  // selected-training preview shows (services/coverCatalogue.js). The picker
+  // reads it too; they share one request.
+  useCovers();
 
   const shellBg = isDark ? "#1C1E24" : "#F1F5F7";
 
