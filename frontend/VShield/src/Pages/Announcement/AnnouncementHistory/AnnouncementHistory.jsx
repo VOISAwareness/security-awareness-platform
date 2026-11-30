@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Search, ChevronDown, Eye, X, ArrowLeft } from "lucide-react";
+import { Search, ChevronDown, Eye, X } from "lucide-react";
 import { useUserType } from "../../../UserTypeContext/UserTypeContext";
 import { PAGE_SCALE } from "../../../shared/SharedStyles";
 import { useNavigate } from "react-router-dom";

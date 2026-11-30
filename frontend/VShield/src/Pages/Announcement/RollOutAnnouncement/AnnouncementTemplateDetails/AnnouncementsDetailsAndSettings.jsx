@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
-import { Check, Edit2, ArrowLeft } from "lucide-react";
+import { Check, Edit2 } from "lucide-react";
 import Toast from "../../../../GlobalComponents/Toast";
 import {
   announcementTemplatesLive,

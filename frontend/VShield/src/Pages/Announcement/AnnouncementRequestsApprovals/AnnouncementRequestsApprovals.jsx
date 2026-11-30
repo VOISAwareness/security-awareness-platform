@@ -5,7 +5,6 @@ import { currentActor } from "../../../services/identity";
 import { draftFromRollout, fromRollout } from "../../../services/announcements";
 import PageLoading from "../../../GlobalComponents/PageLoading";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
 // Ported Galleries
 import ApprovalQueueGallery from "./Components/ApprovalQueueGallery";
 import RequestedQueueGallery from "./Components/RequestedQueueGallery";

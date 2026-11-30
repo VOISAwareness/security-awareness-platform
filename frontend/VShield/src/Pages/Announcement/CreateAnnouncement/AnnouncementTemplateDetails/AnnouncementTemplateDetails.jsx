@@ -20,7 +20,7 @@ import {
 import { useNavigate, useLocation, useParams } from "react-router-dom";
 import Toast from "../../../../GlobalComponents/Toast";
 
-import { Check, CheckCircle2, ArrowLeft } from "lucide-react";
+import { Check, CheckCircle2 } from "lucide-react";
 import { ANNOUNCEMENT_STEPS } from "../AnnouncementConstants";
 import { PAGE_SCALE } from "../../../../shared/SharedStyles";
 
