@@ -1,6 +1,6 @@
 # campaign-scheduler: sends approved campaigns at their scheduled start. An
-# EventBridge rule runs it every minute; it invokes email-sender (looked up in
-# send_routes.tf) for each APPROVED campaign whose start has come, and
+# EventBridge rule runs it every minute; it invokes email-sender (managed in
+# legacy_lambdas.tf) for each APPROVED campaign whose start has come, and
 # announcement-sender (announcement_sender.tf) for each due announcement
 # roll-out. See
 # backend/campaign-scheduler/lambda_function.py. Code is packaged here, as
@@ -53,7 +53,7 @@ resource "aws_iam_role_policy" "campaign_scheduler" {
         # Start a send. email-sender owns the APPROVED -> SENDING -> SENT change.
         Effect   = "Allow"
         Action   = "lambda:InvokeFunction"
-        Resource = data.aws_lambda_function.email_sender.arn
+        Resource = aws_lambda_function.legacy["email-sender"].arn
       },
       {
         # Announcement roll-outs: read the APPROVED ones; mark one it can no
@@ -90,7 +90,7 @@ resource "aws_lambda_function" "campaign_scheduler" {
   environment {
     variables = {
       CAMPAIGNS_TABLE       = aws_dynamodb_table.campaigns.name
-      EMAIL_SENDER_FUNCTION = data.aws_lambda_function.email_sender.function_name
+      EMAIL_SENDER_FUNCTION = aws_lambda_function.legacy["email-sender"].function_name
       STATUS_INDEX          = "status-index"
       # Campaigns saved before startAt existed: their local startTime is IST.
       DEFAULT_UTC_OFFSET_MINUTES = "330"
