@@ -143,7 +143,7 @@ const RequestsAndApprovals = ({
   const navTabs = [
     {
       id: 'queue',
-      title: 'Approval Queue',
+      title: isCampaignCreator ? 'Request Queue' : 'Approval Queue',
       subtitle: isCampaignCreator
         ? 'Learning paths submitted and awaiting manager review'
         : "Learning paths submitted that haven't been reviewed yet",
