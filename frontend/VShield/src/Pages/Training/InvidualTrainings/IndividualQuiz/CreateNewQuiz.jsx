@@ -611,14 +611,14 @@ export const CreateNewQuiz = ({
               isDark ? "bg-[#15161A] border-white/10" : "bg-[#F8FAFC] border-slate-200"
             }`}>
               <div className="flex flex-col">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+                <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                   Quiz Title <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                 </label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className={`w-full h-10 px-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] transition-all shadow-2xs ${
+                  className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] transition-all shadow-2xs ${
                     isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
                   }`}
                   placeholder="e.g., Domain Analysis & Phishing Clues"
@@ -626,14 +626,14 @@ export const CreateNewQuiz = ({
               </div>
 
               <div className="flex flex-col">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+                <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                   Description
                 </label>
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={3}
-                  className={`w-full p-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] resize-none transition-all shadow-2xs ${
+                  className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] resize-none transition-all shadow-2xs ${
                     isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
                   }`}
                   placeholder="Assess employee mastery on threat signals and reporting procedures..."
@@ -798,7 +798,7 @@ export const CreateNewQuiz = ({
 
               <div className="flex flex-col">
                 <div className="flex justify-between items-center mb-2 text-left">
-                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  <label className="text-[12.5px] font-bold text-slate-900 dark:text-white leading-none">
                     Passing Score Threshold <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>:{" "}
                     {threshold >= 5 ? (
                       <span className="text-[#0D9B77] font-extrabold">{threshold}%</span>

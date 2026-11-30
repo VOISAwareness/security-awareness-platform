@@ -94,14 +94,14 @@ export const CreateNewCertificates = ({
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+              <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                 Certificate Name <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
               </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className={`w-full h-10 px-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all shadow-2xs ${
+                className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all shadow-2xs ${
                   isDark
                     ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500"
                     : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
@@ -111,14 +111,14 @@ export const CreateNewCertificates = ({
             </div>
 
             <div className="flex flex-col">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+              <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                 Description
               </label>
               <input
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className={`w-full h-10 px-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all shadow-2xs ${
+                className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all shadow-2xs ${
                   isDark
                     ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500"
                     : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"

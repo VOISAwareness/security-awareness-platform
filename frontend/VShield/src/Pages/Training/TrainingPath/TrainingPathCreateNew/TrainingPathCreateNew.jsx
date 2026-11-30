@@ -326,27 +326,27 @@ export const CreateNewTrainingPath = ({
               isDark ? "bg-[#15161A] border-white/10" : "bg-[#F8FAFC] border-slate-200"
             }`}>
               <div className="flex flex-col">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+                <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                   {isAlwaysAvailable ? "Course Name" : "Learning Path Name"} <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                 </label>
                 <input
                   type="text"
                   value={pathName}
                   onChange={(e) => setPathName(e.target.value)}
-                  className={`w-full h-10 px-3.5 rounded-xl text-xs font-medium focus:outline-none focus:border-[#E60000] focus:ring-1 focus:ring-[#E60000] border transition-all ${bgInput}`}
+                  className={`w-full h-7 px-2.5 rounded-xl text-xs font-medium focus:outline-none focus:border-[#E60000] focus:ring-1 focus:ring-[#E60000] border transition-all ${bgInput}`}
                   placeholder={isAlwaysAvailable ? "e.g., Executive Cybersecurity Fundamentals" : "e.g., Advanced Multi-Factor & Credential Security"}
                 />
               </div>
 
               <div className="flex flex-col mt-1.5">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+                <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                   Description
                 </label>
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={4}
-                  className={`w-full p-3.5 rounded-xl text-xs font-medium focus:outline-none focus:border-[#E60000] focus:ring-1 focus:ring-[#E60000] resize-none border transition-all ${bgInput}`}
+                  className={`w-full p-2.5 rounded-xl text-xs font-medium focus:outline-none focus:border-[#E60000] focus:ring-1 focus:ring-[#E60000] resize-none border transition-all ${bgInput}`}
                   placeholder={isAlwaysAvailable ? "Enter course purpose and target objectives..." : "Enter path purpose and target objectives..."}
                 />
               </div>

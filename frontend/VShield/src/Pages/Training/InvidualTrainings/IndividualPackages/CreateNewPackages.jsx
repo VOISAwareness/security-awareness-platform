@@ -138,14 +138,14 @@ export const CreateNewPackages = ({
           isDark ? "bg-[#15161A] border-white/10" : "bg-[#F8FAFC] border-slate-200"
         }`}>
           <div className="flex flex-col">
-            <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+            <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
               Package Title <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className={`w-full h-10 px-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all shadow-2xs ${
+              className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all shadow-2xs ${
                 isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="e.g., Simulated Electric Vehicle Compliance Sandbox"
@@ -153,14 +153,14 @@ export const CreateNewPackages = ({
           </div>
 
           <div className="flex flex-col mt-1.5">
-            <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+            <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
               Description
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
-              className={`w-full p-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 resize-none transition-all shadow-2xs ${
+              className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 resize-none transition-all shadow-2xs ${
                 isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="Provide a comprehensive summary of what the compiled sandbox program evaluates..."
@@ -169,13 +169,13 @@ export const CreateNewPackages = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-1.5">
             <div className="flex flex-col">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+              <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                 Target Audience
               </label>
               <select
                 value={targetAudience}
                 onChange={(e) => setTargetAudience(e.target.value)}
-                className={`w-full h-10 px-3 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 cursor-pointer transition-all shadow-2xs ${
+                className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 cursor-pointer transition-all shadow-2xs ${
                   isDark
                     ? "border-white/10 bg-[#0B1121] text-white [&>option]:bg-slate-900 [&>option]:text-white"
                     : "border-slate-200 bg-white text-slate-900 [&>option]:bg-white [&>option]:text-slate-800"
@@ -189,13 +189,13 @@ export const CreateNewPackages = ({
             </div>
 
             <div className="flex flex-col">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+              <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                 Difficulty Level
               </label>
               <select
                 value={difficulty}
                 onChange={(e) => setDifficulty(e.target.value)}
-                className={`w-full h-10 px-3 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 cursor-pointer transition-all shadow-2xs ${
+                className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 cursor-pointer transition-all shadow-2xs ${
                   isDark
                     ? "border-white/10 bg-[#0B1121] text-white [&>option]:bg-slate-900 [&>option]:text-white"
                     : "border-slate-200 bg-white text-slate-900 [&>option]:bg-white [&>option]:text-slate-800"
@@ -208,7 +208,7 @@ export const CreateNewPackages = ({
             </div>
 
             <div className="flex flex-col">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+              <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                 Est. Duration: {duration}m
               </label>
               <input
@@ -227,7 +227,7 @@ export const CreateNewPackages = ({
         <div className={`p-5 rounded-2xl border flex flex-col gap-4 ${
           isDark ? "bg-[#15161A] border-white/10" : "bg-[#F8FAFC] border-slate-200"
         }`}>
-          <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+          <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
             Zip Package File <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
           </label>
 
@@ -439,14 +439,14 @@ export const ZipUploader = ({
           isDark ? "bg-[#15161A] border-white/10" : "bg-[#F8FAFC] border-slate-200"
         }`}>
           <div className="flex flex-col">
-            <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+            <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
               Package Name <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className={`w-full h-10 px-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all shadow-2xs ${
+              className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all shadow-2xs ${
                 isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="e.g., HTML5 Interactive Spear Phishing Room"
@@ -454,14 +454,14 @@ export const ZipUploader = ({
           </div>
 
           <div className="flex flex-col mt-1.5">
-            <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+            <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
               Description
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
-              className={`w-full p-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 resize-none transition-all shadow-2xs ${
+              className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 resize-none transition-all shadow-2xs ${
                 isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="Describe standalone package objectives..."
@@ -470,7 +470,7 @@ export const ZipUploader = ({
 
           {/* Upload drag dropzone */}
           <div className="flex flex-col mt-1.5">
-            <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+            <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
               Zip Package File <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
             </label>
             <div
