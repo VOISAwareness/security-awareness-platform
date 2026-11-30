@@ -14,12 +14,13 @@ import re
 import time
 import uuid
 import zlib
+from base64 import urlsafe_b64decode, urlsafe_b64encode
 from datetime import UTC, datetime
 from html import escape as html_escape
 from urllib.parse import quote, unquote, urlsplit
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
@@ -1226,10 +1227,15 @@ def board_totals():
 # only the columns the app uses (the rest, e.g. managerEmail, jobTitle and the
 # old seed stats, never leave the server). Nothing in the app writes the
 # table, so five minutes stale is the same as CloudFront's shared copy.
-#   GET /users             -> everyone, USER_FIELDS
+#   GET /users             -> everyone, USER_FIELDS (at most USERS_UNPAGED_MAX:
+#                             the screens move to the paged form below)
 #   GET /users?role=<role> -> who can sign in with a role (the login picker:
 #                             their own role, or everyone for Regular User),
 #                             LOGIN_FIELDS only, active people only
+#   GET /users?limit=N[&q=text][&role=<role>][&next=token]
+#                          -> one page of the directory, A to Z by name
+#                             (directory_page)
+#   POST /users/lookup     -> the people with these emails (lookup_people)
 USER_FIELDS = ("UserID", "UserName", "UserEMailID", "Department", "Country", "role", "active", "HookRate%", "ReportRate%")
 LOGIN_FIELDS = ("UserID", "UserName", "UserEMailID", "Department", "Country", "role")
 EVERYONE_ROLE = "Regular User"
@@ -1256,6 +1262,121 @@ def users_view(rows, role=None):
         for u in rows
         if u.get("active") is not False and (role == EVERYONE_ROLE or u.get("role") == role)
     ]
+
+
+# --- the paged directory ----------------------------------------------------
+# The users table's directory-index (infra/terraform/tables.tf) lists everyone
+# A to Z: directory = "ALL" on every row, nameKey = lower-case name + "#" +
+# UserID, searchText = lower-case name, email and department. A request reads
+# at most DIRECTORY_READ_PAGES index pages (each up to 1 MB), so a search that
+# matches few people still answers quickly: it returns what it found so far
+# and a `next` token to carry on from there.
+DIRECTORY_INDEX = "directory-index"
+DIRECTORY_KEY = "ALL"
+DIRECTORY_DEFAULT_LIMIT = 50
+DIRECTORY_MAX_LIMIT = 200
+DIRECTORY_READ_PAGES = 4
+DIRECTORY_MAX_QUERY = 100
+USERS_UNPAGED_MAX = 5000
+LOOKUP_MAX = 200
+DIRECTORY_ONLY = ("directory", "nameKey", "searchText")
+
+
+def directory_limit(raw):
+    if raw in (None, ""):
+        return DIRECTORY_DEFAULT_LIMIT
+    try:
+        n = int(str(raw))
+    except ValueError:
+        raise ValueError("limit must be a whole number") from None
+    if not 1 <= n <= DIRECTORY_MAX_LIMIT:
+        raise ValueError(f"limit must be between 1 and {DIRECTORY_MAX_LIMIT}")
+    return n
+
+
+def encode_page_token(row):
+    """The token for the page after `row` (its directory-index key, nothing else)."""
+    raw = json.dumps({"n": str(row["nameKey"]), "u": str(row["UserID"])}, separators=(",", ":"))
+    return urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def decode_page_token(token):
+    """ExclusiveStartKey from a `next` token; ValueError if it is not one of ours."""
+    if not token:
+        return None
+    try:
+        text = str(token)
+        data = json.loads(urlsafe_b64decode(text + "=" * (-len(text) % 4)).decode())
+        name_key, user_id = data["n"], data["u"]
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        raise ValueError("next is not a valid page token") from None
+    if not (isinstance(name_key, str) and isinstance(user_id, str)) or not name_key or not user_id \
+            or len(name_key) > 512 or len(user_id) > 128:
+        raise ValueError("next is not a valid page token")
+    return {"directory": DIRECTORY_KEY, "nameKey": name_key, "UserID": user_id}
+
+
+def directory_row(row, role=None):
+    """A directory row as the screens read it: login fields for the picker."""
+    fields = LOGIN_FIELDS if role else USER_FIELDS
+    return {k: row[k] for k in fields if k in row}
+
+
+def directory_page(limit=None, next_token=None, q=None, role=None):
+    """One page of the directory, A to Z by name: {"items", "next"}.
+
+    `q` matches anywhere in a person's name, email or department (case
+    ignored). `role` is the login picker's: active people with that role, or
+    everyone active for Regular User. `next` is None after the last page."""
+    n = directory_limit(limit)
+    start = decode_page_token(next_token)
+    needle = " ".join(str(q or "").lower().split())[:DIRECTORY_MAX_QUERY]
+    filters = []
+    if needle:
+        filters.append(Attr("searchText").contains(needle))
+    if role:
+        filters.append(Attr("active").not_exists() | Attr("active").ne(False))
+        if role != EVERYONE_ROLE:
+            filters.append(Attr("role").eq(role))
+    kwargs = {"IndexName": DIRECTORY_INDEX, "KeyConditionExpression": Key("directory").eq(DIRECTORY_KEY)}
+    if filters:
+        expr = filters[0]
+        for f in filters[1:]:
+            expr = expr & f
+        kwargs["FilterExpression"] = expr
+    found, last = [], start
+    for _ in range(DIRECTORY_READ_PAGES):
+        if last:
+            kwargs["ExclusiveStartKey"] = last
+        resp = table("users").query(**kwargs)
+        for row in resp.get("Items", []):
+            found.append(row)
+            if len(found) == n:
+                # stopped inside the page: carry on right after this person
+                return {"items": [directory_row(r, role) for r in found], "next": encode_page_token(row)}
+        last = resp.get("LastEvaluatedKey")
+        if not last:
+            return {"items": [directory_row(r, role) for r in found], "next": None}
+    # read budget spent: what was found, and where the next request carries on
+    return {"items": [directory_row(r, role) for r in found], "next": encode_page_token(last)}
+
+
+def lookup_people(emails):
+    """The people with these emails (case ignored), USER_FIELDS; unknown emails
+    are left out. ValueError for more than LOOKUP_MAX at once."""
+    if not isinstance(emails, list):
+        raise ValueError("emails must be a list")
+    wanted = list(dict.fromkeys(e for e in (parse_identity(x) for x in emails) if e and len(e) <= 320))
+    if len(wanted) > LOOKUP_MAX:
+        raise ValueError(f"at most {LOOKUP_MAX} emails at a time")
+    found = []
+    for email in wanted:
+        rows = table("users").query(
+            IndexName="email-index", KeyConditionExpression=Key("UserEMailID").eq(email), Limit=1,
+        ).get("Items", [])
+        if rows:
+            found.append({k: rows[0][k] for k in USER_FIELDS if k in rows[0]})
+    return found
 
 
 def people_by_email():
@@ -3463,9 +3584,27 @@ def handle(event, context):
             return ok(items, count=len(items))
 
         if route == "GET /users":
-            role = str((event.get("queryStringParameters") or {}).get("role") or "").strip()
+            qs = event.get("queryStringParameters") or {}
+            role = str(qs.get("role") or "").strip()
+            if any(k in qs for k in ("limit", "next", "q")):
+                try:
+                    page = directory_page(qs.get("limit"), qs.get("next"), qs.get("q"), role)
+                except ValueError as e:
+                    return err(400, str(e))
+                return ok(page["items"], count=len(page["items"]), next=page["next"])
             items = users_view(user_rows(), role)
-            return ok(items, count=len(items))
+            # the whole directory, as before, but never past Lambda's 6 MB
+            # response: the screens read pages (limit=) instead
+            return ok(items[:USERS_UNPAGED_MAX], count=min(len(items), USERS_UNPAGED_MAX),
+                      truncated=len(items) > USERS_UNPAGED_MAX)
+
+        if route == "POST /users/lookup":
+            try:
+                found = lookup_people(parse_body(event).get("emails"))
+            except ValueError as e:
+                return err(400, str(e))
+            log(context, "Users looked up", found=len(found))
+            return ok(found, count=len(found))
 
         if route in LIST_ROUTES:
             items = scan_all(LIST_ROUTES[route])
