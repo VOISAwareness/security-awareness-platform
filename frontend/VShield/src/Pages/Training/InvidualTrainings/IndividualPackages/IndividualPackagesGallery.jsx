@@ -109,7 +109,6 @@ export const IndividualPackagesGallery = ({
 
   return (
     <TrainingGalleryPanel
-      isDark={isDark}
       count={displayPackages.length}
       title="Training Packages"
       counterColor="#F59E0B"

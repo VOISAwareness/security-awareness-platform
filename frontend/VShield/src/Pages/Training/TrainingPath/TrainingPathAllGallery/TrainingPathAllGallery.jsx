@@ -67,7 +67,6 @@ export const AllTrainingPathGallery = ({
 
   return (
     <TrainingGalleryPanel
-      isDark={isDark}
       count={displayPaths.length}
       title={isCourseTab ? "Courses" : "Training Paths"}
       counterColor={isCourseTab ? "#8ED973" : "#818CF8"}

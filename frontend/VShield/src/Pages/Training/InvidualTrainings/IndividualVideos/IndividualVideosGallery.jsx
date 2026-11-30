@@ -61,7 +61,6 @@ export const IndividualVideosGallery = ({
 
   return (
     <TrainingGalleryPanel
-      isDark={isDark}
       count={displayVideos.length}
       title="Video Modules"
       counterColor="#EF4444"

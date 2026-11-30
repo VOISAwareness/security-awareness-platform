@@ -61,7 +61,6 @@ export const IndividualQuizGallery = ({
 
   return (
     <TrainingGalleryPanel
-      isDark={isDark}
       count={displayQuizzes.length}
       title="Assessments"
       counterColor="#16A34A"

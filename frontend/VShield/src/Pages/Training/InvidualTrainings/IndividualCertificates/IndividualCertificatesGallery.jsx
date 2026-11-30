@@ -61,7 +61,6 @@ export const IndividualCertificatesGallery = ({
 
   return (
     <TrainingGalleryPanel
-      isDark={isDark}
       count={displayCertificates.length}
       title="Certificates"
       counterColor="#8B5CF6"

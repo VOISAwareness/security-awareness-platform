@@ -22,7 +22,7 @@ export const TrainingGalleryHeader = ({
   actionButton = null,
 }) => {
   return (
-    <div className="w-full flex items-center justify-between flex-shrink-0 relative z-30 select-none">
+    <div className="flex items-center justify-between pb-3.5 mb-2 flex-shrink-0 relative z-30 select-none">
       {/* Left Side: Dynamic Big Counter + Category Headline */}
       <div className="flex items-center gap-4 text-left">
         <span
