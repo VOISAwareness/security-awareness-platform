@@ -3,8 +3,8 @@ import { useTraining } from "../../TrainingContext";
 
 // Constants matching UserDLsLandingPage L-shaped bento cards
 export const VarTopCardHeight = 220; // in px
-export const VarCapsuleWidth = 105;  // in px (was 150, 30% smaller)
-export const VarCapsuleHeight = 77;  // in px (was 110, same ratio to the width)
+export const VarCapsuleWidth = 116;  // in px (was 150; 77% of it)
+export const VarCapsuleHeight = 85;  // in px (was 110; same ratio to the width)
 export const VarCutoutGap = 8;       // in px
 export const VarFilletSize = 16;     // in px
 export const VarOverallRoundednessScale = 0.6;
@@ -35,7 +35,7 @@ export const HubClayCard = ({
   // design, and roomier on a wide screen, so the card is not mostly empty.
   // Roomier than the first design so the heading and its 3–4 line
   // description fit in the arm beside it.
-  const capW = `clamp(${VarCapsuleWidth + 8}px, 19cqw, 161px)`;
+  const capW = `clamp(${VarCapsuleWidth + 8}px, 20.9cqw, 177px)`;
   // The capsule (and the arm beside it) also grows with the card's height,
   // towards the bottom row, but no taller than 0.85 of its width, so it stays a tile.
   const bottomRow = "calc(var(--hub-pad) * 2 + clamp(20px, 3.2cqw, 26px))";
@@ -85,17 +85,17 @@ export const HubClayCard = ({
       >
         {/* Title at top, description pinned at bottom via justify-between h-full */}
         <div className="z-10 leading-tight flex flex-col justify-between h-full">
-          <h3 className="text-[clamp(10px,1.55cqw,11px)] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-[1.2]">
+          <h3 className="text-[clamp(11px,1.7cqw,12px)] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-[1.2]">
             {squareTitle}
           </h3>
-          <p className="text-[clamp(7.5px,0.95cqw,8.5px)] font-medium text-slate-700 dark:text-slate-300 leading-snug max-w-[62%] [text-wrap:balance] line-clamp-2">
+          <p className="text-[clamp(8px,1.05cqw,9.5px)] font-medium text-slate-700 dark:text-slate-300 leading-snug max-w-[62%] [text-wrap:balance] line-clamp-2">
             {squareSubtitle}
           </p>
         </div>
 
         {/* Cropped Illustration Asset Attached to Corner */}
         {squareImage && (
-          <div className="absolute -bottom-2 -right-1 w-[clamp(45px,7.7cqw,73px)] aspect-square pointer-events-none select-none z-0">
+          <div className="absolute -bottom-2 -right-1 w-[clamp(50px,8.5cqw,80px)] aspect-square pointer-events-none select-none z-0">
             <img
               src={squareImage}
               alt={typeof squareTitle === "string" ? squareTitle : "card icon"}
