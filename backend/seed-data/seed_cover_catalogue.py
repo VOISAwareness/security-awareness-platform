@@ -165,7 +165,8 @@ def main(argv=None):
 
     print(f"{len(entries)} covers from {source}, artwork {args.image.name} ({args.image.stat().st_size:,} bytes)")
     print(f"  {entries[0]['CoverImageID']} … {entries[-1]['CoverImageID']} -> s3://{BUCKET}/{PREFIX}")
-    print(f"  1 upload + {len(entries) - 1} server-side copies + index.json")
+    copies = len(entries) - 1
+    print(f"  1 upload + {copies} server-side cop{'y' if copies == 1 else 'ies'} + index.json")
 
     if args.stage_dir:
         print(f"staged to {stage(entries, args.image, args.stage_dir)}")
