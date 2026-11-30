@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
-import TrainingGalleryHeader from "../../components/shared/TrainingGalleryHeader";
+import TrainingGalleryPanel from "../../components/shared/TrainingGalleryPanel";
 import { useTraining } from "../../TrainingContext";
 import { packageState } from "@/services/trainingPackages";
 
@@ -108,20 +108,18 @@ export const IndividualPackagesGallery = ({
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full">
-      <TrainingGalleryHeader
-        count={displayPackages.length}
-        title="Training Packages"
-        counterColor="#F59E0B"
-        search={search}
-        setSearch={setSearch}
-        searchPlaceholder="Search by Package ID or Package Name"
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        actionButton={actionButton}
-      />
-
-      <div className="flex-1 overflow-y-auto pr-1 pb-12 custom-light-scrollbar">
+    <TrainingGalleryPanel
+      isDark={isDark}
+      count={displayPackages.length}
+      title="Training Packages"
+      counterColor="#F59E0B"
+      search={search}
+      setSearch={setSearch}
+      searchPlaceholder="Search by Package ID or Package Name"
+      sortBy={sortBy}
+      setSortBy={setSortBy}
+      actionButton={actionButton}
+    >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start content-start">
           {displayPackages.map((pkg) => (
             <div
@@ -197,8 +195,7 @@ export const IndividualPackagesGallery = ({
             </div>
           </button>
         </div>
-      </div>
-    </div>
+    </TrainingGalleryPanel>
   );
 };
 

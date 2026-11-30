@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { TrainingVideoCard } from "../../components/cards/TrainingVideoCard";
-import TrainingGalleryHeader from "../../components/shared/TrainingGalleryHeader";
+import TrainingGalleryPanel from "../../components/shared/TrainingGalleryPanel";
 
 export const IndividualVideosGallery = ({
   videos,
@@ -60,20 +60,18 @@ export const IndividualVideosGallery = ({
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full">
-      <TrainingGalleryHeader
-        count={displayVideos.length}
-        title="Video Modules"
-        counterColor="#EF4444"
-        search={search}
-        setSearch={setSearch}
-        searchPlaceholder="Search by Video ID or Video Name"
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        actionButton={actionButton}
-      />
-
-      <div className="flex-1 overflow-y-auto pr-1 pb-12 custom-light-scrollbar">
+    <TrainingGalleryPanel
+      isDark={isDark}
+      count={displayVideos.length}
+      title="Video Modules"
+      counterColor="#EF4444"
+      search={search}
+      setSearch={setSearch}
+      searchPlaceholder="Search by Video ID or Video Name"
+      sortBy={sortBy}
+      setSortBy={setSortBy}
+      actionButton={actionButton}
+    >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start content-start">
           {displayVideos.map((vid) => (
             <TrainingVideoCard
@@ -100,8 +98,7 @@ export const IndividualVideosGallery = ({
             </div>
           </button>
         </div>
-      </div>
-    </div>
+    </TrainingGalleryPanel>
   );
 };
 

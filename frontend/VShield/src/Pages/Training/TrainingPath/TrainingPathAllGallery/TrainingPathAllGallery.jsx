@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { TrainingPathCard } from "../../components/cards/TrainingPathCard";
-import TrainingGalleryHeader from "../../components/shared/TrainingGalleryHeader";
+import TrainingGalleryPanel from "../../components/shared/TrainingGalleryPanel";
 
 export const AllTrainingPathGallery = ({
   paths,
@@ -66,20 +66,18 @@ export const AllTrainingPathGallery = ({
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full">
-      <TrainingGalleryHeader
-        count={displayPaths.length}
-        title={isCourseTab ? "Courses" : "Training Paths"}
-        counterColor={isCourseTab ? "#8ED973" : "#818CF8"}
-        search={search}
-        setSearch={setSearch}
-        searchPlaceholder={isCourseTab ? "Search by Course ID or Course Name" : "Search by Path ID or Path Name"}
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        actionButton={actionButton}
-      />
-
-      <div className="flex-1 overflow-y-auto px-4 sm:px-5 pt-3 pb-24 overflow-x-visible custom-light-scrollbar">
+    <TrainingGalleryPanel
+      isDark={isDark}
+      count={displayPaths.length}
+      title={isCourseTab ? "Courses" : "Training Paths"}
+      counterColor={isCourseTab ? "#8ED973" : "#818CF8"}
+      search={search}
+      setSearch={setSearch}
+      searchPlaceholder={isCourseTab ? "Search by Course ID or Course Name" : "Search by Path ID or Path Name"}
+      sortBy={sortBy}
+      setSortBy={setSortBy}
+      actionButton={actionButton}
+    >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-x-6 gap-y-6 items-start content-start">
           {displayPaths.map((path) => (
             <TrainingPathCard
@@ -116,8 +114,7 @@ export const AllTrainingPathGallery = ({
             </div>
           </button>
         </div>
-      </div>
-    </div>
+    </TrainingGalleryPanel>
   );
 };
 

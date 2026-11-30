@@ -38,12 +38,12 @@ export const TrainingGalleryHeader = ({
   }, [showSortDropdown]);
 
   return (
-    <div className="flex items-center justify-between pb-3.5 mb-2 flex-shrink-0 relative z-30 select-none">
+    <div className="w-full flex items-center justify-between flex-shrink-0 relative z-30 select-none">
       {/* Left Side: Dynamic Big Counter + Category Headline */}
       <div className="flex items-center gap-4 text-left">
         <span
           style={{ color: counterColor }}
-          className="text-5xl font-black leading-none tracking-tight font-voda font-bold"
+          className="text-5xl leading-none tracking-tight font-voda font-bold"
         >
           {String(count).padStart(2, "0")}
         </span>

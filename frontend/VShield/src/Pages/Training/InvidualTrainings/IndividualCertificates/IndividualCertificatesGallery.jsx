@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { TrainingCertificateCard } from "../../components/cards/TrainingCertificateCard";
-import TrainingGalleryHeader from "../../components/shared/TrainingGalleryHeader";
+import TrainingGalleryPanel from "../../components/shared/TrainingGalleryPanel";
 
 export const IndividualCertificatesGallery = ({
   certificates,
@@ -60,20 +60,18 @@ export const IndividualCertificatesGallery = ({
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full">
-      <TrainingGalleryHeader
-        count={displayCertificates.length}
-        title="Certificates"
-        counterColor="#8B5CF6"
-        search={search}
-        setSearch={setSearch}
-        searchPlaceholder="Search by Certificate ID or Name"
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        actionButton={actionButton}
-      />
-
-      <div className="flex-1 overflow-y-auto pr-1 pb-12 custom-light-scrollbar">
+    <TrainingGalleryPanel
+      isDark={isDark}
+      count={displayCertificates.length}
+      title="Certificates"
+      counterColor="#8B5CF6"
+      search={search}
+      setSearch={setSearch}
+      searchPlaceholder="Search by Certificate ID or Name"
+      sortBy={sortBy}
+      setSortBy={setSortBy}
+      actionButton={actionButton}
+    >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start content-start">
           {displayCertificates.map((cert) => (
             <TrainingCertificateCard
@@ -100,8 +98,7 @@ export const IndividualCertificatesGallery = ({
             </div>
           </button>
         </div>
-      </div>
-    </div>
+    </TrainingGalleryPanel>
   );
 };
 

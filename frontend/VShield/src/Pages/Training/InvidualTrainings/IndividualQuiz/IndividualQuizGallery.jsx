@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { TrainingQuizCard } from "../../components/cards/TrainingQuizCard";
-import TrainingGalleryHeader from "../../components/shared/TrainingGalleryHeader";
+import TrainingGalleryPanel from "../../components/shared/TrainingGalleryPanel";
 
 export const IndividualQuizGallery = ({
   quizzes,
@@ -60,20 +60,18 @@ export const IndividualQuizGallery = ({
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full">
-      <TrainingGalleryHeader
-        count={displayQuizzes.length}
-        title="Assessments"
-        counterColor="#16A34A"
-        search={search}
-        setSearch={setSearch}
-        searchPlaceholder="Search by Quiz ID or Quiz Name"
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        actionButton={actionButton}
-      />
-
-      <div className="flex-1 overflow-y-auto pr-1 pb-12 custom-light-scrollbar">
+    <TrainingGalleryPanel
+      isDark={isDark}
+      count={displayQuizzes.length}
+      title="Assessments"
+      counterColor="#16A34A"
+      search={search}
+      setSearch={setSearch}
+      searchPlaceholder="Search by Quiz ID or Quiz Name"
+      sortBy={sortBy}
+      setSortBy={setSortBy}
+      actionButton={actionButton}
+    >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start content-start">
           {displayQuizzes.map((qz) => (
             <TrainingQuizCard
@@ -100,8 +98,7 @@ export const IndividualQuizGallery = ({
             </div>
           </button>
         </div>
-      </div>
-    </div>
+    </TrainingGalleryPanel>
   );
 };
 
