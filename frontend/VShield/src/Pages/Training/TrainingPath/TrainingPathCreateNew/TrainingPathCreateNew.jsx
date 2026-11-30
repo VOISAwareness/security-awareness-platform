@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   X,
   Play,
@@ -24,6 +24,10 @@ import { TrainingVideoCard } from "../../components/cards/TrainingVideoCard";
 import { TrainingQuizCard } from "../../components/cards/TrainingQuizCard";
 import { TrainingCertificateCard } from "../../components/cards/TrainingCertificateCard";
 import { nowInAppZone } from '../../../../shared/dateTime';
+import CoverImageCatalogueModal from "../../../CoverImageCatalogue/CoverImageCatalogueModal";
+import CoverImageDropzone from "../../../CoverImageCatalogue/CoverImageDropzone";
+import { coverImageUrl, useCovers } from "../../../../services/coverCatalogue";
+import { catalogueCoverName } from "../../../../services/scenarioMapper";
 
 export const CreateNewTrainingPath = ({
   videos,
@@ -67,6 +71,39 @@ export const CreateNewTrainingPath = ({
     editingPath?.attachedZipID || ""
   );
 
+  // Step 4, Attach Cover Image. The cover is a catalogue file name
+  // (CovImg-001.png), the same value scenarios and announcements store, and
+  // the same picker chooses it (docs/database.md section 1.27).
+  const [coverImage, setCoverImage] = useState(
+    editingPath ? editingPath["Thumbnail(CoverImage)"] || "" : ""
+  );
+  const [coverImageName, setCoverImageName] = useState("");
+  const [isCoverCatalogueOpen, setIsCoverCatalogueOpen] = useState(false);
+
+  // So coverImageUrl() can resolve the chosen cover for the preview.
+  const covers = useCovers();
+
+  // What to call the chosen cover. Picking one gives its name straight away;
+  // reopening a saved path has only the stored file name until the catalogue
+  // arrives, and falls back to that if it is not in the catalogue at all.
+  const coverTitle = useMemo(() => {
+    if (coverImageName) return coverImageName;
+    if (!coverImage) return "";
+    const match = covers.find((cover) => catalogueCoverName(cover.image) === coverImage);
+    return match?.title || coverImage;
+  }, [coverImageName, coverImage, covers]);
+
+  const handleCoverSelect = (cover) => {
+    setCoverImage(catalogueCoverName(cover.image));
+    setCoverImageName(cover.title || "");
+    setIsCoverCatalogueOpen(false);
+  };
+
+  const handleRedoCoverImage = () => {
+    setCoverImage("");
+    setCoverImageName("");
+  };
+
   // Nested upload modal triggers
   const [showVideoUpload, setShowVideoUpload] = useState(false);
   const [showQuizCreate, setShowQuizCreate] = useState(false);
@@ -106,7 +143,10 @@ export const CreateNewTrainingPath = ({
     const newPath = {
       TrainingPathID: editingPath ? editingPath.TrainingPathID : `TP-${Math.floor(10000 + Math.random() * 90000)}`,
       TrainingPathName: pathName,
-      "Thumbnail(CoverImage)": editingPath ? editingPath["Thumbnail(CoverImage)"] : `CovImg-00${Math.floor(1 + Math.random() * 5)}.png`,
+      // Chosen in step 4. Was a random one of the five covers bundled in the
+      // app, which is why two paths could share a cover and none matched what
+      // the author expected.
+      "Thumbnail(CoverImage)": coverImage || (editingPath ? editingPath["Thumbnail(CoverImage)"] : ""),
       Description: description || "Custom constructed remediation training program.",
       CreatedOn: editingPath ? editingPath.CreatedOn : nowInAppZone().toLocaleDateString("en-GB", {
         day: "2-digit",
@@ -256,7 +296,8 @@ export const CreateNewTrainingPath = ({
               { id: 1, step: 1, titleLine1: "Describe", titleLine2: isAlwaysAvailable ? "Course" : "Path" },
               { id: 2, step: 2, titleLine1: "Select", titleLine2: "Type" },
               { id: 3, step: 3, titleLine1: "Select", titleLine2: "Assets" },
-              { id: 4, step: 4, titleLine1: "Review &", titleLine2: "Publish" }
+              { id: 4, step: 4, titleLine1: "Attach", titleLine2: "Cover Image" },
+              { id: 5, step: 5, titleLine1: "Review &", titleLine2: "Publish" }
             ].map((s) => {
               const isCompleted = s.step < step;
               const isCurrent = s.step === step;
@@ -656,7 +697,60 @@ export const CreateNewTrainingPath = ({
             </div>
           )}
 
+          {/* ── STEP 4: ATTACH COVER IMAGE ──
+              The same catalogue the scenario editor uses (section 1.27): the
+              covers are stock artwork served from CloudFront, and the picker
+              is the same component, so both screens behave identically. */}
           {step === 4 && (
+            <div className="flex flex-col gap-5 text-left">
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-900 dark:text-white font-voda">
+                Attach a cover image
+              </h3>
+
+              <div className={`p-5 rounded-2xl border flex flex-col gap-4 ${
+                isDark ? "bg-[#15161A] border-white/10" : "bg-[#F8FAFC] border-slate-200"
+              }`}>
+                {coverImage ? (
+                  <div className="flex flex-col gap-3">
+                    <div className={`w-full rounded-xl border overflow-hidden ${
+                      isDark ? "border-white/10 bg-[#18191f]" : "border-slate-200 bg-white"
+                    }`}>
+                      <img
+                        src={coverImageUrl(coverImage)}
+                        alt={coverTitle}
+                        className="w-full h-[150px] object-contain p-2"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300 truncate">
+                        {coverTitle}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRedoCoverImage}
+                        className="px-3 h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase transition-all cursor-pointer shadow-xs flex items-center justify-center flex-shrink-0"
+                      >
+                        CHANGE
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <CoverImageDropzone
+                    onClick={() => setIsCoverCatalogueOpen(true)}
+                    isDark={isDark}
+                  />
+                )}
+
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  This cover is what the {isAlwaysAvailable ? "course" : "learning path"} shows on its card.
+                  {" "}Covers come only from the catalogue; there is no upload from your computer.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {step === 5 && (
             <div className="flex flex-col gap-5">
               <div className={`p-5 rounded-2xl border ${
                 isDark ? "border-white/10 bg-[#15161A]" : "border-slate-200 bg-[#F8FAFC]"
@@ -772,7 +866,7 @@ export const CreateNewTrainingPath = ({
               BACK
             </button>
 
-            {step < 4 ? (
+            {step < 5 ? (
               <button
                 type="button"
                 onClick={() => setStep(step + 1)}
@@ -792,6 +886,15 @@ export const CreateNewTrainingPath = ({
             )}
           </div>
         </div>
+
+        {/* The cover catalogue, opened from step 4. Same picker the scenario
+            editor uses. */}
+        <CoverImageCatalogueModal
+          isOpen={isCoverCatalogueOpen}
+          onClose={() => setIsCoverCatalogueOpen(false)}
+          onSelect={handleCoverSelect}
+          selectedId={coverImage ? coverImage.replace(/\.png$/i, "") : null}
+        />
 
       </div>
     );
