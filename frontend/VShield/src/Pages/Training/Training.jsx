@@ -1,6 +1,7 @@
 
 import './Training.css'
 
+import { useLocation, useNavigate } from "react-router-dom";
 import { TrainingProvider, useTraining } from "./TrainingContext";
 
 // Modularized Components
@@ -26,6 +27,8 @@ export const VarLmsPagePadding = "pt-2 sm:pt-2.5 pb-2 sm:pb-2.5 px-3 sm:px-3.5";
 export const VarLmsPageGap = "gap-2.5";
 
 function TrainingDashboardInner() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const {
     isDark,
     currentView,
@@ -97,6 +100,7 @@ function TrainingDashboardInner() {
                     else {
                       setCurrentView("hub");
                       setActiveTab("paths");
+                      if (location.pathname !== "/training") navigate("/training");
                     }
                   }}
                   className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${

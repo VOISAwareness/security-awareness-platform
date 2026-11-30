@@ -182,6 +182,7 @@ function App() {
 
             {/* Training & Learning Routes */}
             <Route path="/training" element={<Training />} />
+            <Route path="/training/:view" element={<Training />} />
             <Route path="/add-training" element={<PlaceholderPage title="Training Matrix" />} />
             <Route path="/my-training" element={<MyTraining />} />
             <Route path="/my-training/details/:trainingPathID" element={<TrainingDetails />} />
