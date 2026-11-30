@@ -3314,6 +3314,8 @@ SHARED_CACHE_SECONDS = {
     "GET /scenarios": 60,
     "GET /levels": 600,
     "GET /insights-targets": 300,
+    # Reseeded by hand, never by the app: worth keeping at the edge.
+    "GET /cover-images": 600,
 }
 
 
@@ -3372,6 +3374,74 @@ MEDIA_IMAGE_TYPES = {
 }
 MEDIA_BASE_URL = os.environ.get("MEDIA_BASE_URL", "").rstrip("/")
 
+# --- the ready-made cover catalogue (docs/database.md 1.27) ----------------
+#
+# 50 stock covers plus index.json under cover-catalogue/, curated and uploaded
+# by a maintainer (backend/seed-data/seed_cover_catalogue.py), never by the
+# app. CloudFront serves the images at /covers/<CoverImageID>.png
+# (infra/terraform/scorm_cdn.tf), so the picker loads them straight from the
+# edge with no presigning and no expiry.
+#
+# index.json is read HERE rather than by the browser: it keeps the catalogue's
+# shape under this API's envelope, and spares the picker a cross-origin fetch
+# to the distribution.
+COVER_PREFIX = "cover-catalogue/"
+COVER_INDEX_KEY = COVER_PREFIX + "index.json"
+COVER_BASE_URL = os.environ.get("COVER_BASE_URL", "").rstrip("/")
+COVER_ID_RE = re.compile(r"CovImg-[0-9]{3}")
+
+# The catalogue changes only when a maintainer reseeds it, so a warm copy
+# keeps it and answers without reading S3 again.
+_cover_catalogue = None
+
+
+def cover_entry(row):
+    """One catalogue entry plus the URL the browser loads it from, or None for
+    a row that is not one of ours. The id is checked against the same shape
+    CloudFront will serve (/covers/CovImg-NNN.png): anything else could only
+    produce a URL that 404s."""
+    if not isinstance(row, dict):
+        return None
+    cover_id = str(row.get("CoverImageID") or "").strip()
+    if not COVER_ID_RE.fullmatch(cover_id):
+        return None
+    return {
+        "CoverImageID": cover_id,
+        "CoverImageName": str(row.get("CoverImageName") or "").strip() or cover_id,
+        "CoverImageTags": str(row.get("CoverImageTags") or "").strip(),
+        "url": f"{COVER_BASE_URL}/{cover_id}.png",
+    }
+
+
+def cover_images(context):
+    """GET /cover-images: the cover catalogue, each entry carrying its URL."""
+    global _cover_catalogue
+    if not UPLOAD_BUCKET or not COVER_BASE_URL:
+        return err(503, "The cover catalogue is not configured yet")
+
+    if _cover_catalogue is None:
+        try:
+            raw = s3_client.get_object(Bucket=UPLOAD_BUCKET, Key=COVER_INDEX_KEY)["Body"].read()
+            rows = json.loads(raw)
+        except ClientError as e:
+            code = e.response.get("Error", {}).get("Code", "")
+            if code in ("NoSuchKey", "404", "NoSuchBucket"):
+                log(context, "Cover catalogue not uploaded", key=COVER_INDEX_KEY)
+                return err(503, "The cover catalogue has not been uploaded yet")
+            log(context, "Cover catalogue unreadable", code=code)
+            return err(502, "The cover catalogue could not be read")
+        except ValueError:
+            log(context, "Cover catalogue is not valid JSON", key=COVER_INDEX_KEY)
+            return err(502, "The cover catalogue could not be read")
+
+        rows = rows if isinstance(rows, list) else []
+        entries = [e for e in (cover_entry(r) for r in rows) if e]
+        log(context, "Cover catalogue loaded", kept=len(entries), rows=len(rows))
+        _cover_catalogue = entries
+
+    return ok(_cover_catalogue, count=len(_cover_catalogue))
+
+
 
 def media_image_name(file_name, content_type):
     """A safe file name for the key, ending in the type's own extension."""
@@ -3428,6 +3498,9 @@ def handle(event, context):
 
         if route in MEDIA_IMAGE_ROUTES:
             return media_images(route, event, context)
+
+        if route == "GET /cover-images":
+            return cover_images(context)
 
         if route in STANDING_ROUTES:
             return standing(route, event, context)
