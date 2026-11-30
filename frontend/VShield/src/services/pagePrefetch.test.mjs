@@ -34,6 +34,19 @@ test('queued pages load one at a time, in order, each once', async () => {
   assert.deepEqual(order, ['a', 'b']);
 });
 
+test('nothing is queued under the dev server (npm run dev)', async () => {
+  const order = [];
+  const code = { '/a': async () => order.push('a') };
+  const idle = idleWindow();
+  queuePage('/a', { code, win: idle.win, nav: {}, dev: true });
+  await idle.runAll();
+  assert.deepEqual(order, []);
+  // a hover still prepares the page there
+  preparePage('/a', { code, reads: {} });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(order, ['a']);
+});
+
 test('nothing is queued on a data-saver or 2G connection', async () => {
   const order = [];
   const code = { '/a': async () => order.push('a') };
