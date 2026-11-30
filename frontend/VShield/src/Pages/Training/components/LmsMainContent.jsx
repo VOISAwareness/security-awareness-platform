@@ -132,7 +132,7 @@ export const LmsMainContent = () => {
   const framePadding = isFormActive ? "" : "p-5 pb-2";
 
   return (
-    <div className={`flex-1 min-w-0 rounded-[8px] border flex flex-col h-full overflow-hidden ${
+    <div className={`flex-1 min-w-0 rounded-[10px] border flex flex-col h-full overflow-hidden ${
       framePadding
     } ${
       isDark ? "bg-[#0F1015] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800"
