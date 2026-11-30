@@ -103,7 +103,7 @@ export const CreateNewCertificates = ({
                 onChange={(e) => setName(e.target.value)}
                 className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all shadow-2xs ${
                   isDark
-                    ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500"
+                    ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500"
                     : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
                 }`}
                 placeholder="e.g., Cyber Security Honors"
@@ -120,7 +120,7 @@ export const CreateNewCertificates = ({
                 onChange={(e) => setDescription(e.target.value)}
                 className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all shadow-2xs ${
                   isDark
-                    ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500"
+                    ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500"
                     : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
                 }`}
                 placeholder="Certificate awarded for..."

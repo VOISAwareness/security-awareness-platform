@@ -345,7 +345,7 @@ const RequestsAndApprovals = ({
         {/* Plain reject: final popup modal, with the reason the creator will see. */}
         {rejectingPath && (
           <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#161820] text-slate-900 dark:text-white p-6 shadow-2xl border border-black/10 dark:border-white/10 flex flex-col gap-3">
+            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#181A20] text-slate-900 dark:text-white p-6 shadow-2xl border border-black/10 dark:border-white/10 flex flex-col gap-3">
               <h2 className="text-[16px] font-voda font-black tracking-tight">
                 Reject this learning path?
               </h2>

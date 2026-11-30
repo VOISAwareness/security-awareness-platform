@@ -53,7 +53,7 @@ export const SortDropdown = ({
 
       {open && (
         <div
-          className={`absolute top-7 left-0 ${panelWidth} bg-white dark:bg-[#161820] rounded-md shadow-2xl border border-black/10 dark:border-white/10 py-1 z-[100] flex flex-col`}
+          className={`absolute top-7 left-0 ${panelWidth} bg-white dark:bg-[#181A20] rounded-md shadow-2xl border border-black/10 dark:border-white/10 py-1 z-[100] flex flex-col`}
         >
           {options.map((option) => (
             <button

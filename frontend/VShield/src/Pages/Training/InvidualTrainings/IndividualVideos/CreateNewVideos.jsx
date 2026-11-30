@@ -87,7 +87,7 @@ export const CreateNewVideos = ({
       isInline 
         ? "h-full min-h-0 border-none bg-transparent shadow-none" 
         : `max-w-lg border rounded-2xl overflow-hidden shadow-2xl ${
-            isDark ? "bg-[#0B1121] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800"
+            isDark ? "bg-[#181A20] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800"
           }`
     }`}>
       {/* ── DOCKED TOP HEADER BAR ── */}
@@ -125,7 +125,7 @@ export const CreateNewVideos = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#E60000] focus:ring-1 focus:ring-[#E60000] transition-all shadow-2xs ${
-                isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="e.g., Deceptive Hyperlinks & Domain Inspection"
             />
@@ -140,7 +140,7 @@ export const CreateNewVideos = ({
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
               className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#E60000] focus:ring-1 focus:ring-[#E60000] resize-none transition-all shadow-2xs ${
-                isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="Provide summary and learning metrics..."
             />

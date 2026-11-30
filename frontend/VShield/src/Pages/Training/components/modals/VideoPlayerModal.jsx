@@ -18,8 +18,8 @@ export const VideoPlayerModal = ({
   const content = (
     <div className={`w-full overflow-hidden flex flex-col select-none font-sans text-left ${
       isInline
-        ? `flex-1 h-full justify-between ${isDark ? "bg-[#0B1121] text-white" : "bg-white text-slate-800"}`
-        : `bg-[#0B1121] border border-white/10 rounded-2xl shadow-2xl max-w-4xl`
+        ? `flex-1 h-full justify-between ${isDark ? "bg-[#0F1015] text-white" : "bg-white text-slate-800"}`
+        : `bg-[#181A20] border border-white/10 rounded-2xl shadow-2xl max-w-4xl`
     }`}>
       {/* ── DOCKED TOP HEADER BAR ── */}
       <div className={`w-full h-12 flex items-stretch justify-between flex-shrink-0 select-none border-b ${
@@ -63,7 +63,7 @@ export const VideoPlayerModal = ({
 
         {/* Info Area */}
         <div className={`p-6 flex flex-col gap-2 ${
-          isDark ? "bg-[#0B1121]/90 text-white" : "bg-slate-50/90 text-slate-800"
+          isDark ? "bg-[#181A20]/90 text-white" : "bg-slate-50/90 text-slate-800"
         }`}>
           <h2 className="text-lg font-bold font-voda leading-tight">
             {video.TrainingVideoName}

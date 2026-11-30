@@ -517,8 +517,8 @@ export const CreateNewQuiz = ({
   const creatorContent = (
     <div className={`w-full overflow-hidden flex flex-col select-none font-sans text-left ${
       isInline
-        ? `flex-1 h-full min-h-0 justify-between ${isDark ? "bg-[#0B1121] text-white" : "bg-white text-slate-800"}`
-        : `bg-[#0B1121] border border-white/10 rounded-2xl shadow-2xl max-w-4xl h-[85vh]`
+        ? `flex-1 h-full min-h-0 justify-between ${isDark ? "bg-[#0F1015] text-white" : "bg-white text-slate-800"}`
+        : `bg-[#181A20] border border-white/10 rounded-2xl shadow-2xl max-w-4xl h-[85vh]`
     }`}>
       {/* ── DOCKED CONTINUOUS STEPPER STRIP ── */}
       <div
@@ -619,7 +619,7 @@ export const CreateNewQuiz = ({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] transition-all shadow-2xs ${
-                    isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                    isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
                   }`}
                   placeholder="e.g., Domain Analysis & Phishing Clues"
                 />
@@ -634,7 +634,7 @@ export const CreateNewQuiz = ({
                   onChange={(e) => setDescription(e.target.value)}
                   rows={3}
                   className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] resize-none transition-all shadow-2xs ${
-                    isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                    isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
                   }`}
                   placeholder="Assess employee mastery on threat signals and reporting procedures..."
                 />
@@ -644,7 +644,7 @@ export const CreateNewQuiz = ({
               <div
                 className={`rounded-xl border p-4 sm:p-5 flex flex-col gap-3.5 transition-all duration-200 ${
                   isDark
-                    ? "bg-[#0B1121]/70 border-white/10"
+                    ? "bg-[#15161A] border-white/10"
                     : "bg-white border-slate-200/90 shadow-2xs"
                 }`}
               >

@@ -127,7 +127,7 @@ export const CreateNewTrainingPath = ({
     onClose();
   };
 
-  const bgCard = isDark ? "bg-[#090D1A] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800 shadow-xl";
+  const bgCard = isDark ? "bg-[#181A20] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800 shadow-xl";
   const textPrimary = isDark ? "text-white" : "text-slate-900";
   const bgInput = isDark ? "bg-[#15161A] border-white/10 text-white placeholder-slate-500" : "bg-white border-slate-200 text-slate-900 placeholder-slate-400 shadow-2xs";
 
@@ -219,7 +219,7 @@ export const CreateNewTrainingPath = ({
 
   if (previewPackage) {
     return (
-      <div className="flex-1 h-full min-h-[500px] bg-[#090D1A] rounded-2xl overflow-hidden shadow-2xl flex flex-col border border-white/10 text-left">
+      <div className="flex-1 h-full min-h-[500px] bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl flex flex-col border border-white/10 text-left">
         <div className="px-6 py-4 bg-black/40 border-b border-white/10 flex items-center justify-between">
           <span className="text-[10px] font-bold text-slate-400 tracking-widest uppercase">
             {previewPackage.PackageName}

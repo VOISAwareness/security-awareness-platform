@@ -104,7 +104,7 @@ export const LmsModals = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-5xl bg-[#090D1A] rounded-2xl overflow-hidden shadow-2xl flex flex-col h-[90vh] border border-white/10 cursor-default"
+            className="w-full max-w-5xl bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl flex flex-col h-[90vh] border border-white/10 cursor-default"
           >
             <div className="px-6 py-4 bg-black/40 border-b border-white/10 flex items-center justify-between">
               <div className="flex items-center gap-2">

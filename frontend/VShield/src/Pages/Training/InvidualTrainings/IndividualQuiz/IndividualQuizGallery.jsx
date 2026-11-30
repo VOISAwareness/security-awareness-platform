@@ -49,11 +49,11 @@ export const IndividualQuizGallery = ({
       type="button"
       onClick={() => setShowQuizCreator(true)}
       className={`h-6 px-3 rounded-lg text-[8.5px] font-voda font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-        isDark ? "bg-white text-[#0B1121] hover:bg-slate-200" : "bg-[#06080D] text-white hover:bg-slate-800"
+        isDark ? "bg-white text-black hover:bg-slate-200" : "bg-[#06080D] text-white hover:bg-slate-800"
       }`}
     >
       <span>Add Quiz</span>
-      <span className={`w-3.5 h-3.5 rounded-sm flex items-center justify-center ${isDark ? "bg-[#0B1121]/10" : "bg-white/15"}`}>
+      <span className={`w-3.5 h-3.5 rounded-sm flex items-center justify-center ${isDark ? "bg-black/10" : "bg-white/15"}`}>
         <Plus className="w-2.5 h-2.5" strokeWidth={3} />
       </span>
     </button>

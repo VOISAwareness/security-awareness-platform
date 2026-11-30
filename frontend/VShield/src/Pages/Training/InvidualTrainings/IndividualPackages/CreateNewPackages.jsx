@@ -102,7 +102,7 @@ export const CreateNewPackages = ({
   };
 
   return (
-    <div className={`w-full h-full min-h-0 flex flex-col text-left ${isDark ? "bg-[#0B1121] text-white" : "bg-white text-slate-800"}`}>
+    <div className={`w-full h-full min-h-0 flex flex-col text-left ${isDark ? "bg-[#0F1015] text-white" : "bg-white text-slate-800"}`}>
       {zipProblem && (
         <Toast
           message={zipProblem.message}
@@ -146,7 +146,7 @@ export const CreateNewPackages = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all shadow-2xs ${
-                isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="e.g., Simulated Electric Vehicle Compliance Sandbox"
             />
@@ -161,7 +161,7 @@ export const CreateNewPackages = ({
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
               className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 resize-none transition-all shadow-2xs ${
-                isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="Provide a comprehensive summary of what the compiled sandbox program evaluates..."
             />
@@ -177,7 +177,7 @@ export const CreateNewPackages = ({
                 onChange={(e) => setTargetAudience(e.target.value)}
                 className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 cursor-pointer transition-all shadow-2xs ${
                   isDark
-                    ? "border-white/10 bg-[#0B1121] text-white [&>option]:bg-slate-900 [&>option]:text-white"
+                    ? "border-white/10 bg-[#15161A] text-white [&>option]:bg-slate-900 [&>option]:text-white"
                     : "border-slate-200 bg-white text-slate-900 [&>option]:bg-white [&>option]:text-slate-800"
                 }`}
               >
@@ -197,7 +197,7 @@ export const CreateNewPackages = ({
                 onChange={(e) => setDifficulty(e.target.value)}
                 className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 cursor-pointer transition-all shadow-2xs ${
                   isDark
-                    ? "border-white/10 bg-[#0B1121] text-white [&>option]:bg-slate-900 [&>option]:text-white"
+                    ? "border-white/10 bg-[#15161A] text-white [&>option]:bg-slate-900 [&>option]:text-white"
                     : "border-slate-200 bg-white text-slate-900 [&>option]:bg-white [&>option]:text-slate-800"
                 }`}
               >
@@ -401,7 +401,7 @@ export const ZipUploader = ({
       isInline
         ? "h-full min-h-0 border-none bg-transparent shadow-none"
         : `max-w-lg border rounded-2xl overflow-hidden shadow-2xl ${
-            isDark ? "bg-[#0B1121] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800"
+            isDark ? "bg-[#181A20] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800"
           }`
     }`}>
       {zipProblem && (
@@ -447,7 +447,7 @@ export const ZipUploader = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all shadow-2xs ${
-                isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="e.g., HTML5 Interactive Spear Phishing Room"
             />
@@ -462,7 +462,7 @@ export const ZipUploader = ({
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
               className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 resize-none transition-all shadow-2xs ${
-                isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               }`}
               placeholder="Describe standalone package objectives..."
             />
