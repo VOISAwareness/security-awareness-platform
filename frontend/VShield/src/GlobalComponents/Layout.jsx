@@ -81,6 +81,14 @@ const ANNOUNCEMENT_SUB_ITEMS = [
   { label: 'All Announcements', to: '/announcements/history' }
 ];
 
+// The Training (LMS) item's second level: matches the 4 tabs in the Training hub.
+const TRAINING_SUB_ITEMS = [
+  { label: 'Training Path', to: '/training/paths' },
+  { label: 'Storage Room', to: '/training/storage' },
+  { label: 'Reports & Dashboard', to: '/training/reports' },
+  { label: 'Requests & Approvals', to: '/training/requests' }
+];
+
 const SIDEBAR_OPEN_WIDTH = 220;
 const SIDEBAR_CLOSED_WIDTH = 60;
 
@@ -465,7 +473,13 @@ const Layout = () => {
               ]}
             />
             <NavLink to="/campaigns" label="CAMPAIGNS" icon={Megaphone} perm="campaigns" />
-            <NavLink to="/training" label="TRAINING (LMS)" icon={Laptop} perm="training" />
+            <NavLink
+              to="/training"
+              label="TRAINING (LMS)"
+              icon={Laptop}
+              perm="training"
+              subItems={TRAINING_SUB_ITEMS}
+            />
             <NavLink to="/landing-page-catalogue" label="LANDING PAGE CATALOGUE" icon={LayoutTemplate} perm="landing-page-catalogue" />
             <NavLink
               to="/announcements"

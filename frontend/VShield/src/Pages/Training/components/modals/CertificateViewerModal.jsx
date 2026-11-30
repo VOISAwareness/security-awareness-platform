@@ -161,7 +161,7 @@ export const CertificateViewerModal = ({
               title="Certificate Frame"
               srcDoc={styledHtml}
               className="w-full h-full border-none rounded-xl"
-              sandbox="allow-same-origin"
+              sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
             />
           </div>
         </div>

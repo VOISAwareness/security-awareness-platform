@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState, useEffect, useMemo, useRef } from "react";
+import { useParams } from "react-router-dom";
 import { useUserType } from "@/UserTypeContext/UserTypeContext";
 
 import { getPackages } from "./components/utility/db";
@@ -27,9 +28,18 @@ const SAMPLE_PACKAGE = {
   isSample: true
 };
 
+const ROUTE_VIEW_MAP = {
+  paths: "paths",
+  storage: "individual",
+  reports: "reports",
+  requests: "requests",
+};
+
 const TrainingContext = createContext(null);
 
 export const TrainingProvider = ({ children }) => {
+  const { view: routeViewParam } = useParams();
+  const initialRouteView = ROUTE_VIEW_MAP[routeViewParam] || "hub";
   const userContext = useUserType?.() || {};
 
   // Top right toast feedback state
@@ -164,8 +174,8 @@ export const TrainingProvider = ({ children }) => {
     [watchUnpacking],
   );
 
-  const [activeTab, setActiveTab] = useState("paths");
-  const [currentView, setCurrentView] = useState("hub");
+  const [activeTab, setActiveTab] = useState(initialRouteView === "individual" ? "videos" : "paths");
+  const [currentView, setCurrentView] = useState(initialRouteView);
   const [individualSubTab, setIndividualSubTab] = useState("videos");
 
   const [search, setSearch] = useState("");
