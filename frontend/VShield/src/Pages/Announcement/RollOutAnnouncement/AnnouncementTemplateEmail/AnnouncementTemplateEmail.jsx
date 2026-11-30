@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
@@ -28,7 +28,8 @@ import { announcementTemplatesLive, useAnnouncementData, userListsLive } from ".
 // kept in objects shaped like the sample files they replace.
 const userDLsJson = userListsLive;
 const AnnouncamentScenariosJsonData = announcementTemplatesLive;
-import { usePeople } from "../../../../services/people";
+import { usePeopleSearch } from "../../../../services/people";
+import PeopleSearchFooter from "../../../../GlobalComponents/PeopleSearchFooter";
 import Toast from "../../../../GlobalComponents/Toast";
 import { PAGE_SCALE } from '../../../../shared/SharedStyles';
 
@@ -155,8 +156,6 @@ const FX_PARAMETERS = [
 const AnnouncementsCampaignEmail = () => {
   // Templates and user lists from the backend (services/announcements.js).
   useAnnouncementData();
-  // The people directory, from the backend (services/people.js).
-  const { people: masterUsersData } = usePeople();
   const navigate = useNavigate();
   const userContext = useUserType?.() || {};
 
@@ -269,12 +268,6 @@ const AnnouncementsCampaignEmail = () => {
     })),
   ];
 
-  // Master Users sorted by Hook Rate % in descending order
-  const sortedMasterUsers = useMemo(() => [...(masterUsersData || [])].sort((a, b) => {
-    const rateA = parseFloat(a["HookRate%"] ?? a.HookRate) || 0;
-    const rateB = parseFloat(b["HookRate%"] ?? b.HookRate) || 0;
-    return rateB - rateA;
-  }), [masterUsersData]);
 
   // Form Fields Initialization
   const [announcementSenderEmailId, setAnnouncementSenderEmailId] = useState(
@@ -711,13 +704,10 @@ const AnnouncementsCampaignEmail = () => {
   const maxDeptCount = Math.max(...deptList.map((d) => d.count), 1);
   const maxLocCount = Math.max(...locationList.map((l) => l.count), 1);
 
-  // Filter master users by search
-  const filteredMasterUsers = useMemo(() => {
-    const q = singleUserSearch.toLowerCase();
-    return sortedMasterUsers.filter(
-      (u) => u.UserEMailID?.toLowerCase().includes(q) || u.UserName?.toLowerCase().includes(q) || u.Department?.toLowerCase().includes(q),
-    );
-  }, [sortedMasterUsers, singleUserSearch]);
+  // The single-user dropdown searches the directory on the server, a page at
+  // a time, A to Z by name, and only while it is open.
+  const peopleSearch = usePeopleSearch(singleUserSearch, { enabled: isSingleUserDropdownOpen });
+  const filteredMasterUsers = peopleSearch.people;
 
   // =========================================================================
   // 🌟 RICH TEXT EDITOR COMPONENT (SEAMLESS CORNERS & RELIABLE FORMATTING)
@@ -1580,7 +1570,7 @@ const AnnouncementsCampaignEmail = () => {
                             onChange={(e) =>
                               setSingleUserSearch(e.target.value)
                             }
-                            placeholder="Filter by email, name or department..."
+                            placeholder="Search by email, name or department..."
                             className="w-full bg-transparent text-[9.5px] outline-none"
                             onClick={(e) => e.stopPropagation()}
                           />
@@ -1635,6 +1625,7 @@ const AnnouncementsCampaignEmail = () => {
                               </div>
                             );
                           })}
+                          <PeopleSearchFooter search={peopleSearch} isDark={isDark} />
                         </div>
                       </div>
                     )}

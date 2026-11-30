@@ -35,7 +35,8 @@ import { noVerifiedSender, senderChoices } from '../../services/campaignSenders'
 import DraftDialog from '../../GlobalComponents/DraftDialog';
 import userDLsJson from '../UserDLs/UserDLsData.json';
 import scenariosJsonData from '../Scenarios/ScenariosData.json';
-import { usePeople } from '../../services/people';
+import { usePeopleByEmail, usePeopleSearch } from '../../services/people';
+import PeopleSearchFooter from '../../GlobalComponents/PeopleSearchFooter';
 import HtmlCodeEditor from '../../GlobalComponents/HtmlCodeEditor';
 import Toast from '../../GlobalComponents/Toast';
 import PageLoading from '../../GlobalComponents/PageLoading';
@@ -136,9 +137,10 @@ const asInEditor = (html) => {
 };
 const isSameBody = (a, b) => sameBody(asInEditor(a), asInEditor(b));
 
+// A big list's first members are enough for its rates and breakdowns.
+const MEMBER_LOOKUP_MAX = 1000;
+
 const CampaignEmail = () => {
- // The people directory, from the backend (services/people.js).
- const { people: masterUsersData, byEmail: peopleByEmail } = usePeople();
  const navigate = useNavigate();
  const userContext = useUserType?.() || {};
 
@@ -316,14 +318,6 @@ const CampaignEmail = () => {
  ];
 
  const availableLists = mappedServerLists.length ? mappedServerLists : bundledAvailableLists;
-
- // Master Users sorted by Hook Rate % in descending order (once per list,
- // not on every render: this screen re-renders on each keystroke)
- const sortedMasterUsers = useMemo(() => [...(masterUsersData || [])].sort((a, b) => {
-  const rateA = parseFloat(a['HookRate%'] ?? a.HookRate) || 0;
-  const rateB = parseFloat(b['HookRate%'] ?? b.HookRate) || 0;
-  return rateB - rateA;
- }), [masterUsersData]);
 
  // Form Fields Initialization
  //
@@ -846,8 +840,17 @@ const CampaignEmail = () => {
  // 1. Department Breakdown (Raw Count based from UserDLsData.json)
  const activeData = loadedData || currentSelectedList;
 
- // A loaded list's members as they appear in the people directory
- // (GET /users); members who are not in it are left out.
+ // The directory's rows for the people this step shows, looked up by email
+ // (POST /users/lookup): a loaded list's first MEMBER_LOOKUP_MAX members
+ // (enough for its rates and breakdowns) and the test email IDs.
+ const lookupEmails = useMemo(() => [
+  ...(activeData?.users || []).slice(0, MEMBER_LOOKUP_MAX).map((u) => u.email || u.UserEMailID),
+  ...testEmails,
+ ], [activeData, testEmails]);
+ const { byEmail: peopleByEmail } = usePeopleByEmail(lookupEmails);
+
+ // A loaded list's members as they appear in the people directory;
+ // members who are not in it are left out.
  const directoryMembers = (activeData?.users || [])
   .map((u) => {
    const email = String(u.email || u.UserEMailID || '').toLowerCase();
@@ -907,15 +910,10 @@ const CampaignEmail = () => {
  const maxDeptCount = Math.max(...deptList.map((d) => d.count), 1);
  const maxLocCount = Math.max(...locationList.map((l) => l.count), 1);
 
- // Filter master users by search
- const filteredMasterUsers = useMemo(() => {
-  const q = singleUserSearch.toLowerCase();
-  return sortedMasterUsers.filter((u) =>
-   (u.UserEMailID?.toLowerCase().includes(q)) ||
-   (u.UserName?.toLowerCase().includes(q)) ||
-   (u.Department?.toLowerCase().includes(q))
-  );
- }, [sortedMasterUsers, singleUserSearch]);
+ // The single-user dropdown searches the directory on the server, a page at a
+ // time, A to Z by name, and only while it is open.
+ const peopleSearch = usePeopleSearch(singleUserSearch, { enabled: isSingleUserDropdownOpen });
+ const filteredMasterUsers = peopleSearch.people;
 
  // =========================================================================
  // 🌟 RICH TEXT EDITOR COMPONENT (SEAMLESS CORNERS & RELIABLE FORMATTING)
@@ -1749,7 +1747,7 @@ const CampaignEmail = () => {
               type="text"
               value={singleUserSearch}
               onChange={(e) => setSingleUserSearch(e.target.value)}
-              placeholder="Filter by email, name or department..."
+              placeholder="Search by email, name or department..."
               className="w-full bg-transparent text-[9.5px] outline-none"
               onClick={(e) => e.stopPropagation()}
              />
@@ -1798,6 +1796,7 @@ const CampaignEmail = () => {
                </div>
               );
              })}
+             <PeopleSearchFooter search={peopleSearch} isDark={isDark} />
             </div>
            </div>
           )}

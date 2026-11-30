@@ -14,7 +14,7 @@ import {
 
 import ExchangeIcon from "../../assets/UserListScreenAssets/ExchangeIconUserListScreens.png";
 import defaultData from "./UserDLsData.json";
-import { usePeople } from "../../services/people";
+import { lookupPeople } from "../../services/people";
 import { DEMO_USER } from "../../appConfig";
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 
@@ -51,8 +51,6 @@ const VODAFONE_FONT_STYLE = `
 `;
 
 const UserListUploadViaDL = () => {
-  // The people directory, from the backend (services/people.js).
-  const { byEmail: peopleByEmail, loading: peopleLoading } = usePeople();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const editId = searchParams.get("edit");
@@ -160,8 +158,17 @@ const UserListUploadViaDL = () => {
       : "0.0";
   };
 
-  // Helper to cross-reference raw email IDs with the people directory (GET /users)
-  const resolveMembersFromEmails = (emailList = []) => {
+  // Cross-reference raw email IDs with the people directory, looking up only
+  // these emails (POST /users/lookup); unknown people stay as uploaded.
+  const resolveMembersFromEmails = async (emailList = []) => {
+    let peopleByEmail = new Map();
+    try {
+      peopleByEmail = await lookupPeople(
+        emailList.map((item) => (typeof item === "string" ? item : item.email || item.UserEMailID || "")),
+      );
+    } catch (e) {
+      console.error("Could not look up people", e);
+    }
     return emailList.map((item, idx) => {
       const email =
         typeof item === "string" ? item : item.email || item.UserEMailID || "";
@@ -196,7 +203,9 @@ const UserListUploadViaDL = () => {
 
   // Pre-load editing cohort if editId exists
   useEffect(() => {
-    if (editId && !peopleLoading) {
+    if (!editId) return undefined;
+    let active = true;
+    (async () => {
       try {
         const stored = localStorage.getItem("voisshield_user_dls_data");
         const all = stored
@@ -209,7 +218,8 @@ const UserListUploadViaDL = () => {
           const rawEmails = Array.isArray(target.EMailIDs)
             ? target.EMailIDs
             : target.users || [];
-          const resolved = resolveMembersFromEmails(rawEmails);
+          const resolved = await resolveMembersFromEmails(rawEmails);
+          if (!active) return;
 
           setCohortName(target.UserListName || target.name || "");
           setSelectedDLId(target.dlId || "");
@@ -241,8 +251,11 @@ const UserListUploadViaDL = () => {
       } catch (e) {
         console.error(e);
       }
-    }
-  }, [editId, peopleLoading]);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [editId]);
 
   const showToast = (msg, type = "info", title) => {
     setToast({ message: msg, type, title });
@@ -261,7 +274,7 @@ const UserListUploadViaDL = () => {
   };
 
   // Load Action
-  const handleLoad = () => {
+  const handleLoad = async () => {
     if (!selectedDLId) {
       showToast("Please select a Distribution List first!", "warning", "Input Required");
       return;
@@ -269,7 +282,7 @@ const UserListUploadViaDL = () => {
 
     const rawMembers = exchangeDLsData[selectedDLId] || [];
     if (rawMembers.length > 0) {
-      const resolved = resolveMembersFromEmails(rawMembers);
+      const resolved = await resolveMembersFromEmails(rawMembers);
       setLoadedMembers(resolved);
 
       // Department breakdown calculation

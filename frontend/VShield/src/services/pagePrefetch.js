@@ -6,7 +6,10 @@
  *   `queuePage` lines a page up to be loaded while the browser is idle, one
  *   page at a time: the side menu queues each page this person can open, so
  *   by the time they click, its code is usually already here. Nothing is
- *   queued on a data-saver or 2G connection.
+ *   queued on a data-saver or 2G connection, nor under `npm run dev`: there a
+ *   page is dozens of separate modules Vite compiles on demand, so loading
+ *   every page doubled what each refresh compiled (392 modules, 28 MB of
+ *   JavaScript, against 55 and 15 MB) and made the app lag after each one.
  * - `preparePage` is for a keyboard focus on a menu link: it loads the page's
  *   code now and starts its main reads. Reads go through the app's read cache
  *   (services/queryCache.js) under the same paths the page itself asks for,
@@ -52,7 +55,7 @@ const pageReads = {
   '/requests-approvals': () => [api.campaigns.summary()],
   '/landing-page-catalogue': () => [api.landingPages.list()],
   '/announcements': () => [api.announcements.list('TEMPLATE')],
-  '/user-dls': () => [api.users.list(), api.userLists.list(), api.campaigns.summary()],
+  '/user-dls': () => [api.userLists.list(), api.campaigns.summary()],
   '/email-domains': () => [api.senderIdentities.list()],
   '/analytics': ({ role }) => [api.insights.get(role), api.insightsTargets.get()],
   '/my-space': ({ viewer }) => [api.points.standing(viewer)],
@@ -96,9 +99,12 @@ function whenIdle(win, fn) {
   else setTimeout(fn, 200);
 }
 
+// The dev server (npm run dev), where the idle preload costs more than it saves.
+const DEV_SERVER = Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV);
+
 /** Line a page's code up to be loaded while the browser is idle. */
-export function queuePage(path, { code = pageCode, win = globalThis.window, nav = globalThis.navigator } = {}) {
-  if (!code[path] || loaded.has(path) || queue.includes(path) || slowConnection(nav)) return;
+export function queuePage(path, { code = pageCode, win = globalThis.window, nav = globalThis.navigator, dev = DEV_SERVER } = {}) {
+  if (dev || !code[path] || loaded.has(path) || queue.includes(path) || slowConnection(nav)) return;
   queue.push(path);
   if (scheduled) return;
   scheduled = true;

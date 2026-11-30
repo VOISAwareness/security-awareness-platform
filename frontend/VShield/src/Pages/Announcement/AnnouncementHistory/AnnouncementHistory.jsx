@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Search, ChevronDown, Eye, X, ArrowLeft } from "lucide-react";
+import { Search, ChevronDown, Eye, X } from "lucide-react";
 import { useUserType } from "../../../UserTypeContext/UserTypeContext";
 import { PAGE_SCALE } from "../../../shared/SharedStyles";
 import { useNavigate } from "react-router-dom";
@@ -274,17 +274,18 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
               : "bg-[#000000] text-white border-black/10"
           }`}
         >
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate("/announcements")}
-              className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors"
-              title="Back to Catalogue"
-            >
-              <ArrowLeft className="w-4 h-4 stroke-[2.5] rounded-md text-white dark:text-black" />
-            </button>
-            <h1 className="text-[13.5px] font-bold tracking-tight uppercase">
-              Announcement Template History
+          <div className="flex items-center gap-3 w-full">
+            <h1 className="text-[13.5px] font-bold tracking-tight uppercase flex items-center justify-between w-full">
+              <span>Announcement Template History</span>
+              <button
+                  type="button"
+                  onClick={() => navigate("/announcements")}
+                  className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${
+                    isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
+                  } cursor-pointer transition-all scale-100 active:scale-98`}
+                >
+                  Back to Announcement
+                </button>
             </h1>
           </div>
         </div>

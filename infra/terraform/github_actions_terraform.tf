@@ -83,11 +83,30 @@ resource "aws_iam_role_policy" "github_terraform" {
         Resource = aws_s3_bucket.assets.arn
       },
       {
-        # The address ranges allowed to open the hosted app (app_hosting.tf).
-        Sid      = "AppAllowedRanges"
+        # Alarms and the dashboard (monitoring.tf), by this project's names.
+        Sid    = "AlarmsAndDashboards"
+        Effect = "Allow"
+        Action = [
+          "cloudwatch:PutMetricAlarm",
+          "cloudwatch:DeleteAlarms",
+          "cloudwatch:ListTagsForResource",
+          "cloudwatch:TagResource",
+          "cloudwatch:UntagResource",
+          "cloudwatch:PutDashboard",
+          "cloudwatch:GetDashboard",
+          "cloudwatch:DeleteDashboards",
+        ]
+        Resource = [
+          "arn:aws:cloudwatch:${local.region}:${local.account_id}:alarm:${var.name_prefix}-*",
+          "arn:aws:cloudwatch::${local.account_id}:dashboard/${var.name_prefix}-*",
+        ]
+      },
+      {
+        # Reading alarms and dashboards has no resource-level scope.
+        Sid      = "DescribeAlarmsAndDashboards"
         Effect   = "Allow"
-        Action   = "ssm:GetParameter"
-        Resource = "arn:aws:ssm:${local.region}:${local.account_id}:parameter/${var.name_prefix}/app-allowed-cidrs"
+        Action   = ["cloudwatch:DescribeAlarms", "cloudwatch:ListDashboards"]
+        Resource = "*"
       },
       {
         Sid    = "Tables"
@@ -228,12 +247,29 @@ resource "aws_iam_role_policy" "github_terraform" {
         Action = [
           "ses:CreateConfigurationSet",
           "ses:DeleteConfigurationSet",
-          "ses:DescribeConfigurationSet",
           "ses:CreateConfigurationSetEventDestination",
           "ses:UpdateConfigurationSetEventDestination",
           "ses:DeleteConfigurationSetEventDestination",
         ]
         Resource = local.project_ses_sets
+      },
+      {
+        # ses:DescribeConfigurationSet is the one action of the six that IAM
+        # does not support resource-level permissions for: scoped to a
+        # configuration-set ARN the statement never matches, and every plan
+        # fails refreshing aws_ses_configuration_set.announcements with
+        # AccessDenied. It has to be granted on "*".
+        #
+        # Verified with iam:SimulatePrincipalPolicy against this role: the
+        # other five are "allowed" on the project ARN, this one is
+        # "implicitDeny" on the very same ARN in the very same statement.
+        #
+        # Widening is read-only and limited to this one call; writes stay
+        # scoped to ${var.name_prefix}-* above.
+        Sid      = "SesDescribeConfigurationSet"
+        Effect   = "Allow"
+        Action   = ["ses:DescribeConfigurationSet"]
+        Resource = "*"
       },
       {
         # Read itself so plans can refresh this file; never write itself.

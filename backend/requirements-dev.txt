@@ -3,3 +3,6 @@ boto3
 ruff==0.6.9
 pytest==8.3.3
 moto[dynamodb,s3,ses]==5.0.16
+# Only for backend/seed-data/seed_cover_catalogue.py reading an .xlsx
+# metadata sheet; a CSV sheet needs nothing.
+openpyxl==3.1.5

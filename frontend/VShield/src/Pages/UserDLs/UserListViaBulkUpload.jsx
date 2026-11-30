@@ -21,7 +21,7 @@ import ExcelIcon from "../../assets/UserListScreenAssets/ExcelIconUserListsScree
 import CSVIcon from "../../assets/UserListScreenAssets/CSVIconUserListsScreen.png";
 import { api } from "../../services/api";
 import { DEMO_USER } from "../../appConfig";
-import { findPerson, usePeople } from "../../services/people";
+import { lookupPeople, usePeopleSearch } from "../../services/people";
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 
 // =========================================================================
@@ -56,9 +56,27 @@ const VODAFONE_FONT_STYLE = `
   .rounded-md  { border-radius: ${Math.round(6 * VarOverallRoundednessScale)}px !important; }
 `;
 
+// A recipient row completed from the directory's row for its email (if any).
+function resolveMember(row, idx, peopleByEmail) {
+  const email = String(row.email || "").trim();
+  const matched = peopleByEmail.get(email.toLowerCase());
+  return {
+    srNo: idx + 1,
+    userName: row.userName || matched?.UserName || email.split("@")[0],
+    email,
+    department: row.department || matched?.Department || "Unregistered",
+    location: (row.location || matched?.Country || "N/A").toUpperCase(),
+    hookRate:
+      matched?.["HookRate%"] !== undefined ? `${matched["HookRate%"]}%` : "—",
+    reportRate:
+      matched?.["ReportRate%"] !== undefined
+        ? `${matched["ReportRate%"]}%`
+        : "—",
+    isUnregistered: !matched,
+  };
+}
+
 const UserListViaBulkUpload = () => {
-  // The people directory, from the backend (services/people.js).
-  const { people: masterUsersData, byEmail: peopleByEmail, loading: peopleLoading } = usePeople();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const editId = searchParams.get("edit");
@@ -143,48 +161,28 @@ const UserListViaBulkUpload = () => {
   const editInputRef = useRef(null);
   const [dropdownCoords, setDropdownCoords] = useState(null);
 
-  // Live matching users for bottom Add Row
+  // Live matching users for the bottom Add Row and the Edit Row: the
+  // directory searched on the server (name, email or department) while the
+  // row is being typed in, people already staged left out.
+  const addSearch = usePeopleSearch(newEmailValue, {
+    enabled: showAddSuggestions && Boolean((newEmailValue || "").trim()),
+    limit: 12,
+  });
+  const editSearch = usePeopleSearch(editingEmailValue, {
+    enabled: showEditSuggestions && Boolean((editingEmailValue || "").trim()),
+    limit: 12,
+  });
   const addSuggestions = useMemo(() => {
-    const q = (newEmailValue || "").trim().toLowerCase();
-    if (!q) return [];
-    const existing = new Set(
-      loadedMembers.map((m) => (m.email || "").toLowerCase()),
-    );
-    return (masterUsersData || [])
-      .filter((u) => {
-        const email = (u.UserEMailID || "").toLowerCase();
-        const name = (u.UserName || "").toLowerCase();
-        const dept = (u.Department || "").toLowerCase();
-        return (
-          !existing.has(email) &&
-          (email.includes(q) || name.includes(q) || dept.includes(q))
-        );
-      })
-      .slice(0, 6);
-  }, [newEmailValue, loadedMembers, masterUsersData]);
-
-  // Live matching users for Edit Row
+    const existing = new Set(loadedMembers.map((m) => (m.email || "").toLowerCase()));
+    return addSearch.people.filter((u) => !existing.has((u.UserEMailID || "").toLowerCase())).slice(0, 6);
+  }, [addSearch.people, loadedMembers]);
   const editSuggestions = useMemo(() => {
-    const q = (editingEmailValue || "").trim().toLowerCase();
-    if (!q) return [];
     const currentOldEmail = (editingEmailKey || "").toLowerCase();
     const existing = new Set(
-      loadedMembers
-        .map((m) => (m.email || "").toLowerCase())
-        .filter((e) => e !== currentOldEmail),
+      loadedMembers.map((m) => (m.email || "").toLowerCase()).filter((e) => e !== currentOldEmail),
     );
-    return (masterUsersData || [])
-      .filter((u) => {
-        const email = (u.UserEMailID || "").toLowerCase();
-        const name = (u.UserName || "").toLowerCase();
-        const dept = (u.Department || "").toLowerCase();
-        return (
-          !existing.has(email) &&
-          (email.includes(q) || name.includes(q) || dept.includes(q))
-        );
-      })
-      .slice(0, 6);
-  }, [editingEmailValue, editingEmailKey, loadedMembers, masterUsersData]);
+    return editSearch.people.filter((u) => !existing.has((u.UserEMailID || "").toLowerCase())).slice(0, 6);
+  }, [editSearch.people, editingEmailKey, loadedMembers]);
 
   const updateDropdownCoords = (el) => {
     if (!el || typeof window === "undefined") {
@@ -227,18 +225,14 @@ const UserListViaBulkUpload = () => {
     };
   }, [showAddSuggestions, showEditSuggestions, addSuggestions.length, editSuggestions.length]);
 
-  // Resolve an email against the people directory; someone not in it yet
-  // (added since it was read) is looked for once more, at most once a minute,
-  // rather than downloading the whole directory for every unknown email.
+  // Resolve one email against the people directory (POST /users/lookup).
   const resolveMemberFromEmail = async (email, idx) => {
     const trimmed = String(email || "").trim();
-    let matched = peopleByEmail.get(trimmed.toLowerCase());
-    if (!matched) {
-      try {
-        matched = await findPerson(trimmed);
-      } catch (err) {
-        console.warn("Could not query fresh users from API", err);
-      }
+    let matched;
+    try {
+      matched = (await lookupPeople([trimmed])).get(trimmed.toLowerCase());
+    } catch (err) {
+      console.warn("Could not look up the person", err);
     }
     return {
       srNo: idx + 1,
@@ -426,30 +420,20 @@ const UserListViaBulkUpload = () => {
     showToast(`Updated to ${resolved.email}`, "success");
   };
 
-  // A recipient row, completed from the people directory (GET /users):
-  // blanks in the file take the directory's values, and people who are not in
-  // the directory are flagged as unregistered.
-  const resolveMember = useCallback(
-    (row, idx) => {
-      const email = String(row.email || "").trim();
-      const matched = peopleByEmail.get(email.toLowerCase());
-      return {
-        srNo: idx + 1,
-        userName: row.userName || matched?.UserName || email.split("@")[0],
-        email,
-        department: row.department || matched?.Department || "Unregistered",
-        location: (row.location || matched?.Country || "N/A").toUpperCase(),
-        hookRate:
-          matched?.["HookRate%"] !== undefined ? `${matched["HookRate%"]}%` : "—",
-        reportRate:
-          matched?.["ReportRate%"] !== undefined
-            ? `${matched["ReportRate%"]}%`
-            : "—",
-        isUnregistered: !matched,
-      };
-    },
-    [peopleByEmail],
-  );
+  // Recipient rows, completed from the people directory: their emails are
+  // looked up (POST /users/lookup, in batches), blanks in the file take the
+  // directory's values, and people not in the directory are flagged as
+  // unregistered. If the directory cannot be reached they all stay as given.
+  const resolveMembers = useCallback(async (rows, firstIdx = 0) => {
+    let byEmail = new Map();
+    try {
+      byEmail = await lookupPeople(rows.map((r) => r.email));
+    } catch (err) {
+      console.warn("Could not look up the people", err);
+    }
+    return rows.map((row, i) => resolveMember(row, firstIdx + i, byEmail));
+  }, []);
+
 
   // Calculate telemetry metrics and department breakdown from members list
   const computeMetrics = (membersList = []) => {
@@ -477,13 +461,13 @@ const UserListViaBulkUpload = () => {
     }
   };
 
-  // Pre-load the list being edited from the backend.
-  // Waits for the people directory, which completes each member's row.
+  // Pre-load the list being edited from the backend; each member's row is
+  // completed from the people directory (resolveMembers).
   useEffect(() => {
-    if (!editId || peopleLoading) return;
+    if (!editId) return;
     let active = true;
     Promise.all([api.userLists.list(), api.userLists.members(editId)])
-      .then(([rows, members]) => {
+      .then(async ([rows, members]) => {
         if (!active) return;
         const target = (Array.isArray(rows) ? rows : []).find(
           (l) => (l.userListId || l.id || l.dlId) === editId,
@@ -497,9 +481,8 @@ const UserListViaBulkUpload = () => {
               : "Existing_Cohort.csv",
           );
         }
-        const resolved = (Array.isArray(members) ? members : []).map(
-          resolveMember,
-        );
+        const resolved = await resolveMembers(Array.isArray(members) ? members : []);
+        if (!active) return;
         setLoadedMembers(resolved);
         computeMetrics(resolved);
         setIsLoaded(true);
@@ -508,7 +491,7 @@ const UserListViaBulkUpload = () => {
     return () => {
       active = false;
     };
-  }, [editId, peopleLoading, resolveMember]);
+  }, [editId, resolveMembers]);
 
   // Download Sample Template
   const handleDownloadTemplate = () => {
@@ -582,7 +565,7 @@ const UserListViaBulkUpload = () => {
   };
 
   // Turn parsed rows into the staged members (preview table and summary).
-  const applyRows = (rows) => {
+  const applyRows = async (rows) => {
     const nonEmpty = rows.filter((r) =>
       r.some((c) => String(c ?? "").trim() !== ""),
     );
@@ -649,9 +632,7 @@ const UserListViaBulkUpload = () => {
       return;
     }
 
-    const newResolved = newUniqueRows.map((r, i) =>
-      resolveMember(r, loadedMembers.length + i),
-    );
+    const newResolved = await resolveMembers(newUniqueRows, loadedMembers.length);
     const combined = [...loadedMembers, ...newResolved].map((m, idx) => ({
       ...m,
       srNo: idx + 1,

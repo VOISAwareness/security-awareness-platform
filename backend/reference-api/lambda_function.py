@@ -14,12 +14,13 @@ import re
 import time
 import uuid
 import zlib
+from base64 import urlsafe_b64decode, urlsafe_b64encode
 from datetime import UTC, datetime
 from html import escape as html_escape
 from urllib.parse import quote, unquote, urlsplit
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
@@ -1226,10 +1227,15 @@ def board_totals():
 # only the columns the app uses (the rest, e.g. managerEmail, jobTitle and the
 # old seed stats, never leave the server). Nothing in the app writes the
 # table, so five minutes stale is the same as CloudFront's shared copy.
-#   GET /users             -> everyone, USER_FIELDS
+#   GET /users             -> everyone, USER_FIELDS (at most USERS_UNPAGED_MAX:
+#                             the screens move to the paged form below)
 #   GET /users?role=<role> -> who can sign in with a role (the login picker:
 #                             their own role, or everyone for Regular User),
 #                             LOGIN_FIELDS only, active people only
+#   GET /users?limit=N[&q=text][&role=<role>][&next=token]
+#                          -> one page of the directory, A to Z by name
+#                             (directory_page)
+#   POST /users/lookup     -> the people with these emails (lookup_people)
 USER_FIELDS = ("UserID", "UserName", "UserEMailID", "Department", "Country", "role", "active", "HookRate%", "ReportRate%")
 LOGIN_FIELDS = ("UserID", "UserName", "UserEMailID", "Department", "Country", "role")
 EVERYONE_ROLE = "Regular User"
@@ -1256,6 +1262,121 @@ def users_view(rows, role=None):
         for u in rows
         if u.get("active") is not False and (role == EVERYONE_ROLE or u.get("role") == role)
     ]
+
+
+# --- the paged directory ----------------------------------------------------
+# The users table's directory-index (infra/terraform/tables.tf) lists everyone
+# A to Z: directory = "ALL" on every row, nameKey = lower-case name + "#" +
+# UserID, searchText = lower-case name, email and department. A request reads
+# at most DIRECTORY_READ_PAGES index pages (each up to 1 MB), so a search that
+# matches few people still answers quickly: it returns what it found so far
+# and a `next` token to carry on from there.
+DIRECTORY_INDEX = "directory-index"
+DIRECTORY_KEY = "ALL"
+DIRECTORY_DEFAULT_LIMIT = 50
+DIRECTORY_MAX_LIMIT = 200
+DIRECTORY_READ_PAGES = 4
+DIRECTORY_MAX_QUERY = 100
+USERS_UNPAGED_MAX = 5000
+LOOKUP_MAX = 200
+DIRECTORY_ONLY = ("directory", "nameKey", "searchText")
+
+
+def directory_limit(raw):
+    if raw in (None, ""):
+        return DIRECTORY_DEFAULT_LIMIT
+    try:
+        n = int(str(raw))
+    except ValueError:
+        raise ValueError("limit must be a whole number") from None
+    if not 1 <= n <= DIRECTORY_MAX_LIMIT:
+        raise ValueError(f"limit must be between 1 and {DIRECTORY_MAX_LIMIT}")
+    return n
+
+
+def encode_page_token(row):
+    """The token for the page after `row` (its directory-index key, nothing else)."""
+    raw = json.dumps({"n": str(row["nameKey"]), "u": str(row["UserID"])}, separators=(",", ":"))
+    return urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def decode_page_token(token):
+    """ExclusiveStartKey from a `next` token; ValueError if it is not one of ours."""
+    if not token:
+        return None
+    try:
+        text = str(token)
+        data = json.loads(urlsafe_b64decode(text + "=" * (-len(text) % 4)).decode())
+        name_key, user_id = data["n"], data["u"]
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        raise ValueError("next is not a valid page token") from None
+    if not (isinstance(name_key, str) and isinstance(user_id, str)) or not name_key or not user_id \
+            or len(name_key) > 512 or len(user_id) > 128:
+        raise ValueError("next is not a valid page token")
+    return {"directory": DIRECTORY_KEY, "nameKey": name_key, "UserID": user_id}
+
+
+def directory_row(row, role=None):
+    """A directory row as the screens read it: login fields for the picker."""
+    fields = LOGIN_FIELDS if role else USER_FIELDS
+    return {k: row[k] for k in fields if k in row}
+
+
+def directory_page(limit=None, next_token=None, q=None, role=None):
+    """One page of the directory, A to Z by name: {"items", "next"}.
+
+    `q` matches anywhere in a person's name, email or department (case
+    ignored). `role` is the login picker's: active people with that role, or
+    everyone active for Regular User. `next` is None after the last page."""
+    n = directory_limit(limit)
+    start = decode_page_token(next_token)
+    needle = " ".join(str(q or "").lower().split())[:DIRECTORY_MAX_QUERY]
+    filters = []
+    if needle:
+        filters.append(Attr("searchText").contains(needle))
+    if role:
+        filters.append(Attr("active").not_exists() | Attr("active").ne(False))
+        if role != EVERYONE_ROLE:
+            filters.append(Attr("role").eq(role))
+    kwargs = {"IndexName": DIRECTORY_INDEX, "KeyConditionExpression": Key("directory").eq(DIRECTORY_KEY)}
+    if filters:
+        expr = filters[0]
+        for f in filters[1:]:
+            expr = expr & f
+        kwargs["FilterExpression"] = expr
+    found, last = [], start
+    for _ in range(DIRECTORY_READ_PAGES):
+        if last:
+            kwargs["ExclusiveStartKey"] = last
+        resp = table("users").query(**kwargs)
+        for row in resp.get("Items", []):
+            found.append(row)
+            if len(found) == n:
+                # stopped inside the page: carry on right after this person
+                return {"items": [directory_row(r, role) for r in found], "next": encode_page_token(row)}
+        last = resp.get("LastEvaluatedKey")
+        if not last:
+            return {"items": [directory_row(r, role) for r in found], "next": None}
+    # read budget spent: what was found, and where the next request carries on
+    return {"items": [directory_row(r, role) for r in found], "next": encode_page_token(last)}
+
+
+def lookup_people(emails):
+    """The people with these emails (case ignored), USER_FIELDS; unknown emails
+    are left out. ValueError for more than LOOKUP_MAX at once."""
+    if not isinstance(emails, list):
+        raise ValueError("emails must be a list")
+    wanted = list(dict.fromkeys(e for e in (parse_identity(x) for x in emails) if e and len(e) <= 320))
+    if len(wanted) > LOOKUP_MAX:
+        raise ValueError(f"at most {LOOKUP_MAX} emails at a time")
+    found = []
+    for email in wanted:
+        rows = table("users").query(
+            IndexName="email-index", KeyConditionExpression=Key("UserEMailID").eq(email), Limit=1,
+        ).get("Items", [])
+        if rows:
+            found.append({k: rows[0][k] for k in USER_FIELDS if k in rows[0]})
+    return found
 
 
 def people_by_email():
@@ -3314,6 +3435,8 @@ SHARED_CACHE_SECONDS = {
     "GET /scenarios": 60,
     "GET /levels": 600,
     "GET /insights-targets": 300,
+    # Reseeded by hand, never by the app: worth keeping at the edge.
+    "GET /cover-images": 600,
 }
 
 
@@ -3372,6 +3495,74 @@ MEDIA_IMAGE_TYPES = {
 }
 MEDIA_BASE_URL = os.environ.get("MEDIA_BASE_URL", "").rstrip("/")
 
+# --- the ready-made cover catalogue (docs/database.md 1.27) ----------------
+#
+# 50 stock covers plus index.json under cover-catalogue/, curated and uploaded
+# by a maintainer (backend/seed-data/seed_cover_catalogue.py), never by the
+# app. CloudFront serves the images at /covers/<CoverImageID>.png
+# (infra/terraform/scorm_cdn.tf), so the picker loads them straight from the
+# edge with no presigning and no expiry.
+#
+# index.json is read HERE rather than by the browser: it keeps the catalogue's
+# shape under this API's envelope, and spares the picker a cross-origin fetch
+# to the distribution.
+COVER_PREFIX = "cover-catalogue/"
+COVER_INDEX_KEY = COVER_PREFIX + "index.json"
+COVER_BASE_URL = os.environ.get("COVER_BASE_URL", "").rstrip("/")
+COVER_ID_RE = re.compile(r"CovImg-[0-9]{3}")
+
+# The catalogue changes only when a maintainer reseeds it, so a warm copy
+# keeps it and answers without reading S3 again.
+_cover_catalogue = None
+
+
+def cover_entry(row):
+    """One catalogue entry plus the URL the browser loads it from, or None for
+    a row that is not one of ours. The id is checked against the same shape
+    CloudFront will serve (/covers/CovImg-NNN.png): anything else could only
+    produce a URL that 404s."""
+    if not isinstance(row, dict):
+        return None
+    cover_id = str(row.get("CoverImageID") or "").strip()
+    if not COVER_ID_RE.fullmatch(cover_id):
+        return None
+    return {
+        "CoverImageID": cover_id,
+        "CoverImageName": str(row.get("CoverImageName") or "").strip() or cover_id,
+        "CoverImageTags": str(row.get("CoverImageTags") or "").strip(),
+        "url": f"{COVER_BASE_URL}/{cover_id}.png",
+    }
+
+
+def cover_images(context):
+    """GET /cover-images: the cover catalogue, each entry carrying its URL."""
+    global _cover_catalogue
+    if not UPLOAD_BUCKET or not COVER_BASE_URL:
+        return err(503, "The cover catalogue is not configured yet")
+
+    if _cover_catalogue is None:
+        try:
+            raw = s3_client.get_object(Bucket=UPLOAD_BUCKET, Key=COVER_INDEX_KEY)["Body"].read()
+            rows = json.loads(raw)
+        except ClientError as e:
+            code = e.response.get("Error", {}).get("Code", "")
+            if code in ("NoSuchKey", "404", "NoSuchBucket"):
+                log(context, "Cover catalogue not uploaded", key=COVER_INDEX_KEY)
+                return err(503, "The cover catalogue has not been uploaded yet")
+            log(context, "Cover catalogue unreadable", code=code)
+            return err(502, "The cover catalogue could not be read")
+        except ValueError:
+            log(context, "Cover catalogue is not valid JSON", key=COVER_INDEX_KEY)
+            return err(502, "The cover catalogue could not be read")
+
+        rows = rows if isinstance(rows, list) else []
+        entries = [e for e in (cover_entry(r) for r in rows) if e]
+        log(context, "Cover catalogue loaded", kept=len(entries), rows=len(rows))
+        _cover_catalogue = entries
+
+    return ok(_cover_catalogue, count=len(_cover_catalogue))
+
+
 
 def media_image_name(file_name, content_type):
     """A safe file name for the key, ending in the type's own extension."""
@@ -3429,6 +3620,9 @@ def handle(event, context):
         if route in MEDIA_IMAGE_ROUTES:
             return media_images(route, event, context)
 
+        if route == "GET /cover-images":
+            return cover_images(context)
+
         if route in STANDING_ROUTES:
             return standing(route, event, context)
 
@@ -3463,9 +3657,27 @@ def handle(event, context):
             return ok(items, count=len(items))
 
         if route == "GET /users":
-            role = str((event.get("queryStringParameters") or {}).get("role") or "").strip()
+            qs = event.get("queryStringParameters") or {}
+            role = str(qs.get("role") or "").strip()
+            if any(k in qs for k in ("limit", "next", "q")):
+                try:
+                    page = directory_page(qs.get("limit"), qs.get("next"), qs.get("q"), role)
+                except ValueError as e:
+                    return err(400, str(e))
+                return ok(page["items"], count=len(page["items"]), next=page["next"])
             items = users_view(user_rows(), role)
-            return ok(items, count=len(items))
+            # the whole directory, as before, but never past Lambda's 6 MB
+            # response: the screens read pages (limit=) instead
+            return ok(items[:USERS_UNPAGED_MAX], count=min(len(items), USERS_UNPAGED_MAX),
+                      truncated=len(items) > USERS_UNPAGED_MAX)
+
+        if route == "POST /users/lookup":
+            try:
+                found = lookup_people(parse_body(event).get("emails"))
+            except ValueError as e:
+                return err(400, str(e))
+            log(context, "Users looked up", found=len(found))
+            return ok(found, count=len(found))
 
         if route in LIST_ROUTES:
             items = scan_all(LIST_ROUTES[route])

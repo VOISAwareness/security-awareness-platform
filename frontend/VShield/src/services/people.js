@@ -2,9 +2,9 @@
  * The people directory, from the backend (GET /users, the users table).
  *
  * Every screen that needs people reads it through here: the login picker,
- * the campaign and announcement recipient steps, and the user lists. One
- * request is shared by everyone who asks within PEOPLE_TTL_MS, so opening
- * several screens costs one read.
+ * the campaign and announcement recipient steps, and the user lists. Nothing
+ * downloads the whole directory: screens search it a page at a time or look
+ * up the emails they already have (below).
  *
  * Rows keep the table's field names (UserID, UserName, UserEMailID,
  * Department, Country, role). When SSO arrives, the same table is filled
@@ -23,10 +23,6 @@ export const ROLES = Object.freeze([
   'GMT',
   'Regular User',
 ]);
-const EVERYONE = 'Regular User';
-
-let cache = { at: 0, people: null };
-let pending = null;
 
 /** Rows as the screens use them: real rows only, sorted by name. */
 export function tidyPeople(rows) {
@@ -35,161 +31,154 @@ export function tidyPeople(rows) {
     .sort((a, b) => String(a.UserName || '').localeCompare(String(b.UserName || '')));
 }
 
-/**
- * Everyone, read at most once per PEOPLE_TTL_MS; callers at the same moment
- * share one request. `force` reads the server again, past every cache.
- * `list` and `now` are for tests.
- */
-export function loadPeople({ force = false, list = (opts) => api.users.list(opts), now = Date.now() } = {}) {
-  if (!force && cache.people && now - cache.at < PEOPLE_TTL_MS) return Promise.resolve(cache.people);
-  if (!pending) {
-    pending = Promise.resolve()
-      .then(() => list({ fresh: force }))
-      .then((rows) => {
-        cache = { at: now, people: tidyPeople(rows) };
-        return cache.people;
-      })
-      .finally(() => {
-        pending = null;
-      });
-  }
-  return pending;
-}
+// --- the paged directory -------------------------------------------------
+// The whole directory no longer comes down at once (100k people would pass
+// what one API answer may carry). Screens search it a page at a time
+// (searchPeople / usePeopleSearch) or look up the emails they already have
+// (lookupPeople / usePeopleByEmail).
 
-/** Forget what was read (tests, and after sign-out). */
-export function forgetPeople() {
-  cache = { at: 0, people: null };
-  pending = null;
-  lastMissRefresh = 0;
-}
+export const PAGE_SIZE = 50;
+export const LOOKUP_BATCH = 200;
+const LOOKUP_CONCURRENCY = 4;
+const SEARCH_DEBOUNCE_MS = 250;
 
-/**
- * role -> the people who can sign in with it. A person's role is the one on
- * their row; anyone can also sign in as a Regular User.
- */
-export function peopleByRole(people) {
-  const out = Object.fromEntries(ROLES.map((r) => [r, []]));
-  (people || []).forEach((p) => {
-    if (p.role && p.role !== EVERYONE && out[p.role]) out[p.role].push(p);
-    out[EVERYONE].push(p);
-  });
-  return out;
-}
-
-const indexes = new WeakMap();
-
-/**
- * email (lower case) -> person, built once per list. Screens that match many
- * emails (a bulk upload, a list's members) look each one up here instead of
- * searching the whole directory every time.
- */
-export function emailIndex(people) {
-  if (!Array.isArray(people)) return new Map();
-  let index = indexes.get(people);
-  if (!index) {
-    index = new Map();
-    for (const p of people) {
-      const email = String(p?.UserEMailID || '').trim().toLowerCase();
-      if (email && !index.has(email)) index.set(email, p);
-    }
-    indexes.set(people, index);
-  }
-  return index;
-}
-
-/** Find one person by email, whatever its letter case. */
-export function personByEmail(people, email) {
-  const wanted = String(email || '').trim().toLowerCase();
-  if (!wanted) return undefined;
-  return emailIndex(people).get(wanted);
-}
-
-const REFRESH_GAP_MS = 60 * 1000;
+const normEmail = (e) => String(e || '').trim().toLowerCase();
 const NOBODY = Object.freeze([]);
-let lastMissRefresh = 0;
+const EMPTY_MAP = new Map();
 
 /**
- * A person by email, reading the directory again (at most once a minute) if
- * they aren't in it yet: someone added since it was read.
+ * One page of the directory, A to Z by name: { people, next }. `q` matches
+ * name, email or department; `role` is the login picker's (active people with
+ * that role; everyone for Regular User); `next` is the last page's token.
  */
-export async function findPerson(email, { now = Date.now(), load = loadPeople } = {}) {
-  const found = personByEmail(await load(), email);
-  if (found || now - lastMissRefresh < REFRESH_GAP_MS) return found;
-  lastMissRefresh = now;
-  return personByEmail(await load({ force: true }), email);
+export function searchPeople({ q = '', role = '', limit = PAGE_SIZE, next = null } = {}, { page = (p) => api.users.page(p) } = {}) {
+  return Promise.resolve(page({ q: String(q || '').trim(), role, limit, next })).then((res) => ({
+    people: tidyPeople(res?.data),
+    next: res?.next || null,
+  }));
 }
 
 /**
- * Who can sign in with `role` (GET /users?role=): their profile only, by
- * name. Filtered here too, so an API that ignores ?role= (before the backend
- * that answers it is deployed) still gives the right people.
+ * Search-as-you-type over the directory: the first page for `q` (debounced),
+ * more with loadMore(). Reads nothing while `enabled` is false (a closed
+ * dropdown). `search` is for tests.
  */
-export function loadRolePeople(role, { list = (r) => api.users.forRole(r) } = {}) {
-  if (!role) return Promise.resolve([]);
-  return Promise.resolve(list(role)).then((rows) =>
-    tidyPeople(rows).filter((p) => role === EVERYONE || p.role === role),
-  );
-}
-
-/**
- * The login picker's people for one role, read only while `enabled` (the
- * sign-in window is open), so the landing page never downloads the directory.
- */
-export function useRolePeople(role, enabled = true) {
-  const [state, setState] = useState({ key: '', people: [], error: null });
+export function usePeopleSearch(q, { role = '', enabled = true, limit = PAGE_SIZE, search = searchPeople, debounceMs = SEARCH_DEBOUNCE_MS } = {}) {
+  const term = String(q || '').trim().toLowerCase();
   const [attempt, setAttempt] = useState(0);
-  const key = enabled && role ? `${role}#${attempt}` : '';
+  const key = enabled ? `${role}\u0000${term}\u0000${attempt}` : '';
+  const [state, setState] = useState({ key: '', people: [], next: null, error: null, more: false });
 
   useEffect(() => {
     if (!key) return undefined;
     let active = true;
-    loadRolePeople(role)
-      .then((people) => active && setState({ key, people, error: null }))
-      .catch((error) => active && setState({ key, people: [], error }));
+    const timer = setTimeout(() => {
+      search({ q: term, role, limit })
+        .then(({ people, next }) => active && setState({ key, people, next, error: null, more: false }))
+        .catch((error) => active && setState({ key, people: [], next: null, error, more: false }));
+    }, term ? debounceMs : 0);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [key, role]);
+  }, [key, term, role, limit, search, debounceMs]);
 
   const ready = state.key === key;
+  const loadMore = () => {
+    if (!ready || !state.next || state.more) return;
+    const at = key;
+    setState((s) => ({ ...s, more: true }));
+    search({ q: term, role, limit, next: state.next })
+      .then(({ people, next }) =>
+        setState((s) => {
+          if (s.key !== at) return s;
+          const seen = new Set(s.people.map((p) => p.UserID));
+          return { ...s, people: [...s.people, ...people.filter((p) => !seen.has(p.UserID))], next, more: false };
+        }),
+      )
+      .catch((error) => setState((s) => (s.key === at ? { ...s, error, more: false } : s)));
+  };
   return {
     people: ready ? state.people : NOBODY,
-    loading: Boolean(key) && !ready,
+    loading: Boolean(key) && (!ready || state.more),
     error: ready ? state.error : null,
+    hasMore: ready && Boolean(state.next),
+    loadMore,
     reload: () => setAttempt((n) => n + 1),
   };
 }
 
-/**
- * The directory for a component: `people` is [] until the API answers,
- * `loading` while it hasn't, `error` if it failed (retry with `reload`).
- */
-export function usePeople() {
-  const [state, setState] = useState({ people: cache.people || [], loading: !cache.people, error: null });
-  const [attempt, setAttempt] = useState(0);
+let lookupCache = new Map(); // email -> { at, person | null }
 
+/** Forget the emails looked up (tests, and after sign-out). */
+export function forgetLookups() {
+  lookupCache = new Map();
+}
+
+/**
+ * email (lower case) -> person for the emails given, from POST /users/lookup
+ * in batches of LOOKUP_BATCH, a few at a time. Emails looked up within
+ * PEOPLE_TTL_MS (found or not) are not asked again. `lookup` and `now` are
+ * for tests.
+ */
+export async function lookupPeople(emails, { lookup = (batch) => api.users.lookup(batch), now = Date.now() } = {}) {
+  const wanted = [...new Set((emails || []).map(normEmail).filter((e) => e.includes('@')))];
+  const fresh = (e) => {
+    const hit = lookupCache.get(e);
+    return hit && now - hit.at < PEOPLE_TTL_MS;
+  };
+  const missing = wanted.filter((e) => !fresh(e));
+  const batches = [];
+  for (let i = 0; i < missing.length; i += LOOKUP_BATCH) batches.push(missing.slice(i, i + LOOKUP_BATCH));
+  let at = 0;
+  const worker = async () => {
+    while (at < batches.length) {
+      const batch = batches[at++];
+      const found = await lookup(batch);
+      const byEmail = new Map((Array.isArray(found) ? found : []).map((p) => [normEmail(p?.UserEMailID), p]));
+      batch.forEach((e) => lookupCache.set(e, { at: now, person: byEmail.get(e) || null }));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(LOOKUP_CONCURRENCY, batches.length) }, worker));
+  const out = new Map();
+  wanted.forEach((e) => {
+    const person = lookupCache.get(e)?.person;
+    if (person && person.active !== false) out.set(e, person);
+  });
+  return out;
+}
+
+/**
+ * The directory's rows for these emails, as a Map (lower-case email ->
+ * person) that fills in once the lookup answers: { byEmail, loading, error }.
+ * Reads nothing while `enabled` is false.
+ */
+export function usePeopleByEmail(emails, { enabled = true, lookup = lookupPeople } = {}) {
+  const list = useMemo(
+    () => [...new Set((emails || []).map(normEmail).filter((e) => e.includes('@')))].sort(),
+    [emails],
+  );
+  const key = enabled && list.length ? list.join('\n') : '';
+  const [state, setState] = useState({ key: '', byEmail: EMPTY_MAP, error: null });
+
+  // keyed on the emails' text, not the array: screens rebuild the array on
+  // every render, and the same emails must not be looked up again
   useEffect(() => {
+    if (!key) return undefined;
     let active = true;
-    loadPeople({ force: attempt > 0 })
-      .then((people) => {
-        if (active) setState({ people, loading: false, error: null });
-      })
-      .catch((error) => {
-        console.error('Could not load people', error);
-        if (active) setState((s) => ({ ...s, loading: false, error }));
-      });
+    lookup(key.split('\n'))
+      .then((byEmail) => active && setState({ key, byEmail, error: null }))
+      .catch((error) => active && setState({ key, byEmail: EMPTY_MAP, error }));
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [key, lookup]);
 
-  const byEmail = useMemo(() => emailIndex(state.people), [state.people]);
+  const ready = state.key === key;
   return {
-    ...state,
-    byEmail,
-    reload: () => {
-      setState((s) => ({ ...s, loading: true, error: null }));
-      setAttempt((n) => n + 1);
-    },
+    byEmail: ready ? state.byEmail : EMPTY_MAP,
+    loading: Boolean(key) && !ready,
+    error: ready ? state.error : null,
   };
 }
+

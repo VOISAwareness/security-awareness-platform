@@ -4,6 +4,15 @@
 # All PAY_PER_REQUEST (free-tier friendly), same prefix as the POC tables.
 
 # users  (MasterUserData.json) — PK UserID; GSI on email for lookups/joins.
+#
+# directory-index lists everyone A to Z by name, so the people directory, the
+# recipient pickers and the login picker read one page at a time (GET
+# /users?limit=) instead of the whole table: every row carries
+# directory = "ALL", nameKey = lower-case name + "#" + UserID and searchText
+# (lower-case name, email, department) for search. Rows without them are left
+# out of the index, so after this index is added, run
+# backend/seed-data/backfill_user_directory.py --write once; anything that adds
+# users later (a seed, the Entra/HR sync) sets the same three attributes.
 resource "aws_dynamodb_table" "users" {
   name         = "${var.name_prefix}-users"
   billing_mode = "PAY_PER_REQUEST"
@@ -17,11 +26,28 @@ resource "aws_dynamodb_table" "users" {
     name = "UserEMailID"
     type = "S"
   }
+  attribute {
+    name = "directory"
+    type = "S"
+  }
+  attribute {
+    name = "nameKey"
+    type = "S"
+  }
 
   global_secondary_index {
     name            = "email-index"
     hash_key        = "UserEMailID"
     projection_type = "ALL"
+  }
+
+  # Only what the directory shows, so a page of 50 people is a few KB.
+  global_secondary_index {
+    name               = "directory-index"
+    hash_key           = "directory"
+    range_key          = "nameKey"
+    projection_type    = "INCLUDE"
+    non_key_attributes = ["UserName", "UserEMailID", "Department", "Country", "role", "active", "HookRate%", "ReportRate%", "searchText"]
   }
 }
 

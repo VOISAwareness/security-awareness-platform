@@ -10,15 +10,14 @@
 # names, so nothing typed into the page is ever sent or stored (AGENTS.md
 # rule 5). Its CSP allows form-action 'self' only on this page.
 #
-# The tracking function itself stays click-ops (looked up in
-# tracking_landing_page.tf); only this route, its integration and the
-# permission are declared. Its role already writes the events table and
+# The tracking function itself is managed in legacy_lambdas.tf; this file
+# declares only this route, its integration and the permission. Its role already writes the events table and
 # updates the recipients table for clicks, which is all a compromise needs.
 
 resource "aws_lambda_permission" "tracking_tf_routes" {
   statement_id  = "AllowAPIGatewayInvokeTrackingCompromise"
   action        = "lambda:InvokeFunction"
-  function_name = data.aws_lambda_function.tracking.function_name
+  function_name = aws_lambda_function.legacy["tracking"].function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/POST/track/*"
 }
@@ -26,7 +25,7 @@ resource "aws_lambda_permission" "tracking_tf_routes" {
 resource "aws_apigatewayv2_integration" "tracking" {
   api_id                 = aws_apigatewayv2_api.main.id
   integration_type       = "AWS_PROXY"
-  integration_uri        = data.aws_lambda_function.tracking.invoke_arn
+  integration_uri        = aws_lambda_function.legacy["tracking"].invoke_arn
   payload_format_version = "2.0"
 }
 
