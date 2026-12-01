@@ -746,8 +746,9 @@ const Leaderboard = () => {
   const [stage, setStage] = useState('people'); // podium shows 'people' or 'depts'
   const [rowsPerPage, setRowsPerPage] = useState(7);
   const boardShown = view !== 'reports';
-  // every sent campaign and what everyone did with it, for The Big Picture only
-  const { board: sent } = useBoardData(user?.role, mine.email, canReports && view === 'reports');
+  // every sent campaign and what everyone did with it, for The Big Picture
+  // and its teaser on the Global view (not needed by My Campaigns)
+  const { board: sent } = useBoardData(user?.role, mine.email, canReports && view !== 'campaign');
   // My Campaigns: the campaigns, and the chosen one's board, a page at a time
   // (the page follows the people list; the departments come whole)
   const camp = useCampaignsView(user?.role, mine.email, {
