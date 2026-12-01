@@ -8,8 +8,10 @@
 # - Two schedules (decided 1 Dec 2026, option A):
 #   * a full rebuild every var.insights_full_rebuild_schedule;
 #   * the campaign refresh every var.insights_campaigns_refresh_schedule,
-#     which only builds while a campaign is live (two small index queries
-#     otherwise). Until phase 1b-2 it rebuilds the whole snapshot too.
+#     which only runs while a campaign is live (two small index queries
+#     otherwise) and patches just those campaigns into the saved snapshot.
+# - Recipient rows come from the insights-summaries table once its backfill
+#   has finished (insights_summaries.tf).
 # - A failed build leaves the last snapshot in place; the account-wide
 #   lambda-errors alarm (monitoring.tf) reports it.
 # - The snapshot sits in the private assets bucket under its own prefix.
@@ -44,6 +46,7 @@ resource "aws_lambda_function" "insights_builder" {
       TABLE_PREFIX    = var.name_prefix
       SNAPSHOT_BUCKET = aws_s3_bucket.assets.id
       SNAPSHOT_PREFIX = local.insights_snapshot_prefix
+      SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
     }
   }
 }
