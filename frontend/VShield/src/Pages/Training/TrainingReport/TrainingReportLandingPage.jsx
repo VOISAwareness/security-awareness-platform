@@ -15,39 +15,14 @@ import {
   RotateCcw
 } from "lucide-react";
 
-import { api } from "../../../services/api";
-import { dayText, legacyAllocation } from "../../../services/myTraining";
+import { allReportRecords, useTrainingReport } from "../../../services/trainingReport";
 import { INK, themeVars, num } from "../../Insights/insightsUi";
 import { TargetBar } from "../../Insights/InsightsTargets";
 
-// Everyone's training assignments, from the backend (GET /training/assignments),
-// in the shape the report reads, with each person's name and department.
-const useAllAssignments = () => {
-  const [state, setState] = useState({ trainings: [], loading: true, error: null });
-  useEffect(() => {
-    let active = true;
-    api.myTraining
-      .assignments()
-      .then((rows) => {
-        if (!active) return;
-        const trainings = (Array.isArray(rows) ? rows : []).map((a) => ({
-          ...legacyAllocation(a),
-          fullName: a.UserName || "",
-          department: a.department || "",
-          completedOn: dayText(a.completedAt),
-        }));
-        setState({ trainings, loading: false, error: null });
-      })
-      .catch((error) => {
-        console.error("Could not load training assignments", error);
-        if (active) setState({ trainings: [], loading: false, error });
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  return state;
-};
+// The report is worked out on the server (GET /training/report,
+// services/trainingReport.js): the KPIs and departments over everyone, and a
+// page of the records the filters leave; the page never holds everyone's.
+const SEARCH_REST_MS = 250;
 
 // Sleek proportional bar for non-target KPIs
 function ProportionBar({ value, total, color, bg }) {
@@ -82,165 +57,42 @@ function ProportionBar({ value, total, color, bg }) {
 }
 
 const LearningProgress = ({ isDark }) => {
-  const { trainings: assignmentRows, loading: assignmentsLoading, error: assignmentsError } = useAllAssignments();
-  const myTrainingData = useMemo(() => ({ trainings: assignmentRows }), [assignmentRows]);
-
   const [searchTerm, setSearchTerm] = useState("");
   const [deptFilter, setDeptFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  // the search goes to the server once typing rests
+  const [sentSearch, setSentSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setSentSearch(searchTerm.trim()), SEARCH_REST_MS);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
   // Insights Theme variables & inks
   const vars = useMemo(() => themeVars(isDark), [isDark]);
   const ink = isDark ? INK.dark : INK.light;
 
-  // KPIs and metrics summary from everyone's training assignments
+  const filters = { q: sentSearch, dept: deptFilter, status: statusFilter };
+  const report = useTrainingReport({ ...filters, page: Math.max(0, page - 1), size: pageSize });
+  const assignmentsLoading = report.status === "loading";
+  const assignmentsError = report.status === "failed" ? report.error : null;
+  const { departmentStats, learners, records: displayedRecords, total: filteredTotal } = report.data;
+
+  // KPIs over everyone's training assignments (counted on the server)
   const stats = useMemo(() => {
-    let completed = 0;
-    let ongoing = 0;
-    let notStarted = 0;
-    let overdue = 0;
-
-    if (myTrainingData && myTrainingData.trainings) {
-      myTrainingData.trainings.forEach((t) => {
-        if (t.evalutionStatus === "passed" || t.trainingStatus === "evaluted" || t.trainingStatus === "evalutad") {
-          completed += 1;
-        } else if (t.evalutionStatus === "in_progress" || t.trainingStatus === "ongoing") {
-          ongoing += 1;
-        } else if (t.evalutionStatus === "failed" || t.trainingStatus === "failed") {
-          overdue += 1;
-        } else {
-          notStarted += 1;
-        }
-      });
-    }
-
+    const { completed, ongoing, notStarted, overdue } = report.data.stats;
     const total = completed + ongoing + notStarted + overdue;
     const numericRate = total > 0 ? (completed / total) * 100 : 0;
-    const rate = numericRate.toFixed(1);
-
-    return {
-      rate: `${rate}%`,
-      numericRate,
-      total,
-      completed,
-      ongoing,
-      notStarted,
-      overdue
-    };
-  }, [myTrainingData]);
-
-  // Transform raw records with status tag
-  const rawRecords = useMemo(() => {
-    if (myTrainingData && myTrainingData.trainings) {
-      return myTrainingData.trainings.map((t) => {
-        const email = String(t.userEmailId || "").toLowerCase().trim();
-        const name =
-          t.fullName ||
-          email
-            .split("@")[0]
-            .split(".")
-            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-            .join(" ");
-
-        const isCompleted =
-          t.evalutionStatus === "passed" || t.trainingStatus === "evaluted" || t.trainingStatus === "evalutad";
-        const isOngoing = t.evalutionStatus === "in_progress" || t.trainingStatus === "ongoing";
-        const isOverdue = t.evalutionStatus === "failed" || t.trainingStatus === "failed";
-
-        const status = isCompleted
-          ? "Completed"
-          : isOngoing
-          ? "In Progress"
-          : isOverdue
-          ? "Overdue"
-          : "Not Started";
-
-        // Progress through the path: passed 100; failed, quiz score; in_progress, 50; not started, 0
-        const pct = isCompleted
-          ? 100
-          : isOverdue
-          ? Math.min(99, parseInt(t.currentScore) || 0)
-          : isOngoing
-          ? 50
-          : 0;
-
-        return {
-          fullName: name,
-          email: t.userEmailId || "",
-          department: t.department || "—",
-          startDate: t.assignedDate || "—",
-          completionDate: isCompleted ? t.completedOn || "—" : "—",
-          completionPercentage: pct,
-          status,
-          enrollments: t.attemptCount || 1
-        };
-      });
-    }
-    return [];
-  }, [myTrainingData]);
-
-  // Department aggregate statistics
-  const departmentStats = useMemo(() => {
-    const map = {};
-    rawRecords.forEach((r) => {
-      const dept = r.department || "Unassigned";
-      if (!map[dept]) {
-        map[dept] = { name: dept, total: 0, completed: 0, ongoing: 0, overdue: 0, notStarted: 0 };
-      }
-      map[dept].total += 1;
-      if (r.status === "Completed") map[dept].completed += 1;
-      else if (r.status === "In Progress") map[dept].ongoing += 1;
-      else if (r.status === "Overdue") map[dept].overdue += 1;
-      else map[dept].notStarted += 1;
-    });
-
-    return Object.values(map)
-      .map((d) => ({
-        ...d,
-        completionRate: d.total > 0 ? Math.round((d.completed / d.total) * 100) : 0
-      }))
-      .filter((d) => d.name !== "—")
-      .sort((a, b) => b.total - a.total);
-  }, [rawRecords]);
+    return { rate: `${numericRate.toFixed(1)}%`, numericRate, total, completed, ongoing, notStarted, overdue };
+  }, [report.data.stats]);
 
   // Departments list for dropdown filter
-  const departments = useMemo(
-    () => ["All", ...[...new Set(rawRecords.map((r) => r.department).filter((d) => d && d !== "—"))].sort()],
-    [rawRecords]
-  );
+  const departments = useMemo(() => ["All", ...report.data.departments], [report.data.departments]);
 
-  // Filter records
-  const filteredRecords = useMemo(() => {
-    return rawRecords.filter((r) => {
-      const query = searchTerm.trim().toLowerCase();
-      const matchSearch =
-        !query ||
-        r.fullName.toLowerCase().includes(query) ||
-        r.department.toLowerCase().includes(query) ||
-        r.email.toLowerCase().includes(query);
-
-      const matchDept = deptFilter === "All" || r.department.toLowerCase() === deptFilter.toLowerCase();
-
-      let matchStatus = true;
-      if (statusFilter === "Completed") matchStatus = r.status === "Completed";
-      else if (statusFilter === "In Progress") matchStatus = r.status === "In Progress";
-      else if (statusFilter === "Not Started") matchStatus = r.status === "Not Started";
-      else if (statusFilter === "Overdue") matchStatus = r.status === "Overdue";
-
-      return matchSearch && matchDept && matchStatus;
-    });
-  }, [rawRecords, searchTerm, deptFilter, statusFilter]);
-
-  // Paginated records
-  const totalPages = pageSize === "All" ? 1 : Math.ceil(filteredRecords.length / pageSize) || 1;
+  // Pages (the server says how many the filters leave)
+  const totalPages = pageSize === "All" ? 1 : report.data.pages;
   const currentPage = Math.min(Math.max(1, page), totalPages);
-  const displayedRecords = useMemo(() => {
-    if (pageSize === "All") return filteredRecords;
-    const start = (currentPage - 1) * pageSize;
-    return filteredRecords.slice(start, start + pageSize);
-  }, [filteredRecords, currentPage, pageSize]);
 
   // KPI card selection handler (toggle status filter)
   const handleKpiClick = useCallback((targetStatus) => {
@@ -248,8 +100,15 @@ const LearningProgress = ({ isDark }) => {
     setPage(1);
   }, []);
 
-  // CSV Export
-  const handleExportCsv = useCallback(() => {
+  // CSV Export: every record the filters leave, read from the server
+  const handleExportCsv = useCallback(async () => {
+    let filteredRecords;
+    try {
+      filteredRecords = (await allReportRecords({ q: sentSearch, dept: deptFilter, status: statusFilter })).records;
+    } catch (error) {
+      console.error("Could not export the training report", error);
+      return;
+    }
     const headers = ["Full Name", "Email", "Department", "Start Date", "Completion Date", "Progress", "Status", "Enrollments"];
 
     const escapeCsvCell = (val) => {
@@ -283,7 +142,7 @@ const LearningProgress = ({ isDark }) => {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  }, [filteredRecords]);
+  }, [sentSearch, deptFilter, statusFilter]);
 
   // Reset all filters
   const handleResetFilters = useCallback(() => {
@@ -330,7 +189,7 @@ const LearningProgress = ({ isDark }) => {
           >
             <Users className="w-3.5 h-3.5" style={{ color: ink.measure }} />
             <span>
-              <strong style={{ color: "var(--text)" }}>{num(rawRecords.length)}</strong> learners
+              <strong style={{ color: "var(--text)" }}>{num(learners)}</strong> learners
             </span>
           </div>
 
@@ -1249,7 +1108,7 @@ const LearningProgress = ({ isDark }) => {
             }}
           >
             <span>
-              Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredRecords.length)} of {filteredRecords.length} records
+              Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredTotal)} of {filteredTotal} records
             </span>
 
             <div className="flex items-center gap-1.5">

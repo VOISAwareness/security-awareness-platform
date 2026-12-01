@@ -243,6 +243,7 @@ locals {
     "POST /my-training/quiz",
     "POST /my-training/package",
     "GET /training/assignments",
+    "GET /training/report",
     # Announcements: templates and roll-outs (schema_tables.tf: announcements).
     "GET /announcements",
     "POST /announcements",
