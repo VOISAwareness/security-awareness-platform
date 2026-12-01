@@ -22,9 +22,11 @@ import { api } from './api.js';
 /** A catalogue cover's file name, the form stored on a row. */
 const CATALOGUE_FILE = /^CovImg-\d{3}\.png$/;
 
-// Only needed if the app is ever served somewhere the catalogue's own URLs
-// cannot be read from. Normally the entries carry absolute URLs and this is
-// left unset.
+// Where covers live, so one can be resolved without the catalogue (.env sets
+// it to the same /covers base reference-api builds its URLs from). A catalogue
+// entry still wins when there is one; this answers before the first read and
+// when GET /cover-images fails, which would otherwise blank every cover.
+// Leave it unset only where that URL cannot be reached.
 const COVERS_BASE_URL = (
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_COVERS_BASE_URL) ||
   ''

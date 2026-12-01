@@ -719,6 +719,9 @@ export const CreateNewTrainingPath = ({
                         src={coverImageUrl(coverImage)}
                         alt={coverTitle}
                         className="w-full h-[150px] object-contain p-2"
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
                       />
                     </div>
 
