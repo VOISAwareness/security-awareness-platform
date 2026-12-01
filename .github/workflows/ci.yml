@@ -59,5 +59,9 @@ jobs:
       # every campaign screen depends on, and it starts green.
       - name: Test
         run: npm test --if-present
+      # The React component tests (vitest + Testing Library, src/**/*.test.jsx).
+      # Blocking, like the step above.
+      - name: Component tests
+        run: npm run test:run --if-present
       - name: Build
         run: npm run build
