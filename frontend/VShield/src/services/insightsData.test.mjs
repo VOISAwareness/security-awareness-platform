@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { fromApi } from './insightsData.js';
+import { allPeople, fromApi, fromPeoplePage } from './insightsData.js';
 import { insights, peopleInsights } from './insights.js';
-import { peopleFor } from './insightsPeople.js';
 
 const DAY = 86400000;
 const asOf = Date.UTC(2026, 10, 11);
@@ -39,22 +38,41 @@ const API = {
   people: {
     campaigns: [{ name: 'Campaign C1', type: 'Click' }, { name: 'Campaign C2', type: 'Reward scam' }],
     months: [{ to: asOf }],
-    rows: [{ id: 'VSLD-1', name: 'Ana Costa', department: 'Finance', levels: ['High'], level: 'High', records: [[0, 1, 0, 0], [1, 1, 1, 0]], emails: 2, clicked: 2, reported: 1, gave: 0, step: 'Passed', trained: 'Assigned', drivers: {} }],
+    total: 1,
+    departments: { Finance: { byMonth: [{ to: asOf, Low: 0, Moderate: 0, High: 1, Critical: 0, people: 1, high: 1 }], drivers: { neverReported: 0, repeatClicker: 1, overdue: 0, quizFailedTwice: 0 }, lures: [{ type: 'Click', got: 1, clicked: 1, v: 1 }] } },
   },
   programmes: [],
 };
 
-test('fromApi names the compacted campaign records', () => {
+test('fromApi keeps the department counts, not the people', () => {
   const d = fromApi(API);
-  assert.deepEqual(d.people.rows[0].records[1], { campaign: 'Campaign C2', type: 'Reward scam', clicked: 1, reported: 1, gave: 0 });
   assert.equal(d.asOf, asOf);
-  assert.equal(peopleFor(d.people.rows, { campaignType: 'Click', did: 'clicked' }).length, 1);
-  assert.equal(peopleFor(d.people.rows, { trained: 'Voluntary' }).length, 0);
+  assert.equal(d.people.total, 1);
+  assert.equal(d.people.departments.Finance.byMonth[0].high, 1);
+  assert.equal(d.people.rows, undefined);
 });
 
 test('fromApi stands up to an empty or odd answer', () => {
   const d = fromApi(null);
-  assert.deepEqual([d.items, d.org, d.people.rows], [[], [], []]);
+  assert.deepEqual([d.items, d.org, d.people.months, d.people.departments, d.people.total], [[], [], [], {}, 0]);
+});
+
+test('a people page stands up to an odd answer', () => {
+  const p = fromPeoplePage({ rows: 'x', total: '3', pages: 0, counts: { department: [{ value: 'Finance', count: 3 }], level: 'x' } });
+  assert.deepEqual([p.rows, p.total, p.pages, p.page], [[], 3, 1, 0]);
+  assert.deepEqual(p.counts, { department: [{ value: 'Finance', count: 3 }], campaign: [], level: [] });
+});
+
+test('an export reads every page of the list', async () => {
+  const asked = [];
+  const read = async (role, { f, q, page, size }) => {
+    asked.push([role, f, q, page, size]);
+    return { rows: [{ id: `P${page}` }], total: 3, page, pages: 3, size };
+  };
+  const rows = await allPeople('Admin', { f: { did: 'clicked' }, q: 'ana' }, read);
+  assert.deepEqual(rows.map((r) => r.id), ['P0', 'P1', 'P2']);
+  assert.deepEqual(asked.map((a) => a[3]), [0, 1, 2]);
+  assert.ok(asked.every(([role, f, q, , size]) => role === 'Admin' && f.did === 'clicked' && q === 'ana' && size === 2000));
 });
 
 test('ISO start dates place campaigns in the period ending at asOf', () => {

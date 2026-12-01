@@ -1,38 +1,79 @@
 /**
  * Insights' sources from the backend: GET /insights (backend/insights-api)
  * answers with the campaign reports, the organisation in thirty-day steps,
- * the people table and the training programmes, in the shapes the pure
- * functions in insights.js and insightsPeople.js take (docs/insights-data.md).
+ * what the department charts count and the training programmes, in the
+ * shapes the pure functions in insights.js take (docs/insights-data.md).
  *
- * The one thing reshaped here is the people's campaign records, which come
- * compacted as [campaign index, clicked, reported, gave] to keep the answer
- * small; they are named back into { campaign, type, clicked, reported, gave }.
+ * The people themselves are not in it: a people list reads them a page at a
+ * time from GET /insights/people (usePeoplePage), which filters, finds and
+ * counts on the server, by the rules in insightsPeople.js.
  */
 import { useEffect, useState } from 'react';
 
 import { api } from './api.js';
 
-const EMPTY_PEOPLE = { rows: [], months: [] };
+const EMPTY_PEOPLE = { months: [], total: 0, departments: {} };
 
 /** GET /insights' data as the page reads it. */
 export function fromApi(data) {
   const d = data && typeof data === 'object' ? data : {};
-  const people = d.people && Array.isArray(d.people.rows) ? d.people : EMPTY_PEOPLE;
-  const named = Array.isArray(people.campaigns) ? people.campaigns : [];
-  const rows = people.rows.map((x) => ({
-    ...x,
-    trained: x.trained || 'None',
-    records: (x.records || []).map((r) => (Array.isArray(r)
-      ? { campaign: named[r[0]]?.name ?? '', type: named[r[0]]?.type ?? 'Other', clicked: r[1] || 0, reported: r[2] || 0, gave: r[3] || 0 }
-      : r)),
-  }));
+  const people = d.people && typeof d.people === 'object' ? d.people : EMPTY_PEOPLE;
   return {
     asOf: Number.isFinite(d.asOf) ? d.asOf : Date.now(),
     items: Array.isArray(d.items) ? d.items : [],
     org: Array.isArray(d.org) ? d.org : [],
-    people: { rows, months: Array.isArray(people.months) ? people.months : [] },
+    people: {
+      months: Array.isArray(people.months) ? people.months : [],
+      total: Number(people.total) || 0,
+      departments: people.departments && typeof people.departments === 'object' ? people.departments : {},
+    },
     programmes: Array.isArray(d.programmes) ? d.programmes : [],
   };
+}
+
+const EMPTY_PAGE = { rows: [], total: 0, page: 0, pages: 1, size: 8, counts: { department: [], campaign: [], level: [] } };
+
+/** GET /insights/people's data as a people list reads it. */
+export function fromPeoplePage(data) {
+  const d = data && typeof data === 'object' ? data : {};
+  const counts = d.counts && typeof d.counts === 'object' ? d.counts : {};
+  return {
+    rows: Array.isArray(d.rows) ? d.rows : [],
+    total: Number(d.total) || 0,
+    page: Number(d.page) || 0,
+    pages: Math.max(1, Number(d.pages) || 1),
+    size: Number(d.size) || EMPTY_PAGE.size,
+    counts: Object.fromEntries(Object.keys(EMPTY_PAGE.counts).map((k) => [k, Array.isArray(counts[k]) ? counts[k] : []])),
+  };
+}
+
+/**
+ * One page of the people list: { status: 'loading' | 'ready' | 'failed',
+ * data }. While the next page or filter loads, the last page stays shown.
+ */
+export function usePeoplePage(role, { f, q, page, size }) {
+  const key = JSON.stringify([role, f, q, page, size]);
+  const [state, setState] = useState({ status: 'loading', data: EMPTY_PAGE, key: null });
+  useEffect(() => {
+    let live = true;
+    api.insights.people(role, { f, q, page, size })
+      .then((d) => { if (live) setState({ status: 'ready', data: fromPeoplePage(d), key }); })
+      .catch(() => { if (live) setState((s) => ({ ...s, status: 'failed', key })); });
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // until the answer for this page arrives, the last one stays, marked loading
+  return state.key === key ? state : { ...state, status: 'loading' };
+}
+
+/** Everyone the list's filters leave, for an export: read in pages of 2,000. */
+export async function allPeople(role, { f, q }, read = api.insights.people) {
+  const size = 2000;
+  const first = fromPeoplePage(await read(role, { f, q, page: 0, size }));
+  const rows = [...first.rows];
+  for (let page = 1; page < first.pages; page += 1) {
+    rows.push(...fromPeoplePage(await read(role, { f, q, page, size })).rows);
+  }
+  return rows;
 }
 
 // one answer at a time, shared by everything that asks, and asked again
