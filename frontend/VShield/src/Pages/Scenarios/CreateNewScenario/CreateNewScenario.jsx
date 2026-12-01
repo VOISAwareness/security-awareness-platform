@@ -102,6 +102,12 @@ const ScenarioTabs = ({ activeTab, onTabChange }) => {
       : step,
   );
 
+  // On Review & Save the whole scenario is on one screen, so the steps behind
+  // are the natural way back to whatever needs another look: clicking one goes
+  // straight there, rather than BACK three times. Earlier steps keep the old
+  // rule -- forward is NEXT, and only once the step is satisfied.
+  const canReturnToStep = activeTab === SCENARIO_STEPS.length - 1;
+
   return (
     <div
       className="
@@ -117,16 +123,22 @@ const ScenarioTabs = ({ activeTab, onTabChange }) => {
       {steps.map((step) => {
         const isCurrent = activeTab === step.id;
         const isCompleted = activeTab > step.id;
+        const isReturnable = canReturnToStep && isCompleted;
 
         return (
           <button
             key={step.id}
             type="button"
-            disabled={!isCurrent}
+            disabled={!isCurrent && !isReturnable}
+            title={
+              isReturnable
+                ? `Back to ${step.titleLine1} ${step.titleLine2}`
+                : undefined
+            }
             onClick={() => {
-              // Prevent changing tabs by clicking
-              // Navigation is controlled only by BACK and NEXT
-              if (isCurrent) {
+              // Going forward is NEXT's job; this only ever moves back, from
+              // Review & Save to a step already behind it.
+              if (isCurrent || isReturnable) {
                 onTabChange(step.id);
               }
             }}
@@ -151,7 +163,7 @@ const ScenarioTabs = ({ activeTab, onTabChange }) => {
                     cursor-default
                   `
                   : `
-                    cursor-not-allowed
+                    ${isReturnable ? "cursor-pointer hover:opacity-80" : "cursor-not-allowed"}
                     ${
                       isCompleted
                         ? "dark:bg-white bg-black text-[#8ED973] dark:text-[#74D054]"
