@@ -3,6 +3,10 @@
 # campaigns, recipients, training-assignments, training-paths and users
 # tables and the points ledger's totals. Reads only; nothing typed on a
 # landing page is ever in these rows.
+#
+# The insights-builder Lambda (insights_builder.tf) runs the same code on a
+# schedule and saves both answers to S3; this function serves the saved copy
+# (docs/insights-totals.md). Both share this role.
 
 data "archive_file" "insights_api" {
   type             = "zip"
@@ -33,7 +37,10 @@ resource "aws_iam_role_policy" "insights_api" {
   role = aws_iam_role.insights_api.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = [
+      # the builder's pass over the tables (and a request's, while no
+      # snapshot has been saved yet)
+      {
       Effect = "Allow"
       Action = ["dynamodb:Scan"]
       Resource = [
@@ -50,6 +57,18 @@ resource "aws_iam_role_policy" "insights_api" {
         Effect   = "Allow"
         Action   = ["dynamodb:Query"]
         Resource = ["${aws_dynamodb_table.points_ledger.arn}/index/board-points-index"]
+      },
+      # the 15-minute refresh: is any campaign sending, or sent this week?
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:Query"]
+        Resource = ["${aws_dynamodb_table.campaigns.arn}/index/status-index"]
+      },
+      # the saved snapshot: read and written under its own prefix only
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject"]
+        Resource = ["${aws_s3_bucket.assets.arn}/${local.insights_snapshot_prefix}*"]
     }]
   })
 }
@@ -63,14 +82,17 @@ resource "aws_lambda_function" "insights_api" {
   filename         = data.archive_file.insights_api.output_path
   source_code_hash = data.archive_file.insights_api.output_base64sha256
 
-  # Reading every recipient row takes a few seconds; HTTP APIs wait up to 30.
+  # Serving the snapshot takes milliseconds; 28 s (HTTP APIs wait up to 30)
+  # is for the one request that builds it when none has been saved yet.
   timeout     = 28
   memory_size = 1024
 
   environment {
     variables = {
-      TABLE_PREFIX  = var.name_prefix
-      CACHE_SECONDS = "300"
+      TABLE_PREFIX    = var.name_prefix
+      CACHE_SECONDS   = "300"
+      SNAPSHOT_BUCKET = aws_s3_bucket.assets.id
+      SNAPSHOT_PREFIX = local.insights_snapshot_prefix
     }
   }
 }
