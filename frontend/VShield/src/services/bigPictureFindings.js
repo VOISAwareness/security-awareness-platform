@@ -90,6 +90,7 @@ const clean = (f) => ({ id: f.id, tone: f.tone, value: f.value, unit: f.unit || 
 const top3 = (list) => list.filter(Boolean).sort((a, b) => b.weight - a.weight).slice(0, 3).map(clean);
 
 export function story(r, { campaign = false } = {}) {
+  if (r.story) return r.story; // worked out on the server (insights-api picture_story)
   const P = r.people;
   const all = P.length;
   const took = P.filter((x) => x.campaigns > 0).length;
@@ -175,6 +176,9 @@ export function findings(r, opts) {
  * rate), that team marked. `kind` says which: 'count', 'points' or 'rate'.
  */
 export function breakdown(r, f) {
+  // worked out on the server: the departments and how many people; the
+  // people themselves are read a page at a time (bigPictureData.js)
+  if (r.breakdowns) return { kind: 'count', departments: [], count: 0, ...r.breakdowns[f.id], people: null };
   const size = Object.fromEntries(r.departments.map((d) => [d.name, d.people]));
   // what each department did with its emails, for its health
   const record = (name) => {
@@ -189,7 +193,7 @@ export function breakdown(r, f) {
       .map((d) => ({ name: d.name, value: value(d), size: d.people, mark: d.name === team, ...record(d.name) }))
       .sort((a, b) => (f.id === 'worstTeam' ? a.value - b.value : b.value - a.value) || a.name.localeCompare(b.name));
     // everyone, so any department's people can be opened; the view starts on the team
-    return { kind, people: r.people, departments };
+    return { kind, people: r.people, departments, count: r.people.length };
   }
   const test = f.link?.show ? PEOPLE_FILTERS.find((x) => x.id === f.link.show)?.test : null;
   const list = test ? r.people.filter(test) : [];
@@ -201,5 +205,5 @@ export function breakdown(r, f) {
   const departments = Object.entries(by)
     .map(([name, value]) => ({ name, value, size: size[name] || value, share: value / (size[name] || value), mark: false, ...record(name) }))
     .sort((a, b) => b.value - a.value || b.share - a.share || a.name.localeCompare(b.name));
-  return { kind: 'count', people: list, departments };
+  return { kind: 'count', people: list, departments, count: list.length };
 }

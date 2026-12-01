@@ -146,7 +146,7 @@ resource "aws_apigatewayv2_integration" "insights_api" {
 }
 
 resource "aws_apigatewayv2_route" "insights" {
-  for_each  = toset(["GET /insights", "GET /insights/people", "GET /insights/campaigns", "GET /insights/board"])
+  for_each  = toset(["GET /insights", "GET /insights/people", "GET /insights/campaigns", "GET /insights/picture", "GET /insights/picture/people", "GET /insights/board"])
   api_id    = aws_apigatewayv2_api.main.id
   route_key = each.value
   target    = "integrations/${aws_apigatewayv2_integration.insights_api.id}"
