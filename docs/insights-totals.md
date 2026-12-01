@@ -167,13 +167,15 @@ needed, in Terraform:
 - the Terraform workflow role: event source mappings and the new queue
   (applied from a terminal, as it changes that role).
 
-## 6. Decisions to confirm
+## 6. Decisions (confirmed by the product owner, 1 Dec 2026)
 
-1. **Cadence:** full rebuild every 3 hours here, every hour in production;
-   campaign reports every 15 minutes. Acceptable freshness for Insights?
+1. **Cadence (option A):** campaign reports every 15 minutes; the full
+   rebuild (trends, departments, people list, programmes) every hour in
+   production and every 3 hours in this account. Settings, so they can
+   change without code. No "refresh now" button for now.
 2. **Big Picture at 100k:** a page of people (search, department filter,
    the viewer's own row always included) plus the aggregate charts, instead
-   of everyone at once. Acceptable?
+   of everyone at once.
 
 ## 7. Risks and rollback
 
