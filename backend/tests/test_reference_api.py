@@ -480,6 +480,12 @@ def test_training_packages_round_trip_on_s3_and_dynamodb(mod, monkeypatch):
             AttributeDefinitions=[{"AttributeName": "PackageID", "AttributeType": "S"}],
             ProvisionedThroughput={"ReadCapacityUnits": 1, "WriteCapacityUnits": 1},
         )
+        db.create_table(
+            TableName=f"{mod.TABLE_PREFIX}-settings",
+            KeySchema=[{"AttributeName": "settingId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "settingId", "AttributeType": "S"}],
+            BillingMode="PAY_PER_REQUEST",
+        )  # the id counters (draw_id)
         monkeypatch.setattr(mod, "dynamodb", db)
         monkeypatch.setattr(mod, "s3_client", s3)
         monkeypatch.setattr(mod, "UPLOAD_BUCKET", "assets")
@@ -741,6 +747,12 @@ def test_saving_a_package_starts_its_unpacking_and_delete_removes_it(mod, monkey
             AttributeDefinitions=[{"AttributeName": "PackageID", "AttributeType": "S"}],
             BillingMode="PAY_PER_REQUEST",
         )
+        db.create_table(
+            TableName=f"{mod.TABLE_PREFIX}-settings",
+            KeySchema=[{"AttributeName": "settingId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "settingId", "AttributeType": "S"}],
+            BillingMode="PAY_PER_REQUEST",
+        )
         monkeypatch.setattr(mod, "dynamodb", db)
         monkeypatch.setattr(mod, "s3_client", s3)
         monkeypatch.setattr(mod, "lambda_client", FakeLambda())
@@ -857,11 +869,33 @@ class _FakeLandingPages:
         self.rows[Item["LandingPageID"]] = dict(Item)
 
 
-def _landing(mod, monkeypatch, fake, route, body, page_id=None):
+class _FakeCounters:
+    """The settings table as draw_id uses it: ADD on an existing counter, a
+    conditional put to start one."""
+    def __init__(self):
+        self.rows = {}
+
+    def update_item(self, Key, **kwargs):
+        from botocore.exceptions import ClientError
+        row = self.rows.get(Key["settingId"])
+        if row is None:
+            raise ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "UpdateItem")
+        row["n"] += 1
+        return {"Attributes": {"n": row["n"]}}
+
+    def put_item(self, Item, **kwargs):
+        from botocore.exceptions import ClientError
+        if Item["settingId"] in self.rows:
+            raise ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "PutItem")
+        self.rows[Item["settingId"]] = dict(Item)
+
+
+def _landing(mod, monkeypatch, fake, route, body, page_id=None, counters=None):
     import json
     from types import SimpleNamespace
 
-    monkeypatch.setattr(mod, "table", lambda name: fake)
+    counters = counters if counters is not None else _FakeCounters()
+    monkeypatch.setattr(mod, "table", lambda name: counters if name == "settings" else fake)
     event = {"routeKey": route, "body": json.dumps(body)}
     if page_id:
         event["pathParameters"] = {"id": page_id}
@@ -901,3 +935,31 @@ def test_landing_page_over_the_served_size_is_refused(mod, monkeypatch):
     assert status == 413 and "too large" in body["error"]["message"].lower()
     status, _ = _landing(mod, monkeypatch, fake, "PUT /landing-pages/{id}", {"LandingPageContent": big}, "LP-001")
     assert status == 413 and "LandingPageContent" not in fake.rows["LP-001"]
+
+
+def test_ids_come_from_a_counter_started_past_the_highest(mod, monkeypatch):
+    """The first create starts the counter from the table (one read); later
+    creates never read the table again, and two creates never draw the same."""
+    fake = _FakeLandingPages([{"LandingPageID": "LP-007"}, {"LandingPageID": "OLD-1"}])
+    counters = _FakeCounters()
+    reads = {"n": 0}
+    real_scan = fake.scan
+
+    def counted_scan(**kwargs):
+        reads["n"] += 1
+        return real_scan(**kwargs)
+    fake.scan = counted_scan
+    got = [_landing(mod, monkeypatch, fake, "POST /landing-pages", {"LandingPageName": f"P{i}"}, counters=counters)[1]["data"]["LandingPageID"]
+           for i in range(3)]
+    assert got == ["LP-008", "LP-009", "LP-010"] and reads["n"] == 1
+    assert counters.rows["counter#LP"]["n"] == 10
+
+
+def test_a_typed_id_ahead_of_the_counter_is_skipped_never_overwritten(mod, monkeypatch):
+    fake = _FakeLandingPages([{"LandingPageID": "LP-001"}])
+    counters = _FakeCounters()
+    _landing(mod, monkeypatch, fake, "POST /landing-pages", {"LandingPageName": "A"}, counters=counters)  # LP-002
+    fake.rows["LP-003"] = {"LandingPageID": "LP-003", "LandingPageName": "Typed by hand"}
+    status, body = _landing(mod, monkeypatch, fake, "POST /landing-pages", {"LandingPageName": "B"}, counters=counters)
+    assert status == 201 and body["data"]["LandingPageID"] == "LP-004"
+    assert fake.rows["LP-003"]["LandingPageName"] == "Typed by hand"
