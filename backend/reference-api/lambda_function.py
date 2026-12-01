@@ -9,6 +9,7 @@ the API-Gateway level, so responses carry no Access-Control headers themselves.
 """
 import decimal
 import json
+import math
 import os
 import re
 import time
@@ -1182,9 +1183,14 @@ def longest_report_run(entries):
 #
 # Every person's TOTAL row carries board = "GLOBAL", so the ledger's sparse
 # index board-points-index lists all totals already sorted by points. The
-# whole board (up to LEADERBOARD_MAX people) is read at most once a minute per
+# whole board (up to BOARD_READ_MAX people) is read at most once a minute per
 # Lambda instance; names and departments come from the users table (by
 # email), read at most every five minutes.
+#
+# GET /leaderboard?viewer=&role=&page=&size= (with `size`) answers one page,
+# as the Leaderboard reads it (leaderboard_page): the podium, one page of the
+# ranks after it, the viewer's row and the one above it, and the departments
+# ranked. Without `size` it answers the first LEADERBOARD_MAX rows, as before.
 #
 # Rank is the place in that order (points high to low, then email), so the
 # leaderboard and GET /standing always agree. A level below zero is shown only
@@ -1192,7 +1198,9 @@ def longest_report_run(entries):
 # this keeps honest users apart but is not a security boundary until sign-in
 # exists.
 
-LEADERBOARD_MAX = 5000
+LEADERBOARD_MAX = 5000  # rows in the unpaged answer
+BOARD_READ_MAX = 250_000  # totals read for ranks (every person at production size)
+BOARD_PAGE_MAX = 200
 LEADERBOARD_TTL_SECONDS = 60
 PEOPLE_TTL_SECONDS = 300
 ADMIN_ROLES = frozenset({"Admin"})
@@ -1210,13 +1218,13 @@ def board_totals():
         "KeyConditionExpression": Key("board").eq("GLOBAL"),
         "ScanIndexForward": False,
     }
-    while len(totals) < LEADERBOARD_MAX:
+    while len(totals) < BOARD_READ_MAX:
         resp = table("points-ledger").query(**kwargs)
         totals.extend((str(i["owner"]), int(i.get("points", 0))) for i in resp.get("Items", []))
         if not resp.get("LastEvaluatedKey"):
             break
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
-    totals = sorted(totals[:LEADERBOARD_MAX], key=lambda t: (-t[1], t[0]))
+    totals = sorted(totals[:BOARD_READ_MAX], key=lambda t: (-t[1], t[0]))
     _board_cache.update(at=now, totals=totals)
     return totals
 
@@ -1408,7 +1416,7 @@ def leaderboard_view(totals, people, viewer, role=None):
     in the response at all."""
     admin = role in ADMIN_ROLES
     rows, you = [], None
-    for rank, (email, points) in enumerate(totals, start=1):
+    for rank, (email, points) in enumerate(totals[:LEADERBOARD_MAX], start=1):
         name, department = people.get(email) or (name_from_email(email), "")
         level = level_for(points)
         mine = email == viewer
@@ -1425,6 +1433,71 @@ def leaderboard_view(totals, people, viewer, role=None):
         if mine:
             you = {"rank": rank, "points": points, "levelId": level["id"]}
     return {"rows": rows, "total": len(rows), "you": you}
+
+
+def board_row(rank, email, points, people, viewer, admin):
+    """One leaderboard row (leaderboard_view's): a level below zero only for
+    its owner and admins; no email."""
+    name, department = people.get(email) or (name_from_email(email), "")
+    level = level_for(points)
+    mine = email == viewer
+    shown = level["level"] > 0 or mine or admin
+    return {"rank": rank, "name": name or name_from_email(email), "department": department,
+            "points": points if shown else None, "levelId": level["id"] if shown else None, "you": mine}
+
+
+def js_round(x):
+    """Math.round: halves go up (Python's round() goes to even)."""
+    return math.floor(x + 0.5)
+
+
+def board_departments(totals, people, viewer, admin):
+    """Departments ranked by average points per person, as the Leaderboard's
+    department board does (boardInsights): a total hidden from this viewer
+    (below zero) counts the person but not the points; the viewer's own row
+    counts for their own department. A level is below zero exactly when
+    the points are (points < 0)."""
+    viewer_dept = (people.get(viewer) or ("", ""))[1]
+    by = {}
+    for email, points in totals:
+        mine = email == viewer
+        dept = viewer_dept if mine and viewer_dept else (people.get(email) or ("", ""))[1]
+        d = by.get(dept)
+        if d is None:
+            d = by[dept] = [0, 0, 0]  # points shown, people shown, people
+        if points >= 0 or mine or admin:
+            d[0] += points
+            d[1] += 1
+        d[2] += 1
+    ranked = sorted(({"name": k, "avg": js_round(v[0] / v[1]) if v[1] else 0, "n": v[2]} for k, v in by.items()),
+                    key=lambda d: (-d["avg"], d["name"].lower(), d["name"]))
+    for n, d in enumerate(ranked):
+        d["rank"] = n + 1
+    return ranked
+
+
+def leaderboard_page(totals, people, viewer, role=None, page=0, size=7):
+    """One page of the global board: the podium, ranks 4.. a page at a time,
+    the viewer's row and the one above (for the points to overtake it), the
+    departments ranked. Only the rows sent are named."""
+    admin = role in ADMIN_ROLES
+    you_rank = next((i for i, (email, _) in enumerate(totals, start=1) if email == viewer), None)
+    row = lambda r: board_row(r, *totals[r - 1], people, viewer, admin)  # noqa: E731
+    rest = max(0, len(totals) - 3)
+    size = max(1, min(int(size), BOARD_PAGE_MAX))
+    pages = max(1, -(-rest // size))
+    page = max(0, min(int(page), pages - 1))
+    first = 4 + page * size
+    return {
+        "total": len(totals),
+        "podium": [row(r) for r in range(1, min(3, len(totals)) + 1)],
+        "rows": [row(r) for r in range(first, min(first + size - 1, len(totals)) + 1)],
+        "page": page, "pages": pages, "size": size,
+        "youRank": you_rank,
+        "you": row(you_rank) if you_rank else None,
+        "above": row(you_rank - 1) if you_rank and you_rank > 1 else None,
+        "depts": board_departments(totals, people, viewer, admin),
+    }
 
 
 def rank_of(totals, viewer):
@@ -1452,6 +1525,12 @@ def standing(route, event, context):
         return err(400, "viewer is required")
     try:
         if route == "GET /leaderboard":
+            if query.get("size"):
+                try:
+                    page, size = int(query.get("page") or 0), int(query["size"])
+                except ValueError:
+                    return err(400, "page and size must be numbers")
+                return ok(leaderboard_page(board_totals(), people_by_email(), viewer, query.get("role"), page, size))
             return ok(leaderboard_view(board_totals(), people_by_email(), viewer, query.get("role")))
         rows, kwargs = [], {"KeyConditionExpression": Key("owner").eq(viewer)}
         while True:

@@ -307,9 +307,11 @@ export const api = {
     levels: () => request('/levels'),
     // The whole global board, ranked. `role` lets an Admin see levels below
     // zero; like `viewer`, it is not a security boundary until sign-in exists.
-    leaderboard: (viewer, role) =>
+    // with { page, size }: one page of the board, ranked on the server
+    // (podium, the page, the viewer's row and the one above, departments)
+    leaderboard: (viewer, role, { page = 0, size } = {}) =>
       request(
-        `/leaderboard?viewer=${encodeURIComponent(viewer || '')}${role ? `&role=${encodeURIComponent(role)}` : ''}`,
+        `/leaderboard?viewer=${encodeURIComponent(viewer || '')}${role ? `&role=${encodeURIComponent(role)}` : ''}${size ? `&page=${page}&size=${size}` : ''}`,
       ),
   },
   // The Training screen's content. `kind` is paths | videos | quizzes |

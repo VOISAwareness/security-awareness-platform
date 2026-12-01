@@ -62,7 +62,7 @@ const pageReads = {
   '/my-training': ({ viewer, role }) => [api.myTraining.list(viewer), ...trainingCatalogue(role)],
   '/training': ({ role }) => [...trainingCatalogue(role), api.trainingPackages.list()],
   '/leaderboard': ({ viewer, role }) => [
-    api.points.leaderboard(viewer, role),
+    api.points.leaderboard(viewer, role, { page: 0, size: 7 }),
     api.gamificationRules.list(),
     // the campaign boards and Big Picture, for the roles insights-api serves them to
     ...(BOARD_ROLES.has(role) ? [api.insights.board(role, viewer)] : []),

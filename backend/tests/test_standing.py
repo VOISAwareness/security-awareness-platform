@@ -393,3 +393,71 @@ def test_achievement_ids_match_the_front_end(mod):
     entries = [{"rule": r} for r in ["Reported", "Clicked"] + ["Reported"] * 5]
     every = mod.achievements_for(entries, {"Reported": 25, "Trained": 10, "Evaluated": 5, "Clicked": 0, "Compromised": 0}, 2000, 1)
     assert every == front
+
+
+# --- GET /leaderboard a page at a time ---------------------------------------------
+
+def board(n, negative_every=7):
+    """n people, points high to low; every `negative_every`-th below zero."""
+    totals = [(f"p{i:05d}@example.test", (-(i % 50) - 1) if i % negative_every == 0 else 5000 - i) for i in range(1, n + 1)]
+    totals.sort(key=lambda t: (-t[1], t[0]))
+    people = {email: (f"Person {k}", ["Sales", "Legal", "", "IT"][k % 4]) for k, (email, _) in enumerate(totals)}
+    return totals, people
+
+
+def test_a_level_is_below_zero_exactly_when_the_points_are(mod):
+    for p in range(-400, 7000):
+        assert (mod.level_for(p)["level"] > 0) == (p >= 0), p
+
+
+def test_the_board_comes_a_page_at_a_time_with_the_viewers_row(mod):
+    totals, people = board(1000)
+    viewer = totals[500][0]
+    first = mod.leaderboard_page(totals, people, viewer, "Campaign Manager", 0, 10)
+    assert first["total"] == 1000 and [r["rank"] for r in first["podium"]] == [1, 2, 3]
+    assert [r["rank"] for r in first["rows"]] == list(range(4, 14)) and first["pages"] == -(-997 // 10)
+    assert first["youRank"] == 501 and first["you"]["you"] and first["above"]["rank"] == 500
+    assert "@" not in json.dumps(first)
+    # every rank once across the pages
+    ranks = [r["rank"] for r in first["podium"]]
+    for page in range(first["pages"]):
+        ranks += [r["rank"] for r in mod.leaderboard_page(totals, people, viewer, None, page, 10)["rows"]]
+    assert ranks == list(range(1, 1001))
+    assert mod.leaderboard_page(totals, people, viewer, None, 10_000, 10)["page"] == first["pages"] - 1
+    assert mod.leaderboard_page(totals, people, viewer, None, 0, 10_000)["size"] == mod.BOARD_PAGE_MAX
+
+
+def test_the_paged_board_hides_totals_below_zero_as_the_whole_board_did(mod):
+    totals, people = board(60)
+    viewer = next(e for e, p in totals if p < 0)
+    whole = {r["rank"]: r for r in mod.leaderboard_view(totals, people, viewer, "Campaign Manager")["rows"]}
+    paged = mod.leaderboard_page(totals, people, viewer, "Campaign Manager", 0, 100)
+    for r in paged["podium"] + paged["rows"]:
+        assert r == whole[r["rank"]]
+    assert paged["you"]["points"] is not None  # your own total, even below zero
+    admin = mod.leaderboard_page(totals, people, viewer, "Admin", 0, 100)
+    assert all(r["points"] is not None for r in admin["rows"])
+
+
+def test_departments_rank_by_average_shown_points(mod):
+    totals = [("a@x", 300), ("b@x", 100), ("c@x", -50), ("d@x", 201), ("e@x", 0)]
+    totals.sort(key=lambda t: (-t[1], t[0]))
+    people = {"a@x": ("A", "Sales"), "b@x": ("B", "Sales"), "c@x": ("C", "Legal"), "d@x": ("D", "Legal"), "e@x": ("E", "IT")}
+    depts = mod.leaderboard_page(totals, people, "b@x", None, 0, 7)["depts"]
+    assert [(d["rank"], d["name"], d["avg"], d["n"]) for d in depts] == [(1, "Legal", 201, 2), (2, "Sales", 200, 2), (3, "IT", 0, 1)]
+    # an admin (and the person themself) counts the hidden total too
+    admin = {d["name"]: d["avg"] for d in mod.leaderboard_page(totals, people, "b@x", "Admin", 0, 7)["depts"]}
+    assert admin["Legal"] == mod.js_round(151 / 2) == 76
+    own = {d["name"]: d["avg"] for d in mod.leaderboard_page(totals, people, "c@x", None, 0, 7)["depts"]}
+    assert own["Legal"] == 76
+
+
+def test_leaderboard_route_pages_when_asked(api):
+    for i, pts in enumerate([500, 400, 300, 200, 100]):
+        api.ledger.put_item(Item={"owner": f"u{i}@example.test", "entryId": "TOTAL", "board": "GLOBAL", "points": pts})
+    page = lambda **qs: api.mod.lambda_handler({"routeKey": "GET /leaderboard", "queryStringParameters": {"viewer": "u4@example.test", **qs}}, SimpleNamespace(aws_request_id="t"))  # noqa: E731
+    body = json.loads(page(size="1", page="1")["body"])["data"]
+    assert body["total"] == 5 and [r["rank"] for r in body["rows"]] == [5] and body["youRank"] == 5
+    assert body["above"]["rank"] == 4 and len(body["podium"]) == 3
+    assert page(size="x")["statusCode"] == 400
+    assert "rows" in json.loads(page()["body"])["data"]  # without `size`: the whole board, as before
