@@ -102,6 +102,12 @@ const ScenarioTabs = ({ activeTab, onTabChange }) => {
       : step,
   );
 
+  // On Review & Save the whole scenario is on one screen, so the steps behind
+  // are the natural way back to whatever needs another look: clicking one goes
+  // straight there, rather than BACK three times. Earlier steps keep the old
+  // rule -- forward is NEXT, and only once the step is satisfied.
+  const canReturnToStep = activeTab === SCENARIO_STEPS.length - 1;
+
   return (
     <div
       className="
@@ -117,16 +123,22 @@ const ScenarioTabs = ({ activeTab, onTabChange }) => {
       {steps.map((step) => {
         const isCurrent = activeTab === step.id;
         const isCompleted = activeTab > step.id;
+        const isReturnable = canReturnToStep && isCompleted;
 
         return (
           <button
             key={step.id}
             type="button"
-            disabled={!isCurrent}
+            disabled={!isCurrent && !isReturnable}
+            title={
+              isReturnable
+                ? `Back to ${step.titleLine1} ${step.titleLine2}`
+                : undefined
+            }
             onClick={() => {
-              // Prevent changing tabs by clicking
-              // Navigation is controlled only by BACK and NEXT
-              if (isCurrent) {
+              // Going forward is NEXT's job; this only ever moves back, from
+              // Review & Save to a step already behind it.
+              if (isCurrent || isReturnable) {
                 onTabChange(step.id);
               }
             }}
@@ -151,7 +163,7 @@ const ScenarioTabs = ({ activeTab, onTabChange }) => {
                     cursor-default
                   `
                   : `
-                    cursor-not-allowed
+                    ${isReturnable ? "cursor-pointer hover:opacity-80" : "cursor-not-allowed"}
                     ${
                       isCompleted
                         ? "dark:bg-white bg-black text-[#8ED973] dark:text-[#74D054]"
@@ -711,6 +723,46 @@ const ScenarioEditor = ({ opening }) => {
     return true;
   };
 
+  // Attach Outcomes (tab 2) asks for three things, and a scenario is not
+  // ready for Review without all of them: the cover image its card shows, the
+  // landing page the target lands on, and the training path assigned
+  // afterwards. Each test is the one the step's own preview switches on, so
+  // the button agrees with what is on screen rather than with a second idea
+  // of "attached".
+  const coverAttached = Boolean(
+    formData.coverImagePreview || formData.coverImageKey,
+  );
+  const landingPageAttached = Boolean(
+    (formData.landingPageSource === "catalogue" && formData.landingPageContent) ||
+      (formData.outcomeSource === "custom" && formData.outcomeRichText),
+  );
+  const trainingPathAttached = Boolean(
+    formData.trainingSource && formData.selectedTrainingPath,
+  );
+
+  const outcomesMissing = [
+    !coverAttached && "a cover image",
+    !landingPageAttached && "a landing page",
+    !trainingPathAttached && "a training path",
+  ].filter(Boolean);
+
+  // "a cover image and a training path", so the button says what is left.
+  const outcomesHint = outcomesMissing.length
+    ? `Attach ${outcomesMissing.length > 1
+        ? `${outcomesMissing.slice(0, -1).join(", ")} and ${outcomesMissing.at(-1)}`
+        : outcomesMissing[0]} to continue`
+    : undefined;
+
+  // Why NEXT cannot advance, on the steps that can hold it back. Tab 2 gates
+  // the button itself; tabs 1 and 3 keep their existing behaviour, where the
+  // button stays clickable and answers with a toast.
+  const nextHint =
+    activeTab === 2
+      ? outcomesHint
+      : (activeTab === 1 || activeTab === 3) && !emailActionConfigured
+        ? simulationHint
+        : undefined;
+
   const goNext = () => {
     // ========================================================
     // TAB 0 - SCENARIO DETAILS VALIDATION
@@ -784,6 +836,16 @@ const ScenarioEditor = ({ opening }) => {
       if (onClickStillMissing()) {
         return;
       }
+    }
+
+    // ========================================================
+    // TAB 2 - ATTACH OUTCOMES VALIDATION
+    // ========================================================
+    // The button is disabled while this is true; this is here for anything
+    // that advances the step without it.
+    if (activeTab === 2 && outcomesHint) {
+      setErrorMsg(outcomesHint);
+      return;
     }
 
     // Clear any previous validation error
@@ -1623,13 +1685,11 @@ useEffect(() => {
                   <button
                     type="button"
                     onClick={goNext}
-                    disabled={activeTab === 3 && isPublishing}
-                    title={
-                      (activeTab === 1 || activeTab === 3) &&
-                      !emailActionConfigured
-                        ? simulationHint
-                        : undefined
+                    disabled={
+                      (activeTab === 3 && isPublishing) ||
+                      (activeTab === 2 && Boolean(outcomesHint))
                     }
+                    title={nextHint}
                     className={`
     ${edit && activeTab === 3 ? "min-w-[90px] px-3" : "w-[90px]"}
     h-[24px]

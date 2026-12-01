@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import { typeOptions } from "../../../../services/campaignTypes";
 import { MOTIVATORS, TARGET_AUDIENCES, optionsWith } from "../../../../services/scenarioOptions";
@@ -80,6 +81,16 @@ const FormInput = ({
 // ============================================================
 // REUSABLE SELECT
 // ============================================================
+// The Email ID picker in Email Details (EmailDetailsTab) is the app's
+// dropdown: a field-shaped button carrying the value and a chevron, over a
+// rounded panel of rows where the chosen one is tinted and ticked. This draws
+// the same thing with the same values, so the two steps of the wizard no
+// longer disagree -- these were the browser's own <select>, which takes no
+// styling worth having and renders differently on every platform.
+//
+// Without the reference's search box and sort control: those earn their place
+// against a list of every whitelisted address, not against the handful of
+// options here.
 const FormSelect = ({ label, value, onChange, options = [] }) => {
   // A stored scenario can carry a value these options don't offer ("Credential
   // theft"); it is listed too, so editing shows it instead of "Select".
@@ -87,32 +98,102 @@ const FormSelect = ({ label, value, onChange, options = [] }) => {
     value && !options.some((option) => option.value === value)
       ? [...options, { value, label: value }]
       : options;
+
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  // A click anywhere else, or Escape, closes it -- as the Email ID picker does.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      if (!menuRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // The call sites read e.target.value, as they did from the <select>.
+  const choose = (chosen) => {
+    onChange({ target: { value: chosen } });
+    setOpen(false);
+  };
+
+  const selected = shown.find((option) => option.value === value);
+
   return (
     <div className="flex flex-col gap-0.5">
       <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none">
         {label}{" "}
         <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
       </label>
-      <div className="w-full bg-transparent text-[10.5px] font-medium outline-none cursor-pointer appearance-none">
-        <select
-          value={value}
-          onChange={onChange}
-          className="
-          w-full h-7 px-2.5 mb-2 rounded-xl flex items-center shadow-2xs relative bg-white text-slate-900
-          dark:bg-[#15161A]
-          dark:border-white/10
-          dark:text-white
-          dark:focus:border-[#F8B2C0]
-        "
-        >
-          <option value="">Select</option>
 
-          {shown.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+      <div ref={menuRef} className="relative z-40 mb-2">
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => setOpen((isOpen) => !isOpen)}
+          className="w-full h-7 px-2.5 rounded-xl flex items-center justify-between shadow-2xs bg-white text-slate-900 dark:bg-[#15161A] dark:text-white cursor-pointer select-none"
+        >
+          <span
+            className={`text-[10.5px] font-medium truncate pr-2 ${
+              value ? "" : "text-slate-400"
+            }`}
+          >
+            {selected?.label || value || "Select"}
+          </span>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+        </button>
+
+        {open && (
+          <div
+            role="listbox"
+            aria-label={label}
+            style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 9999 }}
+            className="mt-1 rounded-2xl p-2 shadow-2xl border flex flex-col gap-1.5 bg-white border-slate-200 text-slate-900 dark:bg-[#181A20] dark:border-white/15 dark:text-white"
+          >
+            <div className="flex flex-col gap-1 max-h-60 overflow-y-auto pr-1">
+              {shown.length === 0 && (
+                <span className="p-2 text-[9.5px] text-slate-400">
+                  Nothing to choose from yet.
+                </span>
+              )}
+
+              {shown.map((option) => {
+                const isSelected = option.value === value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => choose(option.value)}
+                    title={option.label}
+                    className={`p-2 rounded-xl flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? "bg-[#EBF1F5] dark:bg-white/10"
+                        : "hover:bg-[#F2F5F8] dark:hover:bg-white/5"
+                    }`}
+                  >
+                    <span className="text-[10px] font-bold tracking-tight truncate">
+                      {option.label}
+                    </span>
+                    {isSelected && (
+                      <Check className="w-3 h-3 flex-shrink-0 text-emerald-500" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
