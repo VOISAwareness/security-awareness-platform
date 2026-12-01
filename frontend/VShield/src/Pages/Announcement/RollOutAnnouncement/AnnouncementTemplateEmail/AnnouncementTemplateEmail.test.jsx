@@ -1,0 +1,295 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import "@testing-library/jest-dom";
+
+import AnnouncementsCampaignEmail from "./AnnouncementTemplateEmail";
+import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
+
+const { mockNavigate, mockMembers } = vi.hoisted(() => ({
+  mockNavigate: vi.fn(),
+  mockMembers: vi.fn(),
+}));
+
+/* Router */
+
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => mockNavigate,
+}));
+
+/* Context */
+
+vi.mock("../../../../UserTypeContext/UserTypeContext", () => ({
+  useUserType: vi.fn(),
+}));
+
+/* API */
+
+vi.mock("../../../../services/api", () => ({
+  api: {
+    userLists: {
+      members: mockMembers,
+    },
+  },
+}));
+
+/* Announcement data */
+
+vi.mock("../../../../services/announcements", () => ({
+  useAnnouncementData: vi.fn(),
+
+  announcementTemplatesLive: {
+    announcement: [
+      {
+        announcementScenarioId: "SCN-001",
+        announcementSenderEmailId: "security@vodafone.com",
+        announcementSenderName: "Security Team",
+        announcementEmailSubject: "Security Notification",
+        announcementEmailBody: "<p>Hello {{userName}}</p>",
+      },
+    ],
+  },
+
+  userListsLive: {
+    savedUserLists: [
+      {
+        id: "LIST-001",
+        name: "Security Team List",
+        description: "Security recipients",
+        type: "Bulk Upload",
+        totalUsers: 2,
+        aggregatedHookRate: "20%",
+        aggregatedReportRate: "70%",
+        departmentBreakdown: [
+          {
+            dept: "Technology",
+            count: 2,
+          },
+        ],
+        locationBreakdown: [
+          {
+            location: "India",
+            count: 2,
+          },
+        ],
+        users: [],
+      },
+    ],
+
+    syncedDistributionLists: [],
+  },
+}));
+
+/* People search */
+
+vi.mock("../../../../services/people", () => ({
+  usePeopleSearch: () => ({
+    people: [],
+    loading: false,
+    hasMore: false,
+  }),
+}));
+
+vi.mock("../../../../GlobalComponents/PeopleSearchFooter", () => ({
+  default: () => null,
+}));
+
+/* Toast */
+
+vi.mock("../../../../GlobalComponents/Toast", () => ({
+  default: ({ message, title, onClose }) => (
+    <div role="alert">
+      {title && <strong>{title}</strong>}
+      <span>{message}</span>
+
+      <button type="button" onClick={onClose}>
+        Close Toast
+      </button>
+    </div>
+  ),
+}));
+
+vi.mock("../../../../shared/SharedStyles", () => ({
+  PAGE_SCALE: 1,
+}));
+
+/* localStorage */
+
+const storage = (() => {
+  let data = {};
+
+  return {
+    getItem: vi.fn((key) => data[key] ?? null),
+
+    setItem: vi.fn((key, value) => {
+      data[key] = String(value);
+    }),
+
+    removeItem: vi.fn((key) => {
+      delete data[key];
+    }),
+
+    clear: vi.fn(() => {
+      data = {};
+    }),
+  };
+})();
+
+Object.defineProperty(window, "localStorage", {
+  value: storage,
+  configurable: true,
+});
+
+/* Helpers */
+
+const renderPage = () => render(<AnnouncementsCampaignEmail />);
+
+const selectAndLoadList = async () => {
+  const dropdowns = screen.getAllByText("Select from dropdown");
+
+  // Recipient List dropdown
+  fireEvent.click(dropdowns[1]);
+
+  fireEvent.click(await screen.findByText("Security Team List"));
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: /^load$/i,
+    }),
+  );
+
+  await waitFor(() => {
+    expect(mockMembers).toHaveBeenCalledWith("LIST-001");
+  });
+};
+
+describe("AnnouncementsCampaignEmail", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    storage.clear();
+
+    // Start with an empty form.
+    storage.setItem(
+      "voisshield_active_announcement_draft",
+      JSON.stringify({
+        isStartFresh: true,
+        announcementScenarioId: "start-fresh",
+      }),
+    );
+
+    useUserType.mockReturnValue({
+      isDark: false,
+    });
+
+    mockMembers.mockResolvedValue([
+      {
+        email: "kartik@vodafone.com",
+        department: "Technology",
+        location: "India",
+      },
+      {
+        email: "riya@vodafone.com",
+        department: "Technology",
+        location: "India",
+      },
+    ]);
+
+    // JSDOM may not provide this editor API.
+    document.execCommand = vi.fn();
+  });
+
+  test("renders and navigates back", () => {
+    renderPage();
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: /rollout new announcement/i,
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^back$/i,
+      }),
+    );
+
+    expect(mockNavigate).toHaveBeenCalledWith("/announcements/details");
+  });
+
+  test("validates required sender email", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^next$/i,
+      }),
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Please specify a Sender Email ID",
+    );
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  test("selects and loads recipient list", async () => {
+    renderPage();
+
+    await selectAndLoadList();
+
+    expect(screen.getByText("Security Team List")).toBeInTheDocument();
+
+    expect(screen.getByText("Total Recipients")).toBeInTheDocument();
+
+    expect(mockMembers).toHaveBeenCalledWith("LIST-001");
+  });
+
+  test("saves draft and proceeds to review", async () => {
+    renderPage();
+
+    // First select is Sender Email ID.
+    fireEvent.change(screen.getAllByRole("combobox")[0], {
+      target: {
+        value: "security@vodafone.com",
+      },
+    });
+
+    // There are two Type Here inputs:
+    // Sender Name and Email Subject.
+    const textInputs = screen.getAllByPlaceholderText("Type Here");
+
+    fireEvent.change(textInputs[1], {
+      target: {
+        value: "Important Security Update",
+      },
+    });
+
+    await selectAndLoadList();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^next$/i,
+      }),
+    );
+
+    expect(mockNavigate).toHaveBeenCalledWith("/announcements/review");
+
+    const savedDraft = JSON.parse(
+      storage.getItem("voisshield_active_announcement_draft"),
+    );
+
+    expect(savedDraft).toEqual(
+      expect.objectContaining({
+        announcementSenderEmailId: "security@vodafone.com",
+
+        announcementEmailSubject: "Important Security Update",
+
+        selectedListId: "LIST-001",
+
+        selectedListName: "Security Team List",
+
+        isListLoaded: true,
+      }),
+    );
+  });
+});
