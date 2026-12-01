@@ -283,6 +283,28 @@ def test_with_no_snapshot_yet_the_first_request_builds_and_saves_it(mod, bucket)
     assert mod.lambda_handler(BOARD, None)["statusCode"] == 200 and len(reads) == 1  # board saved too
 
 
+def test_a_missing_snapshot_that_s3_reports_as_access_denied_is_built_not_a_500(mod, bucket):
+    # Without s3:ListBucket, S3 answers a key that is not there with AccessDenied
+    # (403), not NoSuchKey, and moto does not enforce IAM, so simulate it.
+    from botocore.exceptions import ClientError
+    client, _, reads, _ = bucket
+    real_get = client.get_object
+
+    def get_object(**kwargs):
+        try:
+            return real_get(**kwargs)
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "NoSuchKey":
+                raise ClientError({"Error": {"Code": "AccessDenied", "Message": "Access Denied"}}, "GetObject") from e
+            raise
+    client.get_object = get_object
+    res = mod.lambda_handler(INSIGHTS, None)
+    assert res["statusCode"] == 200 and len(reads) == 1
+    assert saved(client, "insights") == res["body"] and saved(client, "board")
+    mod._snapshots.clear()
+    assert mod.lambda_handler(BOARD, None)["statusCode"] == 200 and len(reads) == 1  # now served from the snapshot
+
+
 def test_only_an_admin_can_force_a_fresh_build(mod, bucket):
     _, _, reads, _ = bucket
     mod.build_handler({"build": "full"}, None)
