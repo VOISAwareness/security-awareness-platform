@@ -30,7 +30,7 @@ import { usePicture } from '../../services/bigPictureData';
 // VOIS Shield — Leaderboard (design prototype)
 //
 // The global board comes from useGlobalBoard: the points ledger (GET
-// /leaderboard). The campaign boards come from GET /insights/campaigns
+// /leaderboard), ranked on the server a page at a time. The campaign boards come from GET /insights/campaigns
 // (services/leaderboardData.js useCampaignsView): each campaign's recipients
 // ranked on the server by the points it gave them, by the gamification
 // rules, the podium and one page at a time. The Big Picture (and its teaser
@@ -726,7 +726,6 @@ const Leaderboard = () => {
   const reduce = useReducedMotion();
   const rules = useGamificationRules();
   const mine = useMyStanding(); // the viewer's points, rank and level
-  const globalBoard = useGlobalBoard(mine.email, user?.role);
   const viewerRole = user?.role;
   const youDept = mine.department || user?.Department || '';
   const [badges, setBadges] = useState(null); // All badges: null, or { selected, subject }
@@ -746,6 +745,9 @@ const Leaderboard = () => {
   const [page, setPage] = useState(0);
   const [stage, setStage] = useState('people'); // podium shows 'people' or 'depts'
   const [rowsPerPage, setRowsPerPage] = useState(7);
+  // the global board, ranked on the server a page at a time (people; the
+  // departments come whole)
+  const globalBoard = useGlobalBoard(mine.email, user?.role, { page: view === 'global' && stage === 'people' ? page : 0, size: rowsPerPage });
   const boardShown = view !== 'reports';
   // The Big Picture, worked out on the server: the organisation's (also the
   // teaser on the Global view), and a campaign's while one is picked

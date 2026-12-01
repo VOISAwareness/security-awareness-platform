@@ -39,3 +39,24 @@ test('a board with fewer than three people, or nothing usable', () => {
   assert.equal(boardFromApi({ rows: 'x' }), null);
   assert.equal(boardFromApi({ rows: [{ name: 'Bad', points: 'x' }] }).total, 0);
 });
+
+test('a page of the board ranked on the server', async () => {
+  const { boardFromPage } = await import('./liveLeaderboard.js');
+  const row = (rank, points, extra = {}) => ({ rank, name: `P ${rank}`, department: 'Sales', points, levelId: points === null ? null : 'L2G1', you: false, ...extra });
+  const b = boardFromPage({
+    total: 40, page: 1, pages: 6, youRank: 12,
+    podium: [row(1, 900), row(2, 800), row(3, 700)],
+    rows: [row(10, 200), row(11, null), row(12, 150, { you: true })],
+    you: row(12, 150, { you: true }), above: row(11, null),
+    depts: [{ rank: 1, name: 'Sales', avg: 310, n: 40 }],
+  });
+  assert.equal(b.podium.first.pts, '900');
+  assert.deepEqual(b.rows.map((r) => r.rank), [10, 11, 12]);
+  assert.equal(b.rows[1].hidden, true);
+  assert.equal(b.you.rank, 12);
+  assert.equal(b.above.hidden, true);
+  assert.deepEqual([b.total, b.page, b.pages, b.youRank], [40, 1, 6, 12]);
+  assert.deepEqual(b.depts, [{ rank: 1, name: 'Sales', avg: 310, n: 40 }]);
+  assert.equal(boardFromPage(null), null);
+  assert.equal(boardFromPage({ rows: [] }), null);
+});
