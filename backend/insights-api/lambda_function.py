@@ -8,13 +8,21 @@ GET /insights?role=   one payload in the shapes the frontend's pure
               left out), from the campaign's recipient rows
   org         24 steps of 30 days, oldest first: risk tiers, cohorts, who
               moved, drivers and training, company-wide and per department
-  people      { rows, months, campaigns }: one row per person (no email
-              address), the rows the people lists filter and the department
-              charts count; each record is [campaign index, clicked,
-              reported, gave], the index into `campaigns`
+  people      { months, campaigns, total, departments }: what the
+              department charts count, worked out from the people table
+              (each department's people at each level by month, its risk
+              drivers and its hook rate by campaign type). The people
+              themselves are read a page at a time from GET /insights/people.
   programmes  each training path over the year (completion, quiz score, pass
               rate, average days to complete)
   asOf        when it was worked out (epoch ms); the period ends here
+
+GET /insights/people?role=&f=&q=&page=&size=   one page of the people table
+                      (no email address) that the people lists show: `f` the
+                      filters as JSON (services/insightsPeople.js peopleFor's),
+                      `q` a name or department to find; with the total and,
+                      for each of the list's three filters, how many people
+                      each value holds
 
 GET /insights/board?role=&viewer=   the Leaderboard's My Campaigns boards
                       and Big Picture: every sent campaign (with when it
@@ -572,6 +580,166 @@ def build(now=None):
     return insights_of(load(now))
 
 
+# --- the people table: department counts and the paged people list ------------
+# The same rules as services/insightsPeople.js (peopleFor, levelsByMonth) and
+# Pages/Insights (DepartmentPage, PeopleList), moved here so the browser gets
+# a page of people, never all of them.
+
+LEVELS = ("Low", "Moderate", "High", "Critical")
+PEOPLE_STEPS = ("Not started", "Started", "Completed", "Passed")
+DRIVER_KEYS = ("neverReported", "repeatClicker", "overdue", "quizFailedTwice")
+PEOPLE_FILTERS = ("department", "campaign", "level")
+PEOPLE_PAGE_MAX = 2000  # an export reads the list in pages this size
+
+
+def levels_by_month(rows, months, department=None):
+    """How many of `rows` are at each level, month by month (levelsByMonth)."""
+    out = []
+    for k, m in enumerate(months):
+        c = dict.fromkeys(LEVELS, 0)
+        for x in rows:
+            level = x["levels"][k] if k < len(x["levels"]) else None
+            if (not department or x["department"] == department) and level:
+                c[level] += 1
+        out.append({"to": m["to"], **c, "people": sum(c.values()), "high": c["High"] + c["Critical"]})
+    return out
+
+
+def department_lures(rows, campaigns):
+    """Hook rate by campaign type among a department's people: of those who
+    got that type, how many clicked one (DepartmentPage's `lures`)."""
+    by = {}
+    for x in rows:
+        seen = {}
+        for r in x["records"]:
+            kind = campaigns[r[0]]["type"]
+            v = seen.setdefault(kind, {"got": 1, "clicked": 0})
+            v["clicked"] = v["clicked"] or r[1]
+        for kind, v in seen.items():
+            t = by.setdefault(kind, {"type": kind, "got": 0, "clicked": 0})
+            t["got"] += 1
+            t["clicked"] += v["clicked"]
+    lures = [{**t, "v": t["clicked"] / t["got"] if t["got"] else None} for t in by.values()]
+    lures.sort(key=lambda t: -(t["v"] or 0))  # stable, as the page's sort
+    return lures[:6]
+
+
+def people_summary(table):
+    """The people table without the people: what the department charts count."""
+    rows, months, campaigns = table["rows"], table["months"], table["campaigns"]
+    departments = {}
+    for name in sorted({x["department"] for x in rows}):
+        mine = [x for x in rows if x["department"] == name]
+        departments[name] = {
+            "byMonth": levels_by_month(mine, months),
+            "drivers": {k: sum(bool(x["drivers"][k]) for x in mine) for k in DRIVER_KEYS},
+            "lures": department_lures(mine, campaigns),
+        }
+    return {"months": months, "campaigns": campaigns, "total": len(rows), "departments": departments}
+
+
+def as_list(v):
+    return [] if v is None else list(v) if isinstance(v, list) else [v]
+
+
+def people_for(rows, campaigns, f):
+    """The rows matching the filters `f`, each with its level at the chosen
+    month and its counts over the chosen campaigns; most clicks first
+    (insightsPeople.peopleFor)."""
+    depts, camps = as_list(f.get("department")), as_list(f.get("campaign"))
+    levels = as_list(f.get("level")) + as_list(f.get("levels"))
+    month, kind, did = f.get("month"), f.get("campaignType"), f.get("did")
+    out = []
+    for x in rows:
+        if depts and x["department"] not in depts:
+            continue
+        level = x["level"] if month is None else (x["levels"][month] if 0 <= month < len(x["levels"]) else None)
+        if level is None or (levels and level not in levels):
+            continue
+        if f.get("programme") and x["programme"] != f["programme"]:
+            continue
+        step = f.get("step")
+        if step and not (x["step"] == "Not started" if step == "Not started"
+                         else PEOPLE_STEPS.index(x["step"]) >= PEOPLE_STEPS.index(step)):
+            continue
+        if f.get("driver") and not x["drivers"].get(f["driver"]):
+            continue
+        if f.get("trained") and x["trained"] != f["trained"]:
+            continue
+        recs = [r for r in x["records"]
+                if (not camps or campaigns[r[0]]["name"] in camps) and (not kind or campaigns[r[0]]["type"] == kind)]
+        if (camps or kind) and not recs:
+            continue
+        seen = {**x, "level": level, "emails": len(recs), "clicked": sum(r[1] for r in recs),
+                "reported": sum(r[2] for r in recs), "gave": sum(r[3] for r in recs)}
+        if did and not (seen["clicked"] > 1 if did == "twice" else seen.get(did, 0) > 0):
+            continue
+        out.append(seen)
+    out.sort(key=lambda x: (-x["clicked"], -x["gave"], x["name"].lower(), x["name"]))
+    return out
+
+
+def people_counts(rows, campaigns, key, did):
+    """How many of `rows` hold each value of `key`; a campaign counts those
+    whose record for it passes `did` (PeopleList's countsOf)."""
+    n = {}
+    for x in rows:
+        if key != "campaign":
+            if x.get(key):
+                n[x[key]] = n.get(x[key], 0) + 1
+            continue
+        for r in x["records"]:
+            if not did or did == "twice" or r[{"clicked": 1, "reported": 2, "gave": 3}.get(did, 1)] > 0:
+                name = campaigns[r[0]]["name"]
+                n[name] = n.get(name, 0) + 1
+    return [{"value": v, "count": c} for v, c in sorted(n.items(), key=lambda e: (-e[1], str(e[0]).lower()))]
+
+
+def find_people(rows, q):
+    s = str(q or "").strip().lower()
+    return [x for x in rows if s in x["name"].lower() or s in x["department"].lower()] if s else rows
+
+
+PEOPLE_ROW_FIELDS = ("id", "name", "department", "emails", "clicked", "reported", "gave", "level", "step")
+
+
+def people_page(table, f, q="", page=0, size=8):
+    """One page of the people list, its total and each filter's counts."""
+    rows, campaigns = table["rows"], table["campaigns"]
+    did = f.get("did")
+
+    def under(skip):
+        return people_for(rows, campaigns, {**f, **{k: [] if k == skip else as_list(f.get(k)) for k in PEOPLE_FILTERS}})
+
+    counts = {k: people_counts(under(k), campaigns, k, did) for k in PEOPLE_FILTERS}
+    found = find_people(under(None), q)
+    size = max(1, min(int(size), PEOPLE_PAGE_MAX))
+    pages = max(1, -(-len(found) // size))
+    page = max(0, min(int(page), pages - 1))
+    return {"total": len(found), "page": page, "size": size, "pages": pages, "counts": counts,
+            "rows": [{k: x.get(k) for k in PEOPLE_ROW_FIELDS} for x in found[page * size:(page + 1) * size]]}
+
+
+def people_filters(raw):
+    """GET /insights/people's `f`: the filters as JSON, unknown keys dropped."""
+    try:
+        f = json.loads(raw) if raw else {}
+    except ValueError:
+        return None
+    if not isinstance(f, dict):
+        return None
+    keep = {"department", "campaign", "level", "levels", "campaignType", "month", "did", "step", "programme",
+            "driver", "trained"}
+    f = {k: v for k, v in f.items() if k in keep and v not in (None, "", [])}
+    if "month" in f and not isinstance(f["month"], int):
+        return None
+    if f.get("step") and f["step"] not in PEOPLE_STEPS:
+        return None
+    if f.get("did") and f["did"] not in ("clicked", "reported", "gave", "twice"):
+        return None
+    return f
+
+
 # --- the summaries: a slim copy of each phishing recipient row -------------------
 
 def summary_key(campaign_id, recipient_id):
@@ -720,13 +888,18 @@ def board_for(board, viewer):
 # --- the snapshot: built on a schedule, served from S3 --------------------------
 
 def snapshot_documents(ctx):
-    """Insights and the board as the JSON the API serves. The board's people
-    carry viewer_hash(email) in place of their address."""
-    insights = json.dumps({"data": insights_of(ctx)}, cls=DecimalEncoder, separators=(",", ":"))
+    """Insights, the people table and the board as the JSON the API serves.
+    Insights carries the department charts' counts in place of the people;
+    the board's people carry viewer_hash(email) in place of their address."""
+    data = insights_of(ctx)
+    table = data["people"]
+    data = {**data, "people": people_summary(table)}
+    insights = json.dumps({"data": data}, cls=DecimalEncoder, separators=(",", ":"))
     board = board_of(ctx, ledger_totals())
     board["people"] = [{**{k: v for k, v in p.items() if k != "email"}, "h": viewer_hash(p["email"])}
                        for p in board["people"]]
-    return {"insights": insights, "board": json.dumps(board, cls=DecimalEncoder, separators=(",", ":"))}
+    return {"insights": insights, "people": json.dumps(table, cls=DecimalEncoder, separators=(",", ":")),
+            "board": json.dumps(board, cls=DecimalEncoder, separators=(",", ":"))}
 
 
 def snapshot_key(name):
@@ -790,11 +963,15 @@ def snapshot(name):
 
 
 def board_snapshot(context, force=False):
-    """The saved board, parsed once per version."""
-    body = None if force else snapshot("board")
+    return parsed_snapshot(context, "board", force)
+
+
+def parsed_snapshot(context, name, force=False):
+    """A saved snapshot, parsed once per version."""
+    body = None if force else snapshot(name)
     if body is None:
-        body = build_and_save(context, mode="request")["board"]
-    entry = _snapshots.get("board")
+        body = build_and_save(context, mode="request")[name]
+    entry = _snapshots.get(name)
     if entry is None or entry.get("body") != body:  # served without the cache (no bucket)
         return json.loads(body)
     if entry.get("parsed") is None:
@@ -963,6 +1140,18 @@ def handle(event, context):
             if body is None:  # no snapshot yet, or an admin asked for a fresh one
                 body = build_and_save(context, mode="request")["insights"]
             return respond(200, body)
+        if route == "GET /insights/people":
+            if qs.get("role") not in INSIGHTS_ROLES:
+                return err(403, "Insights is for admins, campaign creators, campaign managers and GMT.")
+            f = people_filters(qs.get("f"))
+            if f is None:
+                return err(400, "f must be the list's filters as JSON.")
+            try:
+                page, size = int(qs.get("page") or 0), int(qs.get("size") or 8)
+            except ValueError:
+                return err(400, "page and size must be numbers.")
+            table = parsed_snapshot(context, "people")
+            return respond(200, {"data": people_page(table, f, qs.get("q") or "", page, size)})
         if route == "GET /insights/board":
             if qs.get("role") not in BOARD_ROLES:
                 return err(403, "The campaign boards and the Big Picture are not for this role.")

@@ -534,3 +534,69 @@ def test_backfill_names_a_missing_table_before_writing_anything():
                                 AttributeDefinitions=[{"AttributeName": "campaignId", "AttributeType": "S"}])
         assert backfill.missing(there, db.Table("not-yet")) == ["not-yet"]
         assert backfill.missing(there) == []
+
+
+# --- phase 1b-3: the people list a page at a time -----------------------------------
+
+def people_call(mod, f=None, q="", page=0, size=8, role="Admin"):
+    qs = {"role": role, "q": q, "page": str(page), "size": str(size)}
+    if f is not None:
+        qs["f"] = f if isinstance(f, str) else json.dumps(f)
+    return mod.lambda_handler({"routeKey": "GET /insights/people", "queryStringParameters": qs}, None)
+
+
+def test_the_snapshot_keeps_the_people_out_of_insights(mod, bucket):
+    client, _, _, _ = bucket
+    mod.build_handler({"build": "full"}, None)
+    summary = json.loads(saved(client, "insights"))["data"]["people"]
+    table = json.loads(saved(client, "people"))
+    assert "rows" not in summary and summary["total"] == len(table["rows"]) > 0
+    assert set(summary["departments"]) == {x["department"] for x in table["rows"]}
+    dept = next(iter(summary["departments"].values()))
+    assert set(dept) == {"byMonth", "drivers", "lures"} and len(dept["byMonth"]) == len(table["months"])
+    assert "@" not in saved(client, "people")
+
+
+def test_the_people_list_comes_a_page_at_a_time(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    res = people_call(mod)
+    assert res["statusCode"] == 200 and "@" not in res["body"]
+    first = json.loads(res["body"])["data"]
+    assert len(first["rows"]) == 8 and first["page"] == 0 and first["pages"] == -(-first["total"] // 8)
+    assert set(first["rows"][0]) == set(mod.PEOPLE_ROW_FIELDS)
+    assert set(first["counts"]) == {"department", "campaign", "level"}
+    clicks = [r["clicked"] for r in first["rows"]]
+    assert clicks == sorted(clicks, reverse=True)  # most clicks first
+    second = json.loads(people_call(mod, page=1)["body"])["data"]
+    assert not {r["id"] for r in first["rows"]} & {r["id"] for r in second["rows"]}
+    last = json.loads(people_call(mod, page=10_000)["body"])["data"]  # past the end: the last page
+    assert last["page"] == first["pages"] - 1
+    everyone = json.loads(people_call(mod, size=10_000)["body"])["data"]
+    assert everyone["size"] == mod.PEOPLE_PAGE_MAX and len(everyone["rows"]) == min(first["total"], mod.PEOPLE_PAGE_MAX)
+
+
+def test_the_people_list_filters_and_finds(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    all_rows = json.loads(people_call(mod, size=2000)["body"])["data"]
+    dept = all_rows["counts"]["department"][0]
+    narrowed = json.loads(people_call(mod, {"department": [dept["value"]]}, size=2000)["body"])["data"]
+    assert narrowed["total"] == dept["count"] and {r["department"] for r in narrowed["rows"]} == {dept["value"]}
+    # a filter's own counts ignore that filter, so its other values stay on offer
+    assert narrowed["counts"]["department"] == all_rows["counts"]["department"]
+    high = json.loads(people_call(mod, {"level": ["High", "Critical"], "did": "clicked"}, size=2000)["body"])["data"]
+    assert all(r["level"] in ("High", "Critical") and r["clicked"] > 0 for r in high["rows"])
+    name = all_rows["rows"][0]["name"]
+    found = json.loads(people_call(mod, q=name.upper())["body"])["data"]
+    assert any(r["name"] == name for r in found["rows"])
+
+
+def test_the_people_list_refuses_bad_filters_and_other_roles(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    assert people_call(mod, role="Regular User")["statusCode"] == 403
+    assert people_call(mod, role="Gamification Engine Manager")["statusCode"] == 403
+    assert people_call(mod, "not json")["statusCode"] == 400
+    assert people_call(mod, {"month": "2"})["statusCode"] == 400
+    assert people_call(mod, {"did": "typed"})["statusCode"] == 400
+    assert people_call(mod, {"step": "Halfway"})["statusCode"] == 400
+    assert people_call(mod, page="x")["statusCode"] == 400
+    assert people_call(mod, {"secret": 1})["statusCode"] == 200  # unknown keys are dropped
