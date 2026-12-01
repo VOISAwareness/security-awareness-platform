@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
-import TrainingGalleryHeader from "../../components/shared/TrainingGalleryHeader";
+import TrainingGalleryPanel from "../../components/shared/TrainingGalleryPanel";
 import { useTraining } from "../../TrainingContext";
 import { packageState } from "@/services/trainingPackages";
 
@@ -97,31 +97,28 @@ export const IndividualPackagesGallery = ({
       type="button"
       onClick={() => setCurrentView("add-package")}
       className={`h-6 px-3 rounded-lg text-[8.5px] font-voda font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-        isDark ? "bg-white text-[#0B1121] hover:bg-slate-200" : "bg-[#06080D] text-white hover:bg-slate-800"
+        isDark ? "bg-white text-black hover:bg-slate-200" : "bg-[#06080D] text-white hover:bg-slate-800"
       }`}
     >
       <span>Add Zip Package</span>
-      <span className={`w-3.5 h-3.5 rounded-sm flex items-center justify-center ${isDark ? "bg-[#0B1121]/10" : "bg-white/15"}`}>
+      <span className={`w-3.5 h-3.5 rounded-sm flex items-center justify-center ${isDark ? "bg-black/10" : "bg-white/15"}`}>
         <Plus className="w-2.5 h-2.5" strokeWidth={3} />
       </span>
     </button>
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full">
-      <TrainingGalleryHeader
-        count={displayPackages.length}
-        title="Training Packages"
-        counterColor="#F59E0B"
-        search={search}
-        setSearch={setSearch}
-        searchPlaceholder="Search by Package ID or Package Name"
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        actionButton={actionButton}
-      />
-
-      <div className="flex-1 overflow-y-auto pr-1 pb-12 custom-light-scrollbar">
+    <TrainingGalleryPanel
+      count={displayPackages.length}
+      title="Training Packages"
+      counterColor="#F59E0B"
+      search={search}
+      setSearch={setSearch}
+      searchPlaceholder="Search by Package ID or Package Name"
+      sortBy={sortBy}
+      setSortBy={setSortBy}
+      actionButton={actionButton}
+    >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start content-start">
           {displayPackages.map((pkg) => (
             <div
@@ -197,8 +194,7 @@ export const IndividualPackagesGallery = ({
             </div>
           </button>
         </div>
-      </div>
-    </div>
+    </TrainingGalleryPanel>
   );
 };
 

@@ -1,7 +1,6 @@
 import { useState, useMemo } from "react";
 import {
   Search,
-  ChevronDown,
   ExternalLink,
   User,
   Check,
@@ -13,6 +12,7 @@ import {
   UploadCloud
 } from 'lucide-react';
 import { formatShortDate as shortDateUK } from '../../../../shared/dateTime';
+import SortDropdown from '../../components/shared/SortDropdown';
 
 export const VarOverallCornerRoundednessAdjuster = 0.6;
 export const VarGallaryCardLenghtAdjuster = 1.0;
@@ -23,13 +23,21 @@ export const VarAllFourButtonsAlign = 'Right';
 // =========================================================================
 //  1. ISOLATED CAPSULE HEADER (TOP-LEFT)                            //
 // =========================================================================
-const getLCardBg = (isDark) => (isDark ? '#0B1121' : '#FFFFFF');
+const getLCardBg = (isDark) => (isDark ? '#1C1E24' : '#FFFFFF');
 
-const getCardBgColor = (index) => {
+// The card tints. Each pastel is paired with the dimmed counterpart Campaigns
+// uses for the same hue (Campaigns/Campaigns.jsx, getCardBgColor), so a card
+// reads as a tinted surface in both themes instead of a pastel sheet in dark.
+const getCardBgColor = (index, isDark) => {
   const remainder = index % 3;
-  if (remainder === 0) return '#CEFBEA';
-  if (remainder === 1) return '#ECE8FF';
-  return '#FFEFCE';
+  if (isDark) {
+    if (remainder === 0) return '#0D271E'; // Dark Mint / Emerald
+    if (remainder === 1) return '#22193E'; // Dark Lavender / Purple
+    return '#2E200C';                      // Dark Warm Peach / Amber
+  }
+  if (remainder === 0) return '#CEFBEA';   // Soft Mint
+  if (remainder === 1) return '#ECE8FF';   // Lavender
+  return '#FFEFCE';                        // Warm Peach
 };
 
 const CAPSULE_THEME_COLOR = '#D8F3DC';
@@ -47,7 +55,6 @@ const ApprovalQueueGallery = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('Latest Request Date');
-  const [showSortDropdown, setShowSortDropdown] = useState(false);
   const [detailModalItem, setDetailModalItem] = useState(null);
 
   const lCardBg = getLCardBg(isDark);
@@ -151,38 +158,14 @@ const ApprovalQueueGallery = ({
             </div>
 
             {/* Sort By Dropdown */}
-            <div className="relative w-48">
-              <button
-                type="button"
-                onClick={() => setShowSortDropdown(!showSortDropdown)}
-                className="w-full h-6 px-2.5 rounded-lg bg-[#EEF2F6] dark:bg-[#12141A] text-slate-700 dark:text-slate-300 text-[8px] font-bold flex items-center justify-between border border-black/5 dark:border-white/5 cursor-pointer shadow-2xs"
-              >
-                <span className="truncate">Sort: {sortBy}</span>
-                <ChevronDown className="w-3 h-3 text-slate-500 shrink-0 ml-1" />
-              </button>
-
-              {showSortDropdown && (
-                <div className="absolute top-7 left-0 w-full bg-white dark:bg-[#161820] rounded-md shadow-2xl border border-black/10 dark:border-white/10 py-1 z-[100] flex flex-col">
-                  {['Latest Request Date', 'Oldest Request Date'].map(option => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => {
-                        setSortBy(option);
-                        setShowSortDropdown(false);
-                      }}
-                      className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${
-                        sortBy === option
-                          ? 'bg-[#D8F3DC] text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <SortDropdown
+              value={sortBy}
+              onChange={setSortBy}
+              options={['Latest Request Date', 'Oldest Request Date']}
+              accentClass="bg-[#D8F3DC] text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300"
+              width="w-48"
+              panelWidth="w-48"
+            />
           </div>
 
           {/* Dynamic Big Counter */}
@@ -219,7 +202,7 @@ const ApprovalQueueGallery = ({
             </div>
           ) : (
             processedPaths.map((path, idx) => {
-              const cardBgColor = getCardBgColor(idx);
+              const cardBgColor = getCardBgColor(idx, isDark);
 
               return (
                 <div
@@ -232,31 +215,31 @@ const ApprovalQueueGallery = ({
                     width: `${100 * VarGallaryCardLenghtAdjuster}%`
                   }}
                   className="
-                  mx-auto px-3 pt-1 pb-2 text-slate-900 shadow-2xs flex flex-col gap-2 relative overflow-hidden transition-all hover:shadow-xs
-                  hover:scale-[1.01] cursor-pointer border border-black/5 origin-top flex-shrink-0"
+                  mx-auto px-3 pt-1 pb-2 text-slate-900 dark:text-white shadow-2xs flex flex-col gap-2 relative overflow-hidden transition-all hover:shadow-xs
+                  hover:scale-[1.01] cursor-pointer border border-black/5 dark:border-white/5 origin-top flex-shrink-0"
                 >
                   {/* Top Meta Line */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 mt-1 rounded-full bg-white/85 text-[9px] font-black text-slate-800 tracking-wide flex items-center gap-1 shadow-2xs">
+                      <span className="px-2 py-0.5 mt-1 rounded-full bg-white/85 dark:bg-black/60 text-[9px] font-black text-slate-800 dark:text-slate-100 tracking-wide flex items-center gap-1 shadow-2xs">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
                         {path.TrainingPathID}
                       </span>
                       <span className={`px-2.5 py-0.5 mt-1 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${
                         path.isZipPath
-                          ? 'bg-amber-100 text-amber-800 border-amber-300/40'
-                          : 'bg-violet-100 text-violet-800 border-violet-300/40'
+                          ? 'bg-amber-100 text-amber-800 border-amber-300/40 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800/50'
+                          : 'bg-violet-100 text-violet-800 border-violet-300/40 dark:bg-violet-950/60 dark:text-violet-200 dark:border-violet-800/50'
                       }`}>
                         {path.isZipPath ? 'Package + Certificate' : 'Videos + Quiz + Certificate'}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-[8.5px] font-bold text-slate-600">
+                    <div className="flex items-center gap-1.5 text-[8.5px] font-bold text-slate-600 dark:text-slate-300">
                       <span>Created on: {formatShortDate(path.CreatedOn)}</span>
                       <button
                         type="button"
                         onClick={(e) => handleDetailsClick(e, path)}
-                        className="text-slate-700 hover:text-black cursor-pointer ml-1"
+                        className="text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white cursor-pointer ml-1"
                         title="View Full Specifications"
                       >
                         <ExternalLink className="w-3 h-3 stroke-[2.2]" />
@@ -265,51 +248,51 @@ const ApprovalQueueGallery = ({
                   </div>
 
                   {/* Title & Description */}
-                  <h4 className="text-[12px] font-voda font-bold tracking-tight leading-tight text-slate-900 text-left">
+                  <h4 className="text-[12px] font-voda font-bold tracking-tight leading-tight text-slate-900 dark:text-white text-left">
                     {path.TrainingPathName}
                   </h4>
-                  <p className="text-[9px] mb-2 font-medium text-slate-700 leading-snug line-clamp-1 text-left">
-                    <span className="font-bold text-slate-900">Description: </span>
+                  <p className="text-[9px] mb-2 font-medium text-slate-700 dark:text-slate-300 leading-snug line-clamp-1 text-left">
+                    <span className="font-bold text-slate-900 dark:text-white">Description: </span>
                     {path.Description}
                   </p>
 
                   {/* Attached Components stats */}
-                  <div className="flex items-center text-[9px] text-slate-800 flex-wrap gap-x-3 pt-0.5">
+                  <div className="flex items-center text-[9px] text-slate-800 dark:text-slate-200 flex-wrap gap-x-3 pt-0.5">
                     <span className="font-bold flex items-center gap-1">
-                      <User className="w-2.5 h-2.5 text-slate-600" />
-                      Created By: <span className="font-semibold text-slate-700">{path.createdBy || 'Editor'}</span>
+                      <User className="w-2.5 h-2.5 text-slate-600 dark:text-slate-300" />
+                      Created By: <span className="font-semibold text-slate-700 dark:text-slate-300">{path.createdBy || 'Editor'}</span>
                     </span>
                     {!path.isZipPath ? (
                       <>
-                        <span className="text-slate-400 font-bold">&bull;</span>
+                        <span className="text-slate-400 dark:text-slate-500 font-bold">&bull;</span>
                         <span className="font-bold flex items-center gap-1">
                           <Play className="w-2.5 h-2.5 text-red-500 fill-current" />
-                          Videos: <span className="font-semibold text-slate-700">{path.TrainingVideoAttached?.length || 0}</span>
+                          Videos: <span className="font-semibold text-slate-700 dark:text-slate-300">{path.TrainingVideoAttached?.length || 0}</span>
                         </span>
-                        <span className="text-slate-400 font-bold">&bull;</span>
+                        <span className="text-slate-400 dark:text-slate-500 font-bold">&bull;</span>
                         <span className="font-bold flex items-center gap-1">
                           <HelpCircle className="w-2.5 h-2.5 text-[#7C3AED]" />
-                          Quizzes: <span className="font-semibold text-slate-700">{path.TrainingQuizAttached?.length || 0}</span>
+                          Quizzes: <span className="font-semibold text-slate-700 dark:text-slate-300">{path.TrainingQuizAttached?.length || 0}</span>
                         </span>
                       </>
                     ) : (
                       <>
-                        <span className="text-slate-400 font-bold">&bull;</span>
+                        <span className="text-slate-400 dark:text-slate-500 font-bold">&bull;</span>
                         <span className="font-bold flex items-center gap-1 text-amber-600">
                           <UploadCloud className="w-2.5 h-2.5" />
                           Imported Package
                         </span>
                       </>
                     )}
-                    <span className="text-slate-400 font-bold">&bull;</span>
+                    <span className="text-slate-400 dark:text-slate-500 font-bold">&bull;</span>
                     <span className="font-bold flex items-center gap-1">
                       <Award className="w-2.5 h-2.5 text-[#16A34A]" />
-                      Certificate: <span className="font-semibold text-slate-700">{path.TrainingCertificateAttached?.length || 0}</span>
+                      Certificate: <span className="font-semibold text-slate-700 dark:text-slate-300">{path.TrainingCertificateAttached?.length || 0}</span>
                     </span>
-                    <span className="text-slate-400 font-bold">&bull;</span>
+                    <span className="text-slate-400 dark:text-slate-500 font-bold">&bull;</span>
                     <span className="font-bold flex items-center gap-1">
-                      <Clock className="w-2.5 h-2.5 text-slate-600" />
-                      Duration: <span className="font-semibold text-slate-700">{path.UsedTime} mins</span>
+                      <Clock className="w-2.5 h-2.5 text-slate-600 dark:text-slate-300" />
+                      Duration: <span className="font-semibold text-slate-700 dark:text-slate-300">{path.UsedTime} mins</span>
                     </span>
                   </div>
 
@@ -354,11 +337,11 @@ const ApprovalQueueGallery = ({
               style={{
                 borderRadius: `${Math.round(24 * VarOverallCornerRoundednessAdjuster)}px`
               }}
-              className="w-full max-w-2xl bg-white border border-black/10 p-6 relative overflow-hidden shadow-2xl flex flex-col gap-3.5 text-slate-900 transition-colors"
+              className="w-full max-w-2xl bg-white dark:bg-[#181A20] border border-black/10 dark:border-white/10 p-6 relative overflow-hidden shadow-2xl flex flex-col gap-3.5 text-slate-900 dark:text-white transition-colors"
             >
               {/* Top Bar */}
               <div className="flex items-center justify-between">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-900 shadow-2xs border border-black/5">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-black/60 text-slate-900 dark:text-white shadow-2xs border border-black/5 dark:border-white/10">
                   <span className="w-2 h-2 rounded-full bg-[#E60000]" />
                   <span>{detailModalItem.TrainingPathID}</span>
                 </div>
@@ -376,25 +359,25 @@ const ApprovalQueueGallery = ({
 
               {/* Title & Description */}
               <div className="flex flex-col gap-1 text-left">
-                <h3 className="text-xl font-voda font-bold tracking-tight text-slate-950">
+                <h3 className="text-xl font-voda font-bold tracking-tight text-slate-950 dark:text-white">
                   {detailModalItem.TrainingPathName}
                 </h3>
-                <p className="text-[12px] font-medium text-slate-700 mb-2 leading-relaxed text-left">
+                <p className="text-[12px] font-medium text-slate-700 dark:text-slate-300 mb-2 leading-relaxed text-left">
                   <strong>Description: </strong>
                   {detailModalItem.Description}
                 </p>
-                <div className="text-[11px] font-bold text-slate-800 mt-0.5 text-left">
+                <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 mt-0.5 text-left">
                   Created on: {detailModalItem.CreatedOn} &bull; Created By: {detailModalItem.createdBy || 'Editor'}
                 </div>
               </div>
 
-              <div className="w-full h-px bg-black/10" />
+              <div className="w-full h-px bg-black/10 dark:bg-white/10" />
 
               {/* Specifications Detail Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3.5 gap-x-6 text-[12px] font-medium text-slate-800 text-left bg-slate-50 p-4 rounded-xl border border-black/5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3.5 gap-x-6 text-[12px] font-medium text-slate-800 dark:text-slate-200 text-left bg-slate-50 dark:bg-black/30 p-4 rounded-xl border border-black/5 dark:border-white/10">
                 <div>
                   <strong>Estimated Duration: </strong>
-                  <span className="font-bold text-indigo-600">{detailModalItem.UsedTime} Mins</span>
+                  <span className="font-bold text-indigo-600 dark:text-indigo-300">{detailModalItem.UsedTime} Mins</span>
                 </div>
                 <div>
                   <strong>Always Available: </strong>
@@ -402,7 +385,7 @@ const ApprovalQueueGallery = ({
                 </div>
                 <div className="sm:col-span-2">
                   <strong>Attached Videos:</strong>
-                  <ul className="list-disc pl-5 mt-1 text-[11px] text-slate-600 space-y-1">
+                  <ul className="list-disc pl-5 mt-1 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
                     {detailModalItem.TrainingVideoAttached?.map(vidId => {
                       const v = videos.find(x => x.TrainingVideoID === vidId);
                       return <li key={vidId}>{v ? v.TrainingVideoName : vidId}</li>;
@@ -411,7 +394,7 @@ const ApprovalQueueGallery = ({
                 </div>
                 <div className="sm:col-span-2">
                   <strong>Attached Quiz:</strong>
-                  <div className="text-[11px] text-slate-600 mt-0.5">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                     {(() => {
                       const qzId = detailModalItem.TrainingQuizAttached?.[0];
                       const q = quizzes.find(x => x.TrainingQuizID === qzId);
@@ -421,7 +404,7 @@ const ApprovalQueueGallery = ({
                 </div>
                 <div className="sm:col-span-2">
                   <strong>Attached Certificate:</strong>
-                  <div className="text-[11px] text-slate-600 mt-0.5">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                     {(() => {
                       const certId = detailModalItem.TrainingCertificateAttached?.[0];
                       const cert = certificates.find(x => x.TrainingCertificateID === certId);
@@ -432,7 +415,7 @@ const ApprovalQueueGallery = ({
               </div>
 
               {/* Bottom: Action Buttons inside Modal */}
-              <div className={`flex items-center gap-2 w-full pt-2 border-t border-black/10 ${getButtonsRowJustifyClass()}`}>
+              <div className={`flex items-center gap-2 w-full pt-2 border-t border-black/10 dark:border-white/10 ${getButtonsRowJustifyClass()}`}>
                 <button
                   type="button"
                   onClick={() => {

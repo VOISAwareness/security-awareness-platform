@@ -112,7 +112,7 @@ export const PathwaySequencePlayerModal = ({
           ? "h-full min-h-[500px]"
           : "max-w-7xl h-[92vh] shadow-2xl"
       } ${
-        isDark ? "bg-[#0B1121] border-white/10" : "bg-[#F8FAFC] border-slate-200 shadow-[0_20px_50px_rgba(0,0,0,0.15)]"
+        isDark ? "bg-[#181A20] border-white/10" : "bg-[#F8FAFC] border-slate-200 shadow-[0_20px_50px_rgba(0,0,0,0.15)]"
       }`}
     >
       {/* Header */}

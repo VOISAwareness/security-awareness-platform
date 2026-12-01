@@ -4369,7 +4369,7 @@ export const CertificateCanvasEditor = ({
         >
           <div
             ref={workspaceRef}
-            className={`relative min-h-0 min-w-0 w-full h-full flex-1 border-t border-slate-200 dark:border-white/10 overflow-hidden bg-[#E9EBEF] dark:bg-[#2A2C33] ${
+            className={`relative min-h-0 min-w-0 w-full h-full flex-1 border-t border-slate-200 dark:border-white/10 overflow-hidden bg-[#E9EBEF] dark:bg-[#202127] ${
               showItemsPane && !rawHtmlMode ? "rounded-bl-2xl" : "rounded-b-2xl"
             }`}
           >

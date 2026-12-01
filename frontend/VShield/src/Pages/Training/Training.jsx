@@ -20,7 +20,7 @@ import { PAGE_SCALE } from '../../shared/SharedStyles';
 
 export const VarLmsHeaderClass = (isDark) =>
   `w-full h-[40px] py-2.5 px-6 -mt-1 rounded-[10px] border flex items-center justify-between flex-shrink-0 transition-colors duration-300 shadow-sm select-none ${
-    isDark ? 'bg-[#141824] text-white border-white/10 shadow-md' : 'bg-[#000000] text-white border-black/10'
+    isDark ? 'bg-white text-black border-white/10 shadow-md' : 'bg-[#000000] text-white border-black/10'
   }`;
 
 export const VarLmsPagePadding = "pt-2 sm:pt-2.5 pb-2 sm:pb-2.5 px-3 sm:px-3.5";

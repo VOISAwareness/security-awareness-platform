@@ -15,7 +15,7 @@ const FilterRow = ({
   return (
     <div
       className={`rounded-md overflow-hidden border ${
-        isDark ? "bg-[#15161a]/60 border-white/5" : "bg-white/80 border-black/5 shadow-2xs"
+        isDark ? "bg-[#15161A]/60 border-white/5" : "bg-white/80 border-black/5 shadow-2xs"
       }`}
     >
       {/* Row Header */}
@@ -23,7 +23,7 @@ const FilterRow = ({
         type="button"
         onClick={onToggle}
         className={`w-full flex items-center justify-between px-3 py-2.5 text-left transition-colors cursor-pointer ${
-          isDark ? "text-white" : "text-[#0B1121]"
+          isDark ? "text-white" : "text-slate-900"
         }`}
       >
         <div className="flex items-center gap-2">

@@ -947,7 +947,7 @@ const LearningProgress = ({ isDark }) => {
               }}
             >
               {departments.map((d) => (
-                <option key={d} value={d} className={isDark ? "bg-[#141824] text-white" : "bg-white text-slate-900"}>
+                <option key={d} value={d} className={isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"}>
                   {d}
                 </option>
               ))}

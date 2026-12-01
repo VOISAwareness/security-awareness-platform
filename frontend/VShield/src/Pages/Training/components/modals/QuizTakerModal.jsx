@@ -28,8 +28,8 @@ export const QuizTakerModal = ({
   const content = (
     <div className={`w-full overflow-hidden flex flex-col select-none font-sans text-left ${
       isInline
-        ? `flex-1 h-full min-h-0 justify-between ${isDark ? "bg-[#0B1121] text-white" : "bg-white text-slate-800"}`
-        : `bg-[#0B1121] border border-white/10 rounded-2xl shadow-2xl max-w-4xl h-[85vh]`
+        ? `flex-1 h-full min-h-0 justify-between ${isDark ? "bg-[#0F1015] text-white" : "bg-white text-slate-800"}`
+        : `bg-[#181A20] border border-white/10 rounded-2xl shadow-2xl max-w-4xl h-[85vh]`
     }`}>
       {/* ── DOCKED TOP HEADER BAR ── */}
       <div className={`w-full h-12 flex items-stretch justify-between flex-shrink-0 select-none border-b ${

@@ -56,10 +56,10 @@ export const TrainingVideoCard = ({
       {/* Card Content Area */}
       <div className="p-4 flex flex-col justify-between flex-1 min-h-0">
         <div className="flex flex-col gap-1.5 min-h-0">
-          <h3 className="text-[12.5px] font-black font-voda tracking-tight text-slate-900 dark:text-white line-clamp-1 leading-snug">
+          <h3 className="text-[13.5px] font-black font-voda tracking-tight leading-[1.25] text-slate-900 dark:text-white line-clamp-1 leading-snug">
             {video.TrainingVideoName}
           </h3>
-          <p className="text-[9.5px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+          <p className="text-[9.5px] leading-[1.45] text-slate-600 dark:text-slate-300 line-clamp-2">
             {video.Description}
           </p>
         </div>
