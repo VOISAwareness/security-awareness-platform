@@ -43,6 +43,22 @@ def summary_of(row):
     return item
 
 
+def missing(*tables):
+    """The names of the tables that do not exist (or are not ready) yet."""
+    from botocore.exceptions import ClientError
+
+    out = []
+    for table in tables:
+        try:
+            if table.table_status != "ACTIVE":
+                out.append(f"{table.name} ({table.table_status})")
+        except ClientError as e:
+            if e.response["Error"]["Code"] != "ResourceNotFoundException":
+                raise
+            out.append(table.name)
+    return out
+
+
 def run(recipients, summaries, write=False):
     """Copy every missing summary; returns the counts."""
     from botocore.exceptions import ClientError
@@ -83,7 +99,15 @@ def main():
     import boto3  # only when run, so the tests need no AWS
 
     db = boto3.resource("dynamodb", region_name=REGION)
-    counts = run(db.Table(args.recipients_table), db.Table(args.summaries_table), write=args.write)
+    recipients, summaries = db.Table(args.recipients_table), db.Table(args.summaries_table)
+    absent = missing(recipients, summaries)
+    if absent:
+        raise SystemExit(
+            f"Not found in {REGION}: {', '.join(absent)}.\n"
+            "The summaries table is created by Terraform (infra/terraform/insights_summaries.tf): "
+            "run the Terraform workflow's plan and apply on main, wait for the table to be ACTIVE, "
+            "then run this again. Nothing was written.")
+    counts = run(recipients, summaries, write=args.write)
     print(counts if args.write else f"dry run: {counts['rows']} rows would get a summary (use --write)")
 
 
