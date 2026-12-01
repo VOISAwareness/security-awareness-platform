@@ -517,8 +517,8 @@ export const CreateNewQuiz = ({
   const creatorContent = (
     <div className={`w-full overflow-hidden flex flex-col select-none font-sans text-left ${
       isInline
-        ? `flex-1 h-full min-h-0 justify-between ${isDark ? "bg-[#0B1121] text-white" : "bg-white text-slate-800"}`
-        : `bg-[#0B1121] border border-white/10 rounded-2xl shadow-2xl max-w-4xl h-[85vh]`
+        ? `flex-1 h-full min-h-0 justify-between ${isDark ? "bg-[#0F1015] text-white" : "bg-white text-slate-800"}`
+        : `bg-[#181A20] border border-white/10 rounded-2xl shadow-2xl max-w-4xl h-[85vh]`
     }`}>
       {/* ── DOCKED CONTINUOUS STEPPER STRIP ── */}
       <div
@@ -611,30 +611,30 @@ export const CreateNewQuiz = ({
               isDark ? "bg-[#15161A] border-white/10" : "bg-[#F8FAFC] border-slate-200"
             }`}>
               <div className="flex flex-col">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+                <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                   Quiz Title <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                 </label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className={`w-full h-10 px-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] transition-all shadow-2xs ${
-                    isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                  className={`w-full h-7 px-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] transition-all shadow-2xs ${
+                    isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
                   }`}
                   placeholder="e.g., Domain Analysis & Phishing Clues"
                 />
               </div>
 
               <div className="flex flex-col">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block mb-2">
+                <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none block">
                   Description
                 </label>
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={3}
-                  className={`w-full p-3.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] resize-none transition-all shadow-2xs ${
-                    isDark ? "border-white/10 bg-[#0B1121] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
+                  className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:border-[#0D9B77] focus:ring-1 focus:ring-[#0D9B77] resize-none transition-all shadow-2xs ${
+                    isDark ? "border-white/10 bg-[#15161A] text-white placeholder-slate-500" : "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
                   }`}
                   placeholder="Assess employee mastery on threat signals and reporting procedures..."
                 />
@@ -644,7 +644,7 @@ export const CreateNewQuiz = ({
               <div
                 className={`rounded-xl border p-4 sm:p-5 flex flex-col gap-3.5 transition-all duration-200 ${
                   isDark
-                    ? "bg-[#0B1121]/70 border-white/10"
+                    ? "bg-[#15161A] border-white/10"
                     : "bg-white border-slate-200/90 shadow-2xs"
                 }`}
               >
@@ -798,7 +798,7 @@ export const CreateNewQuiz = ({
 
               <div className="flex flex-col">
                 <div className="flex justify-between items-center mb-2 text-left">
-                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  <label className="text-[12.5px] font-bold text-slate-900 dark:text-white leading-none">
                     Passing Score Threshold <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>:{" "}
                     {threshold >= 5 ? (
                       <span className="text-[#0D9B77] font-extrabold">{threshold}%</span>

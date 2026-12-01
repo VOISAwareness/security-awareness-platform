@@ -126,9 +126,14 @@ export const LmsMainContent = () => {
       (individualSubTab === "packages" && launchStandalonePkg)
     ));
 
+  // The frame the galleries sit in. p-5 is the inset the approval gallery
+  // frames already use, so every gallery in the module sits on the same one.
+  // The bottom stays small because a gallery's own scroll area carries pb-12.
+  const framePadding = isFormActive ? "" : "p-5 pb-2";
+
   return (
-    <div className={`flex-1 min-w-0 rounded-[8px] border flex flex-col h-full overflow-hidden ${
-      isFormActive ? "" : "p-3 pb-1"
+    <div className={`flex-1 min-w-0 rounded-[10px] border flex flex-col h-full overflow-hidden ${
+      framePadding
     } ${
       isDark ? "bg-[#0F1015] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800"
     }`}>

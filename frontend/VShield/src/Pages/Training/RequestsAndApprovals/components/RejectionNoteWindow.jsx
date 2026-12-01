@@ -94,7 +94,7 @@ const RejectionNoteWindow = ({
           {/* Center: Note Input Area */}
           <div className="relative z-20 w-full mt-5 flex-1">
             <div className={`w-full h-[180px] rounded-2xl p-4 shadow-sm border ${
-              isDark ? 'bg-[#15161a] border-white/5' : 'bg-white border-slate-200'
+              isDark ? 'bg-[#15161A] border-white/5' : 'bg-white border-slate-200'
             }`}>
               <textarea
                 value={note}

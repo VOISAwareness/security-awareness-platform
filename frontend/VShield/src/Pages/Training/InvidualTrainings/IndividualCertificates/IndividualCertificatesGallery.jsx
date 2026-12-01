@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { TrainingCertificateCard } from "../../components/cards/TrainingCertificateCard";
-import TrainingGalleryHeader from "../../components/shared/TrainingGalleryHeader";
+import TrainingGalleryPanel from "../../components/shared/TrainingGalleryPanel";
 
 export const IndividualCertificatesGallery = ({
   certificates,
@@ -49,31 +49,28 @@ export const IndividualCertificatesGallery = ({
       type="button"
       onClick={() => setShowCertCreator(true)}
       className={`h-6 px-3 rounded-lg text-[8.5px] font-voda font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-        isDark ? "bg-white text-[#0B1121] hover:bg-slate-200" : "bg-[#06080D] text-white hover:bg-slate-800"
+        isDark ? "bg-white text-black hover:bg-slate-200" : "bg-[#06080D] text-white hover:bg-slate-800"
       }`}
     >
       <span>Add Certificate</span>
-      <span className={`w-3.5 h-3.5 rounded-sm flex items-center justify-center ${isDark ? "bg-[#0B1121]/10" : "bg-white/15"}`}>
+      <span className={`w-3.5 h-3.5 rounded-sm flex items-center justify-center ${isDark ? "bg-black/10" : "bg-white/15"}`}>
         <Plus className="w-2.5 h-2.5" strokeWidth={3} />
       </span>
     </button>
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full">
-      <TrainingGalleryHeader
-        count={displayCertificates.length}
-        title="Certificates"
-        counterColor="#8B5CF6"
-        search={search}
-        setSearch={setSearch}
-        searchPlaceholder="Search by Certificate ID or Name"
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        actionButton={actionButton}
-      />
-
-      <div className="flex-1 overflow-y-auto pr-1 pb-12 custom-light-scrollbar">
+    <TrainingGalleryPanel
+      count={displayCertificates.length}
+      title="Certificates"
+      counterColor="#8B5CF6"
+      search={search}
+      setSearch={setSearch}
+      searchPlaceholder="Search by Certificate ID or Name"
+      sortBy={sortBy}
+      setSortBy={setSortBy}
+      actionButton={actionButton}
+    >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start content-start">
           {displayCertificates.map((cert) => (
             <TrainingCertificateCard
@@ -100,8 +97,7 @@ export const IndividualCertificatesGallery = ({
             </div>
           </button>
         </div>
-      </div>
-    </div>
+    </TrainingGalleryPanel>
   );
 };
 

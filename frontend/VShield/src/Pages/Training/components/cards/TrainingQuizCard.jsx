@@ -39,10 +39,10 @@ export const TrainingQuizCard = ({
             </div>
           )}
         </div>
-        <h3 className="text-sm font-black font-voda tracking-tight text-slate-900 dark:text-white line-clamp-1 leading-snug">
+        <h3 className="text-[13.5px] font-black font-voda tracking-tight leading-[1.25] text-slate-900 dark:text-white line-clamp-1">
           {quiz.TrainingQuizName}
         </h3>
-        <p className="text-[10px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+        <p className="text-[9.5px] leading-[1.45] text-slate-600 dark:text-slate-300 line-clamp-2">
           {quiz.Description}
         </p>
       </div>

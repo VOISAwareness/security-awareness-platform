@@ -16,6 +16,7 @@ import MyApprovedImg from '@/assets/RequestAndApprovalsAssets/MyApprovedCampaign
 
 // DB & Types
 import { savePath } from '../components/utility/db';
+import { navButtonClasses, navButtonSubtitleClasses } from '../components/shared/navButtonClasses';
 
 // =========================================================================
 //  CONSTANTS
@@ -142,18 +143,16 @@ const RequestsAndApprovals = ({
   const navTabs = [
     {
       id: 'queue',
-      title: 'My Training',
+      title: isCampaignCreator ? 'Request Queue' : 'Approval Queue',
       subtitle: isCampaignCreator
         ? 'Learning paths submitted and awaiting manager review'
         : "Learning paths submitted that haven't been reviewed yet",
-      activeTitleColor: isCampaignCreator ? 'text-[#A8B7E6]' : 'text-[#8ED973]',
       img: isCampaignCreator ? RequestQueueImg : ApprovalQueueImg
     },
     {
       id: 'rejected',
       title: 'Rejected Training',
       subtitle: 'Learning paths that were reviewed and rejected after review',
-      activeTitleColor: 'text-[#F43F5E]',
       img: RejectedImg
     },
     {
@@ -162,23 +161,11 @@ const RequestsAndApprovals = ({
       subtitle: isCampaignCreator
         ? 'Learning paths you created that have been approved and published'
         : 'Learning paths you reviewed, approved, and cleared for launch',
-      activeTitleColor: 'text-[#8ED973]',
       img: MyApprovedImg
     }
   ];
 
-  // Helper for 4-button styling
-  const getTabButtonClasses = (tabId) => {
-    const isSelected = activeTab === tabId;
-    if (isSelected) {
-      return isDark
-        ? 'bg-white text-black shadow-md border-transparent'
-        : 'bg-black text-white shadow-md border-transparent';
-    }
-    return isDark
-      ? 'bg-[#0B1121] text-white hover:bg-[#151a2d] border-white/10 shadow-xs hover:shadow-md'
-      : 'bg-white text-slate-900 hover:bg-slate-50 border-black/10 shadow-xs hover:shadow-md';
-  };
+  const getTabButtonClasses = (tabId) => navButtonClasses(activeTab === tabId, isDark);
 
   // =========================================================================
   // RATIO OF APPROVERS TO CREATORS CALCULATION
@@ -239,16 +226,12 @@ const RequestsAndApprovals = ({
                   className={`nav-capsule-btn relative p-3 flex flex-col justify-between cursor-pointer overflow-hidden border ${getTabButtonClasses(tab.id)}`}
                 >
                   <div className="flex justify-between items-start relative z-10">
-                    <h3 className={`text-[15.5px] font-voda font-bold tracking-tight leading-tight ${isSelected ? (isDark ? 'text-black' : tab.activeTitleColor) : ''}`}>
+                    <h3 className="text-[14px] font-voda font-bold tracking-tight leading-tight">
                       {tab.title}
                     </h3>
                   </div>
 
-                  <p className={`text-[9px] font-medium leading-tight relative z-10 max-w-[170px] ${
-                    isSelected
-                      ? (isDark ? 'text-slate-700' : 'text-slate-300')
-                      : (isDark ? 'text-slate-400' : 'text-slate-500')
-                  }`}>
+                  <p className={`text-[9px] font-medium leading-tight relative z-10 max-w-[170px] ${navButtonSubtitleClasses(isSelected, isDark)}`}>
                     {tab.subtitle}
                   </p>
 
@@ -362,7 +345,7 @@ const RequestsAndApprovals = ({
         {/* Plain reject: final popup modal, with the reason the creator will see. */}
         {rejectingPath && (
           <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#161820] text-slate-900 dark:text-white p-6 shadow-2xl border border-black/10 dark:border-white/10 flex flex-col gap-3">
+            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#181A20] text-slate-900 dark:text-white p-6 shadow-2xl border border-black/10 dark:border-white/10 flex flex-col gap-3">
               <h2 className="text-[16px] font-voda font-black tracking-tight">
                 Reject this learning path?
               </h2>

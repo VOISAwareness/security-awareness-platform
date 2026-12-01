@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { TrainingPathCard } from "../../components/cards/TrainingPathCard";
-import TrainingGalleryHeader from "../../components/shared/TrainingGalleryHeader";
+import TrainingGalleryPanel from "../../components/shared/TrainingGalleryPanel";
 import { useCovers } from "../../../../services/coverCatalogue";
 
 export const AllTrainingPathGallery = ({
@@ -59,31 +59,28 @@ export const AllTrainingPathGallery = ({
       type="button"
       onClick={onCreateClick}
       className={`h-6 px-3 rounded-lg text-[8.5px] font-voda font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-        isDark ? "bg-white text-[#0B1121] hover:bg-slate-200" : "bg-[#06080D] text-white hover:bg-slate-800"
+        isDark ? "bg-white text-black hover:bg-slate-200" : "bg-[#06080D] text-white hover:bg-slate-800"
       }`}
     >
       <span>{isCourseTab ? "Add Course" : "Add Training Path"}</span>
-      <span className={`w-3.5 h-3.5 rounded-sm flex items-center justify-center ${isDark ? "bg-[#0B1121]/10" : "bg-white/15"}`}>
+      <span className={`w-3.5 h-3.5 rounded-sm flex items-center justify-center ${isDark ? "bg-black/10" : "bg-white/15"}`}>
         <Plus className="w-2.5 h-2.5" strokeWidth={3} />
       </span>
     </button>
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full">
-      <TrainingGalleryHeader
-        count={displayPaths.length}
-        title={isCourseTab ? "Courses" : "Training Paths"}
-        counterColor={isCourseTab ? "#8ED973" : "#818CF8"}
-        search={search}
-        setSearch={setSearch}
-        searchPlaceholder={isCourseTab ? "Search by Course ID or Course Name" : "Search by Path ID or Path Name"}
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        actionButton={actionButton}
-      />
-
-      <div className="flex-1 overflow-y-auto px-4 sm:px-5 pt-3 pb-24 overflow-x-visible custom-light-scrollbar">
+    <TrainingGalleryPanel
+      count={displayPaths.length}
+      title={isCourseTab ? "Courses" : "Training Paths"}
+      counterColor={isCourseTab ? "#8ED973" : "#818CF8"}
+      search={search}
+      setSearch={setSearch}
+      searchPlaceholder={isCourseTab ? "Search by Course ID or Course Name" : "Search by Path ID or Path Name"}
+      sortBy={sortBy}
+      setSortBy={setSortBy}
+      actionButton={actionButton}
+    >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-x-6 gap-y-6 items-start content-start">
           {displayPaths.map((path) => (
             <TrainingPathCard
@@ -120,8 +117,7 @@ export const AllTrainingPathGallery = ({
             </div>
           </button>
         </div>
-      </div>
-    </div>
+    </TrainingGalleryPanel>
   );
 };
 
