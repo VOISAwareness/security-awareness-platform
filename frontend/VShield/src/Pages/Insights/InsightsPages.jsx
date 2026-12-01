@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { Card } from './InsightsCharts';
 import { FitList } from './InsightsBits';
 import { Trend } from './InsightsTrends';
 import { useSize } from './useSize';
 import { trends } from '../../services/insightsSummary';
-import { DRIVERS, levelsByMonth } from '../../services/insightsPeople';
+import { DRIVERS } from '../../services/insightsPeople';
 import { targetText } from '../../services/insightsTargets';
 import { alpha, day, num, pc, pc1, small, TYPE } from './insightsUi';
 
@@ -295,30 +295,23 @@ const asTiers = (c) => Object.fromEntries(Object.entries(TIER_KEY).map(([w, k]) 
 
 /**
  * One department's own charts, the second level, all counted from the
- * people table (services/insightsPeople.js), so each figure opens exactly
- * the people it counts: a month's column its people at high risk that
- * month, a level its people at that level, a reason the people it applies
- * to, a campaign type those who clicked one.
+ * people table on the server (insights-api's people_summary, by the rules
+ * in services/insightsPeople.js), so each figure opens exactly the people
+ * it counts: a month's column its people at high risk that month, a level
+ * its people at that level, a reason the people it applies to, a campaign
+ * type those who clicked one.
  */
 export function DepartmentPage({ ctx, name }) {
   const { table, ink, reduce, targets: T, people } = ctx;
-  const byMonth = useMemo(() => levelsByMonth(table.rows, table.months, name), [table, name]);
-  const mine = useMemo(() => table.rows.filter((x) => x.department === name), [table, name]);
-  const lures = useMemo(() => {
-    const by = {};
-    mine.forEach((x) => {
-      const seen = {};
-      x.records.forEach((r) => { (seen[r.type] ||= { got: 1, clicked: 0 }).clicked ||= r.clicked; });
-      Object.entries(seen).forEach(([type, v]) => { const t = (by[type] ||= { type, got: 0, clicked: 0 }); t.got += 1; t.clicked += v.clicked; });
-    });
-    return Object.values(by).map((t) => ({ ...t, v: t.got ? t.clicked / t.got : null })).sort((a, b) => b.v - a.v).slice(0, 6);
-  }, [mine]);
+  const counted = table.departments[name];
+  const byMonth = counted?.byMonth ?? [];
+  const lures = counted?.lures ?? [];
   const now = byMonth.at(-1);
   if (!now?.people) return null;
   const last = byMonth.length - 1;
   const limit = T.highRiskShare.target * now.people;
   const hi = Math.max(limit, ...byMonth.map((s) => s.high)) * 1.2;
-  const drivers = DRIVERS.map((dr) => ({ ...dr, count: mine.filter((x) => x.drivers[dr.key]).length }));
+  const drivers = DRIVERS.map((dr) => ({ ...dr, count: counted?.drivers?.[dr.key] ?? 0 }));
   const at = { department: name };
   return (
     <div data-ins-dept={name} style={grid('minmax(0,1fr) minmax(0,1fr)', 'minmax(0,1fr) minmax(0,1fr)')}>

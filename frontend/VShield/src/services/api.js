@@ -270,6 +270,11 @@ export const api = {
     get: (role) => request(`/insights?role=${encodeURIComponent(role || '')}`),
     // The Leaderboard's campaign boards and Big Picture (services/leaderboardData.js).
     board: (role, viewer) => request(`/insights/board?role=${encodeURIComponent(role || '')}&viewer=${encodeURIComponent(viewer || '')}`),
+    // One page of the people behind a figure: `f` the list's filters
+    // (services/insightsPeople.js peopleFor's), `q` a name or department.
+    people: (role, { f = {}, q = '', page = 0, size = 8 } = {}) => request(
+      `/insights/people?role=${encodeURIComponent(role || '')}&f=${encodeURIComponent(JSON.stringify(f))}&q=${encodeURIComponent(q)}&page=${page}&size=${size}`,
+    ),
   },
   // Insights' targets as an admin set them (reference-api, settings table).
   // `version` is the one read, so a change made since is refused (409);
