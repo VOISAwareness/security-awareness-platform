@@ -40,6 +40,7 @@ import draftArt from '../../assets/CreateNewOneStartNewCampaign.png';
 import { DEMO_USER } from '../../appConfig';
 import PageLoading from '../../GlobalComponents/PageLoading';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
+import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
@@ -133,29 +134,15 @@ const DIFFICULTY_THEMES = {
 // =========================================================================
 // 🌐 DYNAMIC ASSET & AWS S3 BUCKET RESOLVER
 // =========================================================================
-const S3_BUCKET_BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_S3_SCENARIOS_BUCKET_URL) || '';
-
-const getScenarioImage = (coverImageId) => {
-  if (!coverImageId) return '';
-
-  if (coverImageId.startsWith('http://') || coverImageId.startsWith('https://')) {
-    return coverImageId;
-  }
-
-  if (S3_BUCKET_BASE_URL) {
-    const cleanBase = S3_BUCKET_BASE_URL.replace(/\/+$/, '');
-    const cleanId = coverImageId.replace(/^\/+/, '');
-    return `${cleanBase}/${cleanId}`;
-  }
-
-  try {
-    return new URL(`../Scenarios/${coverImageId}`, import.meta.url).href;
-  } catch {
-    return `/assets/Scenarios/${coverImageId}`;
-  }
-};
+// Covers come from the catalogue (services/coverCatalogue.js), the one
+// source of truth for them; useCovers() below reads it.
+const getScenarioImage = coverImageUrl;
 
 const ChooseAScenario = () => {
+  // Read the cover catalogue so coverImageUrl() can resolve the covers
+  // these cards show (services/coverCatalogue.js).
+  useCovers();
+
   const navigate = useNavigate();
   const location = useLocation();
   const fromWizard = Boolean(location.state?.fromWizard);

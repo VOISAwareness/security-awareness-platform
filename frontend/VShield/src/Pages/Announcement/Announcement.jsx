@@ -26,37 +26,14 @@ import { api } from "../../services/api";
 import { currentActor } from "../../services/identity";
 import DraftDialog from "../../GlobalComponents/DraftDialog";
 import { Toast } from "../../GlobalComponents/Toast";
+import { coverImageUrl, useCovers } from "../../services/coverCatalogue";
 // Templates and user lists from the backend (services/announcements.js),
 // kept in objects shaped like the sample files they replace.
 const AnnouncamentScenariosJsonData = announcementTemplatesLive;
 
-const S3_BUCKET_BASE_URL =
-  (typeof import.meta !== "undefined" &&
-    import.meta.env?.VITE_S3_SCENARIOS_BUCKET_URL) ||
-  "";
-
-const getScenarioImage = (coverImageId) => {
-  if (!coverImageId) return "";
-
-  if (
-    coverImageId.startsWith("http://") ||
-    coverImageId.startsWith("https://")
-  ) {
-    return coverImageId;
-  }
-
-  if (S3_BUCKET_BASE_URL) {
-    const cleanBase = S3_BUCKET_BASE_URL.replace(/\/+$/, "");
-    const cleanId = coverImageId.replace(/^\/+/, "");
-    return `${cleanBase}/${cleanId}`;
-  }
-
-  try {
-    return new URL(`../Announcement/` + coverImageId, import.meta.url).href;
-  } catch (e) {
-    return `/assets/Scenarios/${coverImageId}`;
-  }
-};
+// Covers come from the catalogue (services/coverCatalogue.js), the one
+// source of truth for them; useCovers() below reads it.
+const getScenarioImage = coverImageUrl;
 
 // Intensity dot color map (for the small dot on the card, independent of the theme)
 const INTENSITY_COLORS = {
@@ -474,6 +451,10 @@ const CARD_BACKGROUND_THEMES = [
 // =====================================================
 
 const Announcement = () => {
+  // Read the cover catalogue so coverImageUrl() can resolve the covers
+  // these cards show (services/coverCatalogue.js).
+  useCovers();
+
   // Templates and user lists from the backend (services/announcements.js).
   useAnnouncementData();
   const [search, setSearch] = useState("");

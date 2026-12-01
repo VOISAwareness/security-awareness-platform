@@ -25,6 +25,7 @@ import SaveDraftButton from '../../GlobalComponents/SaveDraftButton';
 import { useSaveCampaignAsDraft } from '../../services/useSaveCampaignAsDraft';
 import Toast from '../../GlobalComponents/Toast';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
+import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
@@ -98,6 +99,10 @@ const VODAFONE_FONT_STYLE = `
 const CURRENT_STEP_NUMBER = 5; // Step 5: Add Training Path
 
 const AddTrainingPath = () => {
+  // Read the cover catalogue so coverImageUrl() can resolve the covers
+  // these cards show (services/coverCatalogue.js).
+  useCovers();
+
   // The training catalogue, from the backend (services/trainingCatalog.js).
   const { paths: trainingPathsJson, videos: trainingVideosJson, quizzes: trainingQuizJson, certificates: trainingCertificateJson } = useTrainingCatalog();
   const navigate = useNavigate();
@@ -253,13 +258,8 @@ const AddTrainingPath = () => {
   };
 
   // Helper to load scenario cover image for the path card
-  const getCoverImage = (imgName) => {
-    try {
-      return new URL(`../Scenarios/${imgName}`, import.meta.url).href;
-    } catch {
-      return `/assets/Scenarios/${imgName}`;
-    }
-  };
+  // Covers come from the catalogue (services/coverCatalogue.js).
+  const getCoverImage = coverImageUrl;
 
   // Helper to load uploaded video asset from src/assets/
   const getVideoSource = (video) => {

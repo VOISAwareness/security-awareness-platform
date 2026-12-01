@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { TrainingPathCard } from "../../components/cards/TrainingPathCard";
 import TrainingGalleryHeader from "../../components/shared/TrainingGalleryHeader";
+import { useCovers } from "../../../../services/coverCatalogue";
 
 export const AllTrainingPathGallery = ({
   paths,
@@ -17,6 +18,9 @@ export const AllTrainingPathGallery = ({
   onCreateClick,
   isCourseTab = false
 }) => {
+  // The covers these cards show (services/coverCatalogue.js).
+  useCovers();
+
   const [sortChoice, setSortBy] = useState(null);
   const sortBy = sortChoice || "Latest Created Date";
 
