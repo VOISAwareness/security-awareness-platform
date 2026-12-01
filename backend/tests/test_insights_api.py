@@ -19,13 +19,24 @@ def load(name, path):
 
 
 class FakeTable:
-    def __init__(self, rows):
+    def __init__(self, rows, key=None):
         self.rows = rows
+        self.key = key  # the summaries table's key ("k"), for get_item
 
-    def scan(self, **_):
-        return {"Items": self.rows}
+    def scan(self, FilterExpression=None, **_):
+        if FilterExpression is None:
+            return {"Items": self.rows}
+        attr, value = (v for v in FilterExpression.get_expression()["values"])
+        return {"Items": [r for r in self.rows if r.get(attr.name) == value]}
+
+    def get_item(self, Key):
+        found = next((r for r in self.rows if self.key and r.get(self.key) == Key[self.key]), None)
+        return {"Item": found} if found else {}
 
     def query(self, **kwargs):
+        if "IndexName" not in kwargs:  # recipients by campaign (the 15-minute refresh)
+            cid = kwargs["KeyConditionExpression"].get_expression()["values"][1]
+            return {"Items": [r for r in self.rows if r.get("campaignId") == cid]}
         if kwargs["IndexName"] == "status-index":  # campaigns_live
             status = kwargs["KeyConditionExpression"].get_expression()["values"][1]
             return {"Items": [r for r in self.rows if r.get("status") == status]}
@@ -53,6 +64,7 @@ def mod(company):
     m.assignments_table = FakeTable(company["training-assignments"])
     m.paths_table = FakeTable([{"TrainingPathID": "TP-00001", "TrainingPathName": "Anti-Phishing Path"}])
     m.ledger_table = FakeTable(company["points-ledger"])
+    m.summaries_table = FakeTable([], key="k")  # no backfill yet: builds read recipients
     return m
 
 
@@ -343,3 +355,147 @@ def test_board_lists_recipients_who_are_not_users(mod):
     assert p["events"] == [[0, int(sent_at.timestamp() * 1000), 0, 1, 0]]
     assert "@" not in json.dumps(mod.board_for(board, row["email"]))
     assert mod.board_for(board, row["email"])["you"] == p["key"]
+
+
+# --- phase 1b-2: summaries and the 15-minute patch ---------------------------------
+
+def test_a_summary_keeps_only_what_insights_reads(mod, company):
+    row = {**company["recipients"][0], "trackingToken": "secret-token", "recipientName": "Someone",
+           "submittedFields": ["password"]}
+    item = mod.summary_of(row)
+    assert item["k"] == f'{row["campaignId"]}#{row["recipientId"]}'
+    assert set(item) <= set(mod.SUMMARY_FIELDS) | {"k"}
+    assert "trackingToken" not in item and "recipientName" not in item and "submittedFields" not in item
+    assert mod.summary_of({**row, "kind": "ANNOUNCEMENT"}) is None  # roll-out rows
+    assert mod.summary_of({**row, "expiresAt": 1}) is None
+    assert mod.summary_of({k: v for k, v in row.items() if k != "recipientEmail"}) is None
+
+
+def test_a_build_from_summaries_is_the_same_build(mod, company, monkeypatch):
+    now = dt.datetime(2026, 11, 10, 18, 0, tzinfo=dt.UTC)
+    from_rows = mod.build(now)
+    summaries = [s for s in map(mod.summary_of, mod.recipients_table.rows) if s]
+    monkeypatch.setattr(mod, "summaries_table", FakeTable(summaries + [{"k": mod.SUMMARIES_READY_KEY}], key="k"))
+    monkeypatch.setattr(mod, "recipients_table", FakeTable([]))  # proves it reads only the summaries
+    assert mod.build(now) == from_rows
+
+
+def stream_record(mod, name, row=None, keys=None):
+    from boto3.dynamodb.types import TypeSerializer
+    ser = TypeSerializer().serialize
+    keys = keys or {"campaignId": row["campaignId"], "recipientId": row["recipientId"]}
+    data = {"Keys": {k: ser(v) for k, v in keys.items()}}
+    if row is not None:
+        data["NewImage"] = {k: ser(v) for k, v in row.items() if v is not None}
+    return {"eventName": name, "dynamodb": data}
+
+
+def test_the_stream_is_mirrored_into_the_summaries(mod, company, monkeypatch):
+    from moto import mock_aws
+    with mock_aws():
+        import boto3
+        db = boto3.resource("dynamodb", region_name="ap-south-1")
+        table = db.create_table(TableName="summaries", KeySchema=[{"AttributeName": "k", "KeyType": "HASH"}],
+                                AttributeDefinitions=[{"AttributeName": "k", "AttributeType": "S"}],
+                                BillingMode="PAY_PER_REQUEST")
+        monkeypatch.setattr(mod, "summaries_table", table)
+        a, b, c = (dict(r) for r in company["recipients"][:3])
+        clicked = {**a, "clickedAt": "2025-11-18T10:00:00Z"}
+        out = mod.summarise_handler({"Records": [
+            stream_record(mod, "INSERT", a), stream_record(mod, "MODIFY", clicked),  # newest wins
+            stream_record(mod, "INSERT", b), stream_record(mod, "INSERT", c),
+            stream_record(mod, "INSERT", {**dict(c), "recipientId": "ANN-1", "kind": "ANNOUNCEMENT"}),
+        ]}, None)
+        assert out == {"put": 3, "deleted": 1}  # the roll-out row is deleted (never kept), not put
+        assert table.get_item(Key={"k": f'{a["campaignId"]}#{a["recipientId"]}'})["Item"]["clickedAt"] == clicked["clickedAt"]
+        mod.summarise_handler({"Records": [stream_record(mod, "REMOVE", keys={"campaignId": b["campaignId"],
+                                                                             "recipientId": b["recipientId"]})]}, None)
+        mod.summarise_handler({"Records": [stream_record(mod, "INSERT", a)]}, None)  # a repeat is harmless
+        keys = sorted(i["k"] for i in table.scan()["Items"])
+        assert keys == sorted(f'{r["campaignId"]}#{r["recipientId"]}' for r in (a, c))
+
+
+def live_setup(mod, company, monkeypatch):
+    """A copy of the recipient rows and ledger the test may change, and the
+    newest sent campaign, as the one still live."""
+    import copy
+    recipients = copy.deepcopy(mod.recipients_table.rows)
+    ledger = copy.deepcopy(company["points-ledger"])
+    monkeypatch.setattr(mod, "recipients_table", FakeTable(recipients))
+    monkeypatch.setattr(mod, "ledger_table", FakeTable(ledger))
+    campaign_id = json.loads(mod.lambda_handler(INSIGHTS, None)["body"])["data"]["items"][0]["campaign"]["id"]
+    campaign = next(c for c in mod.campaigns_table.rows if c["campaignId"] == campaign_id)
+    return recipients, ledger, campaign
+
+
+def comparable(mod, client):
+    insights = json.loads(saved(client, "insights"))["data"]
+    board = json.loads(saved(client, "board"))
+    return insights["items"], board["campaigns"], board["people"]
+
+
+def test_the_15_minute_patch_matches_a_full_build(mod, bucket, company, monkeypatch):
+    client, _, _, _ = bucket
+    recipients, ledger, campaign = live_setup(mod, company, monkeypatch)
+    mod.build_handler({"build": "full"}, None)
+    rows = [r for r in recipients if r["campaignId"] == campaign["campaignId"] and r.get("sendStatus") == "SENT"]
+    quiet = [r for r in rows if not r.get("clickedAt") and not r.get("reportedAt")]
+    assert len(quiet) >= 2
+    quiet[0]["clickedAt"] = quiet[0]["sentAt"].replace("09:", "11:", 1)  # someone clicks
+    quiet[1]["reportedAt"] = quiet[1]["sentAt"].replace("09:", "10:", 1)  # someone reports
+    total = next(r for r in ledger if r["entryId"] == "TOTAL")
+    total["points"] = int(total["points"]) + 25  # and points move
+
+    reads = []
+    monkeypatch.setattr(mod, "recipient_rows", lambda: reads.append(1) or [])
+    assert mod.refresh_campaigns(None, [campaign]) is True
+    assert reads == []  # the patch never reads every recipient row
+    patched = comparable(mod, client)
+    monkeypatch.undo()  # back to the full build's readers
+    monkeypatch.setattr(mod, "recipients_table", FakeTable(recipients))
+    monkeypatch.setattr(mod, "ledger_table", FakeTable(ledger))
+    monkeypatch.setattr(mod, "s3", client)
+    monkeypatch.setattr(mod, "SNAPSHOT_BUCKET", "snap")
+    mod.build_handler({"build": "full"}, None)
+    assert patched == comparable(mod, client)
+
+
+def test_the_patch_gives_way_to_a_full_build_when_a_campaign_joins(mod, bucket, company, monkeypatch):
+    _, _, reads, _ = bucket
+    recipients, _, campaign = live_setup(mod, company, monkeypatch)
+    mod.build_handler({"build": "full"}, None)
+    new = {**campaign, "campaignId": "CAMP-NEW", "campaignTitle": "Brand new", "status": "SENDING"}
+    recipients.append({**recipients[0], "campaignId": "CAMP-NEW", "recipientId": "R-NEW"})
+    assert mod.refresh_campaigns(None, [new]) is False
+    monkeypatch.setattr(mod, "live_campaigns", lambda: [new])
+    n = len(reads)
+    assert mod.build_handler({"build": "campaigns"}, None) == {"built": True, "mode": "campaigns"}
+    assert len(reads) == n + 1  # a full build ran instead
+
+
+def test_backfill_creates_missing_summaries_and_marks_them_ready(mod, company):
+    from moto import mock_aws
+    backfill = load("backfill_insights_summaries", BACKEND / "seed-data" / "backfill_insights_summaries.py")
+    with mock_aws():
+        import boto3
+        db = boto3.resource("dynamodb", region_name="ap-south-1")
+        recipients = db.create_table(
+            TableName="r", BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": "campaignId", "KeyType": "HASH"}, {"AttributeName": "recipientId", "KeyType": "RANGE"}],
+            AttributeDefinitions=[{"AttributeName": "campaignId", "AttributeType": "S"},
+                                  {"AttributeName": "recipientId", "AttributeType": "S"}])
+        summaries = db.create_table(TableName="s", BillingMode="PAY_PER_REQUEST",
+                                    KeySchema=[{"AttributeName": "k", "KeyType": "HASH"}],
+                                    AttributeDefinitions=[{"AttributeName": "k", "AttributeType": "S"}])
+        rows = company["recipients"][:30]
+        with recipients.batch_writer() as w:
+            for r in rows:
+                w.put_item(Item=r)
+        newer = {**mod.summary_of(rows[0]), "clickedAt": "2026-01-01T00:00:00Z"}  # the stream got there first
+        summaries.put_item(Item=newer)
+        assert backfill.run(recipients, summaries, write=False) == {"rows": 30, "created": 0, "kept": 0}
+        assert "Item" not in summaries.get_item(Key={"k": backfill.READY_KEY})
+        assert backfill.run(recipients, summaries, write=True) == {"rows": 30, "created": 29, "kept": 1}
+        assert summaries.get_item(Key={"k": newer["k"]})["Item"]["clickedAt"] == "2026-01-01T00:00:00Z"
+        assert summaries.get_item(Key={"k": backfill.READY_KEY})["Item"]["rows"] == 30
+        assert backfill.READY_KEY == mod.SUMMARIES_READY_KEY and backfill.FIELDS == mod.SUMMARY_FIELDS

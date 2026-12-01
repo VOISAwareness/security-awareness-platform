@@ -64,6 +64,38 @@ resource "aws_iam_role_policy" "insights_api" {
         Action   = ["dynamodb:Query"]
         Resource = ["${aws_dynamodb_table.campaigns.arn}/index/status-index"]
       },
+      # the summaries (insights_summaries.tf): the builder reads them, the
+      # summarise Lambda and the backfill marker check write and read them
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:Scan", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:BatchWriteItem"]
+        Resource = [aws_dynamodb_table.insights_summaries.arn]
+      },
+      # the 15-minute refresh: a live campaign's own recipient rows
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:Query"]
+        Resource = [aws_dynamodb_table.recipients.arn]
+      },
+      # insights-summarise: the recipients stream only
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator"]
+        Resource = "${aws_dynamodb_table.recipients.arn}/stream/*"
+      },
+      {
+        # Only lists stream ARNs; it can't be scoped to a table.
+        Effect   = "Allow"
+        Action   = "dynamodb:ListStreams"
+        Resource = "*"
+      },
+      # a batch that still fails after its retries: its stream position (no
+      # row data) goes to the alarm topic
+      {
+        Effect   = "Allow"
+        Action   = "sns:Publish"
+        Resource = aws_sns_topic.alarms.arn
+      },
       # the saved snapshot: read and written under its own prefix only
       {
         Effect   = "Allow"
@@ -93,6 +125,7 @@ resource "aws_lambda_function" "insights_api" {
       CACHE_SECONDS   = "300"
       SNAPSHOT_BUCKET = aws_s3_bucket.assets.id
       SNAPSHOT_PREFIX = local.insights_snapshot_prefix
+      SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
     }
   }
 }

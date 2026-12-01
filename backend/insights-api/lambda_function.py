@@ -31,7 +31,11 @@ Rules (docs/database-schema.md, the sample data's):
 - Gave details away is that it happened, never what was typed.
 
 Everything is read from recipients (one row per person per campaign),
-training-assignments, users and campaigns. Building it is the scheduled
+training-assignments, users and campaigns. Recipient rows are read from the
+insights-summaries table: a slim copy of each phishing row, kept up to date
+from the recipients table's stream (summarise_handler) and filled once by
+seed-data/backfill_insights_summaries.py; until that backfill has finished,
+the recipients table itself. Building it is the scheduled
 builder's job, never a viewer's (docs/insights-totals.md): the same code
 runs as the insights-builder Lambda (build_handler), which works Insights
 and the board out on a schedule and saves both to a private S3 prefix;
@@ -53,7 +57,8 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
+from boto3.dynamodb.types import TypeDeserializer
 from botocore.exceptions import ClientError
 
 TABLE_PREFIX = os.environ["TABLE_PREFIX"]
@@ -64,7 +69,18 @@ users_table = dynamodb.Table(f"{TABLE_PREFIX}-users")
 assignments_table = dynamodb.Table(f"{TABLE_PREFIX}-training-assignments")
 paths_table = dynamodb.Table(f"{TABLE_PREFIX}-training-paths")
 ledger_table = dynamodb.Table(f"{TABLE_PREFIX}-points-ledger")
+summaries_table = dynamodb.Table(os.environ.get("SUMMARIES_TABLE") or f"{TABLE_PREFIX}-insights-summaries")
 s3 = boto3.client("s3")
+
+# What a summary keeps of a recipient row: exactly the fields outcome() and
+# the campaign refresh read, so a build from summaries is the same build.
+# Never the tracking token, the name, or anything typed on a landing page.
+SUMMARY_FIELDS = ("campaignId", "recipientId", "recipientEmail", "department", "sentAt", "createdAt",
+                  "sendStatus", "deliveredAt", "openedAt", "clickedAt", "compromisedAt", "reportedAt",
+                  "trainingAssignmentId")
+# Written by the backfill once every existing row has a summary; until then
+# builds read the recipients table.
+SUMMARIES_READY_KEY = "#backfill"
 
 # Where the builder saves Insights and the board (private; blank: no snapshot,
 # every request builds, as on a laptop or in tests).
@@ -493,16 +509,23 @@ def build_programmes(training, path_names, now):
     return out
 
 
-def load(now=None):
-    """Every row Insights and the boards read, as outcomes and training views."""
-    now = now or datetime.now(UTC)
-    users = [u for u in scan_all(users_table) if u.get("active", True) is not False]
+def load_people():
+    """email -> {id, name, department} for everyone active in the users table."""
     people = {}
-    for u in users:
+    for u in scan_all(users_table):
+        if u.get("active", True) is False:
+            continue
         email = str(u.get("UserEMailID", "")).lower()
         if email:
             people[email] = {"id": u.get("UserID"), "name": u.get("UserName") or email.split("@")[0],
                              "department": u.get("Department") or "Unknown"}
+    return people
+
+
+def load(now=None):
+    """Every row Insights and the boards read, as outcomes and training views."""
+    now = now or datetime.now(UTC)
+    people = load_people()
     path_names = {p["TrainingPathID"]: p.get("TrainingPathName") or p["TrainingPathID"]
                   for p in scan_all(paths_table) if p.get("TrainingPathID")}
     raw_training = scan_all(assignments_table)
@@ -513,7 +536,7 @@ def load(now=None):
             if c.get("status") in SENT_STATUSES and not c.get("isTestCampaign")]
     wanted = {c["campaignId"] for c in sent}
     rows_by_campaign = defaultdict(list)
-    for r in scan_all(recipients_table):
+    for r in recipient_rows():
         if r.get("campaignId") in wanted:
             x = outcome(r, trained_ids)
             if x["sentAt"]:
@@ -547,6 +570,76 @@ def insights_of(ctx):
 
 def build(now=None):
     return insights_of(load(now))
+
+
+# --- the summaries: a slim copy of each phishing recipient row -------------------
+
+def summary_key(campaign_id, recipient_id):
+    return f"{campaign_id}#{recipient_id}"
+
+
+def summary_of(row):
+    """A recipient row as its summary item, or None for a row Insights never
+    reads (an announcement roll-out's row, or one without an address)."""
+    if row.get("kind") == "ANNOUNCEMENT" or row.get("expiresAt") is not None:
+        return None
+    if not (row.get("campaignId") and row.get("recipientId") and row.get("recipientEmail")):
+        return None
+    item = {f: row[f] for f in SUMMARY_FIELDS if row.get(f) not in (None, "")}
+    item["k"] = summary_key(row["campaignId"], row["recipientId"])
+    return item
+
+
+_deserialize = TypeDeserializer().deserialize
+
+
+def summarise_handler(event, context):
+    """insights-summarise: the recipients table's stream (insights_summaries.tf).
+    Mirrors each change into the summaries table: a new or changed row is
+    put again whole (so a repeat is harmless), a deleted one is deleted.
+    A failure raises, and the stream retries the batch (split in halves)."""
+    puts, deletes = {}, {}
+    for record in (event or {}).get("Records", []):
+        data = record.get("dynamodb", {})
+        keys = {k: _deserialize(v) for k, v in data.get("Keys", {}).items()}
+        if not keys.get("campaignId") or not keys.get("recipientId"):
+            continue
+        key = summary_key(keys["campaignId"], keys["recipientId"])
+        item = None
+        if record.get("eventName") != "REMOVE":
+            item = summary_of({k: _deserialize(v) for k, v in data.get("NewImage", {}).items()})
+        # the newest change to a row in this batch wins
+        if item is None:
+            puts.pop(key, None)
+            deletes[key] = True
+        else:
+            deletes.pop(key, None)
+            puts[key] = item
+    with summaries_table.batch_writer() as batch:
+        for item in puts.values():
+            batch.put_item(Item=item)
+        for key in deletes:
+            batch.delete_item(Key={"k": key})
+    log_step(context, "summarised", records=len((event or {}).get("Records", [])), put=len(puts),
+             deleted=len(deletes))
+    return {"put": len(puts), "deleted": len(deletes)}
+
+
+def summaries_ready():
+    try:
+        return "Item" in summaries_table.get_item(Key={"k": SUMMARIES_READY_KEY})
+    except ClientError as e:
+        if e.response.get("Error", {}).get("Code") == "ResourceNotFoundException":
+            return False  # no summaries table here (a laptop)
+        raise
+
+
+def recipient_rows():
+    """Every phishing recipient row Insights reads: the summaries once the
+    backfill has finished, else the recipients table."""
+    if summaries_ready():
+        return [r for r in scan_all(summaries_table) if r.get("k") != SUMMARIES_READY_KEY]
+    return scan_all(recipients_table)
 
 
 # --- the Leaderboard's boards and Big Picture -----------------------------------
@@ -640,11 +733,7 @@ def snapshot_key(name):
     return f"{SNAPSHOT_PREFIX}{name}.json"
 
 
-def build_and_save(context, mode="full"):
-    """Work Insights and the board out from the tables and save both."""
-    started = time.time()
-    ctx = load()
-    docs = snapshot_documents(ctx)
+def save_documents(docs):
     for name, body in docs.items():
         if SNAPSHOT_BUCKET:
             put = s3.put_object(Bucket=SNAPSHOT_BUCKET, Key=snapshot_key(name), Body=body.encode(),
@@ -652,6 +741,14 @@ def build_and_save(context, mode="full"):
             _snapshots[name] = {"body": body, "etag": put.get("ETag"), "checked": time.time(), "parsed": None}
         else:
             _snapshots[name] = {"body": body, "etag": None, "checked": 0.0, "parsed": None}
+
+
+def build_and_save(context, mode="full"):
+    """Work Insights and the board out from the tables and save both."""
+    started = time.time()
+    ctx = load()
+    docs = snapshot_documents(ctx)
+    save_documents(docs)
     log_step(context, "snapshot built", mode=mode, campaigns=len(ctx["items"]), people=len(ctx["people"]),
              insightsBytes=len(docs["insights"]), boardBytes=len(docs["board"]),
              ms=round((time.time() - started) * 1000))
@@ -698,38 +795,130 @@ def board_snapshot(context, force=False):
     return entry["parsed"]
 
 
-def campaigns_live(now=None):
-    """Whether a campaign is sending, or was sent in the last LIVE_CAMPAIGN_DAYS
-    (the 15-minute refresh is skipped otherwise). Two small index queries."""
+def live_campaigns(now=None):
+    """The campaigns still moving: sending, or sent in the last
+    LIVE_CAMPAIGN_DAYS (clicks and reports still coming in). Test sends are
+    left out, as Insights leaves them out. Index queries, never a scan."""
     now = now or datetime.now(UTC)
-    if campaigns_table.query(IndexName="status-index", KeyConditionExpression=Key("status").eq("SENDING"),
-                             Limit=1).get("Items"):
-        return True
     since = now - timedelta(days=LIVE_CAMPAIGN_DAYS)
-    kwargs = {"IndexName": "status-index", "KeyConditionExpression": Key("status").eq("SENT"),
-              "ScanIndexForward": False}
+    live = []
+    for status in ("SENDING", "SENT"):
+        kwargs = {"IndexName": "status-index", "KeyConditionExpression": Key("status").eq(status)}
+        while True:
+            page = campaigns_table.query(**kwargs)
+            for c in page.get("Items", []):
+                if c.get("isTestCampaign"):
+                    continue
+                sent = when(c.get("sentAt") or c.get("startAt") or c.get("createdAt"))
+                if status == "SENDING" or (sent and sent >= since):
+                    live.append(c)
+            if not page.get("LastEvaluatedKey"):
+                break
+            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    return live
+
+
+def campaigns_live(now=None):
+    return bool(live_campaigns(now))
+
+
+def campaign_outcomes(campaign_id, trained_ids):
+    """One campaign's recipient rows as outcomes (a Query on its partition)."""
+    rows, start = [], None
     while True:
-        page = campaigns_table.query(**kwargs)
-        for c in page.get("Items", []):
-            sent = when(c.get("sentAt") or c.get("startAt") or c.get("createdAt"))
-            if c.get("isTestCampaign"):
+        page = recipients_table.query(KeyConditionExpression=Key("campaignId").eq(campaign_id),
+                                      **({"ExclusiveStartKey": start} if start else {}))
+        for r in page.get("Items", []):
+            x = outcome(r, trained_ids)
+            if x["sentAt"]:
+                x["campaignId"] = campaign_id
+                rows.append(x)
+        start = page.get("LastEvaluatedKey")
+        if not start:
+            return rows
+
+
+def board_event(x, index):
+    acted = [t for t in (x["clickedAt"], x["reportedAt"], x["gaveAt"]) if t]
+    return [index, ms(min(acted) if acted else x["sentAt"]),
+            int(bool(x["clickedAt"])), int(bool(x["reportedAt"])), int(bool(x["gaveAt"]))]
+
+
+def refresh_campaigns(context, live, now=None):
+    """The 15-minute run: works the live campaigns' reports out again from
+    their own recipient rows and patches them into the saved snapshot (the
+    reports, the boards' campaigns and events, everyone's points), leaving
+    the trends and people list to the full rebuild. Returns False when the
+    snapshot cannot be patched (none yet, or a campaign started or stopped
+    counting), so the caller does a full build instead."""
+    insights_body, board_body = snapshot("insights"), snapshot("board")
+    if insights_body is None or board_body is None:
+        return False
+    started, now = time.time(), now or datetime.now(UTC)
+    insights, board = json.loads(insights_body), json.loads(board_body)
+    items = insights["data"]["items"]
+    order = [x["campaign"]["id"] for x in items]
+    people = load_people()
+    trained_ids = {a.get("assignmentId") for a in scan_all(
+        assignments_table, FilterExpression=Attr("status").eq("COMPLETED"), ProjectionExpression="assignmentId")}
+    fresh = {}
+    for c in live:
+        rows = campaign_outcomes(c["campaignId"], trained_ids)
+        if bool(rows) != (c["campaignId"] in order):
+            return False  # a campaign joins or leaves the list: the indexes move
+        if rows:
+            fresh[c["campaignId"]] = (c, rows, campaign_report(c, rows, people))
+    by_id = {x["campaign"]["id"]: x for x in items}
+    for cid, (_, _, item) in fresh.items():
+        by_id[cid] = item
+    items = sorted(by_id.values(), key=lambda x: (x["campaign"]["started"] or "", x["campaign"]["name"]), reverse=True)
+    if [x["campaign"]["id"] for x in items] != order:
+        return False
+
+    index = {cid: i for i, cid in enumerate(order)}
+    who = {p["h"]: p for p in board["people"]}
+    for cid, (c, rows, item) in fresh.items():
+        i = index[cid]
+        ends = when(c.get("endAt") or c.get("endTime"))
+        board["campaigns"][i] = {**item["campaign"], "status": c.get("status"), "endsAt": ms(ends) if ends else None}
+        events = defaultdict(list)
+        for x in sorted(rows, key=lambda x: x["sentAt"]):
+            if x["delivered"]:
+                events[viewer_hash(x["email"])].append(board_event(x, i))
+        if any(h not in who for h in events):
+            return False  # someone new to the board: the full build adds them
+        for p in board["people"]:
+            mine = events.get(p["h"], [])
+            at = next((n for n, e in enumerate(p["events"]) if e[0] == i), None)
+            if at is None and not mine:
                 continue
-            if sent and sent >= since:
-                return True
-        if not page.get("LastEvaluatedKey"):
-            return False
-        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+            kept = [e for e in p["events"] if e[0] != i]
+            at = len(kept) if at is None else at
+            p["events"] = kept[:at] + mine + kept[at:]
+    points = {viewer_hash(email): n for email, n in ledger_totals().items()}
+    for p in board["people"]:
+        p["points"] = points.get(p["h"], 0)
+    board["asOf"] = ms(now)
+    insights["data"]["items"] = items
+    save_documents({"insights": json.dumps(insights, cls=DecimalEncoder, separators=(",", ":")),
+                    "board": json.dumps(board, cls=DecimalEncoder, separators=(",", ":"))})
+    log_step(context, "snapshot patched", campaigns=sorted(fresh), ms=round((time.time() - started) * 1000))
+    return True
 
 
 def build_handler(event, context):
     """insights-builder: the schedules (infra/terraform/insights_builder.tf).
-    {"build": "full"} every few hours; {"build": "campaigns"} every 15 minutes,
-    skipped while no campaign is live. Both save the whole snapshot for now
-    (phase 1b-2 makes the campaign refresh incremental)."""
+    {"build": "full"} every few hours; {"build": "campaigns"} every 15 minutes:
+    skipped while no campaign is live, else the live campaigns patched into
+    the saved snapshot (a full build when it cannot be patched)."""
     mode = str((event or {}).get("build") or "full")
-    if mode == "campaigns" and not campaigns_live():
-        log_step(context, "snapshot skipped", mode=mode, reason="no live campaign")
-        return {"built": False, "mode": mode}
+    if mode == "campaigns":
+        live = live_campaigns()
+        if not live:
+            log_step(context, "snapshot skipped", mode=mode, reason="no live campaign")
+            return {"built": False, "mode": mode}
+        if refresh_campaigns(context, live):
+            return {"built": True, "mode": mode, "patched": True}
     build_and_save(context, mode=mode)
     return {"built": True, "mode": mode}
 
