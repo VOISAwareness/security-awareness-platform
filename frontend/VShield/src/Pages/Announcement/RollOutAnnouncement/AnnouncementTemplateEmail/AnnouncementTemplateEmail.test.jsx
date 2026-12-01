@@ -108,6 +108,19 @@ vi.mock("../../../../GlobalComponents/Toast", () => ({
   ),
 }));
 
+/* The shared canvas editor (tested on its own) as a plain textarea. */
+
+vi.mock("../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor", () => ({
+  default: ({ value, onChange, mode }) => (
+    <textarea
+      aria-label="Email Body Editor"
+      data-mode={mode}
+      value={value || ""}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+
 vi.mock("../../../../shared/SharedStyles", () => ({
   PAGE_SCALE: 1,
 }));
@@ -266,6 +279,17 @@ describe("AnnouncementsCampaignEmail", () => {
 
     await selectAndLoadList();
 
+    // The email needs an acknowledgement On-Click before it can go on.
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/On-Click/);
+
+    const editor = screen.getByLabelText("Email Body Editor");
+    expect(editor).toHaveAttribute("data-mode", "announcement");
+    fireEvent.change(editor, {
+      target: { value: '<a href="{{ackLink}}?then=myspace">I acknowledge</a>' },
+    });
+
     fireEvent.click(
       screen.getByRole("button", {
         name: /^next$/i,
@@ -289,7 +313,21 @@ describe("AnnouncementsCampaignEmail", () => {
         selectedListName: "Security Team List",
 
         isListLoaded: true,
+
+        announcementEmailBody: '<a href="{{ackLink}}?then=myspace">I acknowledge</a>',
       }),
     );
+  });
+
+  test("the chosen template's edited email is already on the canvas", () => {
+    storage.setItem(
+      "voisshield_active_announcement_draft",
+      JSON.stringify({
+        announcementScenarioId: "SCN-001",
+        announcementEmailBody: '<p>Edited</p><a href="{{ackLink}}">OK</a>',
+      }),
+    );
+    renderPage();
+    expect(screen.getByLabelText("Email Body Editor")).toHaveValue('<p>Edited</p><a href="{{ackLink}}">OK</a>');
   });
 });

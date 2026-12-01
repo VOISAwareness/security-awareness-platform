@@ -259,6 +259,30 @@ Some is reusable (ids, preview fill); the On-Click rules are simulation-specific
 - **Preview:** `previewHtml` / `previewSubject` fill placeholders with sample
   values and strip editor-only markup, so the author sees what the recipient sees.
 
+### 8a. The announcement mode (`mode="announcement"`)
+
+The same component, with `mode="announcement"`, is the announcement email
+editor: Announcements → create template (`AnnouncementEmailDetailsTab`) and
+Roll out → Email (`AnnouncementTemplateEmail`, which opens on the chosen
+template's edited email for last-minute changes). It is the first surface to
+swap in its own semantics layer, `services/announcementActions.js`:
+
+- No browser page (no `onBrowserPageChange`), and every email element may
+  carry an On-Click.
+- The On-Click has four options, each registering the acknowledgement first:
+  only that; launch a training package (a package path's player); attach a
+  training path (assigned, then My Training); redirect to My Space. Each is a
+  `{{ackLink}}` link: `{{ackLink}}`, `?then=package&path=<id>`,
+  `?then=path&path=<id>`, `?then=myspace`. announcement-sender makes it each
+  person's `GET /ack/{token}`; the tracking Lambda records it and redirects.
+- `announcementProblem(html)` blocks Next until there is at least one, with
+  its path chosen where it assigns one.
+- Templates, Elements and fx come from `Pages/Announcement/announcementMaterials.js`
+  and `@UserName` only, in place of the phishing lures and credential screens.
+- Acknowledgement is stored per person on their recipients row
+  (`acknowledged`: Not Yet → Yes; No once the roll-out's end has passed), with
+  a count (`acknowledgedYes`) on the roll-out's announcements row.
+
 For a **non-simulation editor** (Certificate, generic Landing page) you keep the
 canvas (§2–§7) and replace this layer with your own notion of "what the output
 means" — or drop actions entirely.

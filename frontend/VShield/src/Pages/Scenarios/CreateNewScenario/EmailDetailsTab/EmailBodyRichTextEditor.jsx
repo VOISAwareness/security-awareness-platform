@@ -130,6 +130,18 @@ import {
 } from "../../../../services/pictures";
 import scenariosJsonData from "../../ScenariosData.json";
 import {
+  ANNOUNCEMENT_ACTIONS,
+  ackLink,
+  announcementAction,
+  isAnnouncementAction,
+  parseAckLink,
+} from "../../../../services/announcementActions";
+import {
+  ANNOUNCEMENT_ELEMENTS,
+  ANNOUNCEMENT_TEMPLATES,
+  announcementElementHtml,
+} from "../../../Announcement/announcementMaterials";
+import {
   BROWSER_PAGE_ID,
   ACTION_WORDS,
   BROWSER_PAGE_LINK,
@@ -183,6 +195,10 @@ const FX_PARAMETERS = [
   ...PERSONAL_FX,
   { label: "@PhishLink", desc: "The landing page link", link: true },
 ];
+
+// An announcement's fx: only the name (announcement-sender fills @UserName;
+// nothing else is known about the person when it is sent), and no phish link.
+const ANNOUNCEMENT_FX_PARAMETERS = PERSONAL_FX.filter((fx) => fx.label === "@UserName");
 
 const PRESET_COLORS = [
   "#E60000",
@@ -617,13 +633,15 @@ const EMPTY_HTML_VALUES = ["", "<br>", "<div><br></div>", "<p><br></p>"];
 // The On-Click action a link already carries: the browser page, the
 // compromise (on page 2), or the landing page.
 const linkAction = (href) => {
+  const ack = parseAckLink(href);
+  if (ack) return ack.action; // an announcement's acknowledgement On-Click
   const link = String(href || "");
   if (/next=browser/i.test(link)) return "page";
   if (/\{\{\s*compromiseLink\s*\}\}/i.test(link)) return "training";
   return "landing";
 };
 
-const CLOSED_ACTION_MODAL = { open: false, element: null, actionType: "landing" };
+const CLOSED_ACTION_MODAL = { open: false, element: null, actionType: "landing", pathId: "" };
 
 // Marks canvas items copied to the clipboard, so a paste puts back the items.
 const ITEM_COPY_MARK = "data-vshield-copy";
@@ -808,7 +826,14 @@ const EmailBodyRichTextEditor = ({
   disabled = false,
   minHeight = 300,
   className = "",
+  // "simulation" (a scenario's phishing email, the default) or
+  // "announcement": an email with no browser page, whose On-Click registers
+  // the acknowledgement (services/announcementActions.js), with
+  // announcement templates and elements in place of the phishing ones.
+  mode = "simulation",
 }) => {
+  const isAnnouncement = mode === "announcement";
+  const fxParameters = isAnnouncement ? ANNOUNCEMENT_FX_PARAMETERS : FX_PARAMETERS;
   const editorRef = useRef(null);
   const workspaceRef = useRef(null);
   const imageInputRef = useRef(null);
@@ -958,6 +983,21 @@ const EmailBodyRichTextEditor = ({
   });
 
   const [actionConfigModal, setActionConfigModal] = useState(CLOSED_ACTION_MODAL);
+  // Training paths for an announcement's On-Click (loaded when it first opens).
+  const [trainingPaths, setTrainingPaths] = useState({ loading: false, error: "", items: null });
+  const trainingPathsAskedRef = useRef(false);
+  const loadTrainingPaths = useCallback(() => {
+    if (trainingPathsAskedRef.current) return;
+    trainingPathsAskedRef.current = true;
+    setTrainingPaths({ loading: true, error: "", items: null });
+    api.training
+      .paths()
+      .then((rows) => setTrainingPaths({ loading: false, error: "", items: Array.isArray(rows) ? rows : [] }))
+      .catch(() => {
+        trainingPathsAskedRef.current = false; // try again next time it opens
+        setTrainingPaths({ loading: false, error: "Training paths could not be loaded.", items: [] });
+      });
+  }, []);
 
   const fxRef = useRef(null);
   const shapeMenuRef = useRef(null);
@@ -1574,6 +1614,9 @@ const EmailBodyRichTextEditor = ({
 
   // Safe template resolution with automatic snippet computation
   const emailBodyTemplates = useMemo(() => {
+    if (isAnnouncement) {
+      return ANNOUNCEMENT_TEMPLATES.map((t) => ({ ...t, snippet: getBodySnippet(t.html) }));
+    }
     const list = [];
     const rawList = scenariosJsonData?.scenarios || scenariosJsonData?.default?.scenarios || [];
     if (Array.isArray(rawList)) {
@@ -1602,7 +1645,7 @@ const EmailBodyRichTextEditor = ({
     });
 
     return list;
-  }, []);
+  }, [isAnnouncement]);
 
   // The browser page's own templates: sign-in and 2FA screens.
   const browserPageTemplates = useMemo(
@@ -2290,9 +2333,31 @@ const EmailBodyRichTextEditor = ({
       );
       return;
     }
+    const marker = `vshield-link-${Date.now()}`;
+    if (isAnnouncement) {
+      const ackAction = announcementAction(action) || announcementAction("ack");
+      document.execCommand("createLink", false, marker);
+      let made = null;
+      editor.querySelectorAll(`a[href="${marker}"]`).forEach((a) => {
+        a.setAttribute("href", ackLink(ackAction.id));
+        a.setAttribute("data-action", ackAction.id);
+        if (!a.style.color) a.style.color = "#0563C1";
+        if (!a.style.textDecoration) a.style.textDecoration = "underline";
+        made = made || a;
+      });
+      synchroniseEditorValue();
+      if (ackAction.needsPath && made) {
+        // The path is chosen in the On-Click window.
+        loadTrainingPaths();
+        setActionConfigModal({ open: true, element: made, actionType: ackAction.id, pathId: "" });
+        showToast("Link made. Now choose the training path it assigns.", "info");
+      } else {
+        showToast(`Link made: ${ackAction.label}.`, "success");
+      }
+      return;
+    }
     const onBrowser = currentPageIdRef.current === BROWSER_PAGE_ID;
     const chosen = onBrowser ? "training" : action === "page" && !supportsBrowserPage ? "landing" : action;
-    const marker = `vshield-link-${Date.now()}`;
     document.execCommand("createLink", false, marker);
     editor.querySelectorAll(`a[href="${marker}"]`).forEach((a) => {
       a.setAttribute("href", actionLink(chosen));
@@ -2562,6 +2627,16 @@ const EmailBodyRichTextEditor = ({
     if (disabled || rawHtmlMode) return;
 
     const elemId = `elem-${Date.now()}`;
+    if (isAnnouncement) {
+      insertCanvasItem(announcementElementHtml(elementId, elemId));
+      showToast(
+        elementId === "ack-button"
+          ? "Button added. Double-click to edit its text, then set its On Click."
+          : "Element inserted. Double-click to edit its text.",
+        "success",
+      );
+      return;
+    }
     let elemHtml = "";
 
     switch (elementId) {
@@ -3801,6 +3876,19 @@ const EmailBodyRichTextEditor = ({
     if (!activeElement?.element) return;
     const onBrowser = currentPageIdRef.current === BROWSER_PAGE_ID;
     const el = activeElement.element;
+    if (isAnnouncement) {
+      loadTrainingPaths();
+      const href = (el.tagName === "A" ? el : el.querySelector("a"))?.getAttribute("href");
+      const parsed = parseAckLink(href);
+      const fromAttr = el.getAttribute("data-action");
+      setActionConfigModal({
+        open: true,
+        element: el,
+        actionType: parsed?.action || (isAnnouncementAction(fromAttr) ? fromAttr : "ack"),
+        pathId: parsed?.pathId || el.getAttribute("data-path-id") || "",
+      });
+      return;
+    }
     const current =
       el.getAttribute("data-action") ||
       linkAction((el.tagName === "A" ? el : el.querySelector("a"))?.getAttribute("href"));
@@ -3830,6 +3918,7 @@ const EmailBodyRichTextEditor = ({
     targetEl.removeAttribute("data-action");
     targetEl.removeAttribute("data-url");
     targetEl.removeAttribute("data-target-page");
+    targetEl.removeAttribute("data-path-id");
     targetEl.onclick = null;
     [targetEl, ...targetEl.querySelectorAll("a")].forEach((a) => {
       if (a.tagName === "A") {
@@ -3840,9 +3929,57 @@ const EmailBodyRichTextEditor = ({
     });
   };
 
+  // An announcement's On-Click: one of the four acknowledgement actions, as
+  // the link the sender makes the person's own. The two that assign training
+  // need a path: a package path for the package, any path otherwise.
+  const saveAnnouncementAction = (targetEl) => {
+    const action = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+    const pathId = action.needsPath ? String(actionConfigModal.pathId || "").trim() : "";
+    if (action.needsPath && !pathId) {
+      showToast("Choose the training path this On-Click assigns.", "warning", "Training Path Needed");
+      return;
+    }
+    const url = ackLink(action.id, pathId);
+    targetEl.setAttribute("data-action", action.id);
+    targetEl.setAttribute("data-url", url);
+    if (pathId) targetEl.setAttribute("data-path-id", pathId);
+    else targetEl.removeAttribute("data-path-id");
+    targetEl.removeAttribute("data-target-page");
+    targetEl.onclick = null;
+    let anchors = targetEl.tagName === "A" ? [targetEl] : [...targetEl.querySelectorAll("a")];
+    if (!anchors.length) {
+      // A shape, image or text box: its content goes inside a link.
+      const link = document.createElement("a");
+      link.setAttribute("style", "color:inherit;text-decoration:none;");
+      while (targetEl.firstChild) link.appendChild(targetEl.firstChild);
+      targetEl.appendChild(link);
+      anchors = [link];
+    }
+    anchors.forEach((a) => {
+      a.setAttribute("href", url);
+      a.setAttribute("data-action", action.id);
+    });
+    setActionConfigModal(CLOSED_ACTION_MODAL);
+    synchroniseEditorValue();
+    showToast(`On Click saved: ${action.label}.`, "success");
+  };
+
+  const clearAnnouncementAction = () => {
+    const targetEl = actionConfigModal.element || activeElement?.element;
+    if (!targetEl) return;
+    clearElementAction(targetEl);
+    setActionConfigModal(CLOSED_ACTION_MODAL);
+    synchroniseEditorValue();
+    showToast("On Click cleared. This element no longer registers anything.", "info");
+  };
+
   const saveActionConfig = () => {
     const targetEl = actionConfigModal.element || activeElement?.element;
     if (!targetEl) return;
+    if (isAnnouncement) {
+      saveAnnouncementAction(targetEl);
+      return;
+    }
     const onBrowser = currentPageIdRef.current === BROWSER_PAGE_ID;
 
     // Browser page: the author chose "No action" or "Mark compromised".
@@ -4154,7 +4291,9 @@ const EmailBodyRichTextEditor = ({
             <span className="px-2 py-0.5 font-mono-tech text-[7.5px] font-bold uppercase text-slate-400">
               Selected words open...
             </span>
-            {(currentPageId === BROWSER_PAGE_ID
+            {(isAnnouncement
+              ? ANNOUNCEMENT_ACTIONS.map((a) => [a.id, a.label, a.desc])
+              : currentPageId === BROWSER_PAGE_ID
               ? [["training", "Mark compromised", "Records a compromise, then shows the landing page"]]
               : hasBrowserPage
                 ? // A browser page exists, so an email link must open it.
@@ -4412,7 +4551,7 @@ const EmailBodyRichTextEditor = ({
             setShowCanvasBgMenu(false);
           }}
           className={subtleToolbarBtnClass}
-          title="Insert Pre-Built Phishing Banner & Lure Blocks"
+          title={isAnnouncement ? "Insert ready-made announcement blocks" : "Insert Pre-Built Phishing Banner & Lure Blocks"}
         >
           <ShieldAlert className="h-3 w-3 text-amber-400" />
           <span>Elements</span>
@@ -4420,9 +4559,9 @@ const EmailBodyRichTextEditor = ({
         {showElementsMenu && (
           <div className="absolute left-0 top-full z-[9999] mt-1 flex w-60 flex-col gap-0.5 rounded-xl border border-white/20 bg-[#1A1C23] p-1 text-left shadow-2xl vshield-canvas-scroll max-h-64 overflow-y-auto">
             <span className="px-2 py-0.5 font-mono-tech text-[7.5px] font-bold uppercase text-slate-400">
-              Phishing Lure Components
+              {isAnnouncement ? "Announcement Components" : "Phishing Lure Components"}
             </span>
-            {PHISHING_ELEMENTS.map((el) => (
+            {(isAnnouncement ? ANNOUNCEMENT_ELEMENTS : PHISHING_ELEMENTS).map((el) => (
               <button
                 key={el.id}
                 type="button"
@@ -4705,7 +4844,7 @@ const EmailBodyRichTextEditor = ({
             <span className="px-2 py-0.5 font-mono-tech text-[7.5px] font-bold uppercase text-slate-400">
               Dynamic Placeholders
             </span>
-            {FX_PARAMETERS.map((fx) => (
+            {fxParameters.map((fx) => (
               <button
                 key={fx.label}
                 type="button"
@@ -4856,11 +4995,14 @@ const EmailBodyRichTextEditor = ({
     training: "Mark compromised",
     landing: "Landing page (Oops)",
     page: "Open browser page",
+    ...Object.fromEntries(ANNOUNCEMENT_ACTIONS.map((a) => [a.id, a.label])),
   };
   const configuredActionItems = () => {
     const page = pageEl();
     if (!page) return [];
-    const wanted = pageKind() === "browser" ? ["training"] : ["landing", "page"];
+    const wanted = isAnnouncement
+      ? ANNOUNCEMENT_ACTIONS.map((a) => a.id)
+      : pageKind() === "browser" ? ["training"] : ["landing", "page"];
     const all = [...page.querySelectorAll("[data-action]")].filter((el) =>
       wanted.includes(el.getAttribute("data-action")),
     );
@@ -4910,7 +5052,9 @@ const EmailBodyRichTextEditor = ({
               <p className="px-1 py-2 text-[9.5px] leading-snug text-slate-400">
                 {onBrowser
                   ? "No On-Click set yet. Select the submit button (Next, Submit, Confirm...) and set its On-Click to \"Mark compromised\"."
-                  : "No On-Click set yet. Select the phishing button or a link and set its On-Click action."}
+                  : isAnnouncement
+                    ? "No On-Click set yet. Select a button (e.g. \"I acknowledge\") and set its On-Click so people can register their acknowledgement."
+                    : "No On-Click set yet. Select the phishing button or a link and set its On-Click action."}
               </p>
             ) : (
               items.map((el, index) => {
@@ -6087,7 +6231,8 @@ const EmailBodyRichTextEditor = ({
                 type="button"
                 onClick={openActionModal}
                 className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-white text-[9px] font-bold cursor-pointer ${
-                  ["training", "landing", "page"].includes(el.getAttribute("data-action"))
+                  ["training", "landing", "page"].includes(el.getAttribute("data-action")) ||
+                  isAnnouncementAction(el.getAttribute("data-action"))
                     ? "bg-emerald-600 hover:bg-emerald-700"
                     : "bg-blue-600 hover:bg-blue-700"
                 }`}
@@ -6118,6 +6263,73 @@ const EmailBodyRichTextEditor = ({
     );
   };
 
+  // An announcement's four On-Click options, and the training path for the
+  // two that assign one (a package path for the package).
+  const renderAnnouncementActionOptions = () => {
+    const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+    const paths = (trainingPaths.items || []).filter((p) => chosen.needsPath !== "package" || p?.isZipPath);
+    const pathName = (p) => p?.TrainingPathName || p?.title || p?.TrainingPathTitle || p?.TrainingPathID;
+    return (
+      <div className="flex flex-col gap-2 text-xs">
+        <p className="text-[10px] text-slate-400">
+          Every option registers the person&apos;s acknowledgement first. Then:
+        </p>
+        {ANNOUNCEMENT_ACTIONS.map((a) => (
+          <label
+            key={a.id}
+            className={`flex items-start gap-2 cursor-pointer p-2.5 rounded-lg border ${
+              chosen.id === a.id ? "border-emerald-400/40 bg-emerald-500/10" : "border-white/10 hover:bg-white/5"
+            }`}
+          >
+            <input
+              type="radio"
+              name="elemAction"
+              checked={chosen.id === a.id}
+              onChange={() => setActionConfigModal((prev) => ({ ...prev, actionType: a.id }))}
+              className="mt-0.5 text-red-600"
+            />
+            <div>
+              <span className="font-bold block">{a.label}</span>
+              <span className="text-[10px] text-slate-400">{a.desc}</span>
+            </div>
+          </label>
+        ))}
+        {chosen.needsPath && (
+          <div className="flex flex-col gap-1 pt-1">
+            <label htmlFor="ann-onclick-path" className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+              {chosen.needsPath === "package" ? "Training package (a package path)" : "Training path"}
+            </label>
+            <select
+              id="ann-onclick-path"
+              value={actionConfigModal.pathId || ""}
+              onChange={(e) => setActionConfigModal((prev) => ({ ...prev, pathId: e.target.value }))}
+              disabled={trainingPaths.loading}
+              className="rounded-lg border border-white/15 bg-[#0F1115] px-2 py-1.5 text-xs text-white outline-none focus:border-white/40"
+            >
+              <option value="">{trainingPaths.loading ? "Loading..." : "Choose..."}</option>
+              {paths.map((p) => (
+                <option key={p.TrainingPathID} value={p.TrainingPathID}>
+                  {pathName(p)}
+                </option>
+              ))}
+              {actionConfigModal.pathId && !paths.some((p) => p.TrainingPathID === actionConfigModal.pathId) && (
+                <option value={actionConfigModal.pathId}>{actionConfigModal.pathId} (not found)</option>
+              )}
+            </select>
+            {trainingPaths.error && <span className="text-[10px] text-red-300">{trainingPaths.error}</span>}
+            {!trainingPaths.loading && !trainingPaths.error && trainingPaths.items && !paths.length && (
+              <span className="text-[10px] text-amber-300">
+                {chosen.needsPath === "package"
+                  ? "No training path is built on a package yet. Create one in Training first."
+                  : "No training paths yet. Create one in Training first."}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   // Universal On-Click Action Modal
   const renderActionModal = () => {
     if (!actionConfigModal.open || typeof document === "undefined") return null;
@@ -6145,7 +6357,9 @@ const EmailBodyRichTextEditor = ({
             </button>
           </div>
 
-          {currentPageId === BROWSER_PAGE_ID ? (
+          {isAnnouncement ? (
+            renderAnnouncementActionOptions()
+          ) : currentPageId === BROWSER_PAGE_ID ? (
             <div className="flex flex-col gap-2 text-xs">
               <p className="text-[10px] text-slate-400">
                 Choose what this button does when the employee clicks it. Only the real submit
@@ -6245,6 +6459,15 @@ const EmailBodyRichTextEditor = ({
           )}
 
           <div className="mt-2 flex justify-end gap-2 border-t border-white/10 pt-3">
+            {isAnnouncement && (
+              <button
+                type="button"
+                onClick={clearAnnouncementAction}
+                className="mr-auto rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-white/5 cursor-pointer"
+              >
+                Remove On Click
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setActionConfigModal(CLOSED_ACTION_MODAL)}

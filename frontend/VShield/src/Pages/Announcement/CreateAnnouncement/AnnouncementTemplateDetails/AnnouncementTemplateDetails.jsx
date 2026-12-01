@@ -23,6 +23,7 @@ import Toast from "../../../../GlobalComponents/Toast";
 import { Check, CheckCircle2 } from "lucide-react";
 import { ANNOUNCEMENT_STEPS } from "../AnnouncementConstants";
 import { PAGE_SCALE } from "../../../../shared/SharedStyles";
+import { announcementProblem } from "../../../../services/announcementActions";
 
 // ============================================================
 // SCALE / DESIGN VARIABLES
@@ -756,6 +757,16 @@ const AnnouncementTemplateDetails = () => {
 
       if (!formData.announcementEmailBody?.trim()) {
         setErrorMsg("Please specify an Email Body");
+        return;
+      }
+    }
+
+    // The email needs an acknowledgement On-Click (with its training path
+    // where it assigns one), here and again before it is saved.
+    if (activeTab >= 1) {
+      const problem = announcementProblem(formData.announcementEmailBody);
+      if (problem) {
+        setErrorMsg(problem);
         return;
       }
     }

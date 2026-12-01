@@ -114,6 +114,7 @@ def test_a_list_is_sent_once_each_and_only_inside_the_allowed_domains(mod, aws):
 
 def test_the_name_is_filled_in_and_there_is_a_text_part(mod, aws):
     assert mod.render("Hello {{USER_NAME}}", "Ana") == "Hello Ana"
+    assert mod.render('<span class="vshield-fx">@UserName</span>', "Ana", html=True) == '<span class="vshield-fx">Ana</span>'
     assert mod.plain_text("<p>Hello <b>Ana</b></p><p>Bye &amp; thanks</p>") == "Hello Ana\nBye & thanks"
 
 

@@ -775,6 +775,12 @@ const AnnouncementEmailDetailsTab = ({
                 }}
                 placeholder="Type your email body here..."
                 minHeight={200}
+                mode="announcement"
+                previewMeta={{
+                  senderName: formData?.announcementSenderName,
+                  senderEmail: formData?.announcementSenderEmailId,
+                  subject: formData?.announcementEmailSubject,
+                }}
               />
             </div>
           </div>

@@ -168,7 +168,7 @@ vi.mock("../AnnouncementEmailDetailsTab/AnnouncementEmailDetailsTab", () => ({
 
             announcementEmailSubject: "Security awareness notification",
 
-            announcementEmailBody: "<p>Security awareness email body</p>",
+            announcementEmailBody: '<p>Security awareness email body</p><a href="{{ackLink}}">I acknowledge</a>',
           }));
 
           setErrorMsg("");
@@ -192,6 +192,20 @@ vi.mock("../AnnouncementEmailDetailsTab/AnnouncementEmailDetailsTab", () => ({
         }}
       >
         Clear Email Details
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setFormData((previous) => ({
+            ...previous,
+            announcementSenderEmailId: "security@vodafone.com",
+            announcementEmailSubject: "Security awareness notification",
+            announcementEmailBody: "<p>No On-Click anywhere</p>",
+          }));
+        }}
+      >
+        Fill Email Without On-Click
       </button>
     </section>
   ),
@@ -288,7 +302,7 @@ const editTemplateData = {
 
   announcementEmailSubject: "Existing subject",
 
-  announcementEmailBody: "<p>Existing email body</p>",
+  announcementEmailBody: '<p>Existing email body</p><a href="{{ackLink}}">I acknowledge</a>',
 };
 
 const renderPage = () => {
@@ -518,6 +532,17 @@ describe("AnnouncementTemplateDetails", () => {
     );
   });
 
+  test("needs an acknowledgement On-Click before leaving the email step", async () => {
+    const { container } = renderPage();
+
+    await moveToEmailStep(container);
+    fireEvent.click(screen.getByRole("button", { name: /fill email without on-click/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/On-Click/);
+    expect(screen.queryByTestId("review-dashboard")).not.toBeInTheDocument();
+  });
+
   test("publishes new template using publishTemplate", async () => {
     const { container } = renderPage();
 
@@ -553,7 +578,7 @@ describe("AnnouncementTemplateDetails", () => {
 
         announcementEmailSubject: "Security awareness notification",
 
-        announcementEmailBody: "<p>Security awareness email body</p>",
+        announcementEmailBody: '<p>Security awareness email body</p><a href="{{ackLink}}">I acknowledge</a>',
       }),
     );
   });
@@ -749,7 +774,7 @@ describe("AnnouncementTemplateDetails", () => {
 
         announcementEmailSubject: "Existing subject",
 
-        announcementEmailBody: "<p>Existing email body</p>",
+        announcementEmailBody: '<p>Existing email body</p><a href="{{ackLink}}">I acknowledge</a>',
       }),
     );
   });

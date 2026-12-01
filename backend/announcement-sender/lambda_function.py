@@ -200,10 +200,19 @@ def sender_of(rollout):
     return FALLBACK_SENDER or None
 
 
+# The editor's fx field (@UserName) and the other spellings the app has used.
+USER_NAME_ALIASES = ("{{UserName}}", "{{userName}}", "@UserName")
+
+
 def render(text, name, html=False):
-    """The text with {{USER_NAME}} filled in. For HTML the name is escaped, so a
-    name from an uploaded list can never become markup (a link, an image)."""
-    return str(text or "").replace(USER_NAME, escape(name, quote=True) if html else name)
+    """The text with {{USER_NAME}} (or @UserName) filled in. For HTML the name
+    is escaped, so a name from an uploaded list can never become markup (a
+    link, an image)."""
+    value = escape(name, quote=True) if html else name
+    out = str(text or "")
+    for placeholder in (USER_NAME, *USER_NAME_ALIASES):
+        out = out.replace(placeholder, value)
+    return out
 
 
 ACK_BUTTON = (
