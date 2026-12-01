@@ -776,6 +776,13 @@ def snapshot(name):
             return entry["body"]
         if code in ("NoSuchKey", "404"):
             return None
+        if code == "AccessDenied" and not entry:
+            # Without s3:ListBucket, S3 answers a key that is not there with
+            # AccessDenied (403) instead of NoSuchKey, so before the first
+            # snapshot is saved this means "none yet", not a failure. If the
+            # role really lacks access, saving the snapshot fails loudly next.
+            log.warning(json.dumps({"step": "snapshot not readable yet", "snapshot": name, "code": code}))
+            return None
         raise
     entry = {"body": obj["Body"].read().decode(), "etag": obj.get("ETag"), "checked": now, "parsed": None}
     _snapshots[name] = entry
