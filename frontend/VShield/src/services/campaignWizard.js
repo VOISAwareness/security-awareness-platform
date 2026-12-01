@@ -330,7 +330,7 @@ export function templatePatch(scenario, draft = {}, previous = null) {
 // workflow and when it runs (a new start time is picked in the wizard).
 const NOT_COPIED = new Set([
   'campaignId', 'status', 'createdAt', 'updatedAt', 'createdBy', 'changesRequested', 'wizardStep',
-  'startTime', 'endTime', 'startAt', 'endAt', 'timeZone',
+  'startTime', 'endTime', 'startAt', 'endAt', 'trainingExpiryDate', 'trainingExpiryAt', 'timeZone',
 ]);
 // "send" alone would also catch senderEmailId / senderName, which are content.
 const WORKFLOW_FIELD = /^(submitted|submission|approved|approval|rejected|rejection|withdrawn|withdrawal|sent|sending|sendStatus|failed|failure|cancel|recipientCount|sesMessageId)/i;

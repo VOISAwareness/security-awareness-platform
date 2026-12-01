@@ -10,6 +10,8 @@ import {
   dateToValue,
   dayKey,
   defaultTimeFor,
+  // formatDateLabel was added so that the time can be omitted in selecting expiry date for training expire in create campaign
+  formatDateLabel,
   formatDateTimeLabel,
   isBeforeDay,
   minuteOptions,
@@ -18,7 +20,7 @@ import {
   to12h,
   to24h,
   toDateTimeValue,
-} from '../services/calendarDates';
+} from "../services/calendarDates";
 
 const GAP = 6; // px between the field and its calendar
 const EDGE = 8; // px the calendar keeps from the window's edges
@@ -43,6 +45,7 @@ const DateTimeField = ({
   ariaLabel = 'Date and time',
   min = '',
   disablePast = false,
+  dateOnly = false,
   className = '',
 }) => {
   const fieldRef = useRef(null);
@@ -53,7 +56,7 @@ const DateTimeField = ({
   const [openedAt, setOpenedAt] = useState(null);
 
   const selected = parseDateTimeValue(value);
-  const label = formatDateTimeLabel(value);
+  const label = dateOnly ? formatDateLabel(value) : formatDateTimeLabel(value);
 
   // The earliest day that can be picked, or null when any day can.
   const floorValue = (() => {
@@ -128,7 +131,9 @@ const DateTimeField = ({
   };
 
   const pickDay = (cell) => {
-    const time = selected
+    const time = dateOnly
+      ? { hours: 23, minutes: 59 }
+      : selected
       ? { hours: selected.hours, minutes: selected.minutes }
       : defaultTimeFor(cell, nowInAppZone());
     onChange(toDateTimeValue({ year: cell.year, month: cell.month, day: cell.day, ...time }));
@@ -250,52 +255,54 @@ const DateTimeField = ({
             </div>
 
             {/* Time */}
-            <div className={`mt-3 pt-3 border-t flex items-center gap-1.5 ${isDark ? 'border-white/10' : 'border-slate-100'}`}>
-              <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-              <span className="text-[11px] font-bold">Time</span>
-              <div className="ml-auto flex items-center gap-1">
-                <select
-                  aria-label="Hour"
-                  value={hour}
-                  onChange={(e) => setTime(to24h(Number(e.target.value), meridiem), selected ? selected.minutes : 0)}
-                  className={selectClass}
-                >
-                  {!selected && <option value="" disabled>--</option>}
-                  {HOURS.map((h) => (
-                    <option key={h} value={h}>{pad(h)}</option>
-                  ))}
-                </select>
-                <span className="text-[11px] font-bold text-slate-400">:</span>
-                <select
-                  aria-label="Minutes"
-                  value={minutes}
-                  onChange={(e) => setTime(selected ? selected.hours : 9, Number(e.target.value))}
-                  className={selectClass}
-                >
-                  {!selected && <option value="" disabled>--</option>}
-                  {minuteOptions(selected?.minutes).map((m) => (
-                    <option key={m} value={m}>{pad(m)}</option>
-                  ))}
-                </select>
-                <div className={`flex h-7 rounded-lg border overflow-hidden ${isDark ? 'border-white/15' : 'border-slate-200'}`}>
-                  {['AM', 'PM'].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      aria-pressed={selected ? meridiem === m : false}
-                      onClick={() => setTime(to24h(selected ? hour : 9, m), selected ? selected.minutes : 0)}
-                      className={`px-2 text-[10.5px] font-bold cursor-pointer transition-colors ${
-                        selected && meridiem === m
-                          ? (isDark ? 'bg-white text-black' : 'bg-black text-white')
-                          : (isDark ? 'text-slate-300 hover:bg-white/10' : 'text-slate-600 hover:bg-slate-100')
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
+            {!dateOnly && (
+              <div className={`mt-3 pt-3 border-t flex items-center gap-1.5 ${isDark ? 'border-white/10' : 'border-slate-100'}`}>
+                <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                <span className="text-[11px] font-bold">Time</span>
+                <div className="ml-auto flex items-center gap-1">
+                  <select
+                    aria-label="Hour"
+                    value={hour}
+                    onChange={(e) => setTime(to24h(Number(e.target.value), meridiem), selected ? selected.minutes : 0)}
+                    className={selectClass}
+                  >
+                    {!selected && <option value="" disabled>--</option>}
+                    {HOURS.map((h) => (
+                      <option key={h} value={h}>{pad(h)}</option>
+                    ))}
+                  </select>
+                  <span className="text-[11px] font-bold text-slate-400">:</span>
+                  <select
+                    aria-label="Minutes"
+                    value={minutes}
+                    onChange={(e) => setTime(selected ? selected.hours : 9, Number(e.target.value))}
+                    className={selectClass}
+                  >
+                    {!selected && <option value="" disabled>--</option>}
+                    {minuteOptions(selected?.minutes).map((m) => (
+                      <option key={m} value={m}>{pad(m)}</option>
+                    ))}
+                  </select>
+                  <div className={`flex h-7 rounded-lg border overflow-hidden ${isDark ? 'border-white/15' : 'border-slate-200'}`}>
+                    {['AM', 'PM'].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={selected ? meridiem === m : false}
+                        onClick={() => setTime(to24h(selected ? hour : 9, m), selected ? selected.minutes : 0)}
+                        className={`px-2 text-[10.5px] font-bold cursor-pointer transition-colors ${
+                          selected && meridiem === m
+                            ? (isDark ? 'bg-white text-black' : 'bg-black text-white')
+                            : (isDark ? 'text-slate-300 hover:bg-white/10' : 'text-slate-600 hover:bg-slate-100')
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Footer */}
             <div className="mt-3 flex items-center justify-between">
@@ -307,7 +314,7 @@ const DateTimeField = ({
                 >
                   Clear
                 </button>
-                {openedAt && !isBeforeDay(dayOf(openedAt), floorValue) && (
+                {!dateOnly && openedAt && !isBeforeDay(dayOf(openedAt), floorValue) && (
                   <button
                     type="button"
                     onClick={pickNow}

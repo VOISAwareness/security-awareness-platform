@@ -19,7 +19,7 @@ const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // Weeks start on Sunday, as in the browser's own picker.
 export const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-import { APP_TIME_ZONE, zoneLabel, zonedTimeToUtc } from '../shared/dateTime.js';
+import { APP_TIME_ZONE, toDate, wallClockOf, zoneLabel, zonedTimeToUtc } from '../shared/dateTime.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -114,6 +114,14 @@ export function formatDateTimeLabel(value) {
   return `${weekday}, ${v.day} ${MONTH_SHORT[v.month]} ${v.year} · ${hour}:${pad(v.minutes)} ${meridiem} ${zoneLabel(zonedTimeToUtc(v))}`;
 }
 
+/** "Mon, 12 Oct 2026" (date only, no time) — '' for an empty or unreadable value. */
+export function formatDateLabel(value) {
+  const v = parseDateTimeValue(toWallClockValue(value));
+  if (!v) return '';
+  const weekday = WEEKDAY_SHORT[new Date(v.year, v.month, v.day).getDay()];
+  return `${weekday}, ${v.day} ${MONTH_SHORT[v.month]} ${v.year}`;
+}
+
 /** Is `end` strictly after `start`? Either missing: true (nothing to compare). */
 export function isAfter(end, start) {
   const e = parseDateTimeValue(end);
@@ -122,19 +130,81 @@ export function isAfter(end, start) {
   return toDateTimeValue(e) > toDateTimeValue(s);
 }
 
+/** Normalize a wall-clock string or zoned ISO instant to UK "YYYY-MM-DDTHH:mm" ('' if invalid). */
+export function toWallClockValue(value) {
+  const s = String(value || '').trim();
+  if (!s) return '';
+  // Zoned ISO strings (e.g. "...Z" or "...+00:00") must be converted to UK time first.
+  if (/(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(s)) {
+    const d = toDate(s);
+    return d ? toDateTimeValue(wallClockOf(d)) : '';
+  }
+  const direct = parseDateTimeValue(s);
+  if (direct) return toDateTimeValue(direct);
+  const d = toDate(s);
+  return d ? toDateTimeValue(wallClockOf(d)) : '';
+}
+
+/** Add `days` calendar days to `baseValue`, preserving its UK wall-clock time. */
+export function addDaysToDateTime(baseValue, days) {
+  const base = parseDateTimeValue(toWallClockValue(baseValue));
+  if (!base || !Number.isInteger(days) || days < 0) return '';
+  return dateToValue(new Date(base.year, base.month, base.day + days, base.hours, base.minutes));
+}
+
+/** Normalize a date/datetime value to 23:59 ("YYYY-MM-DDT23:59") of that UK day. */
+export function withEndOfDayTime(value) {
+  const p = parseDateTimeValue(toWallClockValue(value));
+  return p ? toDateTimeValue({ year: p.year, month: p.month, day: p.day, hours: 23, minutes: 59 }) : '';
+}
+
+/** Add `days` calendar days to `baseValue`, returning 23:59 ("YYYY-MM-DDT23:59") of that day. */
+export function addDaysEndOfDay(baseValue, days) {
+  const shifted = addDaysToDateTime(baseValue, days);
+  return shifted ? withEndOfDayTime(shifted) : '';
+}
+
+/** True when `value`'s calendar day is strictly before `floorValue`'s day. */
+export function isBeforeDateTimeDay(value, floorValue) {
+  const v = parseDateTimeValue(value);
+  const f = parseDateTimeValue(floorValue);
+  return Boolean(v && f) && dayKey(v) < dayKey(f);
+}
+
+/**
+ * Validate/normalize `value` against `floorValue`:
+ * - returns null if `value` is on an earlier calendar day than `floorValue`
+ * - clamps same-day earlier clock times up to `floorValue`
+ * - returns normalized "YYYY-MM-DDTHH:mm" otherwise (or '' when empty).
+ */
+export function clampDateTimeToFloor(value, floorValue) {
+  const v = parseDateTimeValue(value);
+  if (!v) return '';
+  const f = parseDateTimeValue(floorValue);
+  if (!f) return toDateTimeValue(v);
+  if (dayKey(v) < dayKey(f)) return null;
+  const vStr = toDateTimeValue(v);
+  const fStr = toDateTimeValue(f);
+  return dayKey(v) === dayKey(f) && vStr < fStr ? fStr : vStr;
+}
+
 /**
  * A campaign patch with its schedule also as instants the server can act on.
- * The picker's startTime / endTime are UK wall-clock times with no zone
- * ("2026-11-05T14:30"). Wherever a patch sets one, this adds startAt / endAt
- * (UTC ISO, null when cleared or not a real date) and the zone they are in
- * (Europe/London). The wall-clock fields stay as they are, so screens and
- * older campaigns read them unchanged.
+ * The picker's startTime / endTime / trainingExpiryDate are UK wall-clock times
+ * with no zone ("2026-11-05T14:30"). Wherever a patch sets one, this adds
+ * startAt / endAt / trainingExpiryAt (UTC ISO, null when cleared or not a real
+ * date) and the zone they are in (Europe/London). The wall-clock fields stay as
+ * they are, so screens and older campaigns read them unchanged.
  */
 export function withScheduleInstants(patch) {
   if (!patch || typeof patch !== 'object') return patch;
   const out = { ...patch };
   let touched = false;
-  for (const [local, instant] of [['startTime', 'startAt'], ['endTime', 'endAt']]) {
+  for (const [local, instant] of [
+    ['startTime', 'startAt'],
+    ['endTime', 'endAt'],
+    ['trainingExpiryDate', 'trainingExpiryAt'],
+  ]) {
     if (!(local in patch)) continue;
     touched = true;
     const p = parseDateTimeValue(patch[local]);

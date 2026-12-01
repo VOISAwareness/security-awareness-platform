@@ -34,7 +34,7 @@ import { useSaveCampaignAsDraft } from '../../services/useSaveCampaignAsDraft';
 import { testRecipientEmails, usesTestRecipients } from '../../services/testRecipients';
 import Toast from '../../GlobalComponents/Toast';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
-import { formatDateTime as formatAppDateTime } from '../../shared/dateTime';
+import { formatDate as formatAppDate, formatDateTime as formatAppDateTime } from '../../shared/dateTime';
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED & MATCHED TO CAMPAIGN EMAIL)
@@ -153,6 +153,9 @@ const ReviewAndPublishCampaign = () => {
 
   const startTimeDisplay = formatDateTime(draft.startTime, '09/08/2026 2:00 PM');
   const endTimeDisplay = formatDateTime(draft.endTime, '09/15/2026 2:00 PM');
+  const trainingExpiryDisplay = draft.trainingExpiryDate
+    ? formatAppDate(draft.trainingExpiryDate) || draft.trainingExpiryDate
+    : 'Not set';
   const autoEndPostSending = draft.autoEndPostSending ?? true;
 
   // Sender & Email
@@ -1000,6 +1003,19 @@ const ReviewAndPublishCampaign = () => {
                             </span>
                             <span className="text-[8.5px] text-slate-500 dark:text-slate-400">
                               Passing score : {resolvedTraining.passingScore} %
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Item 4: Training Expiry Date */}
+                        <div className="flex items-center gap-2.5 pt-1 border-t border-slate-100 dark:border-white/5">
+                          <Calendar className="w-3.5 h-3.5 text-black dark:text-white flex-shrink-0" />
+                          <div className="flex flex-col text-left leading-tight">
+                            <span className="text-[10px] font-bold text-slate-900 dark:text-white">
+                              Training Expiry Date
+                            </span>
+                            <span className="text-[8.5px] text-slate-500 dark:text-slate-400">
+                              {trainingExpiryDisplay}
                             </span>
                           </div>
                         </div>

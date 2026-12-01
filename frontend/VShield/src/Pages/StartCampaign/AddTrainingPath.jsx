@@ -13,6 +13,7 @@ import {
   Award,
   X,
   Maximize2,
+  Calendar,
 } from 'lucide-react';
 import { CAMPAIGN_STEPS } from './ChooseAScenario';
 import scenariosJsonData from '../Scenarios/ScenariosData.json';
@@ -24,8 +25,24 @@ import PageLoading from '../../GlobalComponents/PageLoading';
 import SaveDraftButton from '../../GlobalComponents/SaveDraftButton';
 import { useSaveCampaignAsDraft } from '../../services/useSaveCampaignAsDraft';
 import Toast from '../../GlobalComponents/Toast';
+import DateTimeField from '../../GlobalComponents/DateTimeField';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
+import { VideoThumbnail } from '../Training/components/shared/VideoThumbnail';
+import { CertificateThumbnail } from '../Training/components/shared/CertificateThumbnail';
+import { nowInAppZone } from '../../shared/dateTime';
+import {
+  addDaysEndOfDay,
+  dateToValue,
+  formatDateLabel,
+  isBeforeDateTimeDay,
+  toWallClockValue,
+  withEndOfDayTime,
+} from '../../services/calendarDates';
+
+// Training expiry relative-days bounds (0 = same date as campaign end, 100 = ~3 months 10 days)
+const MIN_TRAINING_EXPIRY_DAYS = 0;
+const MAX_TRAINING_EXPIRY_DAYS = 100;
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
@@ -152,6 +169,33 @@ const AddTrainingPath = () => {
   // Safe default while the draft is still loading; seeded once it arrives.
   const [selectedPathId, setSelectedPathId] = useState(null);
 
+  // Step 5 sub-view: always starts on 'select' (training path gallery), even
+  // when returning from Step 6 -> Step 5. Clicking a path switches to 'configure'
+  // (selected path overview + training expiry configuration).
+  const [viewMode, setViewMode] = useState('select');
+
+  // Expiry configuration: 'date' (direct picker) or 'days' (offset from campaign end).
+  // Only one option is active at a time; the inactive option stays clickable
+  // (not HTML-disabled) and is visually greyed out until clicked.
+  const [expiryMode, setExpiryMode] = useState('date');
+  const [directExpiryOverride, setDirectExpiryOverride] = useState(null);
+  const [daysInput, setDaysInput] = useState('');
+  const daysInputRef = useRef(null);
+
+  // Reference baseline for campaign end date (UK wall-clock "YYYY-MM-DDTHH:mm").
+  const hasExplicitCampaignEnd = Boolean(toWallClockValue(draft.endTime || draft.endAt));
+  const campaignEndBase =
+    toWallClockValue(draft.endTime || draft.endAt) ||
+    toWallClockValue(draft.startTime || draft.startAt) ||
+    dateToValue(nowInAppZone());
+
+  const seededExpiryDate = (() => {
+    const saved = toWallClockValue(draft.trainingExpiryDate || draft.trainingExpiryAt);
+    if (!saved || isBeforeDateTimeDay(saved, campaignEndBase)) return '';
+    return withEndOfDayTime(saved);
+  })();
+  const directExpiryDate = directExpiryOverride !== null ? directExpiryOverride : seededExpiryDate;
+
   // The draft is fetched asynchronously, so the original preselection logic runs
   // when it lands. Seeded only once so a later save cannot clobber a user pick.
   const seededRef = useRef(false);
@@ -178,16 +222,104 @@ const AddTrainingPath = () => {
   const [previewQuizModal, setPreviewQuizModal] = useState(null);
   const [previewCertModal, setPreviewCertModal] = useState(null);
 
+  // Compute concrete expiry date ("YYYY-MM-DDT23:59") from the active mode.
+  const parsedDays =
+    daysInput.trim() !== '' && /^\d+$/.test(daysInput.trim()) ? Number(daysInput.trim()) : null;
+  const isDaysInRange =
+    parsedDays !== null &&
+    parsedDays >= MIN_TRAINING_EXPIRY_DAYS &&
+    parsedDays <= MAX_TRAINING_EXPIRY_DAYS;
+  const computedExpiryFromDays = isDaysInRange ? addDaysEndOfDay(campaignEndBase, parsedDays) : '';
+  const activeExpiryDate = expiryMode === 'days' ? computedExpiryFromDays : directExpiryDate;
+
   const handleSelectPath = (path) => {
     // An explicit pick always wins, even if the draft is still in flight.
     seededRef.current = true;
     setSelectedPathId(path.TrainingPathID);
+    setDetailItem(null);
     setErrorMsg('');
+    setViewMode('configure');
     update({
       trainingPathAttachedByUser: true,
       trainingId: path.TrainingPathID,
       trainingPathName: path.TrainingPathName
     });
+  };
+
+  const handleDirectExpiryChange = (next) => {
+    setExpiryMode('date');
+    setErrorMsg('');
+    if (!next) {
+      setDirectExpiryOverride('');
+      update({ trainingExpiryDate: '' });
+      return;
+    }
+    if (isBeforeDateTimeDay(next, campaignEndBase)) {
+      setErrorMsg('Training expiry date cannot be before the campaign end date');
+      return;
+    }
+    const endOfDay = withEndOfDayTime(next);
+    setDirectExpiryOverride(endOfDay);
+    update({ trainingExpiryDate: endOfDay });
+  };
+
+  const handleDaysChange = (e) => {
+    setExpiryMode('days');
+    setErrorMsg('');
+    const raw = e.target.value;
+    if (raw === '') {
+      setDaysInput('');
+      return;
+    }
+    // Keep digits only so negative numbers or decimals cannot be entered.
+    const digitsOnly = raw.replace(/\D+/g, '');
+    setDaysInput(digitsOnly);
+    if (digitsOnly !== '') {
+      const n = Number(digitsOnly);
+      if (n >= MIN_TRAINING_EXPIRY_DAYS && n <= MAX_TRAINING_EXPIRY_DAYS) {
+        const concrete = addDaysEndOfDay(campaignEndBase, n);
+        if (concrete) update({ trainingExpiryDate: concrete });
+      }
+    }
+  };
+
+  const handleDaysBlur = () => {
+    if (daysInput.trim() === '') return;
+    const n = Number(daysInput.trim());
+    if (!Number.isFinite(n)) {
+      setDaysInput('');
+      return;
+    }
+    const clamped = Math.max(MIN_TRAINING_EXPIRY_DAYS, Math.min(MAX_TRAINING_EXPIRY_DAYS, Math.trunc(n)));
+    if (clamped !== n) {
+      setDaysInput(String(clamped));
+      const concrete = addDaysEndOfDay(campaignEndBase, clamped);
+      if (concrete) update({ trainingExpiryDate: concrete });
+    }
+  };
+
+  const validateExpiryForProceed = () => {
+    if (expiryMode === 'days') {
+      if (daysInput.trim() === '') {
+        setErrorMsg(`Please enter the number of days (${MIN_TRAINING_EXPIRY_DAYS}–${MAX_TRAINING_EXPIRY_DAYS}) or pick an expiry date`);
+        return '';
+      }
+      if (!isDaysInRange || !computedExpiryFromDays) {
+        setErrorMsg(`Number of days must be between ${MIN_TRAINING_EXPIRY_DAYS} and ${MAX_TRAINING_EXPIRY_DAYS}`);
+        return '';
+      }
+      return computedExpiryFromDays;
+    }
+
+    if (!directExpiryDate) {
+      setErrorMsg('Please select a Training Expiry Date or enter the number of days');
+      return '';
+    }
+    if (isBeforeDateTimeDay(directExpiryDate, campaignEndBase)) {
+      setErrorMsg('Training expiry date cannot be before the campaign end date');
+      return '';
+    }
+    return withEndOfDayTime(directExpiryDate) || '';
   };
 
   const handleProceed = async () => {
@@ -200,18 +332,51 @@ const AddTrainingPath = () => {
       setErrorMsg('Please select a Training Path to proceed');
       return;
     }
+
+    // On the gallery screen, if no valid expiry date is set yet (e.g. scenario
+    // default), take the user into the overview + expiry view instead of skipping it.
+    if (viewMode === 'select') {
+      const savedOrActive =
+        activeExpiryDate && !isBeforeDateTimeDay(activeExpiryDate, campaignEndBase)
+          ? withEndOfDayTime(activeExpiryDate)
+          : '';
+      if (!savedOrActive) {
+        setErrorMsg('');
+        setViewMode('configure');
+        return;
+      }
+      update({
+        trainingPathAttachedByUser: true,
+        trainingId: activePath.TrainingPathID,
+        trainingPathName: activePath.TrainingPathName,
+        trainingExpiryDate: savedOrActive,
+      });
+      await flush().catch(() => {});
+      navigate('/start-campaign/review', IN_WIZARD);
+      return;
+    }
+
+    const finalExpiryDate = validateExpiryForProceed();
+    if (!finalExpiryDate) return;
+
     update({
       trainingPathAttachedByUser: true,
       trainingId: activePath.TrainingPathID,
-      trainingPathName: activePath.TrainingPathName
+      trainingPathName: activePath.TrainingPathName,
+      trainingExpiryDate: finalExpiryDate,
     });
     await flush().catch(() => {});
     navigate('/start-campaign/review', IN_WIZARD);
   };
 
-  // Back does not persist anything new — the selection is saved on click — but
-  // any debounced save still pending must land before we leave.
+  // Back in 'configure' returns to Step 5 training path selection; Back in 'select'
+  // returns to Step 4. Any pending debounced save is flushed before leaving Step 5.
   const handleGoBack = async () => {
+    if (viewMode === 'configure') {
+      setErrorMsg('');
+      setViewMode('select');
+      return;
+    }
     await flush().catch(() => {});
     navigate('/start-campaign/landing-page', IN_WIZARD);
   };
@@ -370,14 +535,419 @@ const AddTrainingPath = () => {
           </div>
 
           {/* ========================================================================= */}
-          {/* ── 3. WORKSPACE: GALLERY VIEW                                             */}
+          {/* ── 3. WORKSPACE: GALLERY VIEW OR SELECTED PATH + EXPIRY CONFIGURATION     */}
           {/* ========================================================================= */}
           <div className="flex-1 min-h-0 p-2 sm:p-3 flex flex-col overflow-hidden">
             <div className="w-full flex-1 min-h-0 flex flex-col overflow-hidden">
-              {/* Gallery Cards Grid (Internally Scrollable Area with Light Slim Scrollbar & No Horizontal Scroll) */}
-              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-3.5 custom-light-scrollbar">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 items-start pb-4">
-                  {trainingPathsJson.map((path) => {
+              {viewMode === 'configure' && selectedPathId ? (
+                (() => {
+                  const activeConfigPath =
+                    trainingPathsJson.find((p) => p.TrainingPathID === selectedPathId) || null;
+                  if (!activeConfigPath) return null;
+                  const {
+                    videos: configVideos,
+                    quiz: configQuiz,
+                    certificate: configCert,
+                    questionCount: configQuestionCount,
+                    passingScore: configPassingScore,
+                  } = resolvePathDetails(activeConfigPath);
+
+                  const isDateActive = expiryMode === 'date';
+                  const isDaysActive = expiryMode === 'days';
+                  const daysOutOfRange =
+                    daysInput.trim() !== '' &&
+                    (!/^\d+$/.test(daysInput.trim()) ||
+                      Number(daysInput.trim()) < MIN_TRAINING_EXPIRY_DAYS ||
+                      Number(daysInput.trim()) > MAX_TRAINING_EXPIRY_DAYS);
+
+                  return (
+                    <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden pb-2">
+                      {/* Full-Width Selected Training Path Title Bar (ID + Title on same top row, no Created on) */}
+                      <div
+                        className={`w-full rounded-2xl px-3.5 py-2.5 flex flex-col gap-1 flex-shrink-0 border ${
+                          isDark
+                            ? 'bg-[#15161A] text-white border-white/10'
+                            : 'bg-black text-white border-black/10'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1 text-left">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/85 text-black flex-shrink-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                              <span>{activeConfigPath.TrainingPathID}</span>
+                            </div>
+                            <h2 className="text-[14.5px] sm:text-[15.5px] font-voda font-bold text-white leading-tight truncate">
+                              {activeConfigPath.TrainingPathName}
+                            </h2>
+                          </div>
+
+                          <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[9.5px] font-bold text-white whitespace-nowrap flex-shrink-0">
+                            {configVideos.length} {configVideos.length === 1 ? 'Video' : 'Videos'} · 1 Quiz · 1 Certificate
+                          </span>
+                        </div>
+                        {activeConfigPath.Description && (
+                          <p className="text-[10px] text-white/75 leading-snug line-clamp-1 text-left">
+                            {activeConfigPath.Description}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Two-Column Split: Path Content Overview (Left ~58%) & Expiry Config (Right ~42%) */}
+                      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch overflow-hidden">
+                        {/* 👈 LEFT COLUMN: TRAINING PATH CONTENTS (grow shrink-0 lets sections breathe to match right panel height without clipping) */}
+                        <div className="lg:col-span-7 min-h-0 overflow-y-auto pr-1 custom-light-scrollbar flex flex-col gap-3">
+                          {/* Row 1: Videos Section (2-column grid) */}
+                          <div
+                            className={`grow shrink-0 rounded-2xl p-4 border flex flex-col justify-between gap-3 text-left ${
+                              isDark
+                                ? 'bg-[#1D1615] border-white/10 text-white'
+                                : 'bg-[#F5E5E1] border-[#E8CEC8] text-slate-900'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-1.5">
+                                <Play className="w-3.5 h-3.5 fill-current" />
+                                <h3 className="text-[13px] font-voda font-bold tracking-tight">
+                                  Videos
+                                </h3>
+                              </div>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                  isDark ? 'bg-white/10 text-white' : 'bg-white text-slate-800'
+                                }`}
+                              >
+                                {configVideos.length} {configVideos.length === 1 ? 'Module' : 'Modules'}
+                              </span>
+                            </div>
+
+                            {configVideos.length > 0 ? (
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 my-auto">
+                                {configVideos.map((vid) => {
+                                  const vidSrc = getVideoSource(vid);
+                                  return (
+                                    <div
+                                      key={vid.TrainingVideoID}
+                                      className={`rounded-xl p-2.5 flex items-center justify-between gap-2.5 border ${
+                                        isDark
+                                          ? 'bg-[#15161A] border-white/10 text-white'
+                                          : 'bg-white/85 border-black/5 text-slate-900'
+                                      }`}
+                                    >
+                                      <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
+                                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                                          <span>{vid.TrainingVideoID}</span>
+                                        </div>
+                                        <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
+                                          {vid.TrainingVideoName}
+                                        </h4>
+                                        <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                                          {vid.Description || 'Comprehensive training video module on identifying phishing lures.'}
+                                        </p>
+                                      </div>
+
+                                      {/* Square Video Thumbnail on Right */}
+                                      <button
+                                        type="button"
+                                        onClick={() => setActiveVideoModal(vid)}
+                                        className="w-[68px] h-[68px] rounded-xl bg-black relative overflow-hidden flex-shrink-0 cursor-pointer border border-black/10 dark:border-white/15"
+                                        title="Click to play video"
+                                      >
+                                        <VideoThumbnail videoSrc={vidSrc} className="w-full h-full object-cover" />
+                                        <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                                          <div className="w-6 h-6 rounded-full bg-black/80 text-white flex items-center justify-center border border-white/25">
+                                            <Play className="w-3 h-3 fill-white ml-0.5" />
+                                          </div>
+                                        </div>
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                No videos attached to this training path.
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Row 2: Quiz & Certificate Sections side-by-side (2-column grid) */}
+                          <div className="grow shrink-0 grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {/* Quiz Section (No thumbnail, Preview button only) */}
+                            <div
+                              className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 text-left h-full ${
+                                isDark
+                                  ? 'bg-[#142019] border-white/10 text-white'
+                                  : 'bg-[#E2EFE7] border-[#C8DFD1] text-slate-900'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <div className="flex items-center gap-1.5">
+                                  <HelpCircle className="w-3.5 h-3.5" />
+                                  <h3 className="text-[13px] font-voda font-bold tracking-tight">
+                                    Quiz
+                                  </h3>
+                                </div>
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                    isDark ? 'bg-white/10 text-white' : 'bg-white text-slate-800'
+                                  }`}
+                                >
+                                  {configQuestionCount} Qs · {configPassingScore}%
+                                </span>
+                              </div>
+
+                              <div
+                                className={`rounded-xl p-3 flex items-center justify-between gap-2.5 border flex-1 ${
+                                  isDark
+                                    ? 'bg-[#15161A] border-white/10 text-white'
+                                    : 'bg-white/85 border-black/5 text-slate-900'
+                                }`}
+                              >
+                                <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
+                                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                                    <span>{configQuiz?.TrainingQuizID || 'TQ-00001'}</span>
+                                  </div>
+                                  <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
+                                    {configQuiz?.TrainingQuizName || 'Phishing Awareness Assessment'}
+                                  </h4>
+                                  <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                                    {configQuiz?.Description || `${configQuestionCount} questions · Pass: ${configPassingScore}%`}
+                                  </p>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => configQuiz && setPreviewQuizModal(configQuiz)}
+                                  className={`px-3 py-1.5 rounded-lg text-[9.5px] font-bold cursor-pointer flex-shrink-0 border ${
+                                    isDark
+                                      ? 'bg-white text-black border-white/20 hover:bg-white/90'
+                                      : 'bg-black text-white border-black hover:bg-black/85'
+                                  }`}
+                                >
+                                  Preview
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Certificate Section (Same rectangle + square thumbnail design as Video) */}
+                            <div
+                              className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 text-left h-full ${
+                                isDark
+                                  ? 'bg-[#211C13] border-white/10 text-white'
+                                  : 'bg-[#F8EED9] border-[#E7D7B4] text-slate-900'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <div className="flex items-center gap-1.5">
+                                  <Award className="w-3.5 h-3.5" />
+                                  <h3 className="text-[13px] font-voda font-bold tracking-tight">
+                                    Certificate
+                                  </h3>
+                                </div>
+                              </div>
+
+                              <div
+                                className={`rounded-xl p-3 flex items-center justify-between gap-2.5 border flex-1 ${
+                                  isDark
+                                    ? 'bg-[#15161A] border-white/10 text-white'
+                                    : 'bg-white/85 border-black/5 text-slate-900'
+                                }`}
+                              >
+                                <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
+                                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                                    <span>{configCert?.TrainingCertificateID || 'TC-00001'}</span>
+                                  </div>
+                                  <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
+                                    {configCert?.TrainingCertificateName || 'Security Awareness Certificate'}
+                                  </h4>
+                                  <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                                    {configCert?.Description || 'Completion certificate awarded once the training path and quiz are passed.'}
+                                  </p>
+                                </div>
+
+                                {/* Square Certificate Thumbnail on Right */}
+                                <button
+                                  type="button"
+                                  onClick={() => configCert && setPreviewCertModal(configCert)}
+                                  className="w-[68px] h-[68px] rounded-xl bg-slate-950 relative overflow-hidden flex-shrink-0 cursor-pointer border border-black/10 dark:border-white/15 flex items-center justify-center"
+                                  title="Click to preview certificate"
+                                >
+                                  {configCert?.['Certificate(html)'] ? (
+                                    <CertificateThumbnail
+                                      certificate={configCert}
+                                      userName={draft.userName || DEMO_USER.name}
+                                      trainingPathName={activeConfigPath.TrainingPathName}
+                                    />
+                                  ) : (
+                                    <Award className="w-6 h-6 text-amber-300" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 👉 RIGHT COLUMN: TRAINING EXPIRY DATE CONFIGURATION */}
+                        <div
+                          className={`lg:col-span-5 min-h-0 overflow-y-auto custom-light-scrollbar rounded-2xl p-3.5 border flex flex-col justify-between gap-2.5 text-left ${
+                            isDark
+                              ? 'bg-[#1C1E24] border-white/10 text-white'
+                              : 'bg-[#F1F5F7] border-slate-200 text-slate-900'
+                          }`}
+                        >
+                          <div className="flex flex-col gap-2.5">
+                            <h3 className="text-[13.5px] font-voda font-bold tracking-tight">
+                              Training Expiry Date <span className="text-[#FF6B6B] dark:text-[#FFA8A8]">*</span>
+                            </h3>
+
+                            {/* Campaign End Date Reference (date only, no time) */}
+                            <div
+                              className={`rounded-xl px-3 py-2 border flex items-center justify-between gap-2 ${
+                                isDark ? 'bg-[#15161A] border-white/10' : 'bg-white border-slate-200'
+                              }`}
+                            >
+                              <div className="flex flex-col min-w-0">
+                                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                  {hasExplicitCampaignEnd ? 'Campaign End Date' : 'Campaign End Baseline (Auto-End)'}
+                                </span>
+                                <span className="text-[11px] font-bold truncate mt-0.5">
+                                  {formatDateLabel(campaignEndBase)}
+                                </span>
+                              </div>
+                              <Calendar className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                            </div>
+
+                            {/* Option 1: Direct Date Selector (date-only; assumes 23:59) */}
+                            <div
+                              onClick={() => {
+                                setExpiryMode('date');
+                                setErrorMsg('');
+                              }}
+                              className={`rounded-xl p-3 border cursor-pointer flex flex-col gap-1.5 ${
+                                isDark ? 'bg-[#15161A]' : 'bg-white'
+                              } ${
+                                isDateActive
+                                  ? 'border-black dark:border-white ring-1 ring-black/15 dark:ring-white/25'
+                                  : 'border-slate-200 dark:border-white/10 opacity-45 grayscale'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold">
+                                  Select Expiry Date Directly
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[8.5px] font-bold ${
+                                    isDateActive
+                                      ? 'bg-[#8ED973] text-white'
+                                      : 'bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {isDateActive ? 'Active' : 'Click to use'}
+                                </span>
+                              </div>
+
+                              <DateTimeField
+                                value={directExpiryDate}
+                                onChange={handleDirectExpiryChange}
+                                min={campaignEndBase}
+                                dateOnly
+                                isDark={isDark}
+                                ariaLabel="Training expiry date"
+                                placeholder="Select training expiry date"
+                              />
+                            </div>
+
+                            {/* Option 2: Number of Days After Campaign End */}
+                            <div
+                              onClick={() => {
+                                setExpiryMode('days');
+                                setErrorMsg('');
+                                daysInputRef.current?.focus();
+                              }}
+                              className={`rounded-xl p-3 border cursor-pointer flex flex-col gap-1.5 ${
+                                isDark ? 'bg-[#15161A]' : 'bg-white'
+                              } ${
+                                isDaysActive
+                                  ? 'border-black dark:border-white ring-1 ring-black/15 dark:ring-white/25'
+                                  : 'border-slate-200 dark:border-white/10 opacity-45 grayscale'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <label
+                                  htmlFor="training-expiry-days"
+                                  className="text-[11px] font-bold cursor-pointer"
+                                >
+                                  Or Set Days After Campaign End
+                                </label>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[8.5px] font-bold ${
+                                    isDaysActive
+                                      ? 'bg-[#8ED973] text-white'
+                                      : 'bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {isDaysActive ? 'Active' : 'Click to use'}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <input
+                                  ref={daysInputRef}
+                                  id="training-expiry-days"
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={MIN_TRAINING_EXPIRY_DAYS}
+                                  max={MAX_TRAINING_EXPIRY_DAYS}
+                                  step={1}
+                                  value={daysInput}
+                                  onFocus={() => {
+                                    setExpiryMode('days');
+                                    setErrorMsg('');
+                                  }}
+                                  onChange={handleDaysChange}
+                                  onBlur={handleDaysBlur}
+                                  placeholder={`${MIN_TRAINING_EXPIRY_DAYS} – ${MAX_TRAINING_EXPIRY_DAYS}`}
+                                  className={`w-full h-9 px-3 rounded-xl border text-[11px] font-semibold outline-none ${
+                                    isDark
+                                      ? 'bg-[#0F1015] border-white/15 text-white placeholder-slate-500'
+                                      : 'bg-[#F8FAFC] border-slate-200 text-slate-900 placeholder-slate-400'
+                                  } ${daysOutOfRange ? 'border-[#E60000]' : ''}`}
+                                />
+                                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                  days
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Concrete Final Output Date Summary (date only, no time) */}
+                          <div
+                            className={`rounded-xl px-3 py-2 border flex flex-col gap-0.5 ${
+                              isDark ? 'bg-[#12141A] border-white/15' : 'bg-white border-slate-300'
+                            }`}
+                          >
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              Final Training Expiry Date
+                            </span>
+                            <span className="text-[11.5px] font-bold">
+                              {activeExpiryDate
+                                ? formatDateLabel(activeExpiryDate) || activeExpiryDate
+                                : 'Not selected yet'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                /* Gallery Cards Grid (Internally Scrollable Area with Light Slim Scrollbar & No Horizontal Scroll) */
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-3.5 custom-light-scrollbar">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 items-start pb-4">
+                    {trainingPathsJson.map((path) => {
                     const isSelected = selectedPathId === path.TrainingPathID;
                     const { videos, questionCount, passingScore } = resolvePathDetails(path);
                     const coverSrc = getCoverImage(path['Thumbnail(CoverImage)'] || 'CovImg-001.png');
@@ -523,23 +1093,34 @@ const AddTrainingPath = () => {
                       </div>
                     );
                   })}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Bottom Action Bar */}
               <div className="flex items-center justify-end gap-2.5 pt-2 -mt-2 border-black/5 dark:border-white/10">
-                <SaveDraftButton onClick={() => saveAsDraft()} busy={savingDraft} disabled={draftLoading} />
+                <SaveDraftButton
+                  onClick={() =>
+                    saveAsDraft(
+                      activeExpiryDate && !isBeforeDateTimeDay(activeExpiryDate, campaignEndBase)
+                        ? { trainingExpiryDate: withEndOfDayTime(activeExpiryDate) }
+                        : undefined
+                    )
+                  }
+                  busy={savingDraft}
+                  disabled={draftLoading}
+                />
                 <button
                   type="button"
                   onClick={handleGoBack}
-                  className="w-[90px] h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase transition-all cursor-pointer shadow-xs flex items-center justify-center"
+                  className="w-[90px] h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase cursor-pointer shadow-xs flex items-center justify-center"
                 >
                   Back
                 </button>
                 <button
                   type="button"
                   onClick={handleProceed}
-                  className="w-[90px] h-[24px] rounded-3xl bg-[#8ED973] hover:bg-[#7ec963] text-white font-voda font-bold text-[10px] uppercase tracking-wider shadow-sm transition-all cursor-pointer hover:scale-[1.02] active:scale-95 flex items-center justify-center"
+                  className="w-[90px] h-[24px] rounded-3xl bg-[#8ED973] hover:bg-[#7ec963] text-white font-voda font-bold text-[10px] uppercase tracking-wider shadow-sm cursor-pointer flex items-center justify-center"
                 >
                   NEXT
                 </button>
@@ -1014,7 +1595,7 @@ const AddTrainingPath = () => {
                     title="Certificate Preview"
                     srcDoc={previewCertModal['Certificate(html)']
                       ?.replace(/{{userName}}/g, draft.userName || DEMO_USER.name)
-                      ?.replace(/{{trainingPathName}}/g, detailItem?.TrainingPathName || 'Anti-Phishing Path')
+                      ?.replace(/{{trainingPathName}}/g, detailItem?.TrainingPathName || trainingPathsJson.find((p) => p.TrainingPathID === selectedPathId)?.TrainingPathName || 'Anti-Phishing Path')
                       ?.replace(/{{completionDate}}/g, '15-Jan-2026')
                       ?.replace(/{{certificateId}}/g, previewCertModal.TrainingCertificateID)}
                     className="w-[850px] h-[520px] border-none rounded-xl bg-white shadow-xl"
