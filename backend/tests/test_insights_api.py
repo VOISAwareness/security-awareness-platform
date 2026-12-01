@@ -521,3 +521,16 @@ def test_backfill_creates_missing_summaries_and_marks_them_ready(mod, company):
         assert summaries.get_item(Key={"k": newer["k"]})["Item"]["clickedAt"] == "2026-01-01T00:00:00Z"
         assert summaries.get_item(Key={"k": backfill.READY_KEY})["Item"]["rows"] == 30
         assert backfill.READY_KEY == mod.SUMMARIES_READY_KEY and backfill.FIELDS == mod.SUMMARY_FIELDS
+
+
+def test_backfill_names_a_missing_table_before_writing_anything():
+    from moto import mock_aws
+    backfill = load("backfill_insights_summaries", BACKEND / "seed-data" / "backfill_insights_summaries.py")
+    with mock_aws():
+        import boto3
+        db = boto3.resource("dynamodb", region_name="ap-south-1")
+        there = db.create_table(TableName="r", BillingMode="PAY_PER_REQUEST",
+                                KeySchema=[{"AttributeName": "campaignId", "KeyType": "HASH"}],
+                                AttributeDefinitions=[{"AttributeName": "campaignId", "AttributeType": "S"}])
+        assert backfill.missing(there, db.Table("not-yet")) == ["not-yet"]
+        assert backfill.missing(there) == []
