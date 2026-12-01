@@ -72,6 +72,12 @@ const s3UploadProxy = () => ({
 
 export default defineConfig({
   plugins: [react(), s3UploadProxy()],
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: './src/setupTests.js',
+    include: ['**/*.test.[jt]s?(x)'],
+  },
   resolve: {
     alias: [
       { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
