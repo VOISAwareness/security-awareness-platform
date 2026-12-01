@@ -51,34 +51,11 @@ import ViewTabs from "../../GlobalComponents/ViewTabs";
 import { SCENARIO_DRAFT_DEFAULTS } from "./scenarioDraftDefaults";
 import PageLoading from "../../GlobalComponents/PageLoading";
 import { PAGE_SCALE } from '../../shared/SharedStyles';
+import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
 
-const S3_BUCKET_BASE_URL =
-  (typeof import.meta !== "undefined" &&
-    import.meta.env?.VITE_S3_SCENARIOS_BUCKET_URL) ||
-  "";
-
-const getScenarioImage = (coverImageId) => {
-  if (!coverImageId) return "";
-
-  if (
-    coverImageId.startsWith("http://") ||
-    coverImageId.startsWith("https://")
-  ) {
-    return coverImageId;
-  }
-
-  if (S3_BUCKET_BASE_URL) {
-    const cleanBase = S3_BUCKET_BASE_URL.replace(/\/+$/, "");
-    const cleanId = coverImageId.replace(/^\/+/, "");
-    return `${cleanBase}/${cleanId}`;
-  }
-
-  try {
-    return new URL(`../Scenarios/` + coverImageId, import.meta.url).href;
-  } catch {
-    return `/assets/Scenarios/${coverImageId}`;
-  }
-};
+// Covers come from the catalogue (services/coverCatalogue.js), the one
+// source of truth for them; useCovers() below reads it.
+const getScenarioImage = coverImageUrl;
 
 // Same palette used in ChooseAScenario
 const DIFFICULTY_THEMES = {
@@ -525,6 +502,10 @@ const ScenarioFilters = ({
 // =====================================================
 
 const Scenarios = () => {
+  // Read the cover catalogue so coverImageUrl() can resolve the covers
+  // these cards show (services/coverCatalogue.js).
+  useCovers();
+
   const [search, setSearch] = useState("");
 
   const [selectedCampaignTypes, setSelectedCampaignTypes] = useState([]);

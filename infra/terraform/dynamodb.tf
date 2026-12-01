@@ -38,6 +38,12 @@ resource "aws_dynamodb_table" "recipients" {
   hash_key     = "campaignId"
   range_key    = "recipientId"
 
+  # Every change feeds insights-summarise (insights_summaries.tf), which
+  # keeps Insights' slim copy of each row. Turning the stream on changes the
+  # table in place; reads by a Lambda trigger are free.
+  stream_enabled   = true
+  stream_view_type = "NEW_IMAGE"
+
   attribute {
     name = "campaignId"
     type = "S"

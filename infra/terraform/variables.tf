@@ -109,3 +109,21 @@ variable "alarm_ses_complaint_rate" {
   type        = number
   default     = 0.001
 }
+
+variable "insights_full_rebuild_schedule" {
+  description = "How often the insights-builder works Insights and the board out again from every table (docs/insights-totals.md: hourly in production, every 3 hours in the free account)."
+  type        = string
+  default     = "rate(3 hours)"
+}
+
+variable "insights_campaigns_refresh_schedule" {
+  description = "How often the insights-builder refreshes the campaign reports while a campaign is live (sending, or sent in the last 7 days). Skipped, reading almost nothing, otherwise."
+  type        = string
+  default     = "rate(15 minutes)"
+}
+
+variable "insights_builder_memory_mb" {
+  description = "Memory for the insights-builder (CPU scales with it). Raise it if a build nears its 15-minute limit."
+  type        = number
+  default     = 1536
+}

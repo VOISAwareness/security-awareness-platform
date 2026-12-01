@@ -19,13 +19,27 @@ def load(name, path):
 
 
 class FakeTable:
-    def __init__(self, rows):
+    def __init__(self, rows, key=None):
         self.rows = rows
+        self.key = key  # the summaries table's key ("k"), for get_item
 
-    def scan(self, **_):
-        return {"Items": self.rows}
+    def scan(self, FilterExpression=None, **_):
+        if FilterExpression is None:
+            return {"Items": self.rows}
+        attr, value = (v for v in FilterExpression.get_expression()["values"])
+        return {"Items": [r for r in self.rows if r.get(attr.name) == value]}
+
+    def get_item(self, Key):
+        found = next((r for r in self.rows if self.key and r.get(self.key) == Key[self.key]), None)
+        return {"Item": found} if found else {}
 
     def query(self, **kwargs):
+        if "IndexName" not in kwargs:  # recipients by campaign (the 15-minute refresh)
+            cid = kwargs["KeyConditionExpression"].get_expression()["values"][1]
+            return {"Items": [r for r in self.rows if r.get("campaignId") == cid]}
+        if kwargs["IndexName"] == "status-index":  # campaigns_live
+            status = kwargs["KeyConditionExpression"].get_expression()["values"][1]
+            return {"Items": [r for r in self.rows if r.get("status") == status]}
         assert kwargs["IndexName"] == "board-points-index"
         return {"Items": [r for r in self.rows if r.get("board") == "GLOBAL"]}
 
@@ -50,6 +64,7 @@ def mod(company):
     m.assignments_table = FakeTable(company["training-assignments"])
     m.paths_table = FakeTable([{"TrainingPathID": "TP-00001", "TrainingPathName": "Anti-Phishing Path"}])
     m.ledger_table = FakeTable(company["points-ledger"])
+    m.summaries_table = FakeTable([], key="k")  # no backfill yet: builds read recipients
     return m
 
 
@@ -178,12 +193,11 @@ def test_board(mod, company):
         assert sum(e[3] for e in mine) == counts.get("reported", 0)
 
 
-def test_handler_caches(mod):
+def test_without_a_bucket_every_request_builds(mod):
+    """A laptop or a test: no snapshot, so each request works it out."""
     q = {"routeKey": "GET /insights", "queryStringParameters": {"role": "Admin"}}
     first = mod.lambda_handler(q, None)
-    assert first["statusCode"] == 200
-    mod.users_table = FakeTable([])  # a second call inside the cache window reads nothing
-    assert mod.lambda_handler(q, None)["body"] == first["body"]
+    assert first["statusCode"] == 200 and json.loads(first["body"])["data"]["items"]
 
 
 def test_insights_may_be_kept_by_a_shared_cache_but_not_a_forced_rebuild(mod):
@@ -195,10 +209,6 @@ def test_insights_may_be_kept_by_a_shared_cache_but_not_a_forced_rebuild(mod):
     assert refused["statusCode"] == 403 and refused["headers"]["Cache-Control"] == "no-store"
 
 
-def test_a_warm_ping_returns_at_once(mod):
-    assert mod.lambda_handler({"warm": True}, None) == {"warm": True}
-
-
 class Clock:
     def __init__(self, now):
         self.now = now
@@ -207,76 +217,149 @@ class Clock:
         return self.now
 
 
-@pytest.fixture
-def clocked(mod, monkeypatch):
-    """A clean cache, a clock the test moves, and a count of table reads."""
-    clock, reads, real_load = Clock(1_000_000.0), [], mod.load
-    monkeypatch.setattr(mod, "time", clock)
-    monkeypatch.setattr(mod, "_cache", {"at": 0.0, "until": 0.0, "body": None, "board": None, "used": {}})
-    monkeypatch.setattr(mod, "load", lambda: reads.append(clock.now) or real_load())
-    return clock, reads
-
-
 INSIGHTS = {"routeKey": "GET /insights", "queryStringParameters": {"role": "Admin"}}
 BOARD = {"routeKey": "GET /insights/board", "queryStringParameters": {"role": "Admin", "viewer": "x@x.example"}}
 
 
-def test_a_warm_ping_reads_nothing_until_someone_has_looked(mod, clocked):
-    clock, reads = clocked
-    clock.now += 3600
-    assert mod.lambda_handler({"warm": True}, None) == {"warm": True}
-    assert reads == []
+@pytest.fixture
+def bucket(mod, monkeypatch):
+    """moto's in-memory S3 with the snapshot bucket, a clock the test moves,
+    and a count of table reads (load) and S3 reads (get_object)."""
+    from moto import mock_aws
+    with mock_aws():
+        import boto3
+        client = boto3.client("s3", region_name="ap-south-1")
+        client.create_bucket(Bucket="snap", CreateBucketConfiguration={"LocationConstraint": "ap-south-1"})
+        clock, reads, gets, real_load, real_get = Clock(1_000_000.0), [], [], mod.load, client.get_object
+
+        def get_object(**kwargs):
+            gets.append(kwargs)
+            return real_get(**kwargs)
+        client.get_object = get_object
+        monkeypatch.setattr(mod, "s3", client)
+        monkeypatch.setattr(mod, "SNAPSHOT_BUCKET", "snap")
+        monkeypatch.setattr(mod, "_snapshots", {})
+        monkeypatch.setattr(mod, "time", clock)
+        monkeypatch.setattr(mod, "load", lambda: reads.append(clock.now) or real_load())
+        yield client, clock, reads, gets
 
 
-def test_a_warm_ping_builds_again_ahead_of_time_while_people_are_looking(mod, clocked):
-    clock, reads = clocked
-    assert mod.lambda_handler(INSIGHTS, None)["statusCode"] == 200
-    assert len(reads) == 1
-    clock.now += 60  # too soon: still fresh
-    assert mod.lambda_handler({"warm": True}, None) == {"warm": True} and len(reads) == 1
-    clock.now += 240  # 300 s old: the ping builds it again, body included
-    assert mod.lambda_handler({"warm": True}, None) == {"warm": True, "refreshed": ["insights"]}
-    assert len(reads) == 2 and mod._cache["body"] and mod._cache["board"] is None  # only what was opened
-    # the next ping is a little late; a viewer meanwhile still gets the ready copy
-    clock.now += 320
-    assert mod.lambda_handler(INSIGHTS, None)["statusCode"] == 200 and len(reads) == 2
-    assert mod.lambda_handler({"warm": True}, None)["refreshed"] == ["insights"] and len(reads) == 3
+def saved(client, name):
+    return client.get_object(Bucket="snap", Key=f"insights-snapshots/{name}.json")["Body"].read().decode()
 
 
-def test_the_board_is_refreshed_too_and_nothing_after_people_stop_looking(mod, clocked):
-    clock, reads = clocked
-    mod.lambda_handler(BOARD, None)
-    clock.now += 300
-    assert mod.lambda_handler({"warm": True}, None)["refreshed"] == ["board"] and mod._cache["board"]
-    for _ in range(6):  # 30 minutes of pings with no one opening it: refreshed, then left alone
-        clock.now += 300
-        mod.lambda_handler({"warm": True}, None)
-    reads_then = len(reads)
-    clock.now += 300
-    assert mod.lambda_handler({"warm": True}, None) == {"warm": True} and len(reads) == reads_then
+def test_the_builder_saves_insights_and_the_board(mod, bucket, company):
+    client, _, reads, _ = bucket
+    assert mod.build_handler({"build": "full"}, None) == {"built": True, "mode": "full"}
+    assert len(reads) == 1  # one pass over the tables for both
+    insights = json.loads(saved(client, "insights"))["data"]
+    assert insights["items"] and insights["people"]
+    board = saved(client, "board")
+    assert "@" not in board  # no addresses in the saved board, only hashes
+    people = json.loads(board)["people"]
+    assert all(len(p["h"]) == 24 and "email" not in p for p in people)
 
 
-def test_without_pings_a_viewer_still_reads_again_once_it_runs_out(mod, clocked):
-    clock, reads = clocked
-    mod.lambda_handler(INSIGHTS, None)
-    clock.now += mod.CACHE_SECONDS - 1
-    mod.lambda_handler(INSIGHTS, None)
-    assert len(reads) == 1
+def test_requests_serve_the_snapshot_without_reading_tables(mod, bucket):
+    client, clock, reads, gets = bucket
+    mod.build_handler({"build": "full"}, None)
+    mod._snapshots.clear()  # a different (cold) insights-api container
+    reads.clear()
+    res = mod.lambda_handler(INSIGHTS, None)
+    assert res["statusCode"] == 200 and res["body"] == saved(client, "insights") and reads == []
+    # within SNAPSHOT_CHECK_SECONDS: from memory, S3 not asked again
+    n = len(gets)
+    clock.now += mod.SNAPSHOT_CHECK_SECONDS - 1
+    assert mod.lambda_handler(INSIGHTS, None)["body"] == res["body"] and len(gets) == n
+    # after it: asks S3 with the ETag; unchanged (304) keeps the copy in memory
     clock.now += 2
-    mod.lambda_handler(INSIGHTS, None)
-    assert len(reads) == 2
+    assert mod.lambda_handler(INSIGHTS, None)["body"] == res["body"] and len(gets) == n + 1
+    assert gets[-1].get("IfNoneMatch") and reads == []
 
 
-def test_a_failed_warm_refresh_keeps_the_copy_viewers_have(mod, clocked, monkeypatch):
-    clock, reads = clocked
-    body = mod.lambda_handler(INSIGHTS, None)["body"]
-    clock.now += 300
+def test_a_new_snapshot_reaches_a_warm_container_within_a_minute(mod, bucket):
+    client, clock, _, _ = bucket
+    mod.lambda_handler(INSIGHTS, None)  # no snapshot yet: built and saved by the request
+    client.put_object(Bucket="snap", Key="insights-snapshots/insights.json", Body=b'{"data":{"items":["new"]}}')
+    assert json.loads(mod.lambda_handler(INSIGHTS, None)["body"])["data"]["items"] != ["new"]  # still in memory
+    clock.now += mod.SNAPSHOT_CHECK_SECONDS + 1
+    assert json.loads(mod.lambda_handler(INSIGHTS, None)["body"])["data"]["items"] == ["new"]
 
-    def broken():
-        raise RuntimeError("throttled")
-    monkeypatch.setattr(mod, "load", broken)
-    assert mod.lambda_handler({"warm": True}, None) == {"warm": True, "refreshed": []}
-    assert mod._cache["body"] == body
+
+def test_with_no_snapshot_yet_the_first_request_builds_and_saves_it(mod, bucket):
+    client, _, reads, _ = bucket
+    res = mod.lambda_handler(INSIGHTS, None)
+    assert res["statusCode"] == 200 and len(reads) == 1
+    assert saved(client, "insights") == res["body"] and saved(client, "board")
+    mod._snapshots.clear()
+    assert mod.lambda_handler(BOARD, None)["statusCode"] == 200 and len(reads) == 1  # board saved too
+
+
+def test_a_missing_snapshot_that_s3_reports_as_access_denied_is_built_not_a_500(mod, bucket):
+    # Without s3:ListBucket, S3 answers a key that is not there with AccessDenied
+    # (403), not NoSuchKey, and moto does not enforce IAM, so simulate it.
+    from botocore.exceptions import ClientError
+    client, _, reads, _ = bucket
+    real_get = client.get_object
+
+    def get_object(**kwargs):
+        try:
+            return real_get(**kwargs)
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "NoSuchKey":
+                raise ClientError({"Error": {"Code": "AccessDenied", "Message": "Access Denied"}}, "GetObject") from e
+            raise
+    client.get_object = get_object
+    res = mod.lambda_handler(INSIGHTS, None)
+    assert res["statusCode"] == 200 and len(reads) == 1
+    assert saved(client, "insights") == res["body"] and saved(client, "board")
+    mod._snapshots.clear()
+    assert mod.lambda_handler(BOARD, None)["statusCode"] == 200 and len(reads) == 1  # now served from the snapshot
+
+
+def test_only_an_admin_can_force_a_fresh_build(mod, bucket):
+    _, _, reads, _ = bucket
+    mod.build_handler({"build": "full"}, None)
+    forced = {"routeKey": "GET /insights", "queryStringParameters": {"role": "Campaign Manager", "fresh": "1"}}
+    mod.lambda_handler(forced, None)
+    assert len(reads) == 1  # not an admin: the snapshot
+    forced["queryStringParameters"]["role"] = "Admin"
+    mod.lambda_handler(forced, None)
+    mod.lambda_handler({**BOARD, "queryStringParameters": {**BOARD["queryStringParameters"], "fresh": "1"}}, None)
+    assert len(reads) == 3
+
+
+def test_the_board_names_the_viewer_by_hash_and_returns_no_addresses(mod, bucket, company):
+    mod.build_handler({"build": "full"}, None)
+    viewer = company["users"][5]["UserEMailID"]
+    res = board_call(mod, viewer=f"  {viewer.upper()} ")
+    body = json.loads(res["body"])["data"]
+    assert body["you"] == company["users"][5]["UserID"]
+    assert "@" not in res["body"] and all("h" not in p and "email" not in p for p in body["people"])
+    assert board_call(mod, viewer="")["statusCode"] == 200
+    assert json.loads(board_call(mod, viewer="")["body"])["data"]["you"] is None
+
+
+def test_the_campaign_refresh_runs_only_while_a_campaign_is_live(mod, bucket, monkeypatch):
+    _, _, reads, _ = bucket
+    real = mod.campaigns_table
+    monkeypatch.setattr(mod, "campaigns_table", FakeTable([
+        {"campaignId": "C1", "status": "SENT", "sentAt": "2026-01-01T09:00:00Z"},
+        {"campaignId": "C2", "status": "SENT", "isTestCampaign": True, "sentAt": dt.datetime.now(dt.UTC).isoformat()}]))
+    assert mod.build_handler({"build": "campaigns"}, None) == {"built": False, "mode": "campaigns"} and reads == []
+    monkeypatch.setattr(mod, "campaigns_table", FakeTable([{"campaignId": "C3", "status": "SENDING"}]))
+    assert mod.campaigns_live()
+    monkeypatch.setattr(mod, "campaigns_table", FakeTable([
+        {"campaignId": "C4", "status": "SENT", "sentAt": (dt.datetime.now(dt.UTC) - dt.timedelta(days=2)).isoformat()}]))
+    assert mod.campaigns_live()
+    monkeypatch.setattr(mod, "campaigns_table", real)
+    assert mod.build_handler({"build": "full"}, None)["built"] and len(reads) == 1
+
+
+def test_a_warm_ping_reads_nothing(mod, bucket):
+    _, _, reads, gets = bucket
+    assert mod.lambda_handler({"warm": True}, None) == {"warm": True}
+    assert reads == [] and gets == []
 
 
 def test_board_lists_recipients_who_are_not_users(mod):
@@ -294,3 +377,147 @@ def test_board_lists_recipients_who_are_not_users(mod):
     assert p["events"] == [[0, int(sent_at.timestamp() * 1000), 0, 1, 0]]
     assert "@" not in json.dumps(mod.board_for(board, row["email"]))
     assert mod.board_for(board, row["email"])["you"] == p["key"]
+
+
+# --- phase 1b-2: summaries and the 15-minute patch ---------------------------------
+
+def test_a_summary_keeps_only_what_insights_reads(mod, company):
+    row = {**company["recipients"][0], "trackingToken": "secret-token", "recipientName": "Someone",
+           "submittedFields": ["password"]}
+    item = mod.summary_of(row)
+    assert item["k"] == f'{row["campaignId"]}#{row["recipientId"]}'
+    assert set(item) <= set(mod.SUMMARY_FIELDS) | {"k"}
+    assert "trackingToken" not in item and "recipientName" not in item and "submittedFields" not in item
+    assert mod.summary_of({**row, "kind": "ANNOUNCEMENT"}) is None  # roll-out rows
+    assert mod.summary_of({**row, "expiresAt": 1}) is None
+    assert mod.summary_of({k: v for k, v in row.items() if k != "recipientEmail"}) is None
+
+
+def test_a_build_from_summaries_is_the_same_build(mod, company, monkeypatch):
+    now = dt.datetime(2026, 11, 10, 18, 0, tzinfo=dt.UTC)
+    from_rows = mod.build(now)
+    summaries = [s for s in map(mod.summary_of, mod.recipients_table.rows) if s]
+    monkeypatch.setattr(mod, "summaries_table", FakeTable(summaries + [{"k": mod.SUMMARIES_READY_KEY}], key="k"))
+    monkeypatch.setattr(mod, "recipients_table", FakeTable([]))  # proves it reads only the summaries
+    assert mod.build(now) == from_rows
+
+
+def stream_record(mod, name, row=None, keys=None):
+    from boto3.dynamodb.types import TypeSerializer
+    ser = TypeSerializer().serialize
+    keys = keys or {"campaignId": row["campaignId"], "recipientId": row["recipientId"]}
+    data = {"Keys": {k: ser(v) for k, v in keys.items()}}
+    if row is not None:
+        data["NewImage"] = {k: ser(v) for k, v in row.items() if v is not None}
+    return {"eventName": name, "dynamodb": data}
+
+
+def test_the_stream_is_mirrored_into_the_summaries(mod, company, monkeypatch):
+    from moto import mock_aws
+    with mock_aws():
+        import boto3
+        db = boto3.resource("dynamodb", region_name="ap-south-1")
+        table = db.create_table(TableName="summaries", KeySchema=[{"AttributeName": "k", "KeyType": "HASH"}],
+                                AttributeDefinitions=[{"AttributeName": "k", "AttributeType": "S"}],
+                                BillingMode="PAY_PER_REQUEST")
+        monkeypatch.setattr(mod, "summaries_table", table)
+        a, b, c = (dict(r) for r in company["recipients"][:3])
+        clicked = {**a, "clickedAt": "2025-11-18T10:00:00Z"}
+        out = mod.summarise_handler({"Records": [
+            stream_record(mod, "INSERT", a), stream_record(mod, "MODIFY", clicked),  # newest wins
+            stream_record(mod, "INSERT", b), stream_record(mod, "INSERT", c),
+            stream_record(mod, "INSERT", {**dict(c), "recipientId": "ANN-1", "kind": "ANNOUNCEMENT"}),
+        ]}, None)
+        assert out == {"put": 3, "deleted": 1}  # the roll-out row is deleted (never kept), not put
+        assert table.get_item(Key={"k": f'{a["campaignId"]}#{a["recipientId"]}'})["Item"]["clickedAt"] == clicked["clickedAt"]
+        mod.summarise_handler({"Records": [stream_record(mod, "REMOVE", keys={"campaignId": b["campaignId"],
+                                                                             "recipientId": b["recipientId"]})]}, None)
+        mod.summarise_handler({"Records": [stream_record(mod, "INSERT", a)]}, None)  # a repeat is harmless
+        keys = sorted(i["k"] for i in table.scan()["Items"])
+        assert keys == sorted(f'{r["campaignId"]}#{r["recipientId"]}' for r in (a, c))
+
+
+def live_setup(mod, company, monkeypatch):
+    """A copy of the recipient rows and ledger the test may change, and the
+    newest sent campaign, as the one still live."""
+    import copy
+    recipients = copy.deepcopy(mod.recipients_table.rows)
+    ledger = copy.deepcopy(company["points-ledger"])
+    monkeypatch.setattr(mod, "recipients_table", FakeTable(recipients))
+    monkeypatch.setattr(mod, "ledger_table", FakeTable(ledger))
+    campaign_id = json.loads(mod.lambda_handler(INSIGHTS, None)["body"])["data"]["items"][0]["campaign"]["id"]
+    campaign = next(c for c in mod.campaigns_table.rows if c["campaignId"] == campaign_id)
+    return recipients, ledger, campaign
+
+
+def comparable(mod, client):
+    insights = json.loads(saved(client, "insights"))["data"]
+    board = json.loads(saved(client, "board"))
+    return insights["items"], board["campaigns"], board["people"]
+
+
+def test_the_15_minute_patch_matches_a_full_build(mod, bucket, company, monkeypatch):
+    client, _, _, _ = bucket
+    recipients, ledger, campaign = live_setup(mod, company, monkeypatch)
+    mod.build_handler({"build": "full"}, None)
+    rows = [r for r in recipients if r["campaignId"] == campaign["campaignId"] and r.get("sendStatus") == "SENT"]
+    quiet = [r for r in rows if not r.get("clickedAt") and not r.get("reportedAt")]
+    assert len(quiet) >= 2
+    quiet[0]["clickedAt"] = quiet[0]["sentAt"].replace("09:", "11:", 1)  # someone clicks
+    quiet[1]["reportedAt"] = quiet[1]["sentAt"].replace("09:", "10:", 1)  # someone reports
+    total = next(r for r in ledger if r["entryId"] == "TOTAL")
+    total["points"] = int(total["points"]) + 25  # and points move
+
+    reads = []
+    monkeypatch.setattr(mod, "recipient_rows", lambda: reads.append(1) or [])
+    assert mod.refresh_campaigns(None, [campaign]) is True
+    assert reads == []  # the patch never reads every recipient row
+    patched = comparable(mod, client)
+    monkeypatch.undo()  # back to the full build's readers
+    monkeypatch.setattr(mod, "recipients_table", FakeTable(recipients))
+    monkeypatch.setattr(mod, "ledger_table", FakeTable(ledger))
+    monkeypatch.setattr(mod, "s3", client)
+    monkeypatch.setattr(mod, "SNAPSHOT_BUCKET", "snap")
+    mod.build_handler({"build": "full"}, None)
+    assert patched == comparable(mod, client)
+
+
+def test_the_patch_gives_way_to_a_full_build_when_a_campaign_joins(mod, bucket, company, monkeypatch):
+    _, _, reads, _ = bucket
+    recipients, _, campaign = live_setup(mod, company, monkeypatch)
+    mod.build_handler({"build": "full"}, None)
+    new = {**campaign, "campaignId": "CAMP-NEW", "campaignTitle": "Brand new", "status": "SENDING"}
+    recipients.append({**recipients[0], "campaignId": "CAMP-NEW", "recipientId": "R-NEW"})
+    assert mod.refresh_campaigns(None, [new]) is False
+    monkeypatch.setattr(mod, "live_campaigns", lambda: [new])
+    n = len(reads)
+    assert mod.build_handler({"build": "campaigns"}, None) == {"built": True, "mode": "campaigns"}
+    assert len(reads) == n + 1  # a full build ran instead
+
+
+def test_backfill_creates_missing_summaries_and_marks_them_ready(mod, company):
+    from moto import mock_aws
+    backfill = load("backfill_insights_summaries", BACKEND / "seed-data" / "backfill_insights_summaries.py")
+    with mock_aws():
+        import boto3
+        db = boto3.resource("dynamodb", region_name="ap-south-1")
+        recipients = db.create_table(
+            TableName="r", BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": "campaignId", "KeyType": "HASH"}, {"AttributeName": "recipientId", "KeyType": "RANGE"}],
+            AttributeDefinitions=[{"AttributeName": "campaignId", "AttributeType": "S"},
+                                  {"AttributeName": "recipientId", "AttributeType": "S"}])
+        summaries = db.create_table(TableName="s", BillingMode="PAY_PER_REQUEST",
+                                    KeySchema=[{"AttributeName": "k", "KeyType": "HASH"}],
+                                    AttributeDefinitions=[{"AttributeName": "k", "AttributeType": "S"}])
+        rows = company["recipients"][:30]
+        with recipients.batch_writer() as w:
+            for r in rows:
+                w.put_item(Item=r)
+        newer = {**mod.summary_of(rows[0]), "clickedAt": "2026-01-01T00:00:00Z"}  # the stream got there first
+        summaries.put_item(Item=newer)
+        assert backfill.run(recipients, summaries, write=False) == {"rows": 30, "created": 0, "kept": 0}
+        assert "Item" not in summaries.get_item(Key={"k": backfill.READY_KEY})
+        assert backfill.run(recipients, summaries, write=True) == {"rows": 30, "created": 29, "kept": 1}
+        assert summaries.get_item(Key={"k": newer["k"]})["Item"]["clickedAt"] == "2026-01-01T00:00:00Z"
+        assert summaries.get_item(Key={"k": backfill.READY_KEY})["Item"]["rows"] == 30
+        assert backfill.READY_KEY == mod.SUMMARIES_READY_KEY and backfill.FIELDS == mod.SUMMARY_FIELDS

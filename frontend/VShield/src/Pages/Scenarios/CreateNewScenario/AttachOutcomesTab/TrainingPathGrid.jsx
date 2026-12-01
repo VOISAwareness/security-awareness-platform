@@ -17,8 +17,12 @@ import videoBottomAsset from "../../../../assets/VideoImageStartACampaign.png";
 import quizBottomAsset from "../../../../assets/QuizImageStartANewCampaign.png";
 import certBottomAsset from "../../../../assets/CertificateImageStartANewCampaign.png";
 import { DEMO_USER } from "../../../../appConfig";
+import { coverImageUrl, useCovers } from "../../../../services/coverCatalogue";
 
 const TrainingPathGrid = ({ onSelect }) => {
+  // The covers these cards show (services/coverCatalogue.js).
+  useCovers();
+
   // The training catalogue, from the backend (services/trainingCatalog.js).
   const { paths: trainingPathsJson, videos: trainingVideosJson, quizzes: trainingQuizJson, certificates: trainingCertificateJson } = useTrainingCatalog();
   const userContext = useUserType?.() || {};
@@ -133,13 +137,8 @@ const TrainingPathGrid = ({ onSelect }) => {
    * ----------------------------------------------------------
    */
 
-  const getCoverImage = (imgName) => {
-    try {
-      return new URL(`../Scenarios/` + imgName, import.meta.url).href;
-    } catch {
-      return `/assets/Scenarios/${imgName}`;
-    }
-  };
+  // Covers come from the catalogue (services/coverCatalogue.js).
+  const getCoverImage = coverImageUrl;
 
   /*
    * ----------------------------------------------------------
