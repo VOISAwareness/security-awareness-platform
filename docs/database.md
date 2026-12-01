@@ -87,6 +87,8 @@ PK `campaignId` · GSI `status-index` (`status` + `createdAt`) · on-demand
 | `scenarioId` | S | `SC-001` → §1.4 |
 | `landingPageId` | S | `LP-001` → §1.6 |
 | `trainingId` | S | `TP-00004` → §1.12 |
+| `trainingExpiryDate` | S | `2026-01-22T23:59` (as entered) |
+| `trainingExpiryAt` | S | `2026-01-22T23:59:00Z` (UTC instant) |
 | `selectedListId` | S | `ul-002` → §1.8 |
 | `selectedListName` | S | `Batch 01 – August Campaign Finance Department` (denormalised) |
 | `recipientCount` | N | `486` (denormalised) |
