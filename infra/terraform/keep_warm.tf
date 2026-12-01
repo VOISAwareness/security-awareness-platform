@@ -2,7 +2,8 @@
 # is shut down, and the next request waits for a fresh one to start (Python,
 # boto3, the module's setup): the first page someone opens after a quiet
 # spell feels slow. A ping every five minutes keeps one copy of each API
-# Lambda started, which also keeps insights-api's built Insights in memory.
+# Lambda started, which also keeps insights-api's copy of the saved Insights
+# snapshot in memory.
 # The handlers answer the ping ({"warm": true}, no routeKey) at once, without
 # touching DynamoDB. About 9,000 tiny runs a month per Lambda: inside the free
 # tier. (Provisioned concurrency would keep them started for sure, but is
@@ -14,9 +15,9 @@
 # twice at once, each ping asking its copy to stay busy for holdMs: while one
 # copy is held, the other ping starts a second one, and two stay started.
 # Both pings are targets of the one rule, so they arrive together (a rule
-# takes at most five targets). insights-api keeps one copy: its built Insights
-# live in that copy's memory, and a second copy would have to build them
-# again. About 35,000 extra 0.3 s runs a month: inside the free tier.
+# takes at most five targets). insights-api keeps one copy: it only serves the
+# snapshot the insights-builder saves (insights_builder.tf), so one copy is
+# enough. About 35,000 extra 0.3 s runs a month: inside the free tier.
 
 locals {
   keep_warm = {
