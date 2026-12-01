@@ -50,6 +50,7 @@ export function trend({ total, n, end, ledger }, { days, step }) {
  * lost }, over the organisation's period, or from one campaign.
  */
 export function progress(r, { campaign = false } = {}) {
+  if (r.progress) return r.progress; // worked out on the server (insights-api picture_progress)
   const n = Math.max(1, r.history.n);
   const to = r.history.total / n;
   if (campaign) {

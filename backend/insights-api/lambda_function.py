@@ -829,6 +829,745 @@ def campaigns_view(board, campaign_id, **kwargs):
             "board": campaign_board(board, campaign_id, **kwargs) if campaign_id else None}
 
 
+# --- the Big Picture, worked out on the server ------------------------------------
+# A port of services/levels.js (the bands), bigPictureForecast.js, bigPicture.js
+# (its real-data path), bigPictureFindings.js (story, breakdown),
+# bigPictureViews.js (peopleShown, findingPeople) and bigPictureTrend.js
+# (progress), so the Leaderboard gets the picture and one page of people,
+# never everyone. Same inputs, same numbers: a test compares the two.
+
+DAY_MS = 86400000
+HISTORY_DAYS = 182
+FORECAST_K = 10
+Z90 = 1.645
+EXACT_UP_TO = 2000
+MIN_TEAM = 5
+STEADY = 5
+PICTURE_PAGE_MAX = 2000
+
+_BANDS = [
+    ("LN2", None, None, -200), ("LN1", None, -200, -100), ("L0", None, -100, 0),
+    ("L1", 1, 0, 50), ("L1", 2, 50, 100), ("L1", 3, 100, 150),
+    ("L2", 1, 150, 200), ("L2", 2, 200, 250), ("L2", 3, 250, 300),
+    ("L3", 1, 300, 450), ("L3", 2, 450, 600), ("L3", 3, 600, 750),
+    ("L4", 1, 750, 950), ("L4", 2, 950, 1150), ("L4", 3, 1150, 1300),
+    ("L5", 1, 1300, 1700), ("L5", 2, 1700, 2100), ("L5", 3, 2100, 2550),
+    ("L6", 1, 2550, 3150), ("L6", 2, 3150, 3750), ("L6", 3, 3750, 4400),
+    ("L7", 1, 4400, 5200), ("L7", 2, 5200, 6050), ("L7", 3, 6050, None),
+]
+_FAMILY_LEVEL = {"L1": 1, "L2": 2, "L3": 3, "L4": 4, "L5": 5, "L6": 6, "L7": 7, "L0": 0, "LN1": -1, "LN2": -2}
+POINT_LEVELS = [{"id": f"{fam}G{g}" if g else fam, "level": _FAMILY_LEVEL[fam], "grade": g, "min": lo, "max": hi, "rank": i}
+                for i, (fam, g, lo, hi) in enumerate(_BANDS)]
+
+PICTURE_GROUPS = (
+    {"id": "top", "label": "Security Defender, Cyber Guardian", "brief": "Defender & Guardian", "short": "L6–7", "from": 6},
+    {"id": "strong", "label": "Phish Catcher, Security Champion", "brief": "Catcher & Champion", "short": "L4–5", "from": 4},
+    {"id": "learning", "label": "Aware User, Safe Handler", "brief": "Aware & Safe Handler", "short": "L2–3", "from": 2},
+    {"id": "low", "label": "New Joiner or below zero", "brief": "New or below zero", "short": "L1 & below", "from": -math.inf},
+)
+
+
+def point_level(points):
+    return next((lv for lv in POINT_LEVELS if (lv["min"] is None or points >= lv["min"])
+                 and (lv["max"] is None or points < lv["max"])), None)
+
+
+def level_number(points):
+    lv = point_level(points)
+    return lv["level"] if lv else 1
+
+
+def group_of(level):
+    return next(g["id"] for g in PICTURE_GROUPS if level >= g["from"])
+
+
+def to_next_level(points):
+    """Points to the next level number (a new badge), or None at the top."""
+    lv = point_level(points)
+    if lv is None or lv["rank"] + 1 >= len(POINT_LEVELS):
+        return None
+    up = next((x for x in POINT_LEVELS if x["rank"] > lv["rank"] and x["level"] > lv["level"]), None)
+    return up["min"] - points if up else None
+
+
+def grade_one_floor(level):
+    """bigPicture.js levelFloor: the lowest points of a level number's Grade 1."""
+    return next((x["min"] for x in POINT_LEVELS if x["level"] == level and x["grade"] == 1), None)
+
+
+def level_floor_of(points):
+    """bigPictureForecast.js levelFloor: the lowest points of the level number a total is in."""
+    lv = point_level(points)
+    if lv is None:
+        return None
+    mins = [x["min"] for x in POINT_LEVELS if x["level"] == lv["level"]]
+    return None if any(m is None for m in mins) else min(mins)
+
+
+def ratio(n, of):
+    return n / of if of > 0 else None
+
+
+def likely_range(ps):
+    live = [p for p in ps if p > 0]
+    expected = 0
+    for p in live:
+        expected += p
+    if not live:
+        return {"expected": 0, "low": 0, "high": 0}
+    if len(live) <= EXACT_UP_TO:
+        dist = [1]
+        for p in live:
+            nxt = [0] * (len(dist) + 1)
+            for k, v in enumerate(dist):
+                nxt[k] += v * (1 - p)
+                nxt[k + 1] += v * p
+            dist = nxt
+        cum, low, high = 0, None, None
+        for k, v in enumerate(dist):
+            cum += v
+            if low is None and cum >= 0.05:
+                low = k
+            if high is None and cum >= 0.95:
+                high = k
+                break
+        return {"expected": expected, "low": low, "high": high if high is not None else len(live)}
+    var = 0
+    for p in live:
+        var += p * (1 - p)
+    sd = math.sqrt(var)
+    return {"expected": expected, "low": max(0, math.floor(expected - Z90 * sd)),
+            "high": min(len(live), math.ceil(expected + Z90 * sd))}
+
+
+def forecast_of(persons, pts, k=FORECAST_K):
+    def total(f):
+        s = 0
+        for x in persons:
+            s += f(x)
+        return s
+    emails = total(lambda x: x["campaigns"])
+    C = total(lambda x: x["clicked"]) / emails if emails else 0
+    R = total(lambda x: x["reported"]) / emails if emails else 0
+    clicks = total(lambda x: x["clicked"])
+    G = total(lambda x: x["gave"]) / clicks if clicks else 0
+    click = abs(pts["Clicked"])
+    click_give = click + abs(pts["Compromised"])
+    chances, downs, ups, strong_in, strong_out = {}, [], [], [], []
+    strong_now = 0
+    for x in persons:
+        click_rate = (x["clicked"] + k * C) / (x["campaigns"] + k)
+        report_rate = (x["reported"] + k * R) / (x["campaigns"] + k)
+        floor = level_floor_of(x["points"])
+        gap = math.inf if floor is None else x["points"] - floor
+        down = click_rate if gap < click else click_rate * G if gap < click_give else 0
+        to_up = to_next_level(x["points"])
+        up = report_rate if to_up is not None and to_up <= pts["Reported"] else 0
+        chances[x["key"]] = (down, up)
+        if down:
+            downs.append(down)
+        if up:
+            ups.append(up)
+        level = level_number(x["points"])
+        if level >= 4:
+            strong_now += 1
+        if level == 3 and up:
+            strong_in.append(up)
+        if level == 4 and down:
+            strong_out.append(down)
+    shift = 0
+    for p in strong_in:
+        shift += p
+    out = 0
+    for p in strong_out:
+        out += p
+    shift = shift - out
+    var = 0
+    for p in strong_in + strong_out:
+        var += p * (1 - p)
+    sd = math.sqrt(var)
+    strong = {"now": strong_now, "expected": max(0, strong_now + shift),
+              "low": max(0, math.floor(strong_now + shift - Z90 * sd)), "high": math.ceil(strong_now + shift + Z90 * sd)}
+    return {"chances": chances, "method": {"k": k, "clickRate": C, "reportRate": R, "gaveShare": G, "emails": emails},
+            "down": {**likely_range(downs), "within": len(downs)}, "up": {**likely_range(ups), "within": len(ups)},
+            "strong": strong}
+
+
+def date_of(started):
+    """bigPicture.js dateOf: an ISO day as UTC ms ('6 Oct' style kept for parity)."""
+    s = str(started)
+    if re.match(r"^\d{4}-\d{2}-\d{2}", s):
+        return int(datetime.fromisoformat(s[:10]).replace(tzinfo=UTC).timestamp() * 1000)
+    months = {"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6, "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10,
+              "Nov": 11, "Dec": 12}
+    parts = s.split(" ")
+    try:
+        day = int(parts[0]) or 1
+    except ValueError:
+        day = 1
+    month = months.get(parts[1], 1) if len(parts) > 1 else 1
+    return int(datetime(2026, month, 1, tzinfo=UTC).timestamp() * 1000) + (day - 1) * DAY_MS
+
+
+def picture_people(board, focus=None):
+    """The board's people as bigPicture() reads them (leaderboardData.fromBoardApi)."""
+    campaigns = board["campaigns"]
+    people = []
+    for p in board["people"]:
+        events = [{"campaign": campaigns[e[0]]["id"], "type": campaigns[e[0]].get("type"), "at": e[1],
+                   "clicked": bool(e[2]), "reported": bool(e[3]), "gave": bool(e[4])}
+                  for e in p["events"] if 0 <= e[0] < len(campaigns)]
+        if focus and not any(e["campaign"] == focus for e in events):
+            continue
+        people.append({"key": str(p["key"]), "name": p.get("name") or "", "email": "", "h": p.get("h"),
+                       "dept": p.get("dept") or "Unassigned", "points": p.get("points") or 0, "events": events})
+    return people
+
+
+def big_picture(campaigns, people, focus=None, days=30, pts=None, now=None):
+    pts = pts or {"Reported": 80, "Clicked": -30, "Compromised": -50}
+    followed = next((c for c in campaigns if c["id"] == focus), None) if focus else None
+    end = now if now is not None else max(date_of(c.get("started")) for c in campaigns)
+    window = [followed] if followed else [c for c in campaigns if end - date_of(c.get("started")) <= days * DAY_MS]
+    records = [{e["campaign"]: e for e in p["events"]} for p in people]
+    seen = [{"delta": 0, "took": 0, "reported": 0, "clicked": 0, "gave": 0, "events": []} for _ in people]
+    earned = lost = 0
+    for c in window:
+        for i, _p in enumerate(people):
+            e = records[i].get(c["id"])
+            if e is None:
+                continue
+            d, did = 0, None
+            click, rep = (1 if e["clicked"] else 0), (1 if e["reported"] else 0)
+            s = seen[i]
+            if e["reported"]:
+                d += pts["Reported"]
+                s["reported"] += 1
+                did = "reported"
+            if e["clicked"]:
+                d += pts["Clicked"]
+                s["clicked"] += 1
+                did = "clicked"
+            if e["gave"]:
+                d += pts["Compromised"]
+                s["gave"] += 1
+                did = "gave"
+            if rep:
+                earned += pts["Reported"]
+            lost -= (pts["Clicked"] if click else 0) + (pts["Compromised"] if e["gave"] else 0)
+            s["delta"] += d
+            s["took"] += 1
+            s["events"].append({"type": c.get("type"), "click": click, "rep": rep, "did": did})
+
+    moved = {"climbed": 0, "slipped": 0, "belowZero": 0, "backAbove": 0}
+    groups = {g["id"]: {"people": 0, "climbed": 0, "slipped": 0, "click": 0, "rep": 0, "n": 0} for g in PICTURE_GROUPS}
+    lure_cells, teams = {}, {}
+    for i, p in enumerate(people):
+        s = seen[i]
+        if not s["took"]:
+            continue
+        before = p["points"] - s["delta"]
+        lb, ln = level_number(before), level_number(p["points"])
+        g = groups[group_of(lb)]
+        g["people"] += 1
+        if ln > lb:
+            moved["climbed"] += 1
+            g["climbed"] += 1
+        if ln < lb:
+            moved["slipped"] += 1
+            g["slipped"] += 1
+        if before >= 0 and p["points"] < 0:
+            moved["belowZero"] += 1
+        if before < 0 and p["points"] >= 0:
+            moved["backAbove"] += 1
+        t = teams.setdefault(p["dept"] or "Unassigned", {"net": 0, "people": 0, "click": 0, "n": 0})
+        t["net"] += s["delta"]
+        t["people"] += 1
+        for e in s["events"]:
+            g["click"] += e["click"]
+            g["rep"] += e["rep"]
+            g["n"] += 1
+            cell = lure_cells.setdefault(e["type"], {}).setdefault(group_of(lb), {"click": 0, "n": 0})
+            cell["click"] += e["click"]
+            cell["n"] += 1
+            t["click"] += e["click"]
+            t["n"] += 1
+
+    lures = []
+    for kind, cells in lure_cells.items():
+        tot_click = tot_n = 0
+        for x in cells.values():
+            tot_click += x["click"]
+            tot_n += x["n"]
+        lures.append({"type": kind, "click": ratio(tot_click, tot_n),
+                      "cells": {g["id"]: ratio(cells[g["id"]]["click"], cells[g["id"]]["n"]) if g["id"] in cells else None
+                                for g in PICTURE_GROUPS}})
+    lures.sort(key=lambda x: (-(x["click"] or 0), x["type"].lower(), x["type"]))
+    team_list = sorted(({"name": k, "net": t["net"], "people": t["people"], "click": ratio(t["click"], t["n"])}
+                        for k, t in teams.items()), key=lambda t: (-t["net"], t["name"].lower(), t["name"]))
+
+    click_cost = abs(pts["Clicked"])
+    order = sorted(range(len(people)), key=lambda i: (-people[i]["points"], str(people[i]["name"] or people[i]["key"]).lower(),
+                                                      str(people[i]["name"] or people[i]["key"])))
+    rank_of = {i: k + 1 for k, i in enumerate(order)}
+    persons = []
+    for i, p in enumerate(people):
+        s = seen[i]
+        before = p["points"] - s["delta"]
+        lb, ln = level_number(before), level_number(p["points"])
+        gap = to_next_level(p["points"]) if ln >= 1 else None
+        clicked_types = sorted({e["type"] for e in s["events"] if e["did"] in ("clicked", "gave")})
+        persons.append({
+            "key": p["key"], "name": p["name"], "email": "", "h": p.get("h"), "dept": p["dept"] or "Unassigned",
+            "rank": rank_of[i], "points": p["points"], "change": s["delta"],
+            "levelId": (point_level(p["points"]) or {}).get("id"), "startLevelId": (point_level(before) or {}).get("id"),
+            "group": group_of(lb), "groupNow": group_of(ln),
+            "campaigns": s["took"], "reported": s["reported"], "clicked": s["clicked"], "gave": s["gave"],
+            "clickedTypes": clicked_types,
+            "moved": None if not s["took"] else "up" if ln > lb else "down" if ln < lb else None,
+            "belowZero": p["points"] < 0,
+            "fellBelowZero": s["took"] > 0 and before >= 0 and p["points"] < 0,
+            "backAbove": s["took"] > 0 and before < 0 and p["points"] >= 0,
+            "nearUp": gap is not None and gap <= pts["Reported"],
+            "nearSlip": ln >= 2 and p["points"] - grade_one_floor(ln) < click_cost,
+            "nearZero": 0 <= p["points"] < click_cost,
+        })
+    persons.sort(key=lambda x: x["rank"])
+    persons.reverse()  # bottom of the board first
+
+    edge = {k: sum(1 for x in persons if x[k]) for k in ("nearUp", "nearSlip", "nearZero")}
+    fc = forecast_of(persons, pts)
+    for x in persons:
+        x["pDrop"], x["pUp"] = fc["chances"][x["key"]]
+    standing = [{"id": g["id"], "label": g["label"], "brief": g["brief"],
+                 "now": sum(1 for x in persons if x["groupNow"] == g["id"]),
+                 "before": sum(1 for x in persons if x["group"] == g["id"])} for g in PICTURE_GROUPS]
+
+    counts = ("climbed", "slipped", "belowZero", "fellBelowZero", "nearUp", "nearSlip", "nearZero")
+    by_dept = {}
+    for x in persons:
+        d = by_dept.setdefault(x["dept"], {"name": x["dept"], "people": 0, "tookPart": 0, "points": 0, "net": 0,
+                                           "reported": 0, "clicked": 0, "gave": 0, "emails": 0, **dict.fromkeys(counts, 0)})
+        d["people"] += 1
+        d["points"] += x["points"]
+        d["net"] += x["change"]
+        if x["campaigns"]:
+            d["tookPart"] += 1
+        d["emails"] += x["campaigns"]
+        d["reported"] += x["reported"]
+        d["clicked"] += x["clicked"]
+        d["gave"] += x["gave"]
+        if x["moved"] == "up":
+            d["climbed"] += 1
+        if x["moved"] == "down":
+            d["slipped"] += 1
+        for k in counts[2:]:
+            if x[k]:
+                d[k] += 1
+    departments = []
+    for d in by_dept.values():
+        points = d.pop("points")
+        departments.append({**d, "avgPoints": js_round(points / d["people"]), "perPerson": js_round(d["net"] / d["people"]),
+                            "belowZeroShare": d["belowZero"] / d["people"],
+                            "slippedShare": d["slipped"] / d["tookPart"] if d["tookPart"] else 0,
+                            "reportRate": ratio(d["reported"], d["emails"]), "clickRate": ratio(d["clicked"], d["emails"])})
+    departments.sort(key=lambda d: (d["perPerson"], d["name"].lower(), d["name"]))
+
+    # the trend's ledger, as sums (points are whole numbers, so the order of adding never matters)
+    since_history = end - HISTORY_DAYS * DAY_MS
+    ledger = []
+    for p in people:
+        for e in p["events"]:
+            if since_history <= e["at"] <= end:
+                got = pts["Reported"] if e["reported"] else 0
+                gone = -((pts["Clicked"] if e["clicked"] else 0) + (pts["Compromised"] if e["gave"] else 0))
+                if got or gone:
+                    ledger.append((e["at"], got - gone, got, gone))
+    took = sum(1 for s in seen if s["took"])
+    r = {
+        "basis": {"campaigns": len(window), "people": took, "population": len(people), "days": None if followed else days},
+        "standing": standing,
+        "moved": moved,
+        "groups": [{"id": g["id"], "label": g["label"], "short": g["short"], "people": groups[g["id"]]["people"],
+                    "climbed": groups[g["id"]]["climbed"], "slipped": groups[g["id"]]["slipped"],
+                    "click": ratio(groups[g["id"]]["click"], groups[g["id"]]["n"]),
+                    "report": ratio(groups[g["id"]]["rep"], groups[g["id"]]["n"])} for g in PICTURE_GROUPS],
+        "lures": lures,
+        "teams": team_list,
+        "edge": edge,
+        "forecast": {"method": fc["method"], "down": fc["down"], "up": fc["up"], "strong": fc["strong"]},
+        "points": {"earned": earned, "lost": lost},
+        "people": persons,
+        "departments": departments,
+        "history": {"total": sum(p["points"] for p in people), "n": len(people), "end": end},
+    }
+    r["progress"] = picture_progress(r, ledger, campaign=bool(followed))
+    return r
+
+
+def picture_progress(r, ledger, campaign=False):
+    """bigPictureTrend.js progress(): the per-person change the Pulse leads with."""
+    h = r["history"]
+    n = max(1, h["n"])
+    to = h["total"] / n
+    word = lambda change: "improving" if change >= STEADY else "slipping" if change <= -STEADY else "steady"  # noqa: E731
+    if campaign:
+        total_change = 0
+        for x in r["people"]:
+            total_change += x["change"]
+        change = total_change / max(1, len(r["people"]))
+        return {"word": word(change), "change": change, "from": to - change, "to": to,
+                "earned": r["points"]["earned"] / n, "lost": r["points"]["lost"] / n}
+    days = r["basis"]["days"] or HISTORY_DAYS
+    end = h["end"]
+    people = max(1, h["n"])
+    def after(t):
+        s = 0
+        for at, pts_, _, _ in ledger:
+            if at > t:
+                s += pts_
+        return s
+    start = end - days * DAY_MS
+    first_avg = (h["total"] - after(start)) / people
+    last_avg = (h["total"] - after(end)) / people
+    change = last_avg - first_avg
+    since = end - days * DAY_MS
+    earned = sum(got for at, _, got, _ in ledger if at > since)
+    lost = sum(gone for at, _, _, gone in ledger if at > since)
+    return {"word": word(change), "change": change, "from": first_avg, "to": last_avg, "earned": earned / n, "lost": lost / n}
+
+
+# the story (bigPictureFindings.js), word for word
+
+def js_num_text(x):
+    """A number as JavaScript's String(x) writes it (3.8, 4)."""
+    return str(int(x)) if float(x).is_integer() else repr(float(x))
+
+
+def fmt_num(n):
+    v = js_round(n)
+    return f"{'-' if v < 0 else ''}{abs(v):,}"
+
+
+def fmt_signed(n):
+    return f"{'+' if n > 0 else '−' if n < 0 else ''}{fmt_num(abs(n))}"
+
+
+def fmt_pc(v):
+    return f"{js_round((v or 0) * 100)}%"
+
+
+def fmt_share(n, of):
+    if not of or not n:
+        return "0%"
+    v = (n / of) * 100
+    if v < 1:
+        return "<1%"
+    if v < 10:
+        return f"{js_num_text(js_round(v * 10) / 10)}%"
+    return f"{js_round(v)}%"
+
+
+def fmt_count(n):
+    if n < 10000:
+        return fmt_num(n)
+    k = n / 1000
+    return f"{js_num_text(js_round(k * 10) / 10) if k < 100 else js_round(k)}k"
+
+
+def fmt_people(n):
+    return f"{fmt_count(n)} {'person' if n == 1 else 'people'}"
+
+
+def dept_tally(lst):
+    by = {}
+    for x in lst:
+        by[x["dept"]] = by.get(x["dept"], 0) + 1
+    return sorted(by.items(), key=lambda e: (-e[1], e[0].lower(), e[0]))
+
+
+def where_they(lst, shown=2):
+    top = dept_tally(lst)
+    if not top:
+        return ""
+    if len(top) == 1:
+        return f"all in {top[0][0]}"
+    parts = [f"{fmt_count(n)} in {d}" for d, n in top[:shown]]
+    rest = len(top) - shown
+    return f"{', '.join(parts)} and {rest} more department{'' if rest == 1 else 's'}" if rest > 0 else " and ".join(parts)
+
+
+def most_in(lst):
+    top = dept_tally(lst)
+    return top[0][0] if top else ""
+
+
+def lure_name(kind):
+    s = f"{kind.lower()}s" if re.search(r" lure$", kind, re.I) else f"{kind.lower()} campaigns"
+    return re.sub(r"^(it|hr) ", lambda m: m.group(0).upper(), s)
+
+
+PICTURE_FILTERS = {
+    "all": lambda x: True,
+    "belowZero": lambda x: x["belowZero"],
+    "fellBelowZero": lambda x: x["fellBelowZero"],
+    "slipped": lambda x: x["moved"] == "down",
+    "oneClick": lambda x: x["nearSlip"] or x["nearZero"],
+    "nearZero": lambda x: x["nearZero"],
+    "nearSlip": lambda x: x["nearSlip"],
+    "gave": lambda x: x["gave"] > 0,
+    "clicked": lambda x: x["clicked"] > 0,
+    "neverReported": lambda x: x["campaigns"] > 0 and x["reported"] == 0,
+    "nearUp": lambda x: x["nearUp"],
+    "mayDrop": lambda x: x["pDrop"] > 0,
+    "mayClimb": lambda x: x["pUp"] > 0,
+    "reachedStrong": lambda x: x["groupNow"] in ("strong", "top") and x["group"] not in ("strong", "top"),
+    "climbed": lambda x: x["moved"] == "up",
+    "backAbove": lambda x: x["backAbove"],
+}
+GROUP_PEOPLE = {"top": "Security Defenders or Cyber Guardians", "strong": "Phish Catchers or Security Champions",
+                "learning": "Aware Users or Safe Handlers", "low": "New Joiners or below zero"}
+
+
+def _about(fid, tone, weight, lst, of, headline, extra=""):
+    n = len(lst)
+    tail = f" · most in {most_in(lst)}" if n and most_in(lst) and n > 1 else f" · in {lst[0]['dept']}" if n == 1 else ""
+    return {"id": fid, "tone": tone, "weight": weight, "count": n, "value": fmt_share(n, of), "headline": headline,
+            "sub": f"{fmt_people(n)}{tail}", "detail": f"{fmt_people(n)} · {where_they(lst)}{extra}", "link": {"show": fid}}
+
+
+def _top3(lst):
+    keep = sorted((f for f in lst if f), key=lambda f: -f["weight"])[:3]
+    return [{"id": f["id"], "tone": f["tone"], "value": f["value"], "unit": f.get("unit") or "", "headline": f["headline"],
+             "sub": f["sub"], "detail": f["detail"], "count": f.get("count"), "link": f.get("link")} for f in keep]
+
+
+def picture_story(r, campaign=False):
+    P = r["people"]
+    everyone = len(P)
+    took = sum(1 for x in P if x["campaigns"] > 0)
+    biggest = max([d["people"] for d in r["departments"]] + [1]) if r["departments"] else 1
+    teams = [d for d in r["departments"] if d["people"] >= min(MIN_TEAM, biggest)]
+    wrong, right, nxt = [], [], []
+    f = PICTURE_FILTERS
+    when = "in this campaign" if campaign else f"in the last {r['basis']['days']} days"
+
+    below = [x for x in P if f["belowZero"](x)]
+    if below:
+        fell = sum(1 for x in P if f["fellBelowZero"](x))
+        wrong.append(_about("belowZero", "bad", 100, below, everyone, "are below zero",
+                            f" · {fmt_count(fell)} fell there {when}" if fell else ""))
+    gave = [x for x in P if f["gave"](x)]
+    if gave:
+        wrong.append(_about("gave", "bad", 95, gave, took, "gave their details away"))
+    worst = teams[0] if teams else None
+    if worst and worst["perPerson"] < 0:
+        wrong.append({"id": "worstTeam", "tone": "bad", "weight": 90, "value": fmt_signed(worst["perPerson"]), "unit": "pts each",
+                      "headline": f"{worst['name']} lost the most ground",
+                      "sub": f"{fmt_people(worst['people'])} · {fmt_pc(worst['reportRate'])} of emails reported",
+                      "detail": f"{fmt_signed(worst['net'])} points across {fmt_people(worst['people'])} · {fmt_pc(worst['clickRate'])} of emails clicked, {fmt_pc(worst['reportRate'])} reported",
+                      "link": {"dept": worst["name"]}})
+    slipped = [x for x in P if f["slipped"](x)]
+    if slipped:
+        by = {}
+        for x in slipped:
+            by[x["group"]] = by.get(x["group"], 0) + 1
+        g = sorted(by.items(), key=lambda e: -e[1])[0][0]
+        wrong.append(_about("slipped", "bad", 70, slipped, took, "slipped a level", f" · most were {GROUP_PEOPLE[g]}"))
+    silent = [x for x in P if f["neverReported"](x)]
+    if silent:
+        wrong.append({**_about("neverReported", "bad", 60, silent, took, "never reported an email"), "link": {"show": "neverReported"}})
+    strongs = sorted((lu for lu in r["lures"] if lu["cells"]["strong"] is not None), key=lambda lu: -lu["cells"]["strong"])
+    sticky = strongs[0] if strongs else None
+    if sticky and sticky["cells"]["strong"] > 0:
+        wrong.append({"id": "lure", "tone": "bad", "weight": 50, "value": fmt_pc(sticky["cells"]["strong"]),
+                      "headline": f"of Phish Catchers clicked {lure_name(sticky['type'])}",
+                      "sub": "This campaign’s type" if campaign else "More than any other campaign type",
+                      "detail": f"{fmt_pc(sticky['cells']['low'])} of New Joiners and below did", "link": None})
+
+    best = teams[-1] if teams else None
+    if best and best["perPerson"] > 0:
+        right.append({"id": "bestTeam", "tone": "good", "weight": 90, "value": fmt_signed(best["perPerson"]), "unit": "pts each",
+                      "headline": f"{best['name']} gained the most ground",
+                      "sub": f"{fmt_people(best['people'])} · {fmt_pc(best['reportRate'])} of emails reported",
+                      "detail": f"{fmt_signed(best['net'])} points across {fmt_people(best['people'])} · {fmt_count(best['climbed'])} climbed a level",
+                      "link": {"dept": best["name"]}})
+    reached = [x for x in P if f["reachedStrong"](x)]
+    if reached:
+        right.append(_about("reachedStrong", "good", 80, reached, everyone, "reached Phish Catcher or above"))
+    rep_teams = sorted((d for d in teams if d["reportRate"] is not None and d["tookPart"] >= 2), key=lambda d: -d["reportRate"])
+    reporters = rep_teams[0] if rep_teams else None
+    if reporters and reporters["reportRate"] > 0:
+        right.append({"id": "bestReporters", "tone": "good", "weight": 70, "value": fmt_pc(reporters["reportRate"]),
+                      "headline": f"of {reporters['name']}’s emails were reported", "sub": "The highest of any team",
+                      "detail": f"The highest report rate of any team · {fmt_people(reporters['tookPart'])} took part",
+                      "link": {"dept": reporters["name"]}})
+    back = [x for x in P if f["backAbove"](x)]
+    if back:
+        right.append(_about("backAbove", "good", 60, back, everyone, "came back above zero"))
+    climbed = [x for x in P if f["climbed"](x)]
+    if climbed:
+        right.append(_about("climbed", "good", 50, climbed, took, "climbed a level"))
+
+    fc = r["forecast"]
+    one = lambda n: fmt_num(n) if n >= 100 else js_num_text(js_round(n * 10) / 10)  # noqa: E731
+
+    def rng(x):
+        return f"{fmt_num(x['low'])}–{fmt_num(x['high'])}" if fmt_count(x["low"]) == fmt_count(x["high"]) and x["low"] != x["high"] \
+            else f"{fmt_count(x['low'])}–{fmt_count(x['high'])}"
+
+    def share_range(lo, hi, of):
+        if fmt_share(lo, of) != fmt_share(hi, of) or lo == hi:
+            return f"{fmt_share(lo, of)}–{fmt_share(hi, of)}"
+        fine = lambda n: f"{js_round((n / of) * 1000) / 10:.1f}%"  # noqa: E731
+        return f"{fine(lo)}–{fine(hi)}"
+    if fc["down"]["within"]:
+        d = fc["down"]
+        nxt.append({"id": "mayDrop", "tone": "watch", "weight": 90, "count": d["within"], "value": fmt_share(d["expected"], everyone),
+                    "headline": "could drop a level after one more email", "sub": f"About {fmt_count(js_round(d['expected']))} people, likely {rng(d)}",
+                    "detail": f"Expected {one(d['expected'])} of the {fmt_people(d['within'])} within reach of a click, from each one’s own click rate · likely {rng(d)} (9 times in 10)",
+                    "link": {"show": "mayDrop"}})
+    if fc["up"]["within"]:
+        u = fc["up"]
+        nxt.append({"id": "mayClimb", "tone": "good", "weight": 80, "count": u["within"], "value": fmt_share(u["expected"], everyone),
+                    "headline": "could move up a level after one more email", "sub": f"About {fmt_count(js_round(u['expected']))} people, likely {rng(u)}",
+                    "detail": f"Expected {one(u['expected'])} of the {fmt_people(u['within'])} within one report, from each one’s own report rate · likely {rng(u)} (9 times in 10)",
+                    "link": {"show": "mayClimb"}})
+    if everyone:
+        st = fc["strong"]
+        nxt.append({"id": "strongNext", "tone": "good" if st["expected"] >= st["now"] else "watch", "weight": 70,
+                    "value": fmt_share(st["expected"], everyone), "headline": "could be Phish Catcher or above after one more email",
+                    "sub": f"{fmt_share(st['now'], everyone)} today · likely {share_range(st['low'], st['high'], everyone)}",
+                    "detail": f"{fmt_people(st['now'])} today; expected {one(st['expected'])} after one more email · likely {rng(st)} (9 times in 10)",
+                    "link": None})
+    return {"wrong": _top3(wrong), "right": _top3(right), "next": _top3(nxt)}
+
+
+def finding_people(r, f):
+    """breakdown()'s people for a finding, in its order (the most likely first for a forecast)."""
+    link = f.get("link") or {}
+    if link.get("dept"):
+        return r["people"]
+    test = PICTURE_FILTERS.get(link.get("show")) if link.get("show") else None
+    lst = [x for x in r["people"] if test(x)] if test else []
+    if link.get("show") == "mayDrop":
+        lst.sort(key=lambda x: (-x["pDrop"], x["points"]))
+    if link.get("show") == "mayClimb":
+        lst.sort(key=lambda x: (-x["pUp"], -x["points"]))
+    return lst
+
+
+def picture_breakdown(r, f):
+    """breakdown() without the people: how a finding splits by department, and how many it holds."""
+    size = {d["name"]: d["people"] for d in r["departments"]}
+    rec = {d["name"]: {"reported": d["reported"], "clicked": d["clicked"], "emails": d["emails"]} for d in r["departments"]}
+    blank = {"reported": 0, "clicked": 0, "emails": 0}
+    link = f.get("link") or {}
+    people = finding_people(r, f)
+    if link.get("dept"):
+        kind = "rate" if f["id"] == "bestReporters" else "points"
+        value = (lambda d: d["reportRate"] or 0) if kind == "rate" else (lambda d: d["perPerson"])
+        sign = 1 if f["id"] == "worstTeam" else -1
+        departments = sorted(({"name": d["name"], "value": value(d), "size": d["people"], "mark": d["name"] == link["dept"],
+                               **rec.get(d["name"], blank)} for d in r["departments"]),
+                             key=lambda d: (sign * d["value"], d["name"].lower(), d["name"]))
+        return {"kind": kind, "count": len(people), "departments": departments}
+    by = {}
+    for x in people:
+        by[x["dept"]] = by.get(x["dept"], 0) + 1
+    departments = sorted(({"name": n, "value": v, "size": size.get(n) or v, "share": v / (size.get(n) or v), "mark": False,
+                           **rec.get(n, blank)} for n, v in by.items()),
+                         key=lambda d: (-d["value"], -d["share"], d["name"].lower(), d["name"]))
+    return {"kind": "count", "count": len(people), "departments": departments}
+
+
+def people_shown(r, view):
+    """bigPictureViews.peopleShown: the People list's filter, department, level, campaign type, search and sort."""
+    test = PICTURE_FILTERS.get(view.get("show")) or PICTURE_FILTERS["all"]
+    lst = [x for x in r["people"] if test(x)]
+    dept, level, lure = view.get("dept"), view.get("level"), view.get("lure")
+    if dept and dept != "all":
+        lst = [x for x in lst if x["dept"] == dept]
+    if lure:
+        lst = [x for x in lst if lure in (x["clickedTypes"] or [])]
+    if level and level != "all":
+        lst = [x for x in lst if x["groupNow"] == level]
+    q = str(view.get("q") or "").strip().lower()
+    if q:
+        lst = [x for x in lst if q in x["name"].lower() or q in (x["email"] or "").lower()]
+    sort = view.get("sort") or {"key": "points", "dir": "asc"}
+    key, asc = sort.get("key") or "points", sort.get("dir") != "desc"
+    board_tie = (lambda x: -x["rank"]) if key == "points" and asc else (lambda x: x["rank"])
+    if key not in ("rank", "points", "change", "campaigns", "reported", "clicked", "gave", "pDrop", "pUp"):
+        key = "points"
+    return sorted(lst, key=lambda x: ((x.get(key) or 0) if asc else -(x.get(key) or 0), board_tie(x)))
+
+
+def finding_view(r, f, dept=None, q=""):
+    """bigPictureViews.findingPeople on a finding's people."""
+    lst = finding_people(r, f)
+    if dept:
+        lst = [x for x in lst if x["dept"] == dept]
+    s = str(q or "").strip().lower()
+    if s:
+        lst = [x for x in lst if s in x["name"].lower() or s in (x["email"] or "").lower()]
+    return lst
+
+
+PICTURE_PERSON_FIELDS = ("key", "name", "email", "dept", "rank", "points", "change", "levelId", "startLevelId", "group",
+                         "groupNow", "campaigns", "reported", "clicked", "gave", "clickedTypes", "moved", "belowZero",
+                         "fellBelowZero", "backAbove", "nearUp", "nearSlip", "nearZero", "pDrop", "pUp")
+
+
+def picture_summary(r, campaign=False):
+    """The picture as GET /insights/picture sends it: everything but the people,
+    with the story, each finding's departments, and how many people there are."""
+    story = picture_story(r, campaign=campaign)
+    found = story["wrong"] + story["right"] + story["next"]
+    return {**{k: v for k, v in r.items() if k not in ("people", "history")},
+            "peopleCount": len(r["people"]), "story": story,
+            "breakdowns": {f["id"]: picture_breakdown(r, f) for f in found}}
+
+
+PEOPLE_ROLES = frozenset({"Admin"})  # the Big Picture's People list (frontend 'leaderboard-people')
+_pictures = {}  # (board version, campaign, days, points) -> the picture
+
+
+def picture_for(board, campaign="", days=30, points=DEFAULT_POINTS):
+    """The Big Picture for the organisation (`campaign` blank) or one
+    campaign, kept per board version while this container is warm."""
+    key = (id(board), board["asOf"], campaign, days, points)
+    if key not in _pictures:
+        if len(_pictures) >= 8:
+            _pictures.pop(next(iter(_pictures)))
+        pts = dict(zip(("Reported", "Clicked", "Compromised"), points, strict=True))
+        focus = campaign if any(c["id"] == campaign for c in board["campaigns"]) else None
+        people = picture_people(board, focus)
+        r = big_picture(board["campaigns"], people, focus=focus, days=days, pts=pts, now=board["asOf"])
+        _pictures[key] = (r, picture_summary(r, campaign=bool(focus)), focus)
+    return _pictures[key]
+
+
+def picture_query(qs):
+    """(campaign, days, points) from a request, or None when malformed."""
+    points = board_points(qs.get("pts")) if qs.get("pts") else DEFAULT_POINTS
+    try:
+        days = int(qs.get("days") or 30)
+    except ValueError:
+        return None
+    if points is None or not 1 <= days <= 365:
+        return None
+    return qs.get("campaign") or "", days, points
+
+
+def picture_page(rows, page, size):
+    size = max(1, min(int(size), PICTURE_PAGE_MAX))
+    pages = max(1, -(-len(rows) // size))
+    page = max(0, min(int(page), pages - 1))
+    return {"total": len(rows), "page": page, "pages": pages, "size": size,
+            "rows": [{k: x[k] for k in PICTURE_PERSON_FIELDS} for x in rows[page * size:(page + 1) * size]]}
+
+
 # --- the summaries: a slim copy of each phishing recipient row -------------------
 
 def summary_key(campaign_id, recipient_id):
@@ -1254,6 +1993,34 @@ def handle(event, context):
             view = campaigns_view(board_snapshot(context), qs.get("campaign") or "", viewer=qs.get("viewer") or "",
                                   points=points, viewer_dept=qs.get("dept") or "", page=page, size=size)
             return respond(200, {"data": view})
+        if route == "GET /insights/picture":
+            if qs.get("role") not in BOARD_ROLES:
+                return err(403, "The campaign boards and the Big Picture are not for this role.")
+            query = picture_query(qs)
+            if query is None:
+                return err(400, "days must be 1 to 365 and pts three whole numbers.")
+            board = board_snapshot(context)
+            _, summary, focus = picture_for(board, *query)
+            return respond(200, {"data": {**summary, "campaign": focus, "campaigns": board["campaigns"], "asOf": board["asOf"]}})
+        if route == "GET /insights/picture/people":
+            if qs.get("role") not in PEOPLE_ROLES:
+                return err(403, "The Big Picture's people are for admins.")
+            query = picture_query(qs)
+            try:
+                view = json.loads(qs.get("view") or "{}")
+                page, size = int(qs.get("page") or 0), int(qs.get("size") or 8)
+            except ValueError:
+                query = None
+            if query is None or not isinstance(view, dict):
+                return err(400, "view must be JSON, days 1 to 365, pts three whole numbers, page and size numbers.")
+            r, summary, _ = picture_for(board_snapshot(context), *query)
+            if qs.get("finding"):
+                found = summary["story"]["wrong"] + summary["story"]["right"] + summary["story"]["next"]
+                f = next((x for x in found if x["id"] == qs["finding"]), None)
+                rows = finding_view(r, f, view.get("dept"), view.get("q")) if f else []
+            else:
+                rows = people_shown(r, view)
+            return respond(200, {"data": picture_page(rows, page, size)})
         if route == "GET /insights/board":
             if qs.get("role") not in BOARD_ROLES:
                 return err(403, "The campaign boards and the Big Picture are not for this role.")

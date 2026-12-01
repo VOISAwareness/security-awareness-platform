@@ -23,8 +23,8 @@ import ReportsChart from '../../assets/LeaderboardAssets/ReportsChart.png';
 import { BigPictureSheet, BigPictureTeaser } from './BigPicture';
 import { CampaignList } from './CampaignList';
 import { PointsPlate } from './PointsPlate';
-import { ongoing, pictureItems as itemsOf, rulePoints, useBoardData, useCampaignsView } from '../../services/leaderboardData';
-import { bigPicture } from '../../services/bigPicture';
+import { ongoing, rulePoints, useCampaignsView } from '../../services/leaderboardData';
+import { usePicture } from '../../services/bigPictureData';
 
 // =============================================================================
 // VOIS Shield — Leaderboard (design prototype)
@@ -33,8 +33,9 @@ import { bigPicture } from '../../services/bigPicture';
 // /leaderboard). The campaign boards come from GET /insights/campaigns
 // (services/leaderboardData.js useCampaignsView): each campaign's recipients
 // ranked on the server by the points it gave them, by the gamification
-// rules, the podium and one page at a time. The Big Picture reads GET
-// /insights/board, only while it is open. Shown by name.
+// rules, the podium and one page at a time. The Big Picture (and its teaser
+// on the Global view) reads GET /insights/picture: worked out on the server,
+// without the people, whose lists read a page at a time. Shown by name.
 //
 // Everyone's level badge leads their row, in the place of an avatar (like a
 // game's ranking: rank, this week's move, badge, the person, their points),
@@ -746,8 +747,13 @@ const Leaderboard = () => {
   const [stage, setStage] = useState('people'); // podium shows 'people' or 'depts'
   const [rowsPerPage, setRowsPerPage] = useState(7);
   const boardShown = view !== 'reports';
-  // every sent campaign and what everyone did with it, for The Big Picture only
-  const { board: sent } = useBoardData(user?.role, mine.email, canReports && view === 'reports');
+  // The Big Picture, worked out on the server: the organisation's (also the
+  // teaser on the Global view), and a campaign's while one is picked
+  const pts = rulePoints(rules.points);
+  const orgSource = { role: user?.role, campaign: '', days: pictureDays, pts };
+  const campaignSource = { role: user?.role, campaign: pictureOf === 'org' ? '' : pictureOf, days: 30, pts }; // a campaign has no period
+  const orgPicture = usePicture(orgSource, canReports && view !== 'campaign').r;
+  const campaignState = usePicture(campaignSource, canReports && view === 'reports' && pictureOf !== 'org');
   // My Campaigns: the campaigns, and the chosen one's board, a page at a time
   // (the page follows the people list; the departments come whole)
   const camp = useCampaignsView(user?.role, mine.email, {
@@ -776,23 +782,15 @@ const Leaderboard = () => {
   // the campaigns still open, or (when none is) the latest ones
   const open = useMemo(() => (camp ? ongoing(camp) : []), [camp]);
   const railCampaigns = useMemo(() => (open.length ? open : (camp?.campaigns || []).slice(0, 12)).map((c) => ({ ...c, startedText: dayText(c.started) })), [open, camp]);
-  const allCampaigns = useMemo(() => (sent?.campaigns || camp?.campaigns || []).map((c) => ({ ...c, startedText: dayText(c.started) })), [sent, camp]);
+  const allCampaigns = useMemo(() => (orgPicture?.campaigns || camp?.campaigns || []).map((c) => ({ ...c, startedText: dayText(c.started) })), [orgPicture, camp]);
   const campaign = useMemo(() => railCampaigns.find((c) => c.id === campaignId) || railCampaigns[0] || null, [railCampaigns, campaignId]);
 
   // The Big Picture: every campaign's results, read over everyone for the
   // organisation, or over a campaign's own recipients, from what each person
   // did with each email.
-  const pictureItems = useMemo(() => (canReports && sent ? itemsOf(sent) : []), [canReports, sent]);
-  const orgPicture = useMemo(() => {
-    if (!canReports || !sent) return null;
-    return bigPicture(pictureItems, sent.people, { days: pictureDays, rules: rules.points, now: sent.asOf });
-  }, [canReports, sent, pictureItems, rules.points, pictureDays]);
   const pictureCampaign = allCampaigns.find((c) => c.id === pictureOf) || null;
-  const campaignPicture = useMemo(() => {
-    if (!pictureCampaign || view !== 'reports' || !sent) return null;
-    const people = sent.people.filter((p) => p.events.some((e) => e.campaign === pictureCampaign.id));
-    return bigPicture(pictureItems, people, { focus: pictureCampaign.id, rules: rules.points, now: sent.asOf });
-  }, [pictureCampaign, view, sent, pictureItems, rules.points]);
+  // the picked campaign's own picture, once it has come (not the last one's)
+  const campaignPicture = pictureCampaign && campaignState.r?.campaign === pictureCampaign.id ? campaignState.r : null;
 
   const scope = useMemo(() => {
     if (view === 'global') {
@@ -1041,6 +1039,7 @@ const Leaderboard = () => {
           {view === 'reports' && orgPicture && (
             <BigPictureSheet
               r={(pictureCampaign && campaignPicture) || orgPicture}
+              source={pictureCampaign && campaignPicture ? campaignSource : orgSource}
               campaign={pictureCampaign && campaignPicture ? pictureCampaign : null}
               isDark={isDark}
               canSeePeople={canSeePeople}

@@ -276,6 +276,16 @@ export const api = {
     campaigns: (role, viewer, { campaign = '', page = 0, size = 7, pts = [], dept = '' } = {}) => request(
       `/insights/campaigns?role=${encodeURIComponent(role || '')}&viewer=${encodeURIComponent(viewer || '')}&campaign=${encodeURIComponent(campaign || '')}&page=${page}&size=${size}&pts=${pts.join(',')}&dept=${encodeURIComponent(dept || '')}`,
     ),
+    // The Big Picture worked out on the server (no people in it), for the
+    // organisation over `days` or one `campaign`, by the live rules `pts`.
+    picture: (role, { campaign = '', days = 30, pts = [] } = {}) => request(
+      `/insights/picture?role=${encodeURIComponent(role || '')}&campaign=${encodeURIComponent(campaign || '')}&days=${days}&pts=${pts.join(',')}`,
+    ),
+    // One page of the Big Picture's people (admins): the People list's
+    // `view` ({ show, dept, level, lure, q, sort }), or a `finding`'s people.
+    picturePeople: (role, { campaign = '', days = 30, pts = [], view = {}, finding = '', page = 0, size = 8 } = {}) => request(
+      `/insights/picture/people?role=${encodeURIComponent(role || '')}&campaign=${encodeURIComponent(campaign || '')}&days=${days}&pts=${pts.join(',')}&view=${encodeURIComponent(JSON.stringify(view))}&finding=${encodeURIComponent(finding || '')}&page=${page}&size=${size}`,
+    ),
     // One page of the people behind a figure: `f` the list's filters
     // (services/insightsPeople.js peopleFor's), `q` a name or department.
     people: (role, { f = {}, q = '', page = 0, size = 8 } = {}) => request(

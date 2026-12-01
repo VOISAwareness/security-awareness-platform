@@ -7,7 +7,8 @@ import Toast from '../../GlobalComponents/Toast';
 import { LEVEL_BY_ID, rankName } from '../../services/levels';
 import { GROUPS, PEOPLE_FILTERS } from '../../services/bigPicture';
 import { count, share } from '../../services/bigPictureFindings';
-import { departmentsShown, peopleShown, standsOut } from '../../services/bigPictureViews';
+import { departmentsShown, standsOut } from '../../services/bigPictureViews';
+import { allPicturePeople, usePicturePeople } from '../../services/bigPictureData';
 import { PointsPlate } from './PointsPlate';
 import { useFitRows } from './useFitRows';
 
@@ -204,26 +205,51 @@ export function PersonRow({ x, ink, cols, rowH = 44, first = false, picked = fal
 const PEOPLE_COLS = '56px minmax(0,1fr) 88px 72px 140px';
 const ROW_H = 46;
 
+// how long typing rests before a search is sent to the server
+const SEARCH_REST_MS = 250;
+
+// A search box's text, sent once typing rests.
+function useRested(value, ms = SEARCH_REST_MS) {
+  const [rested, setRested] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setRested(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return rested;
+}
+
 /**
- * Everyone, one by one. `view` holds the filters, sort and page ({ show,
- * dept, level, q, sort, page }); `selected` is a Set of person keys.
+ * Everyone, one by one, read from the server a page at a time (`source`,
+ * services/bigPictureData.js). `view` holds the filters, sort and page
+ * ({ show, dept, level, q, sort, page }); `selected` is a Map of the people
+ * ticked (key -> row), who may be on other pages; `onTotal` hears how many
+ * the filters leave.
  */
-export function PeopleTable({ r, view, onView, selected, onSelected, isDark, ink }) {
-  const rows = useMemo(() => peopleShown(r, view), [r, view]);
-  const depts = useMemo(() => [...new Set(r.people.map((x) => x.dept))].sort(), [r.people]);
+export function PeopleTable({ r, source, view, onView, selected, onSelected, onTotal, isDark, ink }) {
+  // the departments as the picture counts them (everyone's)
+  const depts = useMemo(() => r.departments.map((d) => d.name).sort(), [r.departments]);
+  const q = useRested(view.q);
+  const { page: wanted, ...filters } = { ...view, q };
 
   const [box, size] = useFitRows(ROW_H, 3, ROW_GAP);
-  const pages = Math.max(1, Math.ceil(rows.length / size));
-  const page = Math.min(view.page || 0, pages - 1);
-  const shown = rows.slice(page * size, (page + 1) * size);
+  const { status, data } = usePicturePeople(source, { view: filters, page: wanted || 0, size });
+  const { rows: shown, total, pages } = data;
+  const page = Math.min(wanted || 0, pages - 1);
+  useEffect(() => { if (status === 'ready') onTotal?.(total); }, [status, total, onTotal]);
   const change = (patch) => onView({ ...view, page: 0, ...patch });
   const onSort = (key) => change({ sort: { key, dir: view.sort.key === key && view.sort.dir === 'asc' ? 'desc' : 'asc' } });
 
   // nothing selected: Export takes everyone shown; click cards to take only them
-  const allPicked = rows.length > 0 && rows.every((x) => selected.has(x.key));
-  const toggle = (key) => {
-    const next = new Set(selected);
-    if (next.has(key)) next.delete(key); else next.add(key);
+  const allPicked = total > 0 && selected.size >= total && shown.every((x) => selected.has(x.key));
+  const toggle = (x) => {
+    const next = new Map(selected);
+    if (next.has(x.key)) next.delete(x.key); else next.set(x.key, x);
+    onSelected(next);
+  };
+  const pickAll = async () => {
+    const everyone = await allPicturePeople(source, { view: filters });
+    const next = new Map(selected);
+    everyone.forEach((x) => next.set(x.key, x));
     onSelected(next);
   };
   return (
@@ -257,14 +283,14 @@ export function PeopleTable({ r, view, onView, selected, onSelected, isDark, ink
 
       <SelectionBar
         n={selected.size}
-        total={rows.length}
+        total={total}
         noun={['person', 'people']}
         allIn={allPicked}
-        onAll={() => onSelected(new Set([...selected, ...rows.map((x) => x.key)]))}
-        onClear={() => onSelected(new Set())}
+        onAll={() => { pickAll().catch(() => {}); }}
+        onClear={() => onSelected(new Map())}
       />
 
-      <div role="table" aria-label="People" aria-rowcount={rows.length} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div role="table" aria-label="People" aria-rowcount={total} aria-busy={status === 'loading'} data-bp-people-status={status} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', opacity: status === 'loading' ? 0.6 : 1, transition: 'opacity .15s ease' }}>
         <div role="row" style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: PEOPLE_COLS, alignItems: 'center', gap: 12, padding: '0 13px 8px' }}>
           <SortHead label="Rank" k="rank" sort={view.sort} onSort={onSort} />
           <span style={head}>Person</span>
@@ -273,17 +299,18 @@ export function PeopleTable({ r, view, onView, selected, onSelected, isDark, ink
           <span style={{ ...head, textAlign: 'center' }}>Stands out</span>
         </div>
         <div ref={box} style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: ROW_GAP }}>
-          {!rows.length && (
+          {status === 'failed' && <div role="alert" style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>The people could not be loaded. Try again in a minute.</div>}
+          {!shown.length && status === 'ready' && (
             <div data-bp-none style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>
               {view.lure ? `No one${view.dept && view.dept !== 'all' ? ` in ${view.dept}` : ''} clicked a ${view.lure} in this period.` : 'No one matches.'}
               {view.lure && <> <button type="button" onClick={() => change({ lure: null })} style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', fontWeight: 800, color: 'var(--text)', textDecoration: 'underline', textUnderlineOffset: 2, cursor: 'pointer' }}>Show {view.dept && view.dept !== 'all' ? `everyone in ${view.dept}` : 'everyone'}</button></>}
             </div>
           )}
           {shown.map((x) => (
-            <PersonRow key={x.key} x={x} ink={ink} cols={PEOPLE_COLS} rowH={ROW_H} center dept={view.dept === 'all'} picked={selected.has(x.key)} onPick={() => toggle(x.key)} />
+            <PersonRow key={x.key} x={x} ink={ink} cols={PEOPLE_COLS} rowH={ROW_H} center dept={view.dept === 'all'} picked={selected.has(x.key)} onPick={() => toggle(x)} />
           ))}
         </div>
-        <Pager page={page} pages={pages} total={rows.length} size={size} onPage={(p) => onView({ ...view, page: p })} />
+        <Pager page={page} pages={pages} total={total} size={size} onPage={(p) => onView({ ...view, page: p })} />
       </div>
     </div>
   );
@@ -401,13 +428,13 @@ const DEPT_STATS = [
  * stands out), searchable and a page at a time. `view` is { q, page }; the
  * back button (or Esc) returns to the departments.
  */
-export function DepartmentPeople({ r, name, view, onView, onBack, isDark, ink }) {
+export function DepartmentPeople({ r, source, name, view, onView, onBack, isDark, ink }) {
   const d = r.departments.find((x) => x.name === name);
-  const rows = useMemo(() => peopleShown(r, { show: 'all', dept: name, level: 'all', q: view.q, sort: { key: 'points', dir: 'asc' } }), [r, name, view.q]);
+  const q = useRested(view.q);
   const [box, size] = useFitRows(ROW_H, 3, ROW_GAP);
-  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const { status, data } = usePicturePeople(source, { view: { show: 'all', dept: name, level: 'all', q, sort: { key: 'points', dir: 'asc' } }, page: view.page || 0, size });
+  const { rows: shown, total, pages } = data;
   const page = Math.min(view.page || 0, pages - 1);
-  const shown = rows.slice(page * size, (page + 1) * size);
   const backRef = useRef(null);
   useEffect(() => { backRef.current?.focus(); }, []);
   useEffect(() => {
@@ -445,15 +472,16 @@ export function DepartmentPeople({ r, name, view, onView, onBack, isDark, ink })
         </label>
         <span style={small}>Fewest points first</span>
       </div>
-      <div role="table" aria-label={`People in ${name}`} aria-rowcount={rows.length} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div role="table" aria-label={`People in ${name}`} aria-rowcount={total} aria-busy={status === 'loading'} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', opacity: status === 'loading' ? 0.6 : 1, transition: 'opacity .15s ease' }}>
         <div role="row" style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: DEPT_PEOPLE_COLS, alignItems: 'center', gap: 12, padding: '0 13px 8px', ...head }}>
           <span>Rank</span><span>Person</span><span style={{ textAlign: 'center' }}>Points</span><span style={{ textAlign: 'center' }}>Change</span><span style={{ textAlign: 'center' }}>Stands out</span>
         </div>
         <div ref={box} style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: ROW_GAP }}>
-          {!rows.length && <div style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>No one matches.</div>}
+          {status === 'failed' && <div role="alert" style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>The people could not be loaded. Try again in a minute.</div>}
+          {!shown.length && status === 'ready' && <div style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>No one matches.</div>}
           {shown.map((x) => <PersonRow key={x.key} x={x} ink={ink} cols={DEPT_PEOPLE_COLS} rowH={ROW_H} center dept={false} />)}
         </div>
-        <Pager page={page} pages={pages} total={rows.length} size={size} onPage={(p) => onView({ ...view, page: p })} />
+        <Pager page={page} pages={pages} total={total} size={size} onPage={(p) => onView({ ...view, page: p })} />
       </div>
     </div>
   );

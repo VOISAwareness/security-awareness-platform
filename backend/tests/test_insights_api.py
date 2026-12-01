@@ -655,3 +655,69 @@ def test_my_campaigns_refuses_bad_input_and_other_roles(mod, bucket):
 
 def test_department_averages_round_halves_up_as_the_page_did(mod):
     assert [mod.js_round(x) for x in (2.5, -2.5, 0.5, -0.5, 1.49)] == [3, -2, 1, 0, 1]
+
+
+# --- phase 1b-3c: the Big Picture worked out on the server ---------------------------
+
+def picture_call(mod, path="", role="Admin", **qs):
+    return mod.lambda_handler({"routeKey": f"GET /insights/picture{path}",
+                               "queryStringParameters": {"role": role, **{k: str(v) for k, v in qs.items()}}}, None)
+
+
+def test_the_big_picture_comes_without_the_people(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    res = picture_call(mod, role="Campaign Manager", days=90)
+    assert res["statusCode"] == 200 and "@" not in res["body"]
+    r = json.loads(res["body"])["data"]
+    assert "people" not in r and "history" not in r
+    assert r["peopleCount"] > 0 and r["basis"]["days"] == 90 and r["campaign"] is None and r["campaigns"]
+    found = r["story"]["wrong"] + r["story"]["right"] + r["story"]["next"]
+    assert found and set(r["breakdowns"]) == {f["id"] for f in found}
+    assert set(r["progress"]) == {"word", "change", "from", "to", "earned", "lost"}
+    one = json.loads(picture_call(mod, campaign=r["campaigns"][0]["id"])["body"])["data"]
+    assert one["campaign"] == r["campaigns"][0]["id"] and one["basis"]["days"] is None
+    assert one["peopleCount"] <= r["peopleCount"]
+
+
+def test_the_big_picture_people_are_for_admins_a_page_at_a_time(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    assert picture_call(mod, "/people", role="Campaign Manager")["statusCode"] == 403
+    total = json.loads(picture_call(mod)["body"])["data"]["peopleCount"]
+    first = json.loads(picture_call(mod, "/people", size=10)["body"])["data"]
+    assert first["total"] == total and len(first["rows"]) == 10 and first["pages"] == -(-total // 10)
+    ranks = [x["rank"] for x in first["rows"]]
+    assert ranks == sorted(ranks, reverse=True)  # bottom of the board first
+    assert set(first["rows"][0]) == set(mod.PICTURE_PERSON_FIELDS) and all(x["email"] == "" for x in first["rows"])
+    below = json.loads(picture_call(mod, "/people", view=json.dumps({"show": "belowZero"}), size=2000)["body"])["data"]
+    assert all(x["belowZero"] for x in below["rows"])
+
+
+def test_a_findings_people_match_its_count(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    r = json.loads(picture_call(mod)["body"])["data"]
+    for f in r["story"]["wrong"] + r["story"]["right"] + r["story"]["next"]:
+        page = json.loads(picture_call(mod, "/people", finding=f["id"], size=2000)["body"])["data"]
+        assert page["total"] == r["breakdowns"][f["id"]]["count"]
+        for d in r["breakdowns"][f["id"]]["departments"][:2]:
+            in_dept = json.loads(picture_call(mod, "/people", finding=f["id"], view=json.dumps({"dept": d["name"]}), size=2000)["body"])["data"]
+            assert all(x["dept"] == d["name"] for x in in_dept["rows"])
+
+
+def test_the_big_picture_refuses_bad_input_and_keeps_what_it_worked_out(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    assert picture_call(mod, role="Regular User")["statusCode"] == 403
+    assert picture_call(mod, days=0)["statusCode"] == 400
+    assert picture_call(mod, days="x")["statusCode"] == 400
+    assert picture_call(mod, pts="1,2")["statusCode"] == 400
+    assert picture_call(mod, "/people", view="not json")["statusCode"] == 400
+    assert picture_call(mod, "/people", view="[1]")["statusCode"] == 400
+    mod._pictures.clear()
+    picture_call(mod, days=60)
+    picture_call(mod, "/people", days=60, page=3)
+    assert len(mod._pictures) == 1  # the list's pages reuse the picture
+
+
+def test_share_and_count_read_as_the_page_writes_them(mod):
+    assert [mod.fmt_share(n, 1000) for n in (0, 3, 38, 420)] == ["0%", "<1%", "3.8%", "42%"]
+    assert [mod.fmt_count(n) for n in (940, 4213, 12400, 30000)] == ["940", "4,213", "12.4k", "30k"]
+    assert [mod.fmt_signed(n) for n in (12, -1234, 0)] == ["+12", "−1,234", "0"]
