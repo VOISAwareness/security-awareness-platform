@@ -1,4 +1,4 @@
-"""tracking: GET /ack/{token}, the "I've read this" button in an announcement
+"""tracking: GET/POST /ack/{token}, the "I've read this" button in an announcement
 email (moto's in-memory DynamoDB; nothing leaves the process)."""
 import importlib.util
 import os
@@ -39,27 +39,63 @@ def db(mod, monkeypatch):
             KeySchema=[{"AttributeName": "campaignId", "KeyType": "HASH"}, {"AttributeName": "recipientId", "KeyType": "RANGE"}],
             AttributeDefinitions=[{"AttributeName": n, "AttributeType": "S"} for n in ("campaignId", "recipientId", "trackingToken")],
             GlobalSecondaryIndexes=[{"IndexName": "trackingToken-index", "KeySchema": [{"AttributeName": "trackingToken", "KeyType": "HASH"}],
-                                     "Projection": {"ProjectionType": "ALL"}}],
+                                      "Projection": {"ProjectionType": "ALL"}}],
         )
         ev = res.create_table(
             TableName="t-events", BillingMode="PAY_PER_REQUEST",
             KeySchema=[{"AttributeName": "campaignId", "KeyType": "HASH"}, {"AttributeName": "eventId", "KeyType": "RANGE"}],
             AttributeDefinitions=[{"AttributeName": n, "AttributeType": "S"} for n in ("campaignId", "eventId")],
         )
+        ann = res.create_table(
+            TableName="t-announcements", BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": "announcementId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "announcementId", "AttributeType": "S"}],
+        )
+        asg = res.create_table(
+            TableName="t-training-assignments", BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": "owner", "KeyType": "HASH"}, {"AttributeName": "assignmentId", "KeyType": "RANGE"}],
+            AttributeDefinitions=[{"AttributeName": n, "AttributeType": "S"} for n in ("owner", "assignmentId")],
+        )
+        users = res.create_table(
+            TableName="t-users", BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": "UserID", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": n, "AttributeType": "S"} for n in ("UserID", "UserEMailID")],
+            GlobalSecondaryIndexes=[{"IndexName": "email-index", "KeySchema": [{"AttributeName": "UserEMailID", "KeyType": "HASH"}],
+                                      "Projection": {"ProjectionType": "ALL"}}],
+        )
+        ann.put_item(Item={"announcementId": "ANR-001", "kind": "ROLLOUT"})
+        monkeypatch.setattr(mod, "announcements_table", ann)
+        monkeypatch.setattr(mod, "assignments_table", asg)
+        monkeypatch.setattr(mod, "users_table", users)
         monkeypatch.setattr(mod, "recipients_table", rec)
         monkeypatch.setattr(mod, "events_table", ev)
         monkeypatch.setattr(mod, "APP_BASE_URL", "https://vshield.example.com")
         rec.put_item(Item={"campaignId": "ANR-001", "recipientId": "R1", "kind": "ANNOUNCEMENT", "trackingToken": "ann-token",
-                           "recipientEmail": "ana@x.example", "sendStatus": "SENT", "expiresAt": 2_000_000_000})
+                            "recipientEmail": "ana@x.example", "sendStatus": "SENT", "expiresAt": 2_000_000_000})
         rec.put_item(Item={"campaignId": "CMP-001", "recipientId": "R2", "trackingToken": "phish-token",
-                           "recipientEmail": "ben@x.example", "sendStatus": "SENT"})
-        yield SimpleNamespace(rec=rec, ev=ev)
+                            "recipientEmail": "ben@x.example", "sendStatus": "SENT"})
+        rec.put_item(Item={"campaignId": "ANR-001", "recipientId": "R3", "kind": "ANNOUNCEMENT", "trackingToken": "act-token",
+                            "recipientEmail": "Cy@x.example", "sendStatus": "SENT", "acknowledged": "Not Yet",
+                            "ackClosesAt": "2999-01-01T00:00:00Z", "ackPaths": ["TP-7"]})
+        rec.put_item(Item={"campaignId": "ANR-001", "recipientId": "R4", "kind": "ANNOUNCEMENT", "trackingToken": "late-token",
+                            "recipientEmail": "di@x.example", "sendStatus": "SENT", "acknowledged": "Not Yet",
+                            "ackClosesAt": "2020-01-01T00:00:00Z", "ackPaths": ["TP-7"]})
+        yield SimpleNamespace(rec=rec, ev=ev, ann=ann, asg=asg)
 
 
-def hit(mod, route, token):
+def hit(mod, route, token, query=None):
     path = route.split(" ", 1)[1].replace("{trackingToken}", token)
     return mod.lambda_handler({"routeKey": route, "rawPath": path, "pathParameters": {"trackingToken": token},
-                               "requestContext": {"http": {"method": route.split(" ")[0]}}}, CTX)
+                                "queryStringParameters": query,
+                                "requestContext": {"http": {"method": route.split(" ")[0]}}}, CTX)
+
+
+def row(db, rid):
+    return db.rec.get_item(Key={"campaignId": "ANR-001", "recipientId": rid})["Item"]
+
+
+def assignments(db, owner):
+    return db.asg.query(KeyConditionExpression=Key("owner").eq(owner))["Items"]
 
 
 def events(db, cid):
@@ -118,3 +154,64 @@ def test_a_scanner_pressing_the_button_is_not_counted(mod, db):
                               "requestContext": {"http": {"method": "POST"}}}, CTX)
     assert res["statusCode"] == 200
     assert "acknowledgedAt" not in db.rec.get_item(Key={"campaignId": "ANR-001", "recipientId": "R1"})["Item"]
+
+
+def test_acknowledging_marks_yes_and_counts_it_on_the_rollout_once(mod, db):
+    hit(mod, "POST /ack/{trackingToken}", "act-token")
+    hit(mod, "POST /ack/{trackingToken}", "act-token")
+    assert row(db, "R3")["acknowledged"] == "Yes" and row(db, "R3")["acknowledgedAt"]
+    assert db.ann.get_item(Key={"announcementId": "ANR-001"})["Item"]["acknowledgedYes"] == 1
+
+
+def test_attach_training_path_assigns_it_and_opens_my_training(mod, db):
+    res = hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "path", "path": "TP-7"})
+    assert res["statusCode"] == 302 and res["headers"]["Location"] == "https://vshield.example.com/my-training"
+    [a] = assignments(db, "cy@x.example")
+    assert a["TrainingPathID"] == "TP-7" and a["source"] == "ASSIGNED" and a["announcementId"] == "ANR-001"
+    assert a["status"] == "ASSIGNED" and a["dueAt"] > a["assignedAt"]
+    # again: still one assignment, still taken to My Training
+    assert hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "path", "path": "TP-7"})["statusCode"] == 302
+    assert len(assignments(db, "cy@x.example")) == 1
+
+
+def test_launch_training_package_opens_the_paths_player(mod, db):
+    res = hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "package", "path": "TP-7"})
+    assert res["headers"]["Location"] == "https://vshield.example.com/my-training/details/TP-7"
+    assert len(assignments(db, "cy@x.example")) == 1
+
+
+def test_a_path_the_email_did_not_name_is_never_assigned(mod, db):
+    res = hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "path", "path": "TP-OTHER"})
+    assert res["statusCode"] == 200 and "Thanks for reading" in res["body"]
+    assert assignments(db, "cy@x.example") == [] and row(db, "R3")["acknowledged"] == "Yes"
+
+
+def test_my_space_redirect_and_nothing_but_the_app(mod, db, monkeypatch):
+    res = hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "myspace"})
+    assert res["statusCode"] == 302 and res["headers"]["Location"] == "https://vshield.example.com/my-space"
+    # an unknown action is a plain acknowledgement; no app address: no redirect
+    assert hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "https://evil.example"})["statusCode"] == 200
+    monkeypatch.setattr(mod, "APP_BASE_URL", "")
+    assert hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "myspace"})["statusCode"] == 200
+
+
+def test_after_the_rollout_ends_a_click_no_longer_counts(mod, db):
+    res = hit(mod, "POST /ack/{trackingToken}", "late-token", {"then": "path", "path": "TP-7"})
+    assert res["statusCode"] == 200 and "has ended" in res["body"]
+    assert row(db, "R4")["acknowledged"] == "Not Yet" and "acknowledgedAt" not in row(db, "R4")
+    assert assignments(db, "di@x.example") == [] and events(db, "ANR-001") == []
+
+
+def test_the_button_posts_back_the_on_click_and_opening_it_records_nothing(mod, db):
+    res = hit(mod, "GET /ack/{trackingToken}", "act-token", {"then": "package", "path": "TP-7"})
+    assert res["statusCode"] == 200
+    assert '<form method="post" action="act-token?then=package&amp;path=TP-7">' in res["body"]
+    assert row(db, "R3")["acknowledged"] == "Not Yet" and assignments(db, "cy@x.example") == []
+    # an unknown action posts back a plain acknowledgement
+    res = hit(mod, "GET /ack/{trackingToken}", "act-token", {"then": "https://evil.example"})
+    assert '<form method="post" action="act-token">' in res["body"]
+
+
+def test_after_the_rollout_ends_the_link_says_so(mod, db):
+    res = hit(mod, "GET /ack/{trackingToken}", "late-token")
+    assert res["statusCode"] == 200 and "has ended" in res["body"] and "<form" not in res["body"]

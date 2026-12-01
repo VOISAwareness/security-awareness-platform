@@ -149,11 +149,14 @@ export function fromRollout(r, { emails = false } = {}) {
 
 const OUTCOME_STATUS = { APPROVED: 'Scheduled', SENDING: 'Sending', SENT: 'Sent', FAILED: 'Failed', CANCELLED: 'Cancelled' };
 const ANSWER = { yes: 'Yes', no: 'No' };
+// Acknowledged may also be "not yet": sent, unanswered, and the roll-out still open.
+const ACK_ANSWER = { ...ANSWER, 'not yet': 'Not Yet' };
 
 /**
  * GET /announcements/{id}/outcome in the shape View Analytics was written
  * against (AnnouncementOutcomeData.json): one row per person, each answer
  * "Yes", "No" or "N/A" (not known: acknowledged before it was sent to them,
+ * Acknowledge also "Not Yet" while the roll-out is open,
  * trained when the roll-out links no training).
  */
 export function toAnalyticsOutcome(o) {
@@ -168,7 +171,7 @@ export function toAnalyticsOutcome(o) {
     AnnouncementDetails: o.rows.map((r) => ({
       EmailIDs: r.email,
       SuccessfullySent: ANSWER[r.sent] || 'N/A',
-      Acknowledge: ANSWER[r.acknowledged] || 'N/A',
+      Acknowledge: ACK_ANSWER[r.acknowledged] || 'N/A',
       Trained: ANSWER[r.trained] || 'N/A',
     })),
   };

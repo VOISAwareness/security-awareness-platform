@@ -4,7 +4,7 @@ import os
 import re
 import uuid
 from datetime import UTC, datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import boto3
 from boto3.dynamodb.conditions import Key
@@ -27,6 +27,8 @@ LANDING_PAGES_TABLE = os.environ.get("LANDING_PAGES_TABLE") or _sibling_table("l
 # A click assigns the campaign's training path to the person who clicked.
 ASSIGNMENTS_TABLE = os.environ.get("ASSIGNMENTS_TABLE") or _sibling_table("training-assignments")
 USERS_TABLE = os.environ.get("USERS_TABLE") or _sibling_table("users")
+# An acknowledgement is counted on its roll-out's row (acknowledgedYes).
+ANNOUNCEMENTS_TABLE = os.environ.get("ANNOUNCEMENTS_TABLE") or _sibling_table("announcements")
 TRAINING_DUE_DAYS = 14
 MAX_LANDING_BYTES = 350 * 1024
 # Where the app runs (e.g. https://vshield.example.com), so the landing page's
@@ -48,6 +50,7 @@ campaigns_table = dynamodb.Table(CAMPAIGNS_TABLE)
 landing_pages_table = dynamodb.Table(LANDING_PAGES_TABLE)
 assignments_table = dynamodb.Table(ASSIGNMENTS_TABLE)
 users_table = dynamodb.Table(USERS_TABLE)
+announcements_table = dynamodb.Table(ANNOUNCEMENTS_TABLE)
 
 
 html_escape = html.escape
@@ -939,10 +942,15 @@ def is_post(event):
     return route.startswith("POST ") or method == "POST"
 
 
-def build_acknowledge_page(tracking_token):
+def build_acknowledge_page(tracking_token, then="", path_id=""):
     """What the announcement's link opens: the "I've read this" button. Only
-    pressing it records the read (mail scanners open links, they don't press)."""
-    action = html_escape(quote(str(tracking_token), safe=""))
+    pressing it records the read (mail scanners open links, they don't press).
+    The button posts back the On-Click (then, path) so the press does what the
+    email's link said."""
+    action = quote(str(tracking_token), safe="")
+    if then:
+        action += "?" + urlencode({"then": then, **({"path": path_id} if path_id else {})})
+    action = html_escape(action)
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -969,19 +977,54 @@ def is_announcement(recipient):
     return recipient.get("kind") == "ANNOUNCEMENT"
 
 
+# What an announcement's On-Click does after noting the acknowledgement. The
+# editor writes it on the link: {{ackLink}}?then=<action>[&path=<TrainingPathID>]
+# (frontend services/announcementActions.js). Anything else is a plain
+# acknowledgement.
+ACK_THEN_PACKAGE = "package"  # assign the path, open its player
+ACK_THEN_PATH = "path"  # assign the path, open My Training
+ACK_THEN_MY_SPACE = "myspace"  # open My Space
+MY_SPACE_PATH = "/my-space"
+
+
+def ack_request(event):
+    """(then, TrainingPathID) the acknowledgement link asked for."""
+    query = event.get("queryStringParameters") or {}
+    then = str(query.get("then") or "").strip().lower()
+    path_id = str(query.get("path") or "").strip()
+    if then not in (ACK_THEN_PACKAGE, ACK_THEN_PATH, ACK_THEN_MY_SPACE):
+        return "", ""
+    return then, path_id if then in (ACK_THEN_PACKAGE, ACK_THEN_PATH) else ""
+
+
+def ack_closed(recipient, event_timestamp):
+    """The roll-out has ended (its end, stamped on the row when it was sent),
+    so an acknowledgement no longer counts: the person's answer is No."""
+    closes = str(recipient.get("ackClosesAt") or "").strip()
+    if not closes:
+        return False
+    try:
+        end = datetime.fromisoformat(closes.replace("Z", "+00:00"))
+        now = datetime.fromisoformat(event_timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return now > end
+
+
 def record_acknowledgement(recipient, event_timestamp, context):
     """
-    The person has read the announcement: acknowledgedAt on their row, and one
-    ACKNOWLEDGED event, both only the first time. Only that and when is kept.
-    True the first time, False when it was already acknowledged.
+    The person has read the announcement: acknowledged = Yes and
+    acknowledgedAt on their row, one ACKNOWLEDGED event, and one more on the
+    roll-out's count (acknowledgedYes), all only the first time. Only that and
+    when is kept. True the first time, False when it was already acknowledged.
     """
     campaign_id, recipient_id = recipient["campaignId"], recipient["recipientId"]
     try:
         recipients_table.update_item(
             Key={"campaignId": campaign_id, "recipientId": recipient_id},
-            UpdateExpression="SET acknowledgedAt = :at, updatedAt = :at",
+            UpdateExpression="SET acknowledgedAt = :at, acknowledged = :yes, updatedAt = :at",
             ConditionExpression="attribute_not_exists(acknowledgedAt)",
-            ExpressionAttributeValues={":at": event_timestamp},
+            ExpressionAttributeValues={":at": event_timestamp, ":yes": "Yes"},
         )
     except ClientError as error:
         if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
@@ -998,18 +1041,135 @@ def record_acknowledgement(recipient, event_timestamp, context):
     if recipient.get("expiresAt") is not None:
         item["expiresAt"] = recipient["expiresAt"]  # the roll-out's retention
     events_table.put_item(Item=item)
+    try:
+        # The roll-out's running count. Best effort: the person's own row is
+        # the record, and the outcome is worked out from those rows.
+        announcements_table.update_item(
+            Key={"announcementId": campaign_id},
+            UpdateExpression="ADD acknowledgedYes :one",
+            ConditionExpression="attribute_exists(announcementId)",
+            ExpressionAttributeValues={":one": 1},
+        )
+    except ClientError as error:
+        print(json.dumps({"message": "Acknowledgement not counted on the roll-out", "campaignId": campaign_id,
+                          "errorCode": error.response.get("Error", {}).get("Code", ""),
+                          "requestId": context.aws_request_id}))
     print(json.dumps({"message": "Announcement acknowledged", "campaignId": campaign_id,
                       "recipientId": recipient_id, "requestId": context.aws_request_id}))
     return True
 
 
-def build_acknowledged_page(first_time):
-    """The page the "I've read this" button opens: a thank-you, and the way to the app."""
-    heading = "Thanks for reading" if first_time else "Already noted"
-    line = ("We've noted that you've read this announcement. You can close this page."
-            if first_time else "You'd already told us you've read this announcement. You can close this page.")
-    app = html.escape(APP_BASE_URL.rstrip("/")) if APP_BASE_URL.startswith("https://") else ""
-    link = f'<p style="margin-top:20px"><a href="{app}/my-space" style="color:#e60000;font-weight:bold">Go to VOIS Shield</a></p>' if app else ""
+def assign_announcement_path(recipient, path_id, acknowledged_at):
+    """
+    Give the person the training path the announcement's On-Click names
+    (source ASSIGNED, due in TRAINING_DUE_DAYS), unless they already have it
+    and haven't passed it. Only a path the sender found in the email
+    (ackPaths on the row) is ever assigned, so editing the link can't hand
+    out another. Best effort: True when they have it (new or already).
+    """
+    email = str(recipient.get("recipientEmail") or "").strip().lower()
+    if not email or not path_id or path_id not in (recipient.get("ackPaths") or []):
+        return False
+    try:
+        mine = assignments_table.query(KeyConditionExpression=Key("owner").eq(email)).get("Items", [])
+        if any(a.get("TrainingPathID") == path_id and not a.get("quizPassed") for a in mine):
+            return True
+        people = users_table.query(
+            IndexName="email-index", KeyConditionExpression=Key("UserEMailID").eq(email), Limit=1
+        ).get("Items", [])
+        person = people[0] if people else {}
+        at = datetime.fromisoformat(acknowledged_at.replace("Z", "+00:00"))
+        due = datetime.fromtimestamp(at.timestamp() + TRAINING_DUE_DAYS * 86400, UTC)
+        stamp = at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        assignments_table.put_item(
+            Item={
+                "owner": email,
+                "assignmentId": f"A#{stamp}#{path_id}",
+                "TrainingPathID": path_id,
+                "source": "ASSIGNED",
+                "announcementId": recipient["campaignId"],
+                "recipientId": recipient["recipientId"],
+                "department": person.get("Department", ""),
+                "country": person.get("Country", ""),
+                "assignedAt": stamp,
+                "dueAt": due.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "status": "ASSIGNED",
+                "videosWatched": [],
+                "attemptCount": 0,
+            },
+            ConditionExpression="attribute_not_exists(assignmentId)",
+        )
+        return True
+    except ClientError as error:
+        print(json.dumps({
+            "message": "Announcement training not assigned; the acknowledgement is recorded",
+            "campaignId": recipient["campaignId"],
+            "errorCode": error.response.get("Error", {}).get("Code", ""),
+        }))
+        return False
+
+
+def app_url(path):
+    """The app's address for `path`, or "" when APP_BASE_URL isn't an https address."""
+    base = APP_BASE_URL.rstrip("/")
+    return base + path if base.startswith("https://") else ""
+
+
+def redirect_response(location):
+    """302 to the app (never anywhere else: `location` is built on APP_BASE_URL)."""
+    return {
+        "statusCode": 302,
+        "headers": {"Location": location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        "body": "",
+    }
+
+
+def acknowledge_page(event, recipient, tracking_token, context):
+    """GET /ack/{token}[?then=...]: the button (records nothing), or, after the
+    roll-out has ended, the page that says so."""
+    if ack_closed(recipient, utc_timestamp()):
+        return html_response(200, build_acknowledged_page("closed"))
+    then, path_id = ack_request(event)
+    return html_response(200, build_acknowledge_page(tracking_token, then, path_id), form_action="'self'")
+
+
+def acknowledge(event, recipient, context):
+    """POST /ack/{token}[?then=...]: note it (until the roll-out ends), then do
+    what the On-Click asked: a thank-you, the path's player, My Training, or
+    My Space."""
+    now = utc_timestamp()
+    if ack_closed(recipient, now):
+        print(json.dumps({"message": "Acknowledgement after the roll-out ended", "campaignId": recipient["campaignId"],
+                          "recipientId": recipient["recipientId"], "requestId": context.aws_request_id}))
+        return html_response(200, build_acknowledged_page("closed"))
+    first = record_acknowledgement(recipient, now, context)
+    then, path_id = ack_request(event)
+    target = ""
+    if then == ACK_THEN_MY_SPACE:
+        target = app_url(MY_SPACE_PATH)
+    elif then in (ACK_THEN_PACKAGE, ACK_THEN_PATH) and assign_announcement_path(recipient, path_id, now):
+        target = app_url(
+            f"{MY_TRAINING_PATH}/details/{quote(path_id, safe='')}" if then == ACK_THEN_PACKAGE else MY_TRAINING_PATH
+        )
+    if target:
+        return redirect_response(target)
+    return html_response(200, build_acknowledged_page("first" if first else "again"))
+
+
+def build_acknowledged_page(state):
+    """The page an acknowledgement opens: a thank-you ("first"), already noted
+    ("again"), or the announcement has ended ("closed"); and the way to the app."""
+    heading, line = {
+        "first": ("Thanks for reading",
+                  "We've noted that you've read this announcement. You can close this page."),
+        "again": ("Already noted",
+                  "You'd already told us you've read this announcement. You can close this page."),
+        "closed": ("This announcement has ended",
+                   "It is no longer taking acknowledgements. You can close this page."),
+    }.get(state, ("Thanks for reading", "You can close this page."))
+    tick = "&#10003;" if state != "closed" else "&#8226;"
+    app = html.escape(app_url(MY_SPACE_PATH))
+    link = f'<p style="margin-top:20px"><a href="{app}" style="color:#e60000;font-weight:bold">Go to VOIS Shield</a></p>' if app else ""
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1024,7 +1184,7 @@ main {{ width: 100%; max-width: 520px; padding: 32px; background: #fff; border-r
 h1 {{ margin: 0 0 10px; font-size: 24px; color: #111; }}
 p {{ margin: 0; font-size: 15px; line-height: 24px; color: #555; }}
 </style></head>
-<body><main><div class="tick">&#10003;</div><h1>{heading}</h1><p>{line}</p>{link}</main></body>
+<body><main><div class="tick">{tick}</div><h1>{heading}</h1><p>{line}</p>{link}</main></body>
 </html>"""
 
 
@@ -1035,8 +1195,10 @@ def lambda_handler(event, context):
                                              the training, show the landing page
                                              (or the browser page)
     POST /track/{token}/compromise           record a compromise, show the landing page
-    GET  /ack/{token}                        an announcement's "I've read this" button
-    POST /ack/{token}                        it was pressed: record it, say thanks
+    GET  /ack/{token}[?then=...]             an announcement's On-Click: the
+                                             "I've read this" button (records nothing)
+    POST /ack/{token}[?then=...]             it was pressed: record it, then a
+                                             thank-you or the app (the On-Click)
 
     A token works only on its own kind of route: an announcement's token is
     never a phishing click, and a phishing token never acknowledges.
@@ -1077,12 +1239,11 @@ def lambda_handler(event, context):
             if not (is_acknowledge(event) and is_announcement(recipient)):
                 return html_response(404, build_invalid_link_page())
             if not is_post(event):
-                return html_response(200, build_acknowledge_page(tracking_token), form_action="'self'")
+                return acknowledge_page(event, recipient, tracking_token, context)
             if is_scanner(event):
                 print(json.dumps({"message": "Scanner press not counted", "requestId": context.aws_request_id}))
-                return html_response(200, build_acknowledged_page(True))
-            first = record_acknowledgement(recipient, utc_timestamp(), context)
-            return html_response(200, build_acknowledged_page(first))
+                return html_response(200, build_acknowledged_page("first"))
+            return acknowledge(event, recipient, context)
 
         campaign_id = recipient["campaignId"]
         event_timestamp = utc_timestamp()

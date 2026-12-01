@@ -265,7 +265,8 @@ def test_the_outcome_says_who_it_reached_read_it_and_finished_its_training(mod, 
                                  "KeySchema": [{"AttributeName": "TrainingPathID", "KeyType": "HASH"},
                                                {"AttributeName": "assignedAt", "KeyType": "RANGE"}]}])
     table.put_item(Item={"announcementId": "ANR-010", "kind": "ROLLOUT", "status": "SENT", "createdBy": ANA,
-                         "announcementCampaignTitle": "VPN change", "selectedListName": "Finance", "trainingPathId": "TP-1"})
+                         "announcementCampaignTitle": "VPN change", "selectedListName": "Finance", "trainingPathId": "TP-1",
+                         "endAt": "2026-11-21T17:00:00Z"})
     rows = [("R1", "ana@x.example", "SENT", "2026-11-20T10:00:00Z"), ("R2", "ben@x.example", "SENT", None),
             ("R3", "cy@x.example", "FAILED", None)]
     for rid, email, sent, ack in rows:
@@ -290,7 +291,7 @@ def test_the_outcome_says_who_it_reached_read_it_and_finished_its_training(mod, 
     out = body["data"]
     assert out["title"] == "VPN change" and out["listName"] == "Finance" and out["refreshedAt"]
     assert out["totals"] == {"recipients": 4, "sent": 2, "failed": 2, "delivered": 1, "bounced": 1, "complained": 1,
-                             "acknowledged": 1, "trained": 1}
+                             "acknowledged": 1, "acknowledgedNotYet": 0, "acknowledgedNo": 1, "trained": 1}
     by = {r["email"]: r for r in out["rows"]}
     assert (by["ana@x.example"]["sent"], by["ana@x.example"]["acknowledged"], by["ana@x.example"]["trained"]) == ("yes", "yes", "yes")
     assert (by["ben@x.example"]["acknowledged"], by["ben@x.example"]["trained"]) == ("no", "no")
@@ -300,6 +301,12 @@ def test_the_outcome_says_who_it_reached_read_it_and_finished_its_training(mod, 
     assert (by["ana@x.example"]["delivered"], by["ana@x.example"]["complained"]) == ("yes", "yes")
     assert by["ben@x.example"]["delivered"] == "unknown"
     assert all("trackingToken" not in r for r in out["rows"])  # tokens never leave the server
+    # before the roll-out ends an unanswered one is "not yet" (it can still be yes)
+    table.update_item(Key={"announcementId": "ANR-010"}, UpdateExpression="SET endAt = :e",
+                      ExpressionAttributeValues={":e": "2999-01-01T00:00:00Z"})
+    out = get({"actor": BEN, "role": "Campaign Manager"})[1]["data"]
+    assert {r["email"]: r["acknowledged"] for r in out["rows"]}["ben@x.example"] == "not yet"
+    assert (out["totals"]["acknowledgedNotYet"], out["totals"]["acknowledgedNo"]) == (1, 0)
     # its creator sees it too; with no training linked, trained is unknown
     table.update_item(Key={"announcementId": "ANR-010"}, UpdateExpression="REMOVE trainingPathId")
     out = get({"actor": ANA})[1]["data"]

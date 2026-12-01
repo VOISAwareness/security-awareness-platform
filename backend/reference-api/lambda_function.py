@@ -3067,8 +3067,13 @@ def announcement_outcome(row, now):
     this" (acknowledgedAt) and, when it links a training path, who has
     completed that path. Each answer is "yes", "no" or
     "unknown": acknowledged is unknown until it was sent to them, trained is
-    unknown when the roll-out links no training.
+    unknown when the roll-out links no training. Acknowledged also has "not
+    yet": sent, not acknowledged, and the roll-out hasn't ended (it can still
+    become yes); once it has ended, an unacknowledged one is "no".
     """
+    end = rollout_times(row)[1]
+    now_s = instant(now)
+    ended = end is not None and now_s is not None and now_s > end
     people = query_all("recipients", KeyConditionExpression=Key("campaignId").eq(row["announcementId"]))
     path = str(row.get("trainingPathId") or row.get("announcementTrainingPathId") or "").strip()
     done = set()
@@ -3089,7 +3094,8 @@ def announcement_outcome(row, now):
             "delivered": "yes" if p.get("deliveredAt") and not bounced else "no" if bounced else "unknown",
             "complained": "yes" if p.get("complainedAt") else "no",
             "failureReason": reason,
-            "acknowledged": "yes" if p.get("acknowledgedAt") else "no" if sent else "unknown",
+            "acknowledged": ("yes" if p.get("acknowledgedAt") else ("no" if ended else "not yet") if sent
+                             else "unknown"),
             "acknowledgedAt": p.get("acknowledgedAt"),
             "trained": ("yes" if email.lower() in done else "no") if path else "unknown",
         })
@@ -3108,7 +3114,9 @@ def announcement_outcome(row, now):
         "totals": {"recipients": len(rows), "sent": count("sent"), "failed": count("sent", "no"),
                    "delivered": count("delivered"), "bounced": sum(1 for p in people if p.get("bouncedAt")),
                    "complained": count("complained"),
-                   "acknowledged": count("acknowledged"), "trained": count("trained") if path else None},
+                   "acknowledged": count("acknowledged"), "acknowledgedNotYet": count("acknowledged", "not yet"),
+                   "acknowledgedNo": count("acknowledged", "no"),
+                   "trained": count("trained") if path else None},
     }
 
 

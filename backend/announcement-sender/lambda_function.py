@@ -13,7 +13,11 @@ an APPROVED roll-out's start has come. It:
 3. for each person, stores a row in recipients (campaignId = the roll-out's
    id, a random token for its "I've read this" button, which opens
    GET /ack/{token} on the tracking Lambda), sends the email through SES, and
-   marks the row SENT or FAILED with the SES error code;
+   marks the row SENT or FAILED with the SES error code. The button is the
+   body's own On-Click links ({{ackLink}}, set in the editor), each made this
+   person's address; a body saved before those existed gets a fixed one. The
+   row starts acknowledged = "Not Yet", with the roll-out's end (ackClosesAt)
+   and the training paths its links may assign (ackPaths);
 4. ends the roll-out SENT (something went out) or FAILED (nothing did).
 
 Safety:
@@ -41,6 +45,7 @@ import uuid
 from datetime import UTC, datetime
 from email.utils import formataddr
 from html import escape, unescape
+from urllib.parse import unquote
 
 import boto3
 from boto3.dynamodb.conditions import Key
@@ -214,9 +219,44 @@ def ack_url(token):
     return f"{API_BASE_URL}/ack/{token}" if API_BASE_URL.startswith("https://") else ""
 
 
+# The announcement editor's On-Click links (frontend
+# services/announcementActions.js): {{ackLink}} plus what happens next,
+#   {{ackLink}}                          acknowledge only
+#   {{ackLink}}?then=package&path=<id>   ... and open the path's player
+#   {{ackLink}}?then=path&path=<id>      ... and assign the path (My Training)
+#   {{ackLink}}?then=myspace             ... and open My Space
+# Each becomes this person's own GET /ack/{token} address.
+ACK_LINK = re.compile(r"\{\{\s*ackLink\s*\}\}", re.IGNORECASE)
+ACK_PATH = re.compile(r"\{\{\s*ackLink\s*\}\}[^\"'\s<>]*?[?&](?:amp;)?path=([^&\"'\s<>]+)", re.IGNORECASE)
+
+
+def has_ack_link(html):
+    """The body carries at least one acknowledgement On-Click."""
+    return bool(ACK_LINK.search(str(html or "")))
+
+
+def ack_paths(html):
+    """The training paths the body's On-Clicks may assign (only these are
+    ever assigned on a click: tracking checks the row's ackPaths)."""
+    found = []
+    for match in ACK_PATH.finditer(str(html or "")):
+        value = unquote(unescape(match.group(1))).strip()
+        if value and len(value) <= 128 and value not in found:
+            found.append(value)
+    return found
+
+
+def with_ack_links(html, url):
+    """The body with every {{ackLink}} made this person's address ('#' when
+    there is no address, so a link never points at a placeholder)."""
+    return ACK_LINK.sub(url or "#", str(html or ""))
+
+
 def with_ack_button(html, url):
-    """The body with its "I've read this" button at the end (inside </body> when there is one)."""
-    if not url:
+    """The body with the fixed "I've read this" button at the end (inside
+    </body> when there is one): only for a body with no On-Click of its own,
+    i.e. one saved before the editor had them."""
+    if not url or has_ack_link(html):
         return html
     button = ACK_BUTTON.format(url=url)
     at = html.lower().rfind("</body>")
@@ -246,11 +286,19 @@ def send_one(rollout, person, source):
         "trackingToken": token,
         "tokenFingerprint": fingerprint(token),
         "sendStatus": "PENDING",
+        # Not Yet until they acknowledge (Yes); once the roll-out ends
+        # (ackClosesAt) an unanswered one is No.
+        "acknowledged": "Not Yet",
         "createdAt": stamp,
         "updatedAt": stamp,
     }
     if rollout.get("expiresAt") is not None:
         row["expiresAt"] = rollout["expiresAt"]  # the roll-out's retention
+    if rollout.get("endAt"):
+        row["ackClosesAt"] = str(rollout["endAt"])
+    paths = ack_paths(rollout.get("announcementEmailBody"))
+    if paths:
+        row["ackPaths"] = paths
     recipients_table.put_item(Item=row, ConditionExpression="attribute_not_exists(recipientId)")
 
     def fail(reason):
@@ -265,7 +313,7 @@ def send_one(rollout, person, source):
         return fail("NotAllowedDomain")
     url = ack_url(token)
     body = render(rollout.get("announcementEmailBody"), person["name"], html=True)
-    html = with_ack_button(body, url)
+    html = with_ack_links(with_ack_button(body, url), url)
     text = plain_text(body) + (f"\n\nI've read this: {url}" if url else "")
     subject = render(rollout.get("announcementEmailSubject") or rollout.get("announcementCampaignTitle"), person["name"])
     try:

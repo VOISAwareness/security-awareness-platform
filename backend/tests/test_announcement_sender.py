@@ -240,6 +240,36 @@ def test_each_email_has_its_own_ive_read_this_button(mod, aws, monkeypatch):
     assert len(sent) == 2  # the outside-domain address was never sent
 
 
+def test_the_bodys_own_on_click_links_become_each_persons_address(mod, aws, monkeypatch):
+    monkeypatch.setattr(mod, "API_BASE_URL", "https://api.x.example")
+    sent = []
+    real = mod.ses_client.send_email
+    monkeypatch.setattr(mod.ses_client, "send_email", lambda **kw: (sent.append(kw), real(**kw))[1])
+    body = ('<div class="vshield-page"><a href="{{ackLink}}?then=path&amp;path=TP-7">Start</a>'
+            '<a href="{{ ackLink }}?then=myspace">My Space</a><a href="{{ackLink}}">Got it</a></div>')
+    rollout(aws, announcementEmailBody=body, endAt="2026-12-31T17:00:00Z")
+    mod.lambda_handler({"announcementId": "ANR-001"}, ctx())
+    by = {r["recipientEmail"]: r for r in rows(aws)}
+    for kw in sent:
+        row = by[kw["Destination"]["ToAddresses"][0]]
+        html = kw["Message"]["Body"]["Html"]["Data"]
+        url = f"https://api.x.example/ack/{row['trackingToken']}"
+        assert f'href="{url}?then=path&amp;path=TP-7"' in html
+        assert f'href="{url}?then=myspace"' in html and f'href="{url}"' in html
+        assert "ackLink" not in html and "<table" not in html  # no fixed button: it has its own
+        assert row["acknowledged"] == "Not Yet" and row["ackClosesAt"] == "2026-12-31T17:00:00Z"
+        assert row["ackPaths"] == ["TP-7"]
+    assert len(sent) == 2
+
+
+def test_the_paths_a_body_may_assign(mod):
+    assert mod.ack_paths('<a href="{{ackLink}}?then=package&path=TP%2D1">a</a>'
+                         '<a href="{{ackLink}}?then=path&amp;path=TP-2">b</a>'
+                         '<a href="{{ackLink}}?then=path&amp;path=TP-2">c</a><a href="/x?path=NOT">d</a>') == ["TP-1", "TP-2"]
+    assert mod.ack_paths("<p>none</p>") == []
+    assert mod.with_ack_links('<a href="{{ackLink}}">x</a>', "") == '<a href="#">x</a>'
+
+
 def test_no_button_without_an_https_api_address(mod, monkeypatch):
     for base in ("", "http://api.x.example"):
         monkeypatch.setattr(mod, "API_BASE_URL", base)
