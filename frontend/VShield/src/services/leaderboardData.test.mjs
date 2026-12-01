@@ -58,3 +58,31 @@ test('the Big Picture counts what people really did', () => {
   assert.equal(one.basis.people, 2);
   assert.equal(one.people.find((x) => x.key === 'VSLD-1').gave, 1);
 });
+
+test('fromCampaignsApi reads a server-ranked board in campaignBoard\'s shape', async () => {
+  const { fromCampaignsApi, rulePoints } = await import('./leaderboardData.js');
+  const row = (rank, key, points, extra = {}) => ({ rank, key, name: `Person ${key}`, dept: 'Sales', points, overall: 120, you: false, ...extra });
+  const v = fromCampaignsApi({
+    asOf,
+    campaigns: API.campaigns,
+    board: {
+      campaign: 'C1', total: 5, page: 0, pages: 2, youRank: 4,
+      podium: [row(1, 'A', 80), row(2, 'B', 80), row(3, 'C', 0)],
+      rows: [row(4, 'D', -30, { you: true })],
+      you: row(4, 'D', -30, { you: true }), above: row(3, 'C', 0),
+      depts: [{ rank: 1, name: 'Sales', avg: 26, n: 5 }],
+    },
+  });
+  assert.equal(v.board.podium.first.key, 'A');
+  assert.equal(v.board.rows[0].pts, '-30');
+  assert.equal(v.board.rows[0].initials, 'PD');
+  assert.equal(v.board.you.rank, 4);
+  assert.equal(v.board.above.key, 'C');
+  assert.equal(v.board.pages, 2);
+  assert.deepEqual(v.board.depts, [{ rank: 1, name: 'Sales', avg: 26, n: 5 }]);
+  assert.equal(ongoing(v).map((c) => c.id).join(), 'C1');
+  assert.deepEqual(rulePoints({ Reported: 10 }), [10, -30, -50]);
+  const empty = fromCampaignsApi(null);
+  assert.deepEqual([empty.campaigns, empty.board], [[], null]);
+  assert.equal(fromCampaignsApi({ board: { podium: [], rows: 'x' } }).board.podium.first, null);
+});
