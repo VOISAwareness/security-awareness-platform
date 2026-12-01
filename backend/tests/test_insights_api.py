@@ -600,3 +600,58 @@ def test_the_people_list_refuses_bad_filters_and_other_roles(mod, bucket):
     assert people_call(mod, {"step": "Halfway"})["statusCode"] == 400
     assert people_call(mod, page="x")["statusCode"] == 400
     assert people_call(mod, {"secret": 1})["statusCode"] == 200  # unknown keys are dropped
+
+
+# --- phase 1b-3b: My Campaigns ranked on the server ----------------------------------
+
+def campaigns_call(mod, role="Campaign Manager", **qs):
+    return mod.lambda_handler({"routeKey": "GET /insights/campaigns",
+                               "queryStringParameters": {"role": role, **{k: str(v) for k, v in qs.items()}}}, None)
+
+
+def test_my_campaigns_ranks_one_campaign_a_page_at_a_time(mod, bucket, company):
+    mod.build_handler({"build": "full"}, None)
+    viewer = company["users"][7]["UserEMailID"]
+    res = campaigns_call(mod, viewer=viewer, size=5)
+    assert res["statusCode"] == 200 and "@" not in res["body"]
+    view = json.loads(res["body"])["data"]
+    board, campaigns = view["board"], view["campaigns"]
+    assert campaigns and board["campaign"] == campaigns[0]["id"]  # nothing open: the latest
+    assert len(board["podium"]) == 3 and len(board["rows"]) == 5 and board["rows"][0]["rank"] == 4
+    ranked = board["podium"] + board["rows"]
+    assert [r["points"] for r in ranked] == sorted((r["points"] for r in ranked), reverse=True)
+    assert board["pages"] == -(-(board["total"] - 3) // 5)
+    # every recipient once, across the pages
+    keys = [r["key"] for r in board["podium"]]
+    for page in range(board["pages"]):
+        keys += [r["key"] for r in json.loads(campaigns_call(mod, viewer=viewer, size=5, page=page)["body"])["data"]["board"]["rows"]]
+    assert len(keys) == len(set(keys)) == board["total"]
+    # the viewer's own row and the one above it, on whatever page they are
+    if board["youRank"]:
+        assert board["you"]["you"] and board["you"]["rank"] == board["youRank"]
+        if board["youRank"] > 1:
+            assert board["above"]["rank"] == board["youRank"] - 1
+    assert sum(d["n"] for d in board["depts"]) == board["total"]
+
+
+def test_my_campaigns_takes_the_live_rules_and_a_chosen_campaign(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    campaigns = json.loads(campaigns_call(mod)["body"])["data"]["campaigns"]
+    other = campaigns[1]["id"]
+    view = json.loads(campaigns_call(mod, campaign=other, pts="1,0,0")["body"])["data"]
+    assert view["board"]["campaign"] == other
+    assert {r["points"] for r in view["board"]["podium"] + view["board"]["rows"]} <= {0, 1}
+    unknown = json.loads(campaigns_call(mod, campaign="CAMP-NOPE")["body"])["data"]
+    assert unknown["board"]["campaign"] == campaigns[0]["id"]
+
+
+def test_my_campaigns_refuses_bad_input_and_other_roles(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    assert campaigns_call(mod, role="Regular User")["statusCode"] == 403
+    assert campaigns_call(mod, pts="80,-30")["statusCode"] == 400
+    assert campaigns_call(mod, pts="a,b,c")["statusCode"] == 400
+    assert campaigns_call(mod, page="x")["statusCode"] == 400
+
+
+def test_department_averages_round_halves_up_as_the_page_did(mod):
+    assert [mod.js_round(x) for x in (2.5, -2.5, 0.5, -0.5, 1.49)] == [3, -2, 1, 0, 1]

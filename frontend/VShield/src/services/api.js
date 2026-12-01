@@ -270,6 +270,12 @@ export const api = {
     get: (role) => request(`/insights?role=${encodeURIComponent(role || '')}`),
     // The Leaderboard's campaign boards and Big Picture (services/leaderboardData.js).
     board: (role, viewer) => request(`/insights/board?role=${encodeURIComponent(role || '')}&viewer=${encodeURIComponent(viewer || '')}`),
+    // My Campaigns: every sent campaign, and one campaign's board ranked on
+    // the server (podium, one page, the viewer's row and the one above).
+    // `pts` the live rules [Reported, Clicked, Compromised]; `dept` the viewer's.
+    campaigns: (role, viewer, { campaign = '', page = 0, size = 7, pts = [], dept = '' } = {}) => request(
+      `/insights/campaigns?role=${encodeURIComponent(role || '')}&viewer=${encodeURIComponent(viewer || '')}&campaign=${encodeURIComponent(campaign || '')}&page=${page}&size=${size}&pts=${pts.join(',')}&dept=${encodeURIComponent(dept || '')}`,
+    ),
     // One page of the people behind a figure: `f` the list's filters
     // (services/insightsPeople.js peopleFor's), `q` a name or department.
     people: (role, { f = {}, q = '', page = 0, size = 8 } = {}) => request(

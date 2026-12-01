@@ -1,7 +1,12 @@
 /**
- * The Leaderboard's My Campaigns boards and Big Picture from the backend:
- * GET /insights/board (backend/insights-api) answers with every sent
- * campaign and everyone's points today with what they did with each email.
+ * The Leaderboard's My Campaigns boards and Big Picture from the backend.
+ *
+ * My Campaigns reads GET /insights/campaigns (useCampaignsView): the sent
+ * campaigns, and one campaign's board ranked on the server by the same
+ * rules as `campaignBoard` below, a page at a time.
+ *
+ * The Big Picture reads GET /insights/board (backend/insights-api): every
+ * sent campaign and everyone's points today with what they did with each email.
  *
  * `fromBoardApi` names each event's campaign, so bigPicture() can read the
  * people as they are; `campaignBoard` ranks one campaign's recipients by the
@@ -13,7 +18,7 @@ import { api } from './api.js';
 import { levelFor } from './levels.js';
 
 const POINTS = { Reported: 80, Clicked: -30, Compromised: -50 };
-const pointsOf = (rules, key) => (Number.isFinite(rules?.[key]) ? rules[key] : POINTS[key]);
+export const pointsOf = (rules, key) => (Number.isFinite(rules?.[key]) ? rules[key] : POINTS[key]);
 
 const initialsOf = (name) => String(name || '?').split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || '?';
 
@@ -76,6 +81,71 @@ export function campaignBoard(board, campaignId, rules = {}) {
     youRank: all.find((r) => r.you)?.rank ?? null,
     sample: false,
   };
+}
+
+/** The live rules as GET /insights/campaigns' `pts`: [Reported, Clicked, Compromised]. */
+export const rulePoints = (rules = {}) => ['Reported', 'Clicked', 'Compromised'].map((k) => pointsOf(rules, k));
+
+const boardRow = (r) => (r && r.key != null ? {
+  rank: Number(r.rank) || 0,
+  key: String(r.key),
+  name: r.name || '',
+  dept: r.dept || 'Unassigned',
+  initials: initialsOf(r.name),
+  pts: (Number(r.points) || 0).toLocaleString('en-US'),
+  points: Number(r.points) || 0,
+  move: 0,
+  levelId: levelFor(Number(r.overall) || 0)?.id || null,
+  overall: Number(r.overall) || 0,
+  you: Boolean(r.you),
+} : null);
+
+/**
+ * GET /insights/campaigns' data: { asOf, campaigns, board }, the board in
+ * `campaignBoard`'s shape (podium, this page's rows, total, youRank) with
+ * the page, the viewer's row (`you`), the one above (`above`) and the
+ * departments ranked ({ rank, name, avg, n }).
+ */
+export function fromCampaignsApi(data) {
+  const d = data && typeof data === 'object' ? data : {};
+  const campaigns = (Array.isArray(d.campaigns) ? d.campaigns : []).filter((c) => c && c.id);
+  const b = d.board && typeof d.board === 'object' ? d.board : null;
+  const podium = Array.isArray(b?.podium) ? b.podium.map(boardRow) : [];
+  return {
+    asOf: Number.isFinite(d.asOf) ? d.asOf : Date.now(),
+    campaigns,
+    board: b && {
+      campaign: b.campaign ?? null,
+      podium: { first: podium[0] || null, second: podium[1] || null, third: podium[2] || null },
+      rows: (Array.isArray(b.rows) ? b.rows : []).map(boardRow).filter(Boolean),
+      total: Number(b.total) || 0,
+      youRank: Number.isFinite(b.youRank) ? b.youRank : null,
+      you: boardRow(b.you),
+      above: boardRow(b.above),
+      depts: (Array.isArray(b.depts) ? b.depts : []).map((x) => ({ rank: Number(x.rank) || 0, name: String(x.name ?? ''), avg: Number(x.avg) || 0, n: Number(x.n) || 0 })),
+      page: Number(b.page) || 0,
+      pages: Math.max(1, Number(b.pages) || 1),
+      sample: false,
+    },
+  };
+}
+
+/**
+ * My Campaigns for `role` and `viewer`: { status, view }. While the next
+ * page or campaign loads, the last answer stays (status 'loading').
+ */
+export function useCampaignsView(role, viewer, query, enabled = true) {
+  const key = JSON.stringify([role, viewer, query]);
+  const [state, setState] = useState({ key: null, status: 'loading', view: null });
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let live = true;
+    api.insights.campaigns(role, viewer, query)
+      .then((data) => { if (live) setState({ key, status: 'ready', view: fromCampaignsApi(data) }); })
+      .catch(() => { if (live) setState((s) => ({ ...s, key, status: 'failed' })); });
+    return () => { live = false; };
+  }, [key, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  return state.key === key ? state : { ...state, status: 'loading' };
 }
 
 /** The board for `role` (and `viewer`, to find their own row): { status, board, error }. */

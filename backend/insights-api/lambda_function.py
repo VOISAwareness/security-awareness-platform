@@ -24,6 +24,14 @@ GET /insights/people?role=&f=&q=&page=&size=   one page of the people table
                       for each of the list's three filters, how many people
                       each value holds
 
+GET /insights/campaigns?role=&viewer=&campaign=&page=&size=&pts=&dept=
+                      the Leaderboard's My Campaigns: every sent campaign (the
+                      rail), and one campaign's board: its recipients ranked by
+                      the points it gave them (`pts`: Reported,Clicked,
+                      Compromised, the live rules), the podium, one page of the
+                      ranks after it, the viewer's row and the one above it,
+                      and its departments ranked. No email addresses.
+
 GET /insights/board?role=&viewer=   the Leaderboard's My Campaigns boards
                       and Big Picture: every sent campaign (with when it
                       ends), and everyone's points today (the points ledger's
@@ -57,6 +65,7 @@ import decimal
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import statistics
@@ -740,6 +749,86 @@ def people_filters(raw):
     return f
 
 
+# --- My Campaigns: one campaign's board, ranked on the server --------------------
+# The same rules as services/leaderboardData.js campaignBoard and the
+# Leaderboard's department board (boardInsights), so the browser gets the
+# podium and one page, never every recipient.
+
+DEFAULT_POINTS = (80, -30, -50)  # Reported, Clicked, Compromised (leaderboardData's POINTS)
+BOARD_PAGE_MAX = 200
+
+
+def js_round(x):
+    """Math.round: halves go up (Python's round() goes to even)."""
+    return math.floor(x + 0.5)
+
+
+def board_points(raw):
+    """`pts` as (reported, clicked, compromised), else the defaults."""
+    try:
+        values = tuple(int(v) for v in str(raw).split(","))
+    except ValueError:
+        return None
+    return values if len(values) == 3 else None
+
+
+def campaign_board(board, campaign_id, viewer="", points=DEFAULT_POINTS, viewer_dept="", page=0, size=7):
+    reported, clicked, gave = points
+    index = next((i for i, c in enumerate(board["campaigns"]) if c["id"] == campaign_id), None)
+    mine = viewer_hash(viewer) if str(viewer or "").strip() else None
+    scored = []
+    if index is not None:
+        for p in board["people"]:
+            e = next((e for e in p["events"] if e[0] == index), None)
+            if e is not None:
+                scored.append((p, (reported if e[3] else 0) + (clicked if e[2] else 0) + (gave if e[4] else 0)))
+    scored.sort(key=lambda x: (-x[1], x[0]["name"].lower(), x[0]["name"], x[0]["key"]))
+    ranked = [{"rank": n + 1, "key": p["key"], "name": p["name"], "dept": p["dept"], "points": score,
+               "overall": p["points"], "you": bool(mine) and p.get("h") == mine}
+              for n, (p, score) in enumerate(scored)]
+    you = next((r for r in ranked if r["you"]), None)
+    you_rank = you["rank"] if you else None
+    # departments by average points per person; the viewer's own row counts
+    # for their own department
+    by_dept = {}
+    for r in ranked:
+        name = viewer_dept if viewer_dept and r["rank"] == you_rank else r["dept"]
+        d = by_dept.setdefault(name, {"pts": 0, "n": 0})
+        d["pts"] += r["points"]
+        d["n"] += 1
+    depts = sorted(({"name": k, "avg": js_round(d["pts"] / d["n"]) if d["n"] else 0, "n": d["n"]} for k, d in by_dept.items()),
+                   key=lambda d: (-d["avg"], d["name"].lower(), d["name"]))
+    for n, d in enumerate(depts):
+        d["rank"] = n + 1
+    rest = ranked[3:]
+    size = max(1, min(int(size), BOARD_PAGE_MAX))
+    pages = max(1, -(-len(rest) // size))
+    page = max(0, min(int(page), pages - 1))
+    return {
+        "campaign": campaign_id if index is not None else None,
+        "total": len(ranked),
+        "podium": ranked[:3],
+        "rows": rest[page * size:(page + 1) * size],
+        "page": page, "pages": pages, "size": size,
+        "youRank": you_rank,
+        "you": you,
+        "above": ranked[you_rank - 2] if you_rank and you_rank > 1 else None,
+        "depts": depts,
+    }
+
+
+def campaigns_view(board, campaign_id, **kwargs):
+    """The rail's campaigns, and the chosen one's board (the first still open
+    when none is chosen, else the latest)."""
+    campaigns = board["campaigns"]
+    if not campaign_id or not any(c["id"] == campaign_id for c in campaigns):
+        open_now = [c for c in campaigns if c.get("status") == "SENDING"
+                    or (c.get("endsAt") is not None and c["endsAt"] > board["asOf"])]
+        campaign_id = (open_now or campaigns or [{"id": None}])[0]["id"]
+    return {"asOf": board["asOf"], "campaigns": campaigns,
+            "board": campaign_board(board, campaign_id, **kwargs) if campaign_id else None}
+
+
 # --- the summaries: a slim copy of each phishing recipient row -------------------
 
 def summary_key(campaign_id, recipient_id):
@@ -1152,6 +1241,19 @@ def handle(event, context):
                 return err(400, "page and size must be numbers.")
             table = parsed_snapshot(context, "people")
             return respond(200, {"data": people_page(table, f, qs.get("q") or "", page, size)})
+        if route == "GET /insights/campaigns":
+            if qs.get("role") not in BOARD_ROLES:
+                return err(403, "The campaign boards and the Big Picture are not for this role.")
+            points = board_points(qs.get("pts")) if qs.get("pts") else DEFAULT_POINTS
+            try:
+                page, size = int(qs.get("page") or 0), int(qs.get("size") or 7)
+            except ValueError:
+                points = None
+            if points is None:
+                return err(400, "pts must be three whole numbers, and page and size numbers.")
+            view = campaigns_view(board_snapshot(context), qs.get("campaign") or "", viewer=qs.get("viewer") or "",
+                                  points=points, viewer_dept=qs.get("dept") or "", page=page, size=size)
+            return respond(200, {"data": view})
         if route == "GET /insights/board":
             if qs.get("role") not in BOARD_ROLES:
                 return err(403, "The campaign boards and the Big Picture are not for this role.")
