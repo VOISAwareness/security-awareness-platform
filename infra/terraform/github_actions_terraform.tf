@@ -138,6 +138,17 @@ resource "aws_iam_role_policy" "github_terraform" {
           "lambda:RemovePermission",
           "lambda:TagResource",
           "lambda:UntagResource",
+          # versioned releases (phase 4b): each change is a numbered version and
+          # callers use the function's "live" alias, so a release is undone by
+          # pointing the alias back. Provisioned concurrency also sits on an alias
+          # (production settings, phase 5). The pattern covers every version and
+          # alias ARN (function:<name>:<qualifier>).
+          "lambda:PublishVersion",
+          "lambda:CreateAlias",
+          "lambda:UpdateAlias",
+          "lambda:DeleteAlias",
+          "lambda:PutProvisionedConcurrencyConfig",
+          "lambda:DeleteProvisionedConcurrencyConfig",
         ]
         Resource = local.project_functions
       },
