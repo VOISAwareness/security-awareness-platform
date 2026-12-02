@@ -201,6 +201,23 @@ resource "aws_iam_role_policy" "github_terraform" {
         Condition = { StringEquals = { "iam:PassedToService" = "lambda.amazonaws.com" } }
       },
       {
+        # The project's SQS queues (e.g. tracking's follow-up writes and their
+        # dead-letter queue), named ${var.name_prefix}-*; never anyone else's.
+        Sid    = "ProjectQueues"
+        Effect = "Allow"
+        Action = [
+          "sqs:CreateQueue",
+          "sqs:DeleteQueue",
+          "sqs:GetQueueAttributes",
+          "sqs:SetQueueAttributes",
+          "sqs:GetQueueUrl",
+          "sqs:ListQueueTags",
+          "sqs:TagQueue",
+          "sqs:UntagQueue",
+        ]
+        Resource = "arn:aws:sqs:${local.region}:${local.account_id}:${var.name_prefix}-*"
+      },
+      {
         # Schedules (EventBridge rules), e.g. every minute -> campaign-scheduler.
         Sid    = "Schedules"
         Effect = "Allow"
