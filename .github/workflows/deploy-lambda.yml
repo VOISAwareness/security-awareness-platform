@@ -43,8 +43,10 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: arn:aws:iam::798299234472:role/GitHubActionsLambdaDeployRole
-          aws-region: ap-south-1
+          # This account's values unless the repository variables say otherwise
+          # (Vodafone's repository: infra/terraform/environments/README.md).
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::798299234472:role/GitHubActionsLambdaDeployRole' }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
 
       - name: Verify AWS Identity
         run: |
@@ -63,10 +65,13 @@ jobs:
       # undone by pointing it back (docs/runbooks/rollback.md). A function
       # whose alias Terraform hasn't created yet gets its code only.
       - name: Deploy, publish a version, move live
+        env:
+          # name_prefix in the account's settings (environments/<env>.tfvars)
+          NAME_PREFIX: ${{ vars.NAME_PREFIX || 'security-awareness-poc' }}
         run: |
           set -euo pipefail
           for fn in campaign-reader email-sender tracking report-event approval; do
-            name="security-awareness-poc-$fn"
+            name="$NAME_PREFIX-$fn"
             (cd "backend/$fn" && zip -q -r lambda.zip lambda_function.py)
             aws lambda update-function-code --function-name "$name" \
               --zip-file "fileb://backend/$fn/lambda.zip" --query LastUpdateStatus --output text

@@ -18,8 +18,9 @@ terraform plan -var-file=environments/free.tfvars
 
 For production, use the `prod` files with that account's credentials.
 
-The **Terraform** workflow (Actions -> Terraform) does the same. It reads
-three repository variables (Settings -> Secrets and variables -> Actions ->
+The **Terraform** workflow (Actions -> Terraform) does the same, and
+**Deploy Lambdas** ships code to the same account. They read these
+repository variables (Settings -> Secrets and variables -> Actions ->
 Variables):
 
 | Variable | Here (unset) | In Vodafone's repository |
@@ -27,6 +28,8 @@ Variables):
 | `TF_ENVIRONMENT` | `free` | `prod` |
 | `AWS_TERRAFORM_ROLE_ARN` | this account's `GitHubActionsTerraformRole` | the same role in Vodafone's account |
 | `AWS_REGION` | `ap-south-1` | production's region |
+| `AWS_DEPLOY_ROLE_ARN` | this account's `GitHubActionsLambdaDeployRole` | the Lambda deploy role in Vodafone's account (used by Deploy Lambdas) |
+| `NAME_PREFIX` | `security-awareness-poc` | `name_prefix` from `prod.tfvars` (used by Deploy Lambdas) |
 
 The workflow refuses to plan while the chosen files still say `CHANGE-ME` on
 any line that isn't a comment. When you fill a value in, delete its
