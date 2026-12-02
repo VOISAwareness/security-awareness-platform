@@ -15,6 +15,7 @@
  *
  * Pure: no DOM, unit-tested in announcementTraining.test.mjs.
  */
+import { formatDateLabel } from './calendarDates.js';
 
 export const MAX_EXPIRE_DAYS = 365;
 
@@ -130,4 +131,35 @@ export function expiryText(fields) {
     return n ? `${n} day${n === 1 ? '' : 's'} after acknowledging` : '';
   }
   return '';
+}
+
+const addDays = (isoDate, days) => {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return isoDay(new Date(y, m - 1, d + days));
+};
+
+/**
+ * What the step's "Training Expiration Date will be" line says, from the
+ * choice so far and the announcement's end ("2026-12-20T17:00"):
+ * { text, warning }. With days, the latest it can be is that many days after
+ * the end, because nobody can acknowledge after the end.
+ */
+export function expiryPreview(choice, endTime) {
+  const c = choice || {};
+  const endDay = /^\d{4}-\d{2}-\d{2}/.test(String(endTime || '')) ? String(endTime).slice(0, 10) : '';
+  if (c.expireType === 'DATE' && isoToUsDate(c.expireDate)) {
+    return {
+      text: `${formatDateLabel(c.expireDate)} (${isoToUsDate(c.expireDate)})`,
+      warning:
+        endDay && c.expireDate < endDay
+          ? 'This is before the announcement ends: anyone who acknowledges after it gets the training already overdue.'
+          : '',
+    };
+  }
+  const days = c.expireType === 'DAYS' ? cleanExpireDays(c.expireDays) : null;
+  if (days) {
+    const each = `${days} day${days === 1 ? '' : 's'} after each person acknowledges`;
+    return { text: endDay ? `${each} (at the latest ${formatDateLabel(addDays(endDay, days))})` : each, warning: '' };
+  }
+  return { text: 'Not set yet', warning: '' };
 }

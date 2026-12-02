@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import AnnouncementReviewPublishDashboard from "../AnnouncementReviewPublishDashboard/AnnouncementReviewPublishDashboard";
 import {
@@ -89,37 +90,16 @@ const FormInput = ({
 // ============================================================
 // REUSABLE SELECT
 // ============================================================
-const FormSelect = ({ label, value, onChange, options = [] }) => {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none">
-        {label}{" "}
-        <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
-      </label>
-      <div className="w-full bg-transparent text-[10.5px] font-medium outline-none cursor-pointer appearance-none">
-        <select
-          value={value}
-          onChange={onChange}
-          className="
-          w-full h-7 px-2.5 mb-2 rounded-xl flex items-center shadow-2xs relative bg-white text-slate-900
-          dark:bg-[#15161A]
-          dark:border-white/10
-          dark:text-white
-          dark:focus:border-[#F8B2C0]
-        "
-        >
-          <option value="">Select</option>
-
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
-  );
-};
+// The app's dropdown (GlobalComponents/DropdownSelect), under its label.
+const FormSelect = ({ label, value, onChange, options = [] }) => (
+  <div className="flex flex-col gap-0.5">
+    <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none">
+      {label}{" "}
+      <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
+    </label>
+    <DropdownSelect value={value} onChange={onChange} options={options} ariaLabel={label} className="mb-2" />
+  </div>
+);
 
 // ============================================================
 // REUSABLE TEXTAREA

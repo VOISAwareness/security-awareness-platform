@@ -3149,6 +3149,20 @@ def whole_number(value):
     return None
 
 
+def rollout_schedule_problem(item):
+    """Why a roll-out's times won't do, or None. It needs a start and an end
+    after it: acknowledgements count only until the end (tracking's
+    ackClosesAt), so there is no roll-out without one."""
+    start, end = instant(item.get("startAt")), instant(item.get("endAt"))
+    if start is None:
+        return "announcementStartTime is required"
+    if end is None:
+        return "announcementEndTime is required: acknowledgements are taken until then"
+    if end <= start:
+        return "announcementEndTime must be after announcementStartTime"
+    return None
+
+
 def rollout_training(item):
     """
     A roll-out's training and points columns checked and tidied in place:
@@ -3254,7 +3268,7 @@ def announcements(route, event, params, context):
             item.update(approvedBy=actor, approvedAt=now)
         if kind == "ROLLOUT":
             with_instants(item)
-            _, problem = rollout_training(item)
+            problem = rollout_schedule_problem(item) or rollout_training(item)[1]
             if problem:
                 return err(400, problem)
         if (expires := rollout_expiry(item)) is not None:
@@ -3300,7 +3314,7 @@ def announcements(route, event, params, context):
             merged["status"] = "PENDING_APPROVAL"  # changed and sent again
         if merged.get("kind") == "ROLLOUT":
             with_instants(merged)  # its times may have changed
-            _, problem = rollout_training(merged)
+            problem = rollout_schedule_problem(merged) or rollout_training(merged)[1]
             if problem:
                 return err(400, problem)
         if (expires := rollout_expiry(merged)) is not None:

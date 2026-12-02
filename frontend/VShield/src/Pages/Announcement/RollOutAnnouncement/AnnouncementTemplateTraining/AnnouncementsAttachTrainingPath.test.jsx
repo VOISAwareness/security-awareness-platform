@@ -45,6 +45,18 @@ vi.mock("../../../../shared/dateTime", () => ({
 
 vi.mock("../../../../shared/SharedStyles", () => ({ PAGE_SCALE: 1 }));
 
+/* The app's date picker (date only here) as a plain date input. */
+vi.mock("../../../../GlobalComponents/DateTimeField", () => ({
+  default: ({ value, onChange, ariaLabel, dateOnly }) => (
+    <input
+      type={dateOnly ? "date" : "datetime-local"}
+      aria-label={ariaLabel}
+      value={value || ""}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+
 vi.mock("../../../../GlobalComponents/Toast", () => ({
   default: ({ message }) => <div role="alert">{message}</div>,
 }));
@@ -67,6 +79,7 @@ describe("AnnouncementsAttachTrainingPath", () => {
 
   test("is step 3 of 4 and shows when the announcement ends", () => {
     render(<AnnouncementsAttachTrainingPath />);
+    expect(screen.getByTestId("expiry-preview")).toHaveTextContent("Training Expiration Date will be: Not set yet");
     expect(screen.getByText("Attach Training")).toBeInTheDocument();
     expect(screen.getByText(/Announcement ends: 12\/20\/2026 5:00 PM/)).toBeInTheDocument();
   });
@@ -94,6 +107,9 @@ describe("AnnouncementsAttachTrainingPath", () => {
     // only the chosen kind of expiry can be filled in
     expect(screen.getByLabelText("Days to complete the training")).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Training expiration date"), { target: { value: "2026-12-31" } });
+    expect(screen.getByTestId("expiry-preview")).toHaveTextContent(
+      "Training Expiration Date will be: Thu, 31 Dec 2026 (12/31/2026)",
+    );
     next();
 
     expect(mockNavigate).toHaveBeenCalledWith("/announcements/review");
@@ -114,6 +130,10 @@ describe("AnnouncementsAttachTrainingPath", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Not Mandatory/ }));
     fireEvent.click(screen.getByRole("radio", { name: "Number of Days" }));
     fireEvent.change(screen.getByLabelText("Days to complete the training"), { target: { value: "3" } });
+    // the announcement ends on 12/20, so the latest anyone's can expire is 3 days after
+    expect(screen.getByTestId("expiry-preview")).toHaveTextContent(
+      "Training Expiration Date will be: 3 days after each person acknowledges (at the latest Wed, 23 Dec 2026)",
+    );
     next();
 
     expect(saved()).toMatchObject({
@@ -163,4 +183,12 @@ describe("AnnouncementsAttachTrainingPath", () => {
     render(<AnnouncementsAttachTrainingPath />);
     expect(mockNavigate).toHaveBeenCalledWith("/announcements/review", { replace: true });
   });
+});
+
+test("warns when the expiry date is before the announcement ends", () => {
+  localStorage.setItem(KEY, JSON.stringify({ announcementEmailBody: BODY, announcementEndTime: "2026-12-20T17:00" }));
+  render(<AnnouncementsAttachTrainingPath />);
+  fireEvent.click(screen.getByRole("radio", { name: "Set Date" }));
+  fireEvent.change(screen.getByLabelText("Training expiration date"), { target: { value: "2026-12-10" } });
+  expect(screen.getByText(/before the announcement ends/)).toBeInTheDocument();
 });

@@ -9,6 +9,7 @@ import { legacyPathIn, wantsTrainingPath } from "../../../../services/announceme
 import {
   MAX_EXPIRE_DAYS,
   choiceFromDraft,
+  expiryPreview,
   isoDay,
   rolloutSteps,
   stepNumber,
@@ -17,6 +18,7 @@ import {
 } from "../../../../services/announcementTraining";
 import { formatDateTime as formatAppDateTime } from "../../../../shared/dateTime";
 import { PAGE_SCALE } from "../../../../shared/SharedStyles";
+import DateTimeField from "../../../../GlobalComponents/DateTimeField";
 
 // =========================================================================
 // Roll Out Announcement, step 3: Attach Training Path. Only in the wizard
@@ -110,9 +112,8 @@ const AnnouncementsAttachTrainingPath = () => {
   // The announcement's end, to give an idea for the expiry.
   const endLabel = draft.announcementEndTime
     ? formatAppDateTime(draft.announcementEndTime) || draft.announcementEndTime
-    : draft.autoEndPostSending
-      ? "once every email is sent"
-      : "not set";
+    : "not set";
+  const preview = expiryPreview(choice, draft.announcementEndTime);
 
   const handleProceed = () => {
     const problem = trainingStepProblem(choice, today);
@@ -282,15 +283,22 @@ const AnnouncementsAttachTrainingPath = () => {
                     />
                     Set Date
                   </label>
-                  <input
-                    type="date"
-                    aria-label="Training expiration date"
-                    min={today}
-                    value={choice.expireDate}
-                    disabled={choice.expireType !== "DATE"}
-                    onChange={(e) => change({ expireDate: e.target.value })}
-                    className={field}
-                  />
+                  {/* The app's date picker, date only; usable once "Set Date" is chosen */}
+                  <div
+                    className={`w-[210px] ${choice.expireType !== "DATE" ? "opacity-40 pointer-events-none" : ""}`}
+                    aria-disabled={choice.expireType !== "DATE" || undefined}
+                  >
+                    <DateTimeField
+                      dateOnly
+                      value={choice.expireDate}
+                      onChange={(next) => change({ expireDate: next })}
+                      min={today}
+                      isDark={isDark}
+                      ariaLabel="Training expiration date"
+                      placeholder="Select date"
+                      className="!h-7"
+                    />
+                  </div>
                   <label className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-900 dark:text-white cursor-pointer ml-2">
                     <input
                       type="radio"
@@ -317,6 +325,15 @@ const AnnouncementsAttachTrainingPath = () => {
                     </span>
                   )}
                 </div>
+                <span className="text-[10.5px] font-bold text-slate-900 dark:text-white" data-testid="expiry-preview">
+                  Training Expiration Date will be:{" "}
+                  <span className={choice.expireType ? "text-[#E60000] dark:text-[#FF8A8A]" : "text-slate-500"}>
+                    {preview.text}
+                  </span>
+                </span>
+                {preview.warning && (
+                  <span className="text-[9.5px] font-semibold text-amber-600 dark:text-amber-300">{preview.warning}</span>
+                )}
               </div>
             </div>
 

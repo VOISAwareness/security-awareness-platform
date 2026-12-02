@@ -10,6 +10,7 @@ import {
   dateToValue,
   dayKey,
   defaultTimeFor,
+  formatDateLabel,
   formatDateTimeLabel,
   isBeforeDay,
   minuteOptions,
@@ -35,16 +36,23 @@ const monthIndex = ({ year, month }) => year * 12 + month;
 // <body> because the wizard's panels clip overflow, and it takes on the page's
 // zoom so it matches the field it belongs to.
 // `disablePast` greys out days before today; `min` greys out days before it.
+// `dateOnly` picks a day and no time: the value (and `min`) is "YYYY-MM-DD",
+// as a native date input gives.
 const DateTimeField = ({
-  value,
+  dateOnly = false,
+  value: rawValue,
   onChange,
   isDark = false,
   placeholder = 'Select date & time',
   ariaLabel = 'Date and time',
-  min = '',
+  min: rawMin = '',
   disablePast = false,
   className = '',
 }) => {
+  // A date-only value is read as that day at midnight.
+  const asFull = (v) => (dateOnly && /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? `${v}T00:00` : v || '');
+  const value = asFull(rawValue);
+  const min = asFull(rawMin);
   const fieldRef = useRef(null);
   const popoverRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -53,7 +61,7 @@ const DateTimeField = ({
   const [openedAt, setOpenedAt] = useState(null);
 
   const selected = parseDateTimeValue(value);
-  const label = formatDateTimeLabel(value);
+  const label = dateOnly ? formatDateLabel(rawValue) : formatDateTimeLabel(value);
 
   // The earliest day that can be picked, or null when any day can.
   const floorValue = (() => {
@@ -128,6 +136,11 @@ const DateTimeField = ({
   };
 
   const pickDay = (cell) => {
+    if (dateOnly) {
+      onChange(dayKey(cell));
+      if (!cell.inMonth) setView({ year: cell.year, month: cell.month });
+      return;
+    }
     const time = selected
       ? { hours: selected.hours, minutes: selected.minutes }
       : defaultTimeFor(cell, nowInAppZone());
@@ -142,6 +155,11 @@ const DateTimeField = ({
 
   const pickNow = () => {
     const now = nowInAppZone();
+    if (dateOnly) {
+      onChange(dayKey(dayOf(now)));
+      setView({ year: now.getFullYear(), month: now.getMonth() });
+      return;
+    }
     now.setSeconds(0, 0);
     onChange(dateToValue(now));
     setView({ year: now.getFullYear(), month: now.getMonth() });
@@ -250,6 +268,7 @@ const DateTimeField = ({
             </div>
 
             {/* Time */}
+            {!dateOnly && (
             <div className={`mt-3 pt-3 border-t flex items-center gap-1.5 ${isDark ? 'border-white/10' : 'border-slate-100'}`}>
               <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
               <span className="text-[11px] font-bold">Time</span>
@@ -296,6 +315,7 @@ const DateTimeField = ({
                 </div>
               </div>
             </div>
+            )}
 
             {/* Footer */}
             <div className="mt-3 flex items-center justify-between">
@@ -313,7 +333,7 @@ const DateTimeField = ({
                     onClick={pickNow}
                     className={`text-[11px] font-bold cursor-pointer ${isDark ? 'text-slate-200 hover:text-white' : 'text-slate-600 hover:text-black'}`}
                   >
-                    Now
+                    {dateOnly ? 'Today' : 'Now'}
                   </button>
                 )}
               </div>

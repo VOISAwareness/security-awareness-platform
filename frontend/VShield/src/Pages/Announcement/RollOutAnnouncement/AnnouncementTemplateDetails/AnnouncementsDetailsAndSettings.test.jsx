@@ -53,6 +53,19 @@ vi.mock(
   }),
 );
 
+/* The app's date & time picker (used by the campaign wizard too) as a plain
+   input of the same value, so these tests can type into it. */
+vi.mock("../../../../GlobalComponents/DateTimeField", () => ({
+  default: ({ value, onChange, ariaLabel }) => (
+    <input
+      type="datetime-local"
+      aria-label={ariaLabel}
+      value={value || ""}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+
 vi.mock("../../../../shared/SharedStyles", () => ({
   PAGE_SCALE: 1,
 }));
@@ -144,6 +157,12 @@ const fillRequiredForm = (container) => {
       value: "2026-11-27T10:00",
     },
   });
+
+  fireEvent.change(dateInputs[1], {
+    target: {
+      value: "2026-11-27T18:00",
+    },
+  });
 };
 
 describe("AnnouncementsDetailsAndSettings", () => {
@@ -225,16 +244,6 @@ describe("AnnouncementsDetailsAndSettings", () => {
     ).toBeInTheDocument();
   });
 
-  test("keeps Auto End enabled by default", () => {
-    renderPage();
-
-    expect(
-      screen.getByRole("checkbox", {
-        name: /auto end post sending out all emails/i,
-      }),
-    ).toBeChecked();
-  });
-
   test("keeps Test Campaign disabled by default", () => {
     renderPage();
 
@@ -311,30 +320,27 @@ describe("AnnouncementsDetailsAndSettings", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  test("requires an end time when Auto End is unchecked", () => {
+  test("there is no Auto End option: an End Time after the Start Time is required", () => {
     const { container } = renderPage();
 
+    expect(screen.queryByText(/auto end/i)).not.toBeInTheDocument();
+
     fillRequiredForm(container);
+    const dateInputs = getDateInputs(container);
+    fireEvent.change(dateInputs[1], { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Please select an End Time for the Announcement");
 
-    const autoEndCheckbox = screen.getByRole("checkbox", {
-      name: /auto end post sending out all emails/i,
-    });
-
-    fireEvent.click(autoEndCheckbox);
-
-    expect(autoEndCheckbox).not.toBeChecked();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^next$/i,
-      }),
-    );
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      'Please specify an End Time or check "Auto End post sending out all emails"',
-    );
+    fireEvent.change(dateInputs[1], { target: { value: "2026-11-27T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent("The End Time must be after the Start Time");
 
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  test("says acknowledgements count only until the End Time", () => {
+    renderPage();
+    expect(screen.getByText(/Acknowledgements count until the End Time/)).toBeInTheDocument();
   });
 
   test("closes validation toast", () => {
@@ -403,50 +409,14 @@ describe("AnnouncementsDetailsAndSettings", () => {
 
       announcementStartTime: "2026-11-27T10:00",
 
-      announcementEndTime: "",
+      announcementEndTime: "2026-11-27T18:00",
 
       isAnnouncementTestCampaign: true,
 
-      autoEndPostSending: true,
+      autoEndPostSending: false,
 
       announcementAcknowledged: 0,
     });
-
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements/email");
-  });
-
-  test("saves an end time when Auto End is disabled", () => {
-    const { container } = renderPage();
-
-    fillRequiredForm(container);
-
-    const dateInputs = getDateInputs(container);
-
-    fireEvent.change(dateInputs[1], {
-      target: {
-        value: "2026-11-27T18:00",
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: /auto end post sending out all emails/i,
-      }),
-    );
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^next$/i,
-      }),
-    );
-
-    const storedDraft = JSON.parse(localStorage.getItem(STORAGE_KEY));
-
-    expect(storedDraft.announcementStartTime).toBe("2026-11-27T10:00");
-
-    expect(storedDraft.announcementEndTime).toBe("2026-11-27T18:00");
-
-    expect(storedDraft.autoEndPostSending).toBe(false);
 
     expect(mockNavigate).toHaveBeenCalledWith("/announcements/email");
   });
@@ -503,20 +473,6 @@ describe("AnnouncementsDetailsAndSettings", () => {
     expect(storedDraft.announcementStartTime).toBe("2026-12-01T09:00");
 
     expect(storedDraft.announcementEndTime).toBe("2026-12-01T17:00");
-  });
-
-  test("persists the Auto End checkbox value", () => {
-    renderPage();
-
-    const autoEndCheckbox = screen.getByRole("checkbox", {
-      name: /auto end post sending out all emails/i,
-    });
-
-    fireEvent.click(autoEndCheckbox);
-
-    const storedDraft = JSON.parse(localStorage.getItem(STORAGE_KEY));
-
-    expect(storedDraft.autoEndPostSending).toBe(false);
   });
 
   test("persists the Test Campaign checkbox value", () => {
@@ -577,12 +533,6 @@ describe("AnnouncementsDetailsAndSettings", () => {
         name: /test campaign/i,
       }),
     ).toBeChecked();
-
-    expect(
-      screen.getByRole("checkbox", {
-        name: /auto end post sending out all emails/i,
-      }),
-    ).not.toBeChecked();
   });
 
   test("does not populate the title when the saved title matches a scenario name", () => {

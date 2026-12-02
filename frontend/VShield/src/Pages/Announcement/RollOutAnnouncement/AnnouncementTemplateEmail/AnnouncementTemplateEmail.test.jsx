@@ -156,11 +156,17 @@ Object.defineProperty(window, "localStorage", {
 
 const renderPage = () => render(<AnnouncementsCampaignEmail />);
 
+// The Sender Email ID dropdown (GlobalComponents/DropdownSelect).
+const chooseSender = (email) => {
+  fireEvent.click(screen.getAllByText("Select from dropdown")[0]);
+  fireEvent.click(screen.getByRole("option", { name: email }));
+};
+
 const selectAndLoadList = async () => {
   const dropdowns = screen.getAllByText("Select from dropdown");
 
-  // Recipient List dropdown
-  fireEvent.click(dropdowns[1]);
+  // Recipient List dropdown (the last one: the sender's no longer says it once chosen)
+  fireEvent.click(dropdowns[dropdowns.length - 1]);
 
   fireEvent.click(await screen.findByText("Security Team List"));
 
@@ -260,12 +266,7 @@ describe("AnnouncementsCampaignEmail", () => {
   test("saves draft and proceeds to review", async () => {
     renderPage();
 
-    // First select is Sender Email ID.
-    fireEvent.change(screen.getAllByRole("combobox")[0], {
-      target: {
-        value: "security@vodafone.com",
-      },
-    });
+    chooseSender("security@vodafone.com");
 
     // There are two Type Here inputs:
     // Sender Name and Email Subject.
@@ -326,7 +327,7 @@ describe("AnnouncementsCampaignEmail", () => {
 
   test("Attach Training Path goes to step 3 with the On-Click's points", async () => {
     renderPage();
-    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "security@vodafone.com" } });
+    chooseSender("security@vodafone.com");
     fireEvent.change(screen.getAllByPlaceholderText("Type Here")[1], { target: { value: "Policy update" } });
     await selectAndLoadList();
 

@@ -187,7 +187,6 @@ const AnnouncementsReviewPublish = () => {
     draft.announcementEndTime,
     "09/15/2026 2:00 PM",
   );
-  const autoEndPostSending = draft.autoEndPostSending ?? true;
 
   // Sender & Email
   const senderName =
@@ -628,19 +627,8 @@ const AnnouncementsReviewPublish = () => {
                       <span className="truncate pr-1">{endTimeDisplay}</span>
                       <Calendar className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
                     </div>
-
-                    {/* Auto End Checkbox Display */}
-                    <div className="flex items-center justify-end gap-1.5 pt-1">
-                      <div className="w-3.5 h-3.5 rounded bg-slate-300 dark:bg-white/20 flex items-center justify-center flex-shrink-0">
-                        {autoEndPostSending && (
-                          <Check className="w-2.5 h-2.5 text-black dark:text-white stroke-[3]" />
-                        )}
-                      </div>
-                      <span className="text-[10px] font-bold text-slate-800 dark:text-slate-200">
-                        Auto End post sending out all emails
-                      </span>
-                    </div>
                   </div>
+
 
                   {/* Gamification Points 3D Card */}
                   <div

@@ -55,6 +55,9 @@ def call(mod, route, body=None, row_id=None, query=None):
     return resp["statusCode"], json.loads(resp["body"])
 
 
+# Every roll-out has a start and an end (acknowledgements count until then).
+TIMES = {"announcementStartTime": "2999-01-01T09:00", "announcementEndTime": "2999-01-08T17:00"}
+
 TEMPLATE = {"kind": "TEMPLATE", "actor": ANA, "announcementScenarioName": "Password policy",
             "announcementEmailSubject": "New rules", "announcementEmailBody": "<p>Hi</p>"}
 
@@ -72,7 +75,7 @@ def test_a_template_is_numbered_listed_and_its_id_is_its_scenario_id(mod, table)
 
 
 def test_a_rollout_is_published_or_sent_for_approval(mod, table):
-    rollout = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Q4 reminder", "selectedListId": "UL-1"}
+    rollout = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Q4 reminder", "selectedListId": "UL-1", **TIMES}
     assert call(mod, "POST /announcements", rollout)[0] == 400  # publish or request?
     status, body = call(mod, "POST /announcements", {**rollout, "submit": "approve"})
     assert status == 201 and body["data"]["announcementId"] == "ANR-001"
@@ -82,7 +85,8 @@ def test_a_rollout_is_published_or_sent_for_approval(mod, table):
 
 
 def test_approval_rules(mod, table):
-    body = call(mod, "POST /announcements", {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "R", "submit": "request"})[1]
+    body = call(mod, "POST /announcements", {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "R", "submit": "request",
+                                             **TIMES, "announcementStartTime": "2026-01-01T09:00"})[1]  # started
     rid = body["data"]["announcementId"]
     assert call(mod, "POST /announcements/{id}/decision", {"actor": ANA, "role": "Admin", "decision": "approve"}, rid)[0] == 403  # own
     assert call(mod, "POST /announcements/{id}/decision", {"actor": BEN, "decision": "reject"}, rid)[0] == 400  # no reason
@@ -100,7 +104,7 @@ def test_approval_rules(mod, table):
 
 
 def test_admins_approve_too_and_no_one_else(mod, table):
-    req = {"kind": "ROLLOUT", "announcementCampaignTitle": "R", "submit": "request"}
+    req = {"kind": "ROLLOUT", "announcementCampaignTitle": "R", "submit": "request", **TIMES}
     rid = call(mod, "POST /announcements", {**req, "actor": ANA})[1]["data"]["announcementId"]
     for role in (None, "Campaign Creator", "Regular User"):
         status, body = call(mod, "POST /announcements/{id}/decision", {"actor": BEN, "role": role, "decision": "approve"}, rid)
@@ -165,12 +169,25 @@ def test_wall_clock_times_are_uk_time_and_the_server_keeps_the_instants(mod, tab
             "startAt": "1999-01-01T00:00:00Z"}  # not the client's to set
     row = call(mod, "POST /announcements", body)[1]["data"]
     assert row["startAt"] == "2998-07-01T08:00:00Z" and row["endAt"] == "2998-07-02T16:30:00Z"
-    row = call(mod, "PUT /announcements/{id}", {"actor": ANA, "announcementStartTime": "2998-12-01T09:00"},
+    row = call(mod, "PUT /announcements/{id}", {"actor": ANA, "announcementStartTime": "2998-12-01T09:00",
+                                                "announcementEndTime": "2998-12-02T09:00"},
                row["announcementId"])[1]["data"]
     assert row["startAt"] == "2998-12-01T09:00:00Z"  # GMT in December
-    # ends when sent (no end): it ends at its start
-    row = call(mod, "POST /announcements", {**body, "announcementEndTime": ""})[1]["data"]
-    assert row["endAt"] is None and mod.rollout_times(row) == (mod.instant(row["startAt"]),) * 2
+    # a row saved before every roll-out had an end ends at its start
+    old = {"announcementStartTime": "2998-07-01T09:00", "startAt": "2998-07-01T08:00:00Z", "endAt": None}
+    assert mod.rollout_times(old) == (mod.instant(old["startAt"]),) * 2
+
+
+def test_a_rollout_needs_an_end_after_its_start(mod, table):
+    body = {"kind": "ROLLOUT", "actor": ANA, "submit": "request", "announcementCampaignTitle": "R", **TIMES}
+    assert call(mod, "POST /announcements", body)[0] == 201
+    for change in ({"announcementEndTime": ""}, {"announcementStartTime": ""},
+                   {"announcementEndTime": TIMES["announcementStartTime"]},
+                   {"announcementEndTime": "2998-12-31T09:00"}):
+        status, out = call(mod, "POST /announcements", {**body, **change})
+        assert status == 400 and "announcement" in out["error"]["message"], change
+    rid = call(mod, "POST /announcements", body)[1]["data"]["announcementId"]
+    assert call(mod, "PUT /announcements/{id}", {"actor": ANA, "announcementEndTime": ""}, rid)[0] == 400
 
 
 def test_what_is_refused(mod, table):
@@ -192,13 +209,13 @@ def test_admins_and_campaign_managers_delete_any_announcement_but_never_a_sent_o
     rid = call(mod, "POST /announcements", TEMPLATE)[1]["data"]["announcementId"]
     assert call(mod, "DELETE /announcements/{id}", query={"actor": BEN, "role": "Admin"}, row_id=rid)[0] == 204
     # a roll-out waiting for approval, or approved to start later, has not gone out
-    later = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Later", "announcementStartTime": "2999-01-01T09:00"}
+    later = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Later", **TIMES}
     rid = call(mod, "POST /announcements", {**later, "submit": "request"})[1]["data"]["announcementId"]
     assert call(mod, "DELETE /announcements/{id}", query={"actor": BEN, "role": "Admin"}, row_id=rid)[0] == 204
     rid = call(mod, "POST /announcements", {**later, "submit": "approve"})[1]["data"]["announcementId"]
     assert call(mod, "DELETE /announcements/{id}", query={"actor": BEN, "role": "Campaign Manager"}, row_id=rid)[0] == 204
     # started, sending or sent: nobody deletes it, not even its creator or an Admin
-    sent = {**later, "announcementStartTime": "2026-01-01T09:00"}
+    sent = {**later, "announcementStartTime": "2026-01-01T09:00"}  # ends 2999
     rid = call(mod, "POST /announcements", {**sent, "submit": "approve"})[1]["data"]["announcementId"]
     status, body = call(mod, "DELETE /announcements/{id}", query={"actor": BEN, "role": "Admin"}, row_id=rid)
     assert status == 409 and "sent" in body["error"]["message"]
@@ -326,7 +343,7 @@ def _paths_table(mod):
     return tbl
 
 
-ROLLOUT = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Policy", "submit": "request"}
+ROLLOUT = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Policy", "submit": "request", **TIMES}
 
 
 def test_a_rollout_without_training_reads_no_and_na(mod, table):

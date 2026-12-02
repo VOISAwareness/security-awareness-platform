@@ -14,6 +14,8 @@ import gamificationCardLogo from "../../../../assets/GamificationCardLogoStartNe
 import { PAGE_SCALE } from "../../../../shared/SharedStyles";
 import { rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
 import { rolloutSteps } from "../../../../services/announcementTraining";
+import DateTimeField from "../../../../GlobalComponents/DateTimeField";
+import { isAfter } from "../../../../services/calendarDates";
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
@@ -169,11 +171,6 @@ const AnnouncementsDetailsAndSettings = () => {
   const [isAnnouncementTestCampaign, setIsAnnouncementTestCampaign] = useState(
     Boolean(draft.isAnnouncementTestCampaign),
   );
-  const [autoEndPostSending, setAutoEndPostSending] = useState(
-    draft.autoEndPostSending !== undefined
-      ? Boolean(draft.autoEndPostSending)
-      : true,
-  );
   const [errorMsg, setErrorMsg] = useState("");
 
   // Gamification Card Flip State
@@ -195,7 +192,9 @@ const AnnouncementsDetailsAndSettings = () => {
     }
   };
 
-  // Strict Validation: Title, Description, Start Time, and End Time (or Auto End checkbox)
+  // Strict Validation: Title, Description, Start Time and End Time. Every
+  // roll-out has an end: acknowledgements count only until then (after it an
+  // unanswered one is No), so there is no "Auto End post sending".
   const handleProceed = () => {
     if (!announcementCampaignTitle.trim()) {
       setErrorMsg("Please specify a Announcement Title");
@@ -209,10 +208,12 @@ const AnnouncementsDetailsAndSettings = () => {
       setErrorMsg("Please select a Start Time for the Announcement");
       return;
     }
-    if (!announcementEndTime.trim() && !autoEndPostSending) {
-      setErrorMsg(
-        'Please specify an End Time or check "Auto End post sending out all emails"',
-      );
+    if (!announcementEndTime.trim()) {
+      setErrorMsg("Please select an End Time for the Announcement");
+      return;
+    }
+    if (!isAfter(announcementEndTime, announcementStartTime)) {
+      setErrorMsg("The End Time must be after the Start Time");
       return;
     }
 
@@ -223,7 +224,7 @@ const AnnouncementsDetailsAndSettings = () => {
       announcementStartTime,
       announcementEndTime,
       isAnnouncementTestCampaign,
-      autoEndPostSending,
+      autoEndPostSending: false,
       announcementAcknowledged: acknowledgedPoints,
     });
     navigate("/announcements/email");
@@ -236,7 +237,7 @@ const AnnouncementsDetailsAndSettings = () => {
       announcementStartTime,
       announcementEndTime,
       isAnnouncementTestCampaign,
-      autoEndPostSending,
+      autoEndPostSending: false,
     });
     navigate("/announcements");
   };
@@ -597,80 +598,48 @@ const AnnouncementsDetailsAndSettings = () => {
                           *
                         </span>
                       </label>
-                      <div
-                        className={`w-full h-9 px-4 mb-2 rounded-xl flex items-center justify-between shadow-2xs ${
-                          isDark
-                            ? "bg-[#15161A] text-white"
-                            : "bg-white text-slate-900"
-                        }`}
-                      >
-                        <input
-                          type="datetime-local"
-                          value={announcementStartTime}
-                          onChange={(e) => {
-                            setAnnouncementStartTime(e.target.value);
-                            setErrorMsg("");
-                            persistChanges({
-                              announcementStartTime: e.target.value,
-                            });
-                          }}
-                          placeholder="Enter Date Time"
-                          className="w-full bg-transparent text-[10.5px] font-normal outline-none cursor-pointer"
-                        />
-                      </div>
+                      <DateTimeField
+                        value={announcementStartTime}
+                        onChange={(next) => {
+                          setAnnouncementStartTime(next);
+                          setErrorMsg("");
+                          persistChanges({ announcementStartTime: next });
+                        }}
+                        disablePast
+                        isDark={isDark}
+                        ariaLabel="Start time"
+                        placeholder="Select start date & time"
+                        className="mb-2"
+                      />
                     </div>
 
                     {/* End Time Field */}
                     <div className="flex flex-col gap-1">
                       <label className="text-[12.5px] mb-2 font-bold text-slate-800 dark:text-slate-200">
                         End Time{" "}
-                        {!autoEndPostSending && (
-                          <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">
-                            *
-                          </span>
-                        )}
+                        <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">
+                          *
+                        </span>
                       </label>
-                      <div
-                        className={`w-full h-9 px-4 mb-2 rounded-xl flex items-center justify-between shadow-2xs ${
-                          isDark
-                            ? "bg-[#15161A] text-white"
-                            : "bg-white text-slate-900"
-                        }`}
-                      >
-                        <input
-                          type="datetime-local"
-                          value={announcementEndTime}
-                          onChange={(e) => {
-                            setAnnouncementEndTime(e.target.value);
-                            setErrorMsg("");
-                            persistChanges({
-                              announcementEndTime: e.target.value,
-                            });
-                          }}
-                          placeholder="Enter Date Time"
-                          className="w-full bg-transparent text-[10.5px] font-normal outline-none cursor-pointer"
-                        />
-                      </div>
+                      <DateTimeField
+                        value={announcementEndTime}
+                        onChange={(next) => {
+                          setAnnouncementEndTime(next);
+                          setErrorMsg("");
+                          persistChanges({ announcementEndTime: next });
+                        }}
+                        disablePast
+                        min={announcementStartTime}
+                        isDark={isDark}
+                        ariaLabel="End time"
+                        placeholder="Select end date & time"
+                        className="mb-2"
+                      />
                     </div>
-
-                    {/* Auto End Checkbox */}
-                    <div className="flex justify-end pt-0.5">
-                      <label className="flex items-center gap-2 cursor-pointer text-[11px] font-bold text-slate-900 dark:text-white select-none">
-                        <input
-                          type="checkbox"
-                          checked={autoEndPostSending}
-                          onChange={(e) => {
-                            setAutoEndPostSending(e.target.checked);
-                            setErrorMsg("");
-                            persistChanges({
-                              autoEndPostSending: e.target.checked,
-                            });
-                          }}
-                          className="w-4 h-4 rounded border-slate-400 accent-[#E60000] cursor-pointer"
-                        />
-                        <span>Auto End post sending out all emails</span>
-                      </label>
-                    </div>
+                    <p className="text-[9.5px] font-semibold text-slate-500 dark:text-slate-400 leading-snug">
+                      Acknowledgements count until the End Time. After it, anyone who hasn&apos;t
+                      acknowledged is marked No, and the button no longer records anything.
+                    </p>
                   </div>
 
                   {/* Buttons: Back (#000000) & Next (#8ED973) */}

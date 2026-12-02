@@ -167,8 +167,10 @@ const readSavedDraft = () => {
   return storedValue ? JSON.parse(storedValue) : null;
 };
 
-const getEmailSelect = (container) => {
-  return container.querySelector("select");
+// The Email ID dropdown (GlobalComponents/DropdownSelect), opened: its list.
+const openEmailSelect = () => {
+  fireEvent.click(screen.getByRole("button", { name: /select email/i }));
+  return screen.getByRole("listbox", { name: "Email ID" });
 };
 
 const getSenderNameInput = (container) => {
@@ -260,7 +262,7 @@ describe("AnnouncementEmailDetailsTab", () => {
   });
 
   test("loads sender identities from the API", async () => {
-    const { container } = renderComponent();
+    renderComponent();
 
     expect(mockSenderIdentitiesList).toHaveBeenCalledTimes(1);
 
@@ -268,7 +270,7 @@ describe("AnnouncementEmailDetailsTab", () => {
       expect(screen.queryByText("Loading Email IDs…")).not.toBeInTheDocument();
     });
 
-    const senderSelect = getEmailSelect(container);
+    const senderSelect = openEmailSelect();
 
     expect(senderSelect).toHaveTextContent("security@vodafone.com");
 
@@ -284,24 +286,21 @@ describe("AnnouncementEmailDetailsTab", () => {
   });
 
   test("disables an unverified sender identity", async () => {
-    const { container } = renderComponent();
+    renderComponent();
 
     await waitFor(() => {
       expect(screen.queryByText("Loading Email IDs…")).not.toBeInTheDocument();
     });
 
-    const senderSelect = getEmailSelect(container);
+    openEmailSelect();
 
-    const unverifiedOption = senderSelect.querySelector(
-      'option[value="unverified@vodafone.com"]',
-    );
+    const unverifiedOption = screen.getByRole("option", { name: /unverified@vodafone\.com/ });
 
     expect(unverifiedOption).toBeDisabled();
 
-    expect(unverifiedOption).toHaveAttribute(
-      "data-sender-choice",
-      "unverified",
-    );
+    // choosing it does nothing
+    fireEvent.click(unverifiedOption);
+    expect(readCurrentFormData()?.announcementSenderEmailId || "").toBe("");
   });
 
   test("shows no verified sender message when all senders are unverified", async () => {
@@ -314,6 +313,11 @@ describe("AnnouncementEmailDetailsTab", () => {
 
     renderComponent();
 
+    await waitFor(() => {
+      expect(screen.queryByText("Loading Email IDs…")).not.toBeInTheDocument();
+    });
+    openEmailSelect();
+
     expect(
       await screen.findByText(/No verified Email IDs yet/i),
     ).toBeInTheDocument();
@@ -324,13 +328,13 @@ describe("AnnouncementEmailDetailsTab", () => {
       new Error("API unavailable"),
     );
 
-    const { container } = renderComponent();
+    renderComponent();
 
     await waitFor(() => {
       expect(screen.queryByText("Loading Email IDs…")).not.toBeInTheDocument();
     });
 
-    const senderSelect = getEmailSelect(container);
+    const senderSelect = openEmailSelect();
 
     expect(senderSelect).toHaveTextContent("security@vodafone.com");
 
@@ -340,7 +344,7 @@ describe("AnnouncementEmailDetailsTab", () => {
   test("updates sender email and matching sender name", async () => {
     const setErrorMsg = vi.fn();
 
-    const { container } = renderComponent({
+    renderComponent({
       errorSetter: setErrorMsg,
     });
 
@@ -348,13 +352,8 @@ describe("AnnouncementEmailDetailsTab", () => {
       expect(screen.queryByText("Loading Email IDs…")).not.toBeInTheDocument();
     });
 
-    const senderSelect = getEmailSelect(container);
-
-    fireEvent.change(senderSelect, {
-      target: {
-        value: "security@vodafone.com",
-      },
-    });
+    openEmailSelect();
+    fireEvent.click(screen.getByRole("option", { name: /^security@vodafone\.com/ }));
 
     await waitFor(() => {
       expect(readCurrentFormData()).toMatchObject({
@@ -611,7 +610,7 @@ describe("AnnouncementEmailDetailsTab", () => {
 
     expect(screen.getByText("Email Body")).toBeInTheDocument();
 
-    expect(screen.getByRole("combobox")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /select email|loading email ids/i })).toBeInTheDocument();
   });
 
   test("logs an error if draft persistence fails", () => {

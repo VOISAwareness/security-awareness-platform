@@ -325,8 +325,14 @@ const getDescriptionInput = () => {
   return inputs.find((element) => element.tagName.toLowerCase() === "textarea");
 };
 
+// The Type and Target Audience dropdowns (GlobalComponents/DropdownSelect).
 const getScenarioSelects = (container) => {
-  return container.querySelectorAll("select");
+  return container.querySelectorAll('button[aria-haspopup="listbox"]');
+};
+
+const choose = (container, index, label) => {
+  fireEvent.click(getScenarioSelects(container)[index]);
+  fireEvent.click(screen.getByRole("option", { name: label }));
 };
 
 const fillValidScenarioDetails = (container) => {
@@ -335,8 +341,6 @@ const fillValidScenarioDetails = (container) => {
   const templateNameInput = getTemplateNameInput();
 
   const descriptionInput = getDescriptionInput();
-
-  const selects = getScenarioSelects(container);
 
   expect(templateIdInput).toBeTruthy();
   expect(templateNameInput).toBeTruthy();
@@ -360,17 +364,9 @@ const fillValidScenarioDetails = (container) => {
     },
   });
 
-  fireEvent.change(selects[0], {
-    target: {
-      value: "Security Awareness",
-    },
-  });
+  choose(container, 0, "Security Awareness");
 
-  fireEvent.change(selects[1], {
-    target: {
-      value: "All Employees",
-    },
-  });
+  choose(container, 1, "All Employees");
 };
 
 const moveToEmailStep = async (container, { fillDetails = true } = {}) => {
@@ -644,9 +640,9 @@ describe("AnnouncementTemplateDetails", () => {
 
     const selects = getScenarioSelects(container);
 
-    expect(selects[0]).toHaveValue("Policy Update");
+    expect(selects[0]).toHaveTextContent("Policy Update");
 
-    expect(selects[1]).toHaveValue("Managers");
+    expect(selects[1]).toHaveTextContent("Managers");
   });
 
   test("disables Template ID in edit mode", () => {

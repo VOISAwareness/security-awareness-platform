@@ -233,6 +233,18 @@ def test_after_the_rollout_ends_a_click_no_longer_counts(mod, db):
     assert assignments(db, "di@x.example") == [] and events(db, "ANR-001") == []
 
 
+@pytest.mark.parametrize("query", [None, {"then": "path"}, {"then": "myspace"}, {"then": "package", "path": "TP-7"}])
+def test_after_the_end_no_on_click_captures_anything(mod, db, query):
+    # the roll-out's own path too: a late press never assigns it
+    _rollout_person(db, "R9", ackClosesAt="2020-01-01T00:00:00Z", ackTrainingMandatory=True, ackTrainingDays=3)
+    res = hit(mod, "POST /ack/{trackingToken}", "R9-token", query)
+    assert res["statusCode"] == 200 and "has ended" in res["body"] and "Location" not in res.get("headers", {})
+    late = row(db, "R9")
+    assert late["acknowledged"] == "Not Yet" and "acknowledgedAt" not in late  # reads No on the outcome
+    assert events(db, "ANR-001") == [] and assignments(db, "r9@x.example") == []  # no points, no training
+    assert "acknowledgedYes" not in db.ann.get_item(Key={"announcementId": "ANR-001"})["Item"]  # not counted
+
+
 def test_the_button_posts_back_the_on_click_and_opening_it_records_nothing(mod, db):
     res = hit(mod, "GET /ack/{trackingToken}", "act-token", {"then": "package", "path": "TP-7"})
     assert res["statusCode"] == 200

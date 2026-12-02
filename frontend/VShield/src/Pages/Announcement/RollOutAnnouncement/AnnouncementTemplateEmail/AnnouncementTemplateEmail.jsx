@@ -16,6 +16,7 @@ const AnnouncamentScenariosJsonData = announcementTemplatesLive;
 import { usePeopleSearch } from "../../../../services/people";
 import PeopleSearchFooter from "../../../../GlobalComponents/PeopleSearchFooter";
 import Toast from "../../../../GlobalComponents/Toast";
+import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
 import { announcementProblem, rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
 import { NO_TRAINING, rolloutSteps } from "../../../../services/announcementTraining";
@@ -659,16 +660,13 @@ const AnnouncementsCampaignEmail = () => {
                     <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none">
                       Sender Email ID
                     </label>
-                    <div
-                      className={`w-full h-7 px-2.5 mb-2 rounded-xl flex items-center shadow-2xs relative ${
-                        isDark
-                          ? "bg-[#15161A] text-white"
-                          : "bg-white text-slate-900"
-                      }`}
-                    >
-                      <select
-                        value={announcementSenderEmailId}
-                        onChange={(e) => {
+                    <DropdownSelect
+                      value={announcementSenderEmailId}
+                      ariaLabel="Sender Email ID"
+                      placeholder="Select from dropdown"
+                      options={availableSenderEmails.map((email) => ({ value: email, label: email }))}
+                      className="mb-2"
+                      onChange={(e) => {
                           const chosen = e.target.value;
                           setAnnouncementSenderEmailId(chosen);
                           setErrorMsg("");
@@ -693,35 +691,7 @@ const AnnouncementsCampaignEmail = () => {
                             });
                           }
                         }}
-                        className="w-full bg-transparent text-[10.5px] font-medium outline-none cursor-pointer pr-4 appearance-none"
-                      >
-                        <option
-                          value=""
-                          disabled
-                          className={
-                            isDark
-                              ? "bg-[#15161A] text-slate-400"
-                              : "bg-white text-slate-400"
-                          }
-                        >
-                          Select from dropdown
-                        </option>
-                        {availableSenderEmails.map((email) => (
-                          <option
-                            key={email}
-                            value={email}
-                            className={
-                              isDark
-                                ? "bg-[#15161A] text-white"
-                                : "bg-white text-slate-900"
-                            }
-                          >
-                            {email}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 pointer-events-none" />
-                    </div>
+                    />
                   </div>
 
                   {/* Sender Name Field */}

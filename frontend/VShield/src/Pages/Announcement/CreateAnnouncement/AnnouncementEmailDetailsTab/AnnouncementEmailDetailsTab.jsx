@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import { ChevronDown } from "lucide-react";
+import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
 
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
 import { announcementTemplatesLive, useAnnouncementData } from "../../../../services/announcements";
@@ -414,86 +415,29 @@ const AnnouncementEmailDetailsTab = ({
                   </span>
                 </label>
 
-                <div
-                  className="
-                    w-full
-                    h-7
-                    px-2.5
-                    mb-2
-                    rounded-xl
-                    flex
-                    items-center
-                    shadow-2xs
-                    relative
-                    bg-white
-                    text-slate-900
-                    dark:bg-[#15161A] dark:border-white/10 dark:text-white dark:focus:border-[#F8B2C0]
-                  "
-                >
-                  <select
-                    value={formData?.announcementSenderEmailId || ""}
-                    onChange={handleEmailIdChange}
-                    className="
-                      w-full
-                      bg-transparent
-                      text-[10.5px]
-                      font-medium
-                      outline-none
-                      cursor-pointer
-                      pr-4
-                      appearance-none
-                      
-                    "
-                  >
-                    <option
-                      value=""
-                      className={
-                        isDark
-                          ? "bg-[#15161A] text-slate-400"
-                          : "bg-white text-slate-400"
-                      }
-                    >
-                      Select Email
-                    </option>
-
-                    {senderRows === null && (
-                      <option value="__loading" disabled>
-                        Loading Email IDs…
-                      </option>
-                    )}
-                    {senderRows !== null && noVerifiedSender(senderOptions) && (
-                      <option value="__none" disabled>
-                        No verified Email IDs yet: add one on Email IDs &amp; Domains
-                      </option>
-                    )}
-                    {senderOptions.map((choice) => (
-                      <option
-                        key={choice.email}
-                        value={choice.email}
-                        disabled={!choice.selectable}
-                        data-sender-choice={choice.selectable ? "verified" : "unverified"}
-                        className={
-                          isDark
-                            ? "bg-[#15161A] text-white"
-                            : "bg-white text-slate-900"
-                        }
-                      >
-                        {choice.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <ChevronDown
-                    className="
-                      w-3.5
-                      h-3.5
-                      text-slate-400
-                      absolute
-                      right-2.5
-                      pointer-events-none
-                    "
-                  />
-                </div>
+                {/* The app's dropdown; an unverified address is listed but can't be chosen. */}
+                <DropdownSelect
+                  value={formData?.announcementSenderEmailId || ""}
+                  onChange={handleEmailIdChange}
+                  ariaLabel="Email ID"
+                  placeholder={senderRows === null ? "Loading Email IDs…" : "Select Email"}
+                  emptyText={
+                    senderRows === null
+                      ? "Loading Email IDs…"
+                      : "No verified Email IDs yet: add one on Email IDs & Domains"
+                  }
+                  options={[
+                    ...(senderRows !== null && senderOptions.length && noVerifiedSender(senderOptions)
+                      ? [{ value: "__none", label: "No verified Email IDs yet: add one on Email IDs & Domains", disabled: true }]
+                      : []),
+                    ...senderOptions.map((choice) => ({
+                      value: choice.email,
+                      label: choice.label,
+                      disabled: !choice.selectable,
+                    })),
+                  ]}
+                  className="mb-2"
+                />
               </div>
 
               {/* SENDER NAME */}

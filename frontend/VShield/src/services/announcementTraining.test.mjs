@@ -5,6 +5,7 @@ import {
   NO_TRAINING,
   choiceFromDraft,
   cleanExpireDays,
+  expiryPreview,
   expiryText,
   isoToUsDate,
   rolloutSteps,
@@ -66,4 +67,19 @@ test("the columns the roll-out keeps, and back again", () => {
     training: "No", mandatory: "NA", trainingPathAttached: "", trainingPathName: "", trainingExpireType: "", trainingExpireDate: "",
   });
   assert.equal(choiceFromDraft(NO_TRAINING).pathId, "");
+});
+
+test("the 'Training Expiration Date will be' line", () => {
+  const end = "2026-12-20T17:00";
+  assert.deepEqual(expiryPreview({ expireType: "DATE", expireDate: "2026-12-31" }, end), {
+    text: "Thu, 31 Dec 2026 (12/31/2026)", warning: "",
+  });
+  assert.match(expiryPreview({ expireType: "DATE", expireDate: "2026-12-10" }, end).warning, /before the announcement ends/);
+  assert.equal(
+    expiryPreview({ expireType: "DAYS", expireDays: "3" }, end).text,
+    "3 days after each person acknowledges (at the latest Wed, 23 Dec 2026)",
+  );
+  assert.equal(expiryPreview({ expireType: "DAYS", expireDays: "1" }, "").text, "1 day after each person acknowledges");
+  assert.equal(expiryPreview({ expireType: "DAYS", expireDays: "0" }, end).text, "Not set yet");
+  assert.equal(expiryPreview({}, end).text, "Not set yet");
 });

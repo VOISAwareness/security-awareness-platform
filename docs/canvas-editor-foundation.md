@@ -295,6 +295,10 @@ swap in its own semantics layer, `services/announcementActions.js`:
 - Acknowledgement is stored per person on their recipients row
   (`acknowledged`: Not Yet → Yes; No once the roll-out's end has passed), with
   a count (`acknowledgedYes`) on the roll-out's announcements row.
+  Every roll-out has an End Time after its Start Time (no "Auto End post
+  sending"; reference-api refuses one without). After the end, pressing the
+  button records nothing: no Yes, no event (so no points), no training, no
+  count; the page says the announcement has ended.
 
 For a **non-simulation editor** (Certificate, generic Landing page) you keep the
 canvas (§2–§7) and replace this layer with your own notion of "what the output
