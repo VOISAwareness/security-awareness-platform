@@ -342,7 +342,20 @@ def test_the_report_counts_everyone_and_pages_what_the_filters_leave(mod):
 def test_report_route(mod, monkeypatch):
     monkeypatch.setattr(mod, "report_records", lambda: [mod.report_record(a, {}) for a in report_rows()])
     call = lambda **qs: mod.lambda_handler({"routeKey": "GET /training/report", "queryStringParameters": qs}, SimpleNamespace(aws_request_id="t"))  # noqa: E731
-    res = call(size="2", status="Completed")
+    res = call(role="Admin", size="2", status="Completed")
     body = json.loads(res["body"])["data"]
     assert res["statusCode"] == 200 and body["total"] == 1 and body["stats"]["total"] == 5
-    assert call(page="x")["statusCode"] == 400
+    assert call(role="Admin", page="x")["statusCode"] == 400
+
+
+def test_report_is_for_the_roles_that_manage_training(mod, monkeypatch):
+    monkeypatch.setattr(mod, "report_records", lambda: [mod.report_record(a, {}) for a in report_rows()])
+    call = lambda **qs: mod.lambda_handler({"routeKey": "GET /training/report", "queryStringParameters": qs}, SimpleNamespace(aws_request_id="t"))  # noqa: E731
+    for role in ("Admin", "Campaign Creator", "Campaign Manager"):
+        assert call(role=role, size="2")["statusCode"] == 200, role
+    for role in ("Regular User", "GMT", "Gamification Engine Manager", "admin", ""):
+        res = call(role=role, size="2")
+        assert res["statusCode"] == 403, role
+        assert "dev.rao" not in res["body"]  # nobody's record leaves with the refusal
+    assert call(size="2")["statusCode"] == 403  # no role at all
+    assert mod.lambda_handler({"routeKey": "GET /training/report"}, SimpleNamespace(aws_request_id="t"))["statusCode"] == 403

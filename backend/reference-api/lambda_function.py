@@ -2597,6 +2597,10 @@ def record_training_event(row, event_type, at):
 # departmentStats, departments and filters), so the page reads a page of
 # records, never everyone's assignments.
 
+# Who may read the Training report: the roles that have the Training area in the
+# app (frontend UserTypeContext 'training'). The role comes from the request,
+# as everywhere here, so this is as strong as the rest until real sign-in lands.
+TRAINING_REPORT_ROLES = frozenset({"Admin", "Campaign Creator", "Campaign Manager"})
 REPORT_TTL_SECONDS = 60
 REPORT_PAGE_MAX = 2000
 REPORT_STATUSES = ("Completed", "In Progress", "Not Started", "Overdue")
@@ -2699,6 +2703,8 @@ def training_report(records, q="", dept="All", status="All", page=0, size=10):
 def my_training(route, event, context):
     query = event.get("queryStringParameters") or {}
     if route == "GET /training/report":
+        if query.get("role") not in TRAINING_REPORT_ROLES:
+            return err(403, "The Training report is for the roles that manage training.")
         try:
             page, size = int(query.get("page") or 0), int(query.get("size") or 10)
         except ValueError:
