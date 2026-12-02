@@ -291,7 +291,14 @@ swap in its own semantics layer, `services/announcementActions.js`:
   checks them. Mandatory training is labelled on My Training.
 - `announcementProblem(html)` blocks Next until there is at least one.
 - Templates, Elements and fx come from `Pages/Announcement/announcementMaterials.js`
-  and `@UserName` only, in place of the phishing lures and credential screens.
+  and `@UserName` only, in place of the phishing lures and credential screens:
+  comms templates grouped Security & Compliance / IT & Operations / People &
+  Culture / Leadership / Events (each with an acknowledge button), and blocks
+  such as Header Banner, Info Note, Key Dates, Event Details, Leader Quote,
+  Next Steps and Divider. `announcementMaterials.test.mjs` keeps lures out.
+- Dropdowns in the wizards (`GlobalComponents/DropdownSelect`, the roll-out's
+  recipient pickers) open in `GlobalComponents/AnchoredPanel`: portalled to
+  `<body>`, fixed under the field and zoom-matched, so no card clips or covers them.
 - Acknowledgement is stored per person on their recipients row
   (`acknowledged`: Not Yet → Yes; No once the roll-out's end has passed), with
   a count (`acknowledgedYes`) on the roll-out's announcements row.

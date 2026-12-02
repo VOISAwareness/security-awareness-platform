@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import AnchoredPanel from "./AnchoredPanel";
 
 // The app's dropdown (first drawn for the Email ID picker in Email Details and
 // Create New Scenario's Scenario Details): a field-shaped button carrying the
@@ -16,6 +17,9 @@ import { Check, ChevronDown } from "lucide-react";
 //
 // A value the options don't offer is listed too, so a stored value shows
 // instead of the placeholder.
+//
+// The panel is an AnchoredPanel: portalled to <body> and fixed under the
+// field, so no card can clip it or draw over it.
 const DropdownSelect = ({
   value,
   onChange,
@@ -31,24 +35,7 @@ const DropdownSelect = ({
       : options;
 
   const [open, setOpen] = useState(false);
-  const menuRef = useRef(null);
-
-  // A click anywhere else, or Escape, closes it.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (event) => {
-      if (!menuRef.current?.contains(event.target)) setOpen(false);
-    };
-    const onKey = (event) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const fieldRef = useRef(null);
 
   const choose = (chosen) => {
     onChange({ target: { value: chosen } });
@@ -58,7 +45,7 @@ const DropdownSelect = ({
   const selected = shown.find((option) => option.value === value);
 
   return (
-    <div ref={menuRef} className={`relative z-40 ${className}`}>
+    <div ref={fieldRef} className={`relative ${className}`}>
       <button
         type="button"
         aria-haspopup="listbox"
@@ -72,12 +59,13 @@ const DropdownSelect = ({
         <ChevronDown className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
       </button>
 
-      {open && (
-        <div
+      <AnchoredPanel
+          anchorRef={fieldRef}
+          open={open}
+          onClose={() => setOpen(false)}
           role="listbox"
           aria-label={ariaLabel || placeholder}
-          style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 9999 }}
-          className="mt-1 rounded-2xl p-2 shadow-2xl border flex flex-col gap-1.5 bg-white border-slate-200 text-slate-900 dark:bg-[#181A20] dark:border-white/15 dark:text-white"
+          className="rounded-2xl p-2 shadow-2xl border flex flex-col gap-1.5 bg-white border-slate-200 text-slate-900 dark:bg-[#181A20] dark:border-white/15 dark:text-white"
         >
           <div className="flex flex-col gap-1 max-h-60 overflow-y-auto pr-1">
             {shown.length === 0 && <span className="p-2 text-[9.5px] text-slate-400">{emptyText}</span>}
@@ -108,8 +96,7 @@ const DropdownSelect = ({
               );
             })}
           </div>
-        </div>
-      )}
+      </AnchoredPanel>
     </div>
   );
 };

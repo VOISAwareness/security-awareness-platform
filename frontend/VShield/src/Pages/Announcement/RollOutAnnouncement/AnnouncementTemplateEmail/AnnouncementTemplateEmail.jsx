@@ -17,6 +17,7 @@ import { usePeopleSearch } from "../../../../services/people";
 import PeopleSearchFooter from "../../../../GlobalComponents/PeopleSearchFooter";
 import Toast from "../../../../GlobalComponents/Toast";
 import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
+import AnchoredPanel from "../../../../GlobalComponents/AnchoredPanel";
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
 import { announcementProblem, rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
 import { NO_TRAINING, rolloutSteps } from "../../../../services/announcementTraining";
@@ -284,18 +285,7 @@ const AnnouncementsCampaignEmail = () => {
       if (subjectFxRef.current && !subjectFxRef.current.contains(e.target)) {
         setShowSubjectFxMenu(false);
       }
-      if (
-        userListDropdownRef.current &&
-        !userListDropdownRef.current.contains(e.target)
-      ) {
-        setIsDropdownOpen(false);
-      }
-      if (
-        singleUserDropdownRef.current &&
-        !singleUserDropdownRef.current.contains(e.target)
-      ) {
-        setIsSingleUserDropdownOpen(false);
-      }
+      // The recipient dropdowns' panels (AnchoredPanel) close themselves.
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -888,7 +878,7 @@ const AnnouncementsCampaignEmail = () => {
                   </div>
 
                   {/* Dropdown 1: User Lists Dropdown with "Select from dropdown" Placeholder (Empty in all cases initially) */}
-                  <div ref={userListDropdownRef} className="relative z-50">
+                  <div ref={userListDropdownRef} className="relative">
                     <div
                       onClick={() => {
                         setIsDropdownOpen(!isDropdownOpen);
@@ -908,16 +898,11 @@ const AnnouncementsCampaignEmail = () => {
                       <ChevronDown className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
                     </div>
 
-                    {isDropdownOpen && (
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: "100%",
-                          left: 0,
-                          right: 0,
-                          zIndex: 9999,
-                        }}
-                        className={`mt-1 max-h-96 overflow-y-auto rounded-2xl p-1.5 shadow-2xl border flex flex-col gap-1 ${
+                    <AnchoredPanel
+                        anchorRef={userListDropdownRef}
+                        open={isDropdownOpen}
+                        onClose={() => setIsDropdownOpen(false)}
+                        className={`max-h-96 overflow-y-auto rounded-2xl p-1.5 shadow-2xl border flex flex-col gap-1 ${
                           isDark
                             ? "bg-[#181A20] border-white/15 text-white"
                             : "bg-white border-slate-200 text-slate-900"
@@ -968,8 +953,7 @@ const AnnouncementsCampaignEmail = () => {
                             </div>
                           );
                         })}
-                      </div>
-                    )}
+                    </AnchoredPanel>
                   </div>
 
                   {/* OR Divider */}
@@ -980,7 +964,7 @@ const AnnouncementsCampaignEmail = () => {
                   </div>
 
                   {/* Dropdown 2: Single Master User Email Dropdown */}
-                  <div ref={singleUserDropdownRef} className="relative z-40">
+                  <div ref={singleUserDropdownRef} className="relative">
                     <div
                       onClick={() => {
                         setIsSingleUserDropdownOpen(!isSingleUserDropdownOpen);
@@ -1000,16 +984,11 @@ const AnnouncementsCampaignEmail = () => {
                       <ChevronDown className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
                     </div>
 
-                    {isSingleUserDropdownOpen && (
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: "100%",
-                          left: 0,
-                          right: 0,
-                          zIndex: 9999,
-                        }}
-                        className={`mt-1 max-h-96 overflow-y-auto rounded-2xl p-2 shadow-2xl border flex flex-col gap-1.5 ${
+                    <AnchoredPanel
+                        anchorRef={singleUserDropdownRef}
+                        open={isSingleUserDropdownOpen}
+                        onClose={() => setIsSingleUserDropdownOpen(false)}
+                        className={`max-h-96 overflow-y-auto rounded-2xl p-2 shadow-2xl border flex flex-col gap-1.5 ${
                           isDark
                             ? "bg-[#181A20] border-white/15 text-white"
                             : "bg-white border-slate-200 text-slate-900"
@@ -1087,8 +1066,7 @@ const AnnouncementsCampaignEmail = () => {
                           })}
                           <PeopleSearchFooter search={peopleSearch} isDark={isDark} />
                         </div>
-                      </div>
-                    )}
+                    </AnchoredPanel>
                   </div>
                 </div>
 
