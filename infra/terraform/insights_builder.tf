@@ -35,6 +35,7 @@ resource "aws_lambda_function" "insights_builder" {
   handler          = "lambda_function.build_handler"
   filename         = data.archive_file.insights_api.output_path
   source_code_hash = data.archive_file.insights_api.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
 
   # A Lambda's limit. Today's data builds in a few seconds; at 100k people a
   # full pass is minutes, which is what phase 1b-2's compact totals remove.
@@ -61,8 +62,10 @@ resource "aws_cloudwatch_event_rule" "insights_builder" {
 resource "aws_cloudwatch_event_target" "insights_builder" {
   for_each = local.insights_builds
   rule     = aws_cloudwatch_event_rule.insights_builder[each.key].name
-  arn      = aws_lambda_function.insights_builder.arn
-  input    = jsonencode({ build = each.key })
+  arn      = aws_lambda_alias.live["insights-builder"].arn
+  # the alias may be invoked by these rules first (lambda_aliases.tf)
+  depends_on = [aws_lambda_permission.insights_builder_live]
+  input      = jsonencode({ build = each.key })
   # EventBridge hands the run to Lambda once (Lambda itself retries a failed
   # build up to twice); a run more than 15 minutes late is dropped, as the
   # next scheduled one replaces it.

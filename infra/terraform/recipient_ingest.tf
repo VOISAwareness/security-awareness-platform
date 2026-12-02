@@ -51,9 +51,13 @@ resource "aws_iam_role_policy" "recipient_ingest" {
       },
       {
         # the next piece of a large list: itself, not waited for
-        Effect   = "Allow"
-        Action   = "lambda:InvokeFunction"
-        Resource = "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${var.name_prefix}-recipient-ingest"
+        Effect = "Allow"
+        Action = "lambda:InvokeFunction"
+        # as invoked: the live alias, or the bare function for a run started by hand
+        Resource = [
+          "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${var.name_prefix}-recipient-ingest",
+          "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${var.name_prefix}-recipient-ingest:live",
+        ]
       },
     ]
   })
@@ -67,6 +71,7 @@ resource "aws_lambda_function" "recipient_ingest" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.recipient_ingest.output_path
   source_code_hash = data.archive_file.recipient_ingest.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
   # Each run takes as many rows as it can and hands the rest to the next run
   # 15 s before its limit; 300 s means a 100k-row list is a few runs.
   timeout     = 300

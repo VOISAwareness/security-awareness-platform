@@ -39,6 +39,7 @@ resource "aws_lambda_function" "insights_summarise" {
   handler          = "lambda_function.summarise_handler"
   filename         = data.archive_file.insights_api.output_path
   source_code_hash = data.archive_file.insights_api.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
   timeout          = 60
   memory_size      = 256
 
@@ -52,7 +53,7 @@ resource "aws_lambda_function" "insights_summarise" {
 
 resource "aws_lambda_event_source_mapping" "insights_summarise" {
   event_source_arn  = aws_dynamodb_table.recipients.stream_arn
-  function_name     = aws_lambda_function.insights_summarise.arn
+  function_name     = aws_lambda_alias.live["insights-summarise"].arn
   starting_position = "LATEST"
   # Up to 100 changes, or what arrived in 10 s, per run: a send of 100k
   # emails is about 1,000 short runs, not 100k.

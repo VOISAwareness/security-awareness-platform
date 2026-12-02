@@ -332,3 +332,13 @@ def test_one_chunk_handed_to_two_workers_at_once_emails_everyone_once(t):
     assert per and all(n == 1 for n in per.values()), dict(per)
     assert sorted(per) == [f"p{i}@example.com" for i in range(4)]
     assert get(t)["status"] == "SENT" and int(get(t)["recipientCount"]) == 4
+
+
+def test_the_fan_out_is_started_under_the_alias_the_request_ran_under(t, monkeypatch):
+    calls = []
+    monkeypatch.setattr(t.mod, "lambda_client", SimpleNamespace(invoke=lambda **kw: calls.append(kw)))
+    campaign(t)
+    arn = "arn:aws:lambda:ap-south-1:123456789012:function:t-email-sender:live"
+    c = SimpleNamespace(aws_request_id="t", function_name="t-email-sender", invoked_function_arn=arn)
+    t.mod.lambda_handler({"pathParameters": {"campaignId": "CMP-1"}}, c)
+    assert calls[0]["FunctionName"] == arn

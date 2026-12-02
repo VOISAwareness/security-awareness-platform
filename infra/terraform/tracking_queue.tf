@@ -106,6 +106,7 @@ resource "aws_lambda_function" "tracking_worker" {
   handler          = "lambda_function.worker_handler"
   filename         = data.archive_file.tracking_worker.output_path
   source_code_hash = data.archive_file.tracking_worker.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
   timeout          = 10
   memory_size      = 256
 
@@ -120,7 +121,7 @@ resource "aws_lambda_function" "tracking_worker" {
 
 resource "aws_lambda_event_source_mapping" "tracking_worker" {
   event_source_arn                   = aws_sqs_queue.tracking_followups.arn
-  function_name                      = aws_lambda_function.tracking_worker.arn
+  function_name                      = aws_lambda_alias.live["tracking-worker"].arn
   batch_size                         = 10
   maximum_batching_window_in_seconds = 1
   function_response_types            = ["ReportBatchItemFailures"]

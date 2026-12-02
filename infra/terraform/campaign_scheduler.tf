@@ -70,7 +70,7 @@ resource "aws_iam_role_policy" "campaign_scheduler" {
       {
         Effect   = "Allow"
         Action   = "lambda:InvokeFunction"
-        Resource = aws_lambda_function.announcement_sender.arn
+        Resource = aws_lambda_alias.live["announcement-sender"].arn
       },
     ]
   })
@@ -84,6 +84,7 @@ resource "aws_lambda_function" "campaign_scheduler" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.campaign_scheduler.output_path
   source_code_hash = data.archive_file.campaign_scheduler.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
   timeout          = 30
   memory_size      = 128
 
@@ -99,7 +100,7 @@ resource "aws_lambda_function" "campaign_scheduler" {
       # Announcement roll-outs (announcement_sender.tf); while sending is off
       # due ones are only logged and stay APPROVED.
       ANNOUNCEMENTS_TABLE          = aws_dynamodb_table.announcements.name
-      ANNOUNCEMENT_SENDER_FUNCTION = aws_lambda_function.announcement_sender.function_name
+      ANNOUNCEMENT_SENDER_FUNCTION = aws_lambda_alias.live["announcement-sender"].arn
       ANNOUNCEMENT_SENDING_ENABLED = tostring(var.announcement_sending_enabled)
     }
   }
@@ -114,7 +115,9 @@ resource "aws_cloudwatch_event_rule" "campaign_scheduler" {
 
 resource "aws_cloudwatch_event_target" "campaign_scheduler" {
   rule = aws_cloudwatch_event_rule.campaign_scheduler.name
-  arn  = aws_lambda_function.campaign_scheduler.arn
+  arn  = aws_lambda_alias.live["campaign-scheduler"].arn
+  # the alias may be invoked by this rule first (lambda_aliases.tf)
+  depends_on = [aws_lambda_permission.events_live["campaign-scheduler"]]
 }
 
 resource "aws_lambda_permission" "campaign_scheduler_events" {

@@ -71,6 +71,7 @@ resource "aws_lambda_function" "campaigns_api" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.campaigns_api.output_path
   source_code_hash = data.archive_file.campaigns_api.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
   timeout          = 10
   memory_size      = 1024 # ~0.6 vCPU (256 MB is ~0.15): starts and answers several times faster
 
@@ -92,8 +93,9 @@ resource "aws_lambda_permission" "campaigns_api" {
 resource "aws_apigatewayv2_integration" "campaigns_api" {
   api_id                 = aws_apigatewayv2_api.main.id
   integration_type       = "AWS_PROXY"
-  integration_uri        = aws_lambda_function.campaigns_api.invoke_arn
+  integration_uri        = aws_lambda_alias.live["campaigns-api"].invoke_arn # the live alias (lambda_aliases.tf)
   payload_format_version = "2.0"
+  depends_on             = [aws_lambda_permission.api_live["campaigns-api"]]
 }
 
 locals {

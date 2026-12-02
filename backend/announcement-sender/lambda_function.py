@@ -361,7 +361,9 @@ def lambda_handler(event, context):
                 UpdateExpression="SET sentSoFar = :s, failedSoFar = :f",
                 ExpressionAttributeValues={":s": totals["sent"], ":f": totals["failed"]},
             )
-            lambda_client.invoke(FunctionName=context.function_name, InvocationType="Event",
+            # as invoked (its "live" alias), so a rolled-back release stays rolled back
+            lambda_client.invoke(FunctionName=getattr(context, "invoked_function_arn", None) or context.function_name,
+                                 InvocationType="Event",
                                  Payload=json.dumps({"announcementId": announcement_id, "resume": True}).encode())
             log(context, "Announcement send continues in a new run", announcementId=announcement_id, **totals)
             return {"announcementId": announcement_id, "continued": True, **totals}

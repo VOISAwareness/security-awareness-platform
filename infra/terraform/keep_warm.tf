@@ -40,10 +40,11 @@ resource "aws_cloudwatch_event_rule" "keep_warm" {
 }
 
 resource "aws_cloudwatch_event_target" "keep_warm" {
-  for_each  = local.keep_warm
-  rule      = aws_cloudwatch_event_rule.keep_warm.name
-  target_id = each.key
-  arn       = each.value.arn
+  for_each   = local.keep_warm
+  rule       = aws_cloudwatch_event_rule.keep_warm.name
+  target_id  = each.key
+  arn        = aws_lambda_alias.live[each.key].arn # warm the copies the live alias runs
+  depends_on = [aws_lambda_permission.keep_warm_live]
   input = (contains(keys(local.keep_warm_second_copy), each.key)
     ? jsonencode({ warm = true, holdMs = local.keep_warm_hold_ms })
   : jsonencode({ warm = true }))
@@ -52,11 +53,12 @@ resource "aws_cloudwatch_event_target" "keep_warm" {
 # The second ping of a Lambda kept at two copies (the permissions below
 # already allow this rule to invoke it).
 resource "aws_cloudwatch_event_target" "keep_warm_second_copy" {
-  for_each  = local.keep_warm_second_copy
-  rule      = aws_cloudwatch_event_rule.keep_warm.name
-  target_id = "${each.key}-2"
-  arn       = each.value.arn
-  input     = jsonencode({ warm = true, holdMs = local.keep_warm_hold_ms })
+  for_each   = local.keep_warm_second_copy
+  rule       = aws_cloudwatch_event_rule.keep_warm.name
+  target_id  = "${each.key}-2"
+  arn        = aws_lambda_alias.live[each.key].arn # warm the copies the live alias runs
+  depends_on = [aws_lambda_permission.keep_warm_live]
+  input      = jsonencode({ warm = true, holdMs = local.keep_warm_hold_ms })
 }
 
 resource "aws_lambda_permission" "keep_warm" {
