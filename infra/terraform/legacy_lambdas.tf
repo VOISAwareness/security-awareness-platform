@@ -70,6 +70,8 @@ locals {
         RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
         EVENTS_TABLE         = aws_dynamodb_table.events.name
         TRACKING_TOKEN_INDEX = "trackingToken-index"
+        # a button press's writes go onto this queue (tracking_queue.tf)
+        TRACKING_QUEUE_URL = aws_sqs_queue.tracking_followups.url
       }
     }
   }
