@@ -41,7 +41,7 @@ resource "aws_sqs_queue" "send_chunks" {
 # and start its own fan-out run, nothing more.
 resource "aws_iam_role_policy" "email_sender_queue" {
   name = "email-sender-send-queue"
-  role = "${var.name_prefix}-lambda-role"
+  role = aws_iam_role.legacy_lambda.name
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

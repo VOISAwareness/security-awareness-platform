@@ -307,3 +307,14 @@ variable "email_sender_smoke_recipient" {
   type        = string
   default     = "set-in-aws"
 }
+
+variable "existing_route_ids" {
+  description = <<-EOT
+    With adopt_existing: the ids of the five routes made by hand
+    (api_original_routes.tf), route key -> route id, so Terraform adopts them
+    instead of creating them again. From
+    aws apigatewayv2 get-routes --api-id <api> --query 'Items[].[RouteKey,RouteId]'.
+  EOT
+  type        = map(string)
+  default     = {}
+}

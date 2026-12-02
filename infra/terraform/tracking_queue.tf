@@ -31,7 +31,7 @@ resource "aws_sqs_queue" "tracking_followups" {
 # messages on this queue, and only this one.
 resource "aws_iam_role_policy" "tracking_send_followups" {
   name = "tracking-send-followups"
-  role = "${var.name_prefix}-lambda-role"
+  role = aws_iam_role.legacy_lambda.name
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
