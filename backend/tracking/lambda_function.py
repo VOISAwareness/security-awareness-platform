@@ -685,6 +685,71 @@ def assign_training(campaign_id, recipient, clicked_at):
         return None
 
 
+# --- the lure page (phase 2a: count real people only) ------------------------
+#
+# Mail security (e.g. Microsoft Defender Safe Links) opens every link in an
+# email when it arrives. So opening the link records nothing: it shows a page
+# that looks like a shared document, and only pressing its "View document"
+# button counts as phished. The button submits a plain form (a POST, no
+# script needed) to POST /track/{token}/open, which records the click, assigns
+# the training and shows the awareness page (or, when the email asked for it,
+# the browser page whose submission marks the person compromised). Scanners
+# fetch links; they do not press buttons or submit forms. As a safety net, a
+# button press from a known scanner (SCANNER_USER_AGENTS, words in its
+# browser signature) is not counted.
+
+DEFAULT_SCANNERS = "bingpreview,safelinks,microsoft office protection,proofpoint,mimecast,barracuda,headlesschrome,python-requests,curl/,wget/"
+SCANNER_USER_AGENTS = tuple(
+    w.strip().lower() for w in os.environ.get("SCANNER_USER_AGENTS", DEFAULT_SCANNERS).split(",") if w.strip()
+)
+
+
+def user_agent(event):
+    return str((event.get("headers") or {}).get("user-agent") or "")[:200]
+
+
+def is_scanner(event):
+    agent = user_agent(event).lower()
+    return bool(agent) and any(word in agent for word in SCANNER_USER_AGENTS)
+
+
+def is_open(event):
+    """POST /track/{trackingToken}/open: the lure page's button was pressed."""
+    route = str(event.get("routeKey") or "")
+    method = ((event.get("requestContext") or {}).get("http") or {}).get("method", "")
+    return route.endswith("/open") or (method == "POST" and str(event.get("rawPath", "")).endswith("/open"))
+
+
+def lure_page(campaign, tracking_token, browser=False):
+    """The page an opened link shows: a shared document and its button. Its
+    one form posts back to this API; it carries nothing but the press."""
+    c = campaign or {}
+    document = str(c.get("lureDocumentName") or c.get("emailSubject") or c.get("subject") or "Shared document").strip()
+    sender = str(c.get("senderName") or "A colleague").strip()
+    action = quote(str(tracking_token), safe="") + "/open" + (f"?next={BROWSER_NEXT}" if browser else "")
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow"><title>{html_escape(document)}</title>
+<style>
+body {{ margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+  box-sizing: border-box; background: #f3f4f6; color: #1f2937; font-family: 'Segoe UI', Arial, sans-serif; }}
+main {{ width: 100%; max-width: 440px; background: #fff; border-radius: 12px; box-shadow: 0 8px 24px rgba(15,23,42,.10);
+  padding: 32px; text-align: center; }}
+.doc {{ width: 56px; height: 68px; margin: 0 auto 18px; border-radius: 6px; background: #e8eefc; position: relative; }}
+.doc::before {{ content: ""; position: absolute; left: 12px; right: 12px; top: 18px; height: 4px; background: #9db4ee;
+  box-shadow: 0 10px 0 #9db4ee, 0 20px 0 #9db4ee, 0 30px 0 #c9d6f6; border-radius: 2px; }}
+h1 {{ margin: 0 0 6px; font-size: 18px; font-weight: 600; word-break: break-word; }}
+p {{ margin: 0 0 24px; font-size: 14px; color: #6b7280; }}
+button {{ border: none; border-radius: 8px; background: #2563eb; color: #fff; font: inherit; font-size: 15px;
+  font-weight: 600; padding: 12px 28px; cursor: pointer; }}
+form {{ margin: 0; }}
+</style></head>
+<body><main><div class="doc" aria-hidden="true"></div>
+<h1>{html_escape(document)}</h1><p>{html_escape(sender)} shared a document with you</p>
+<form method="post" action="{html_escape(action)}"><button type="submit">View document</button></form>
+</main></body></html>"""
+
+
 def is_compromise(event):
     """POST /track/{trackingToken}/compromise: the browser page was submitted."""
     route = str(event.get("routeKey") or "")
@@ -698,21 +763,25 @@ def wants_browser_page(event):
     return str(query.get("next") or "").strip().lower() == BROWSER_NEXT
 
 
-def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, stage, context):
-    """One CLICK event and the recipient's click summary."""
+def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, stage, context, agent=""):
+    """One CLICK event and the recipient's click summary. `agent` (the
+    browser's signature, cut short) is kept on the event, so a batch of
+    presses from an unknown scanner can be spotted and its signature added
+    to SCANNER_USER_AGENTS."""
     event_id = f"EVT-{uuid.uuid4().hex}"
-    events_table.put_item(
-        Item={
-            "campaignId": campaign_id,
-            "eventId": event_id,
-            "recipientId": recipient_id,
-            "eventType": "CLICK",
-            "eventTimestamp": event_timestamp,
-            "eventSource": "EMAIL_TRACKING_LINK",
-            "stage": stage,
-            "trackingToken": tracking_token
-        }
-    )
+    item = {
+        "campaignId": campaign_id,
+        "eventId": event_id,
+        "recipientId": recipient_id,
+        "eventType": "CLICK",
+        "eventTimestamp": event_timestamp,
+        "eventSource": "LURE_PAGE_BUTTON",
+        "stage": stage,
+        "trackingToken": tracking_token
+    }
+    if agent:
+        item["userAgent"] = agent
+    events_table.put_item(Item=item)
     recipients_table.update_item(
         Key={
             "campaignId": campaign_id,
@@ -785,9 +854,41 @@ def record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp
 
 
 def is_acknowledge(event):
-    """GET /ack/{token}: the "I've read this" button in an announcement email."""
+    """/ack/{token}: the "I've read this" link in an announcement email (GET
+    shows the button; its POST records the read)."""
     route = str(event.get("routeKey") or "")
-    return route.startswith("GET /ack/") or str(event.get("rawPath", "")).startswith("/ack/")
+    return " /ack/" in route or str(event.get("rawPath", "")).startswith("/ack/")
+
+
+def is_post(event):
+    route = str(event.get("routeKey") or "")
+    method = ((event.get("requestContext") or {}).get("http") or {}).get("method", "")
+    return route.startswith("POST ") or method == "POST"
+
+
+def build_acknowledge_page(tracking_token):
+    """What the announcement's link opens: the "I've read this" button. Only
+    pressing it records the read (mail scanners open links, they don't press)."""
+    action = html_escape(quote(str(tracking_token), safe=""))
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow"><title>Confirm you've read it</title>
+<style>
+body {{ margin: 0; padding: 24px; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  background: #f4f4f4; color: #333; font-family: Arial, Helvetica, sans-serif; box-sizing: border-box; }}
+main {{ width: 100%; max-width: 520px; padding: 32px; background: #fff; border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.12); text-align: center; }}
+h1 {{ margin: 0 0 10px; font-size: 22px; color: #111; }}
+p {{ margin: 0 0 22px; font-size: 15px; line-height: 24px; color: #555; }}
+button {{ border: none; border-radius: 8px; background: #e60000; color: #fff; font: inherit; font-weight: bold;
+  font-size: 15px; padding: 12px 28px; cursor: pointer; }}
+form {{ margin: 0; }}
+</style></head>
+<body><main><h1>Have you read the announcement?</h1>
+<p>Press the button to confirm you've read it.</p>
+<form method="post" action="{action}"><button type="submit">I've read this</button></form></main></body>
+</html>"""
 
 
 def is_announcement(recipient):
@@ -856,10 +957,13 @@ p {{ margin: 0; font-size: 15px; line-height: 24px; color: #555; }}
 
 def lambda_handler(event, context):
     """
-    GET  /track/{token}                record a click, show the landing page
-    GET  /track/{token}?next=browser   record a click, show the browser page
-    POST /track/{token}/compromise     record a compromise, show the landing page
-    GET  /ack/{token}                  an announcement was read: record it, say thanks
+    GET  /track/{token}[?next=browser]       the lure page (records nothing)
+    POST /track/{token}/open[?next=browser]  its button: record the click, assign
+                                             the training, show the landing page
+                                             (or the browser page)
+    POST /track/{token}/compromise           record a compromise, show the landing page
+    GET  /ack/{token}                        an announcement's "I've read this" button
+    POST /ack/{token}                        it was pressed: record it, say thanks
 
     A token works only on its own kind of route: an announcement's token is
     never a phishing click, and a phishing token never acknowledges.
@@ -899,6 +1003,11 @@ def lambda_handler(event, context):
         if is_acknowledge(event) or is_announcement(recipient):
             if not (is_acknowledge(event) and is_announcement(recipient)):
                 return html_response(404, build_invalid_link_page())
+            if not is_post(event):
+                return html_response(200, build_acknowledge_page(tracking_token), form_action="'self'")
+            if is_scanner(event):
+                print(json.dumps({"message": "Scanner press not counted", "requestId": context.aws_request_id}))
+                return html_response(200, build_acknowledged_page(True))
             first = record_acknowledgement(recipient, utc_timestamp(), context)
             return html_response(200, build_acknowledged_page(first))
 
@@ -913,17 +1022,25 @@ def lambda_handler(event, context):
             return html_response(200, oops_page(campaign_id, recipient, read_campaign(campaign_id)))
 
         browser = wants_browser_page(event)
-        record_click(
-            campaign_id, recipient_id, tracking_token, event_timestamp,
-            "BROWSER_PAGE" if browser else "LANDING_PAGE", context,
-        )
+        campaign = read_campaign(campaign_id)
+        if not is_open(event):
+            # The link was opened (by a person, or a mail scanner): the lure
+            # page, and nothing recorded until its button is pressed.
+            return html_response(200, lure_page(campaign, tracking_token, browser), form_action="'self'")
 
-        assign_training(campaign_id, recipient, event_timestamp)
+        if is_scanner(event):
+            print(json.dumps({"message": "Scanner press not counted", "campaignId": campaign_id,
+                              "requestId": context.aws_request_id}))
+        else:
+            record_click(
+                campaign_id, recipient_id, tracking_token, event_timestamp,
+                "BROWSER_PAGE" if browser else "LANDING_PAGE", context, user_agent(event),
+            )
+            assign_training(campaign_id, recipient, event_timestamp)
 
         # The click is recorded; now the browser page when the link asked for
         # it, else the page the campaign chose for people who click, or the
         # standard awareness page.
-        campaign = read_campaign(campaign_id)
         if browser:
             page = browser_html(campaign, recipient, tracking_token)
             if page:

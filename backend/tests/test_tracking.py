@@ -45,6 +45,8 @@ class _Table:
 
 
 LP = '<div style="background:#0d58be"><h1>Oops! You have been phished</h1></div>'
+# pressing the lure page's "View document" button (opening the link records nothing)
+OPEN = {"routeKey": "POST /track/{trackingToken}/open", "requestContext": {"http": {"method": "POST"}}}
 
 
 def _click(mod, monkeypatch, campaign, pages=None, fail=False):
@@ -53,7 +55,7 @@ def _click(mod, monkeypatch, campaign, pages=None, fail=False):
     monkeypatch.setattr(mod, "events_table", events)
     monkeypatch.setattr(mod, "campaigns_table", _Table({"CMP-1": campaign} if campaign else {}, "campaignId", fail))
     monkeypatch.setattr(mod, "landing_pages_table", _Table(pages or {}, "LandingPageID"))
-    resp = mod.lambda_handler({"pathParameters": {"trackingToken": "tok"}}, SimpleNamespace(aws_request_id="t"))
+    resp = mod.lambda_handler({"pathParameters": {"trackingToken": "tok"}, **OPEN}, SimpleNamespace(aws_request_id="t"))
     return resp, events
 
 
@@ -189,7 +191,7 @@ def test_the_served_page_is_personalised(mod, monkeypatch):
     monkeypatch.setattr(mod, "events_table", _Table())
     monkeypatch.setattr(mod, "campaigns_table", _Table({"CMP-1": {"landingPageId": "LP-001"}}, "campaignId"))
     monkeypatch.setattr(mod, "landing_pages_table", _Table({"LP-001": page}, "LandingPageID"))
-    resp = mod.lambda_handler({"pathParameters": {"trackingToken": "tok"}}, SimpleNamespace(aws_request_id="t"))
+    resp = mod.lambda_handler({"pathParameters": {"trackingToken": "tok"}, **OPEN}, SimpleNamespace(aws_request_id="t"))
     assert "<h1>Oops Ravi</h1>" in resp["body"]
 
 
@@ -215,7 +217,7 @@ def _track(mod, monkeypatch, campaign, event_extra=None, pages=None):
     monkeypatch.setattr(mod, "events_table", events)
     monkeypatch.setattr(mod, "campaigns_table", _Table({"CMP-1": campaign}, "campaignId"))
     monkeypatch.setattr(mod, "landing_pages_table", _Table(pages or {}, "LandingPageID"))
-    event = {"pathParameters": {"trackingToken": "tok"}, **(event_extra or {})}
+    event = {"pathParameters": {"trackingToken": "tok"}, **OPEN, **(event_extra or {})}
     return mod.lambda_handler(event, SimpleNamespace(aws_request_id="t")), events, recipients
 
 
@@ -327,3 +329,62 @@ def test_app_base_url_env_wins(mod, monkeypatch):
     monkeypatch.setattr(mod, "APP_BASE_URL", "")
     assert mod.training_url({"appBaseUrl": "http://localhost:5173"}) == "http://localhost:5173/my-training"
     assert mod.training_url(None) is None
+
+
+# --- phase 2a: opening the link records nothing; the lure page's button does ---
+
+def _open_link(mod, monkeypatch, campaign, extra=None):
+    recipients, events = _Table({"r": {"campaignId": "CMP-1", "recipientId": "R-1", "recipientEmail": "ana@x.example"}}), _Table()
+    assignments = _Assignments()
+    monkeypatch.setattr(mod, "users_table", _Users())
+    monkeypatch.setattr(mod, "recipients_table", recipients)
+    monkeypatch.setattr(mod, "events_table", events)
+    monkeypatch.setattr(mod, "assignments_table", assignments)
+    monkeypatch.setattr(mod, "campaigns_table", _Table({"CMP-1": campaign}, "campaignId"))
+    monkeypatch.setattr(mod, "landing_pages_table", _Table({}, "LandingPageID"))
+    resp = mod.lambda_handler({"pathParameters": {"trackingToken": "tok"}, **(extra or {})}, SimpleNamespace(aws_request_id="t"))
+    return resp, events, recipients, assignments
+
+
+def test_opening_the_link_shows_the_lure_page_and_records_nothing(mod, monkeypatch):
+    camp = {"emailSubject": "Q4 bonus letter", "senderName": "HR Team", "trainingId": "TP-00001"}
+    resp, events, recipients, assignments = _open_link(mod, monkeypatch, camp)
+    body = resp["body"]
+    assert resp["statusCode"] == 200 and "Q4 bonus letter" in body and "HR Team shared a document" in body
+    assert '<form method="post" action="tok/open"><button type="submit">View document</button>' in body
+    assert "form-action 'self'" in resp["headers"]["Content-Security-Policy"]
+    assert "script-src" not in resp["headers"]["Content-Security-Policy"] and "<script" not in body
+    assert events.puts == [] and recipients.updates == [] and assignments.puts == []  # not phished, no training
+    # the browser-page link carries on through the button
+    resp = _open_link(mod, monkeypatch, camp, BROWSER_LINK)[0]
+    assert 'action="tok/open?next=browser"' in resp["body"]
+
+
+def test_the_lure_page_escapes_what_the_campaign_says(mod, monkeypatch):
+    body = _open_link(mod, monkeypatch, {"lureDocumentName": '<img src=x onerror=alert(1)>.pdf', "senderName": "A&B"})[0]["body"]
+    assert "<img src=x" not in body and "&lt;img src=x onerror=alert(1)&gt;.pdf" in body and "A&amp;B shared" in body
+
+
+def test_pressing_the_button_marks_phished_assigns_training_and_shows_the_awareness_page(mod, monkeypatch):
+    resp, events, recipients, assignments = _open_link(
+        mod, monkeypatch, {"trainingId": "TP-00001"}, {**OPEN, "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0) Edg/120"}})
+    assert resp["statusCode"] == 200 and "form-action 'none'" in resp["headers"]["Content-Security-Policy"]
+    (event,) = events.puts
+    assert event["eventType"] == "CLICK" and event["eventSource"] == "LURE_PAGE_BUTTON" and event["userAgent"].startswith("Mozilla/5.0")
+    assert "clickedAt" in recipients.updates[0]["UpdateExpression"]
+    assert assignments.puts and assignments.puts[0]["TrainingPathID"] == "TP-00001"
+
+
+def test_a_known_scanner_pressing_the_button_is_not_counted(mod, monkeypatch, capsys):
+    resp, events, recipients, assignments = _open_link(
+        mod, monkeypatch, {"trainingId": "TP-00001"}, {**OPEN, "headers": {"user-agent": "Mozilla/5.0 (compatible; BingPreview/1.0b)"}})
+    assert resp["statusCode"] == 200
+    assert events.puts == [] and recipients.updates == [] and assignments.puts == []
+    assert "Scanner press not counted" in capsys.readouterr().out
+
+
+def test_the_scanner_list_is_a_setting(mod, monkeypatch):
+    monkeypatch.setattr(mod, "SCANNER_USER_AGENTS", ("acme-scanner",))
+    assert mod.is_scanner({"headers": {"user-agent": "ACME-Scanner/2.0"}})
+    assert not mod.is_scanner({"headers": {"user-agent": "Mozilla/5.0 (compatible; BingPreview/1.0b)"}})
+    assert not mod.is_scanner({"headers": {}})
