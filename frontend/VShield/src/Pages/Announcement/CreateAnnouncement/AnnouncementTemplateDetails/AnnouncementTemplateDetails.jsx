@@ -395,7 +395,7 @@ const ScenarioDetailsTab = ({ formData, setFormData, setErrorMsg, nextTemplateId
                 label="Template ID"
                 value={formData.announcementScenarioId || nextTemplateId}
                 onChange={() => {}}
-                placeholder="ANC-001"
+                placeholder="Assigned when saved"
                 disabled
               />
 

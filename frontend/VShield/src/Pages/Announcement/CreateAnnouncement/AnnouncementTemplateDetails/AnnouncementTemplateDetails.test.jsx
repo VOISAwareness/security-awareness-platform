@@ -311,7 +311,7 @@ const renderPage = () => {
 };
 
 const getTemplateIdInput = () => {
-  return screen.getByPlaceholderText("ANC-001");
+  return screen.getByPlaceholderText("Assigned when saved");
 };
 
 const getTemplateNameInput = () => {
