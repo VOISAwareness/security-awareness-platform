@@ -19,3 +19,19 @@ resource "aws_apigatewayv2_route" "tracking_ack" {
   route_key = "GET /ack/{trackingToken}"
   target    = "integrations/${aws_apigatewayv2_integration.tracking.id}"
 }
+
+# Phase 2a: the link shows an "I've read this" button; pressing it posts
+# here, and only that records the read.
+resource "aws_lambda_permission" "tracking_ack_press" {
+  statement_id  = "AllowAPIGatewayInvokeTrackingAckPress"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.legacy["tracking"].function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/POST/ack/*"
+}
+
+resource "aws_apigatewayv2_route" "tracking_ack_press" {
+  api_id    = aws_apigatewayv2_api.main.id
+  route_key = "POST /ack/{trackingToken}"
+  target    = "integrations/${aws_apigatewayv2_integration.tracking.id}"
+}
