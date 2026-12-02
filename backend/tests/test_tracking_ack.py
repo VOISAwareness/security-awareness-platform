@@ -66,8 +66,17 @@ def events(db, cid):
     return db.ev.query(KeyConditionExpression=Key("campaignId").eq(cid))["Items"]
 
 
-def test_reading_it_is_noted_once_with_a_thank_you(mod, db):
+def test_opening_the_link_shows_the_button_and_records_nothing(mod, db):
     res = hit(mod, "GET /ack/{trackingToken}", "ann-token")
+    assert res["statusCode"] == 200 and "I've read this" in res["body"]
+    assert '<form method="post" action="ann-token">' in res["body"]
+    assert "form-action 'self'" in res["headers"]["Content-Security-Policy"]
+    assert "acknowledgedAt" not in db.rec.get_item(Key={"campaignId": "ANR-001", "recipientId": "R1"})["Item"]
+    assert events(db, "ANR-001") == []
+
+
+def test_reading_it_is_noted_once_with_a_thank_you(mod, db):
+    res = hit(mod, "POST /ack/{trackingToken}", "ann-token")
     assert res["statusCode"] == 200 and "Thanks for reading" in res["body"]
     assert "https://vshield.example.com/my-space" in res["body"]
     assert "default-src 'none'" in res["headers"]["Content-Security-Policy"]  # no script runs on it
@@ -77,7 +86,7 @@ def test_reading_it_is_noted_once_with_a_thank_you(mod, db):
     assert event["eventType"] == "ACKNOWLEDGED" and event["recipientId"] == "R1"
     assert event["expiresAt"] == 2_000_000_000 and "trackingToken" not in event  # the token is not kept again
     # pressed again: told it's already noted; nothing changes
-    res = hit(mod, "GET /ack/{trackingToken}", "ann-token")
+    res = hit(mod, "POST /ack/{trackingToken}", "ann-token")
     assert res["statusCode"] == 200 and "Already noted" in res["body"]
     assert db.rec.get_item(Key={"campaignId": "ANR-001", "recipientId": "R1"})["Item"]["acknowledgedAt"] == first
     assert len(events(db, "ANR-001")) == 1
@@ -100,4 +109,12 @@ def test_a_token_works_only_on_its_own_kind_of_link(mod, db):
 
 def test_no_app_link_without_an_https_app_address(mod, db, monkeypatch):
     monkeypatch.setattr(mod, "APP_BASE_URL", "")
-    assert "Go to VOIS Shield" not in hit(mod, "GET /ack/{trackingToken}", "ann-token")["body"]
+    assert "Go to VOIS Shield" not in hit(mod, "POST /ack/{trackingToken}", "ann-token")["body"]
+
+
+def test_a_scanner_pressing_the_button_is_not_counted(mod, db):
+    res = mod.lambda_handler({"routeKey": "POST /ack/{trackingToken}", "rawPath": "/ack/ann-token",
+                              "pathParameters": {"trackingToken": "ann-token"}, "headers": {"user-agent": "SafeLinks/1.0"},
+                              "requestContext": {"http": {"method": "POST"}}}, CTX)
+    assert res["statusCode"] == 200
+    assert "acknowledgedAt" not in db.rec.get_item(Key={"campaignId": "ANR-001", "recipientId": "R1"})["Item"]
