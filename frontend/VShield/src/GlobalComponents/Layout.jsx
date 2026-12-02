@@ -83,7 +83,7 @@ const ANNOUNCEMENT_SUB_ITEMS = [
 
 // The Training (LMS) item's second level: matches the 4 tabs in the Training hub.
 const TRAINING_SUB_ITEMS = [
-  { label: 'Training Path', to: '/training/paths' },
+  { label: 'Training Path & Courses', to: '/training/paths' },
   { label: 'Storage Room', to: '/training/storage' },
   { label: 'Reports & Dashboard', to: '/training/reports' },
   { label: 'Requests & Approvals', to: '/training/requests' }

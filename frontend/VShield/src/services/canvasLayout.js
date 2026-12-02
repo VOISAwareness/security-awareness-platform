@@ -26,9 +26,9 @@ export const ITEM_CLASS = 'vshield-canvas-item';
 export const GROUP_CLASS = 'vshield-group-item';
 
 /** Page widths (px) for each kind of page. */
-export const PAGE_WIDTH = { email: 600, browser: 1280, certificate: 780 };
+export const PAGE_WIDTH = { email: 600, browser: 1280, certificate: 842 };
 /** The least height a page has, empty or nearly so. */
-export const PAGE_MIN_HEIGHT = { email: 360, browser: 720, certificate: 480 };
+export const PAGE_MIN_HEIGHT = { email: 360, browser: 720, certificate: 595 };
 /** Room kept under the lowest item. */
 export const PAGE_BOTTOM_ROOM = 24;
 /** How close (page px) an edge must come to a guide to snap onto it. */

@@ -1,18 +1,19 @@
 /**
  * Pure helpers for the Training LMS Certificate canvas editor.
  *
- * Keeps the certificate's 800x500 (8:5) outer card dimensions consistent
- * across the canvas editor, thumbnail cards, and viewer modals. Inside the
- * 10px .cert-card border, the laid-out .vshield-page is 780x480px.
+ * Keeps the certificate's 842x595 (standard A4 landscape ratio, 297:210)
+ * dimensions consistent across the canvas editor, thumbnail cards, viewer
+ * modals, and PDF exports. The full 842x595 area is editable with no
+ * built-in frame border.
  */
 
 import { ITEM_CLASS, PAGE_CLASS } from './canvasLayout.js';
 
-export const CERT_OUTER_WIDTH = 800;
-export const CERT_OUTER_HEIGHT = 500;
-export const CERT_BORDER_WIDTH = 10;
-export const CERT_INNER_WIDTH = CERT_OUTER_WIDTH - CERT_BORDER_WIDTH * 2;
-export const CERT_INNER_HEIGHT = CERT_OUTER_HEIGHT - CERT_BORDER_WIDTH * 2;
+export const CERT_OUTER_WIDTH = 842;
+export const CERT_OUTER_HEIGHT = 595;
+export const CERT_BORDER_WIDTH = 0;
+export const CERT_INNER_WIDTH = CERT_OUTER_WIDTH;
+export const CERT_INNER_HEIGHT = CERT_OUTER_HEIGHT;
 
 export const CERT_FX_PARAMETERS = [
   { label: 'Recipient Name', code: '{{userName}}', desc: 'Target user full name' },
@@ -29,25 +30,25 @@ export const CERT_PREVIEW_SAMPLE = {
 };
 
 export const DEFAULT_CERT_PAGE_HTML = `<div class="${PAGE_CLASS}" data-page-width="${CERT_INNER_WIDTH}" data-min-height="${CERT_INNER_HEIGHT}" style="position:relative;width:${CERT_INNER_WIDTH}px;height:${CERT_INNER_HEIGHT}px;margin:0px auto;overflow:hidden;box-sizing:border-box;">
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Directorate Header" style="position:absolute;left:40px;top:48px;width:700px;height:auto;z-index:1;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Directorate Header" style="position:absolute;left:71px;top:64px;width:700px;height:auto;z-index:1;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
     <p style="margin:0;font-size:11px;font-weight:800;letter-spacing:2px;color:#e60000;text-transform:uppercase;">Vodafone Information Security Directorate</p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Certificate Title" style="position:absolute;left:40px;top:82px;width:700px;height:auto;z-index:2;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;color:#1e293b;">
-    <h1 style="margin:0;font-size:28px;font-weight:900;line-height:1.2;">Certificate of Achievement</h1>
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Certificate Title" style="position:absolute;left:71px;top:108px;width:700px;height:auto;z-index:2;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;color:#1e293b;">
+    <h1 style="margin:0;font-size:30px;font-weight:900;line-height:1.2;">Certificate of Achievement</h1>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Presented To" style="position:absolute;left:90px;top:138px;width:600px;height:auto;z-index:3;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Presented To" style="position:absolute;left:121px;top:176px;width:600px;height:auto;z-index:3;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
     <p style="margin:0;font-size:13px;color:#64748b;">This credential is proudly presented to</p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Recipient Name" style="position:absolute;left:150px;top:174px;width:480px;height:auto;z-index:4;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;border-bottom:2px solid #e2e8f0;padding:0 16px 6px 16px;">
-    <p style="margin:0;font-size:28px;font-weight:900;color:#e60000;"><span class="vshield-fx">{{userName}}</span></p>
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Recipient Name" style="position:absolute;left:181px;top:218px;width:480px;height:auto;z-index:4;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;border-bottom:2px solid #e2e8f0;padding:0 16px 6px 16px;">
+    <p style="margin:0;font-size:30px;font-weight:900;color:#e60000;"><span class="vshield-fx">{{userName}}</span></p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Achievement Details" style="position:absolute;left:110px;top:244px;width:560px;height:auto;z-index:5;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
-    <p style="margin:0;font-size:12px;line-height:1.6;color:#334155;">For successfully completing the interactive threat simulation curriculum <strong><span class="vshield-fx">{{trainingPathName}}</span></strong>, demonstrating exemplary proficiency in spotting phishing lures, social engineering triggers, and upholding corporate cyber resilience.</p>
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Achievement Details" style="position:absolute;left:141px;top:298px;width:560px;height:auto;z-index:5;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
+    <p style="margin:0;font-size:12.5px;line-height:1.65;color:#334155;">For successfully completing the interactive threat simulation curriculum <strong><span class="vshield-fx">{{trainingPathName}}</span></strong>, demonstrating exemplary proficiency in spotting phishing lures, social engineering triggers, and upholding corporate cyber resilience.</p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Completion Date" style="position:absolute;left:64px;top:392px;width:220px;height:auto;z-index:6;box-sizing:border-box;margin:0px;text-align:left;font-family:'Segoe UI', Arial, sans-serif;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Completion Date" style="position:absolute;left:76px;top:478px;width:240px;height:auto;z-index:6;box-sizing:border-box;margin:0px;text-align:left;font-family:'Segoe UI', Arial, sans-serif;">
     <p style="margin:0;font-size:11px;color:#64748b;">Issued on: <strong style="color:#1e293b;"><span class="vshield-fx">{{completionDate}}</span></strong></p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Certificate ID" style="position:absolute;left:496px;top:392px;width:220px;height:auto;z-index:7;box-sizing:border-box;margin:0px;text-align:right;font-family:'Segoe UI', Arial, sans-serif;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Certificate ID" style="position:absolute;left:526px;top:478px;width:240px;height:auto;z-index:7;box-sizing:border-box;margin:0px;text-align:right;font-family:'Segoe UI', Arial, sans-serif;">
     <p style="margin:0;font-size:11px;color:#64748b;">Certificate ID: <strong style="color:#1e293b;"><span class="vshield-fx">{{certificateId}}</span></strong></p>
   </div>
 </div>`;
@@ -65,13 +66,13 @@ const safeCssUrl = (value) => {
 };
 
 /**
- * Extract the inner body HTML and card styling (bgColor, borderColor, bgImage)
+ * Extract the inner body HTML and card styling (bgColor, bgImage)
  * from a saved Certificate(html) document or an HTML fragment.
  */
 export function parseCertificateHtml(raw) {
   const src = String(raw || '').trim();
   if (!src) {
-    return { bodyHtml: '', bgColor: '#ffffff', borderColor: '#0f172a', bgImage: '' };
+    return { bodyHtml: '', bgColor: '#ffffff', bgImage: '' };
   }
 
   // Extract styles scoped to .cert-card / .cert-container first so body's #0f172a
@@ -82,15 +83,11 @@ export function parseCertificateHtml(raw) {
   const styleSource = cardRuleMatch ? cardRuleMatch[1] : src;
 
   const bgColorMatch = styleSource.match(/background-color:\s*([^;'"}\s)]+)/i);
-  const borderMatch =
-    styleSource.match(/border:\s*\d+px\s+solid\s+([^;'"}\s)]+)/i) ||
-    styleSource.match(/border-color:\s*([^;'"}\s)]+)/i);
   const bgImageMatch =
     styleSource.match(/background-image:\s*url\(['"]?([^'")]+)['"]?\)/i) ||
     styleSource.match(/background:\s*[^;]*url\(['"]?([^'")]+)['"]?\)/i);
 
   const bgColor = bgColorMatch ? bgColorMatch[1].trim() : '#ffffff';
-  const borderColor = borderMatch ? borderMatch[1].trim() : '#0f172a';
   const bgImage = bgImageMatch ? bgImageMatch[1].trim() : '';
 
   let bodyContent = src;
@@ -107,9 +104,6 @@ export function parseCertificateHtml(raw) {
     const inlineCardStyle = openWrapper[0].match(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
     const inlineCss = inlineCardStyle ? (inlineCardStyle[1] ?? inlineCardStyle[2] ?? '') : '';
     const inlineBg = inlineCss.match(/background-color:\s*([^;'"}\s)]+)/i);
-    const inlineBorder =
-      inlineCss.match(/border:\s*\d+px\s+solid\s+([^;'"}\s)]+)/i) ||
-      inlineCss.match(/border-color:\s*([^;'"}\s)]+)/i);
     const inlineImg = inlineCss.match(/background-image:\s*url\(['"]?([^'")]+)['"]?\)/i);
 
     bodyContent = bodyContent
@@ -120,12 +114,31 @@ export function parseCertificateHtml(raw) {
     return {
       bodyHtml: bodyContent,
       bgColor: inlineBg ? inlineBg[1].trim() : bgColor,
-      borderColor: inlineBorder ? inlineBorder[1].trim() : borderColor,
       bgImage: inlineImg ? inlineImg[1].trim() : bgImage,
     };
   }
 
-  return { bodyHtml: bodyContent, bgColor, borderColor, bgImage };
+  return { bodyHtml: bodyContent, bgColor, bgImage };
+}
+
+/**
+ * Read the outer card width and height from a saved certificate HTML document
+ * (supporting both 842x595 A4 landscape certs and legacy 800x500 certs).
+ */
+export function parseCertificateDimensions(raw) {
+  const src = String(raw || '');
+  const cardRuleMatch =
+    src.match(/\.cert-card\s*\{([^}]*)\}/i) ||
+    src.match(/\.cert-container\s*\{([^}]*)\}/i);
+  const styleSource = cardRuleMatch ? cardRuleMatch[1] : '';
+  const wMatch = styleSource.match(/(?:^|;|\s)width:\s*(\d+(?:\.\d+)?)px/i);
+  const hMatch = styleSource.match(/(?:^|;|\s)height:\s*(\d+(?:\.\d+)?)px/i);
+  const width = wMatch ? Number(wMatch[1]) : CERT_OUTER_WIDTH;
+  const height = hMatch ? Number(hMatch[1]) : CERT_OUTER_HEIGHT;
+  if (width > 0 && height > 0) {
+    return { width, height };
+  }
+  return { width: CERT_OUTER_WIDTH, height: CERT_OUTER_HEIGHT };
 }
 
 /** Strip editor-only attributes from canvas HTML before saving or previewing. */
@@ -137,18 +150,41 @@ export function stripEditorAttributes(html) {
 }
 
 /**
- * Wrap the certificate canvas HTML into the standard 800x500 .cert-card document
+ * Ensure elements with inline border-width/border-color also declare an explicit
+ * border-style so borders stay visible outside Tailwind's preflight reset
+ * (e.g. inside preview iframes and PDF exports).
+ */
+export function normalizeInlineBorders(html) {
+  return String(html || '').replace(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/gi, (full, quote, styleText) => {
+    const hasBorderColor = /(?:^|;)\s*border-color\s*:/i.test(styleText);
+    const hasNonZeroWidth =
+      /(?:^|;)\s*border-width\s*:/i.test(styleText) &&
+      !/(?:^|;)\s*border-width\s*:\s*0(?:px|em|rem|%)?\s*(?:;|$)/i.test(styleText);
+    const hasBorderShorthand = /(?:^|;)\s*border\s*:/i.test(styleText);
+    const hasBorderStyle = /(?:^|;)\s*border-style\s*:/i.test(styleText);
+
+    if ((!hasBorderColor && !hasNonZeroWidth) || hasBorderStyle || hasBorderShorthand) {
+      return full;
+    }
+
+    const trimmed = styleText.trim();
+    const sep = trimmed && !trimmed.endsWith(';') ? ';' : '';
+    const extraWidth = !/(?:^|;)\s*border-width\s*:/i.test(styleText) ? 'border-width:2px;' : '';
+    return `style=${quote}${trimmed}${sep}border-style:solid;${extraWidth}${quote}`;
+  });
+}
+
+/**
+ * Wrap the certificate canvas HTML into the standard 842x595 .cert-card document
  * expected by CertificateThumbnail, CertificateViewerModal, and PathwaySequencePlayerModal.
  */
 export function buildCertificateHtml({
   bodyHtml = '',
   bgColor = '#ffffff',
-  borderColor = '#0f172a',
   bgImage = '',
 } = {}) {
-  const cleanBody = stripEditorAttributes(bodyHtml);
+  const cleanBody = normalizeInlineBorders(stripEditorAttributes(bodyHtml));
   const safeBg = safeCssColor(bgColor, '#ffffff');
-  const safeBorder = safeCssColor(borderColor, '#0f172a');
   const safeBgUrl = safeCssUrl(bgImage);
   const bgImageCss = safeBgUrl
     ? `background-image:url('${safeBgUrl}');background-size:cover;background-position:center;`
@@ -156,8 +192,9 @@ export function buildCertificateHtml({
 
   return (
     `<!DOCTYPE html><html><head><meta charset='UTF-8'><style>` +
+    `*,*::before,*::after{box-sizing:border-box;}` +
     `body{margin:0;padding:0;background:#0f172a;display:flex;align-items:center;justify-content:center;height:100vh;font-family:'Segoe UI',Helvetica,Arial,sans-serif;}` +
-    `.cert-card{width:${CERT_OUTER_WIDTH}px;height:${CERT_OUTER_HEIGHT}px;box-sizing:border-box;position:relative;background-color:${safeBg};${bgImageCss}border:${CERT_BORDER_WIDTH}px solid ${safeBorder};border-radius:16px;overflow:hidden;}` +
+    `.cert-card{width:${CERT_OUTER_WIDTH}px;height:${CERT_OUTER_HEIGHT}px;box-sizing:border-box;position:relative;background-color:${safeBg};${bgImageCss}border:none;overflow:hidden;}` +
     `.cert-card .${PAGE_CLASS}{width:100%!important;height:100%!important;margin:0!important;}` +
     `.${PAGE_CLASS} [data-hidden="true"]{display:none!important;}` +
     `</style></head><body><div class='cert-card'>${cleanBody}</div></body></html>`
@@ -178,7 +215,7 @@ export function normalizeLinkUrl(raw) {
 }
 
 /**
- * Keep an item inside the fixed 780x480 certificate page bounds on both axes.
+ * Keep an item inside the fixed 842x595 certificate page bounds on both axes.
  */
 export function clampToCertificate(
   rect,
@@ -196,8 +233,8 @@ export function clampToCertificate(
 }
 
 /**
- * Scale the 800x500 certificate frame to fit the available editor viewport
- * while preserving its 8:5 aspect ratio.
+ * Scale the certificate frame to fit the available editor viewport
+ * while preserving its A4 landscape aspect ratio.
  */
 export function fitCertificateScale(
   availableWidth,
@@ -229,7 +266,7 @@ export function previewCertificateHtml(fullHtml, sample = CERT_PREVIEW_SAMPLE) {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
 
-  return stripEditorAttributes(fullHtml)
+  return normalizeInlineBorders(stripEditorAttributes(fullHtml))
     .replace(/\{\{\s*userName\s*\}\}/g, esc(sample.userName))
     .replace(/\{\{\s*trainingPathName\s*\}\}/g, esc(sample.trainingPathName))
     .replace(/\{\{\s*completionDate\s*\}\}/g, esc(sample.completionDate))

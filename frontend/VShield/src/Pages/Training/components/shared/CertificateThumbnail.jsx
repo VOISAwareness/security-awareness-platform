@@ -1,4 +1,6 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useMemo } from "react";
+import { parseCertificateDimensions } from "../../../../services/certificateLayout";
+import { resolveCertificateHtml } from "../../../../services/certificateExport";
 
 export const CertificateThumbnail = ({
   certificate,
@@ -9,43 +11,46 @@ export const CertificateThumbnail = ({
   const containerRef = useRef(null);
   const [scale, setScale] = useState(0.25);
 
+  const { width: cardW, height: cardH } = useMemo(
+    () => parseCertificateDimensions(certificate["Certificate(html)"]),
+    [certificate],
+  );
+
   useEffect(() => {
     if (!containerRef.current) return;
-    
+
     const updateScale = () => {
       if (containerRef.current) {
         const width = containerRef.current.clientWidth || containerRef.current.offsetWidth;
         if (width > 0) {
-          // The template standard width is 800px.
-          // scale 800px to fit the client container width.
-          const calculatedScale = width / 800;
-          setScale(calculatedScale);
+          setScale(width / cardW);
         }
       }
     };
 
     updateScale();
     const observer = new ResizeObserver(() => {
-      // Wrap in requestAnimationFrame to avoid "ResizeObserver loop limit exceeded" warning
       window.requestAnimationFrame(updateScale);
     });
     observer.observe(containerRef.current);
-    
-    // Fallback timer if initial render has 0 width
+
     const timer = setTimeout(updateScale, 100);
 
     return () => {
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, []);
+  }, [cardW]);
 
-  const rawHtml = certificate["Certificate(html)"] || "";
-  const renderedHtml = rawHtml
-    .replace(/{{userName}}/g, userName)
-    .replace(/{{trainingPathName}}/g, trainingPathName)
-    .replace(/{{completionDate}}/g, completionDate)
-    .replace(/{{certificateId}}/g, certificate.TrainingCertificateID);
+  const renderedHtml = useMemo(
+    () =>
+      resolveCertificateHtml(certificate, {
+        userName,
+        trainingPathName,
+        completionDate,
+      }),
+    [certificate, userName, trainingPathName, completionDate],
+  );
 
   return (
     <div
@@ -54,8 +59,8 @@ export const CertificateThumbnail = ({
     >
       <div
         style={{
-          width: "800px",
-          height: "500px",
+          width: `${cardW}px`,
+          height: `${cardH}px`,
           transform: `scale(${scale})`,
           transformOrigin: "center center",
           flexShrink: 0,

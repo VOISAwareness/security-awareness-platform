@@ -14,6 +14,8 @@ import {
   X,
   Maximize2,
   Calendar,
+  UploadCloud,
+  Download,
 } from 'lucide-react';
 import { CAMPAIGN_STEPS } from './ChooseAScenario';
 import scenariosJsonData from '../Scenarios/ScenariosData.json';
@@ -28,8 +30,15 @@ import Toast from '../../GlobalComponents/Toast';
 import DateTimeField from '../../GlobalComponents/DateTimeField';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
+import { exportCertificateAsPdf, resolveCertificateHtml } from '../../services/certificateExport';
 import { VideoThumbnail } from '../Training/components/shared/VideoThumbnail';
 import { CertificateThumbnail } from '../Training/components/shared/CertificateThumbnail';
+import { ScaledCertificateFrame } from '../Training/components/shared/ScaledCertificateFrame';
+import PackageViewerModal from '../Training/components/modals/PackageViewerModal';
+import { api } from '../../services/api';
+import { fromServer, mergePackages } from '../../services/trainingPackages';
+import { getPackages } from '../Training/components/utility/db';
+import sampleScormUrl from '../../assets/Training(LMS)/samples/sample-scorm12-spot-the-phish.zip?url';
 import { nowInAppZone } from '../../shared/dateTime';
 import {
   addDaysEndOfDay,
@@ -43,6 +52,20 @@ import {
 // Training expiry relative-days bounds (0 = same date as campaign end, 100 = ~3 months 10 days)
 const MIN_TRAINING_EXPIRY_DAYS = 0;
 const MAX_TRAINING_EXPIRY_DAYS = 100;
+
+const SAMPLE_PACKAGE = {
+  PackageID: 'SP-SAMPLE',
+  PackageName: 'Sample: Spot the phish',
+  Description:
+    'A small built-in SCORM 1.2 package: three emails, phishing or genuine, then a score.',
+  FileName: 'sample-scorm12-spot-the-phish.zip',
+  CreatedOn: '02-Nov-2026',
+  Size: '0.0 MB',
+  duration: 5,
+  isLocalUrl: true,
+  localPath: sampleScormUrl,
+  isSample: true,
+};
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
@@ -122,6 +145,22 @@ const AddTrainingPath = () => {
 
   // The training catalogue, from the backend (services/trainingCatalog.js).
   const { paths: trainingPathsJson, videos: trainingVideosJson, quizzes: trainingQuizJson, certificates: trainingCertificateJson } = useTrainingCatalog();
+  const [trainingPackages, setTrainingPackages] = useState([SAMPLE_PACKAGE]);
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([
+      api.trainingPackages.list().then((rows) => (Array.isArray(rows) ? rows.map(fromServer) : [])),
+      getPackages().catch(() => []),
+    ]).then(([serverRes, dbRes]) => {
+      if (!active) return;
+      const serverPkgs = serverRes.status === 'fulfilled' ? serverRes.value : [];
+      const dbPkgs = dbRes.status === 'fulfilled' ? dbRes.value : [];
+      setTrainingPackages(mergePackages(serverPkgs, dbPkgs, [SAMPLE_PACKAGE]));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const navigate = useNavigate();
   const userContext = useUserType?.() || {};
 
@@ -218,9 +257,10 @@ const AddTrainingPath = () => {
   // Active playing video modal
   const [activeVideoModal, setActiveVideoModal] = useState(null);
 
-  // Preview modals for Quiz & Certificate
+  // Preview modals for Quiz, Certificate & Zip Package
   const [previewQuizModal, setPreviewQuizModal] = useState(null);
   const [previewCertModal, setPreviewCertModal] = useState(null);
+  const [previewPackageModal, setPreviewPackageModal] = useState(null);
 
   // Compute concrete expiry date ("YYYY-MM-DDT23:59") from the active mode.
   const parsedDays =
@@ -394,32 +434,62 @@ const AddTrainingPath = () => {
     { id: 'review', step: 6, titleLine1: 'Review &', titleLine2: 'Publish' }
   ];
 
-  // Helper to resolve linked videos, quiz, and certificate
+  // Helper to resolve linked package/videos, optional quiz, and certificate
   const resolvePathDetails = (path) => {
-    if (!path) return { videos: [], quiz: null, certificate: null, questionCount: 0, passingScore: 80 };
-    const videos = (path.TrainingVideoAttached || []).map(
-      (vidId) =>
-        trainingVideosJson.find((v) => v.TrainingVideoID === vidId) || {
-          TrainingVideoID: vidId,
-          TrainingVideoName: 'Security Awareness Module',
-          Description: 'Comprehensive training video module on identifying phishing lures.'
+    if (!path) {
+      return {
+        isZipPath: false,
+        zipPackage: null,
+        videos: [],
+        quiz: null,
+        certificate: null,
+        questionCount: 0,
+        passingScore: 80,
+      };
+    }
+
+    const isZipPath = Boolean(path.isZipPath || path.attachedZipID);
+    const zipPackage = isZipPath
+      ? trainingPackages.find((p) => p.PackageID === path.attachedZipID) || {
+          PackageID: path.attachedZipID || 'SP-PACKAGE',
+          PackageName: path.TrainingPathName || 'Imported Training Package',
+          Description:
+            path.Description ||
+            'Interactive SCORM / HTML5 training package attached to this training path.',
+          duration: path.UsedTime || null,
         }
-    );
+      : null;
 
-    const quiz =
-      trainingQuizJson.find(
-        (q) => q.TrainingQuizID === (path.TrainingQuizAttached?.[0] || 'TQ-00001')
-      ) || trainingQuizJson[0];
+    const videos = isZipPath
+      ? []
+      : (path.TrainingVideoAttached || []).map(
+          (vidId) =>
+            trainingVideosJson.find((v) => v.TrainingVideoID === vidId) || {
+              TrainingVideoID: vidId,
+              TrainingVideoName: 'Security Awareness Module',
+              Description: 'Comprehensive training video module on identifying phishing lures.'
+            }
+        );
 
+    const quizId = !isZipPath ? path.TrainingQuizAttached?.[0] : null;
+    const quiz = quizId
+      ? trainingQuizJson.find((q) => q.TrainingQuizID === quizId) || {
+          TrainingQuizID: quizId,
+          TrainingQuizName: 'Phishing Awareness Assessment',
+          Description: '',
+        }
+      : null;
+
+    const certId = path.TrainingCertificateAttached?.[0];
     const certificate =
-      trainingCertificateJson.find(
-        (c) => c.TrainingCertificateID === (path.TrainingCertificateAttached?.[0] || 'TC-00001')
-      ) || trainingCertificateJson[0];
+      (certId && trainingCertificateJson.find((c) => c.TrainingCertificateID === certId)) ||
+      trainingCertificateJson[0] ||
+      null;
 
-    const questionCount = quiz?.QuizData ? Object.keys(quiz.QuizData).length : 10;
+    const questionCount = quiz?.QuizData ? Object.keys(quiz.QuizData).length : quiz ? 10 : 0;
     const passingScore = quiz?.TrainingCompletionThreshold || 80;
 
-    return { videos, quiz, certificate, questionCount, passingScore };
+    return { isZipPath, zipPackage, videos, quiz, certificate, questionCount, passingScore };
   };
 
   // Helper to load scenario cover image for the path card
@@ -545,12 +615,78 @@ const AddTrainingPath = () => {
                     trainingPathsJson.find((p) => p.TrainingPathID === selectedPathId) || null;
                   if (!activeConfigPath) return null;
                   const {
+                    isZipPath: configIsZipPath,
+                    zipPackage: configZipPackage,
                     videos: configVideos,
                     quiz: configQuiz,
                     certificate: configCert,
                     questionCount: configQuestionCount,
                     passingScore: configPassingScore,
                   } = resolvePathDetails(activeConfigPath);
+
+                  const configSummaryLabel = configIsZipPath
+                    ? '1 Zip Package · 1 Certificate'
+                    : `${configVideos.length} ${configVideos.length === 1 ? 'Video' : 'Videos'}${configQuiz ? ' · 1 Quiz' : ''} · 1 Certificate`;
+
+                  const certificateSection = (
+                    <div
+                      className={`rounded-2xl px-3.5 py-3 border flex flex-col gap-1.5 text-left ${
+                        isDark
+                          ? 'bg-[#211C13] border-white/10 text-white'
+                          : 'bg-[#F8EED9] border-[#E7D7B4] text-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 flex-shrink-0">
+                        <div className="flex items-center gap-1.5">
+                          <Award className="w-3.5 h-3.5" />
+                          <h3 className="text-[13px] font-voda font-bold tracking-tight">
+                            Certificate
+                          </h3>
+                        </div>
+                      </div>
+
+                      <div className="py-1">
+                        <div
+                          className={`rounded-xl p-3 flex items-center justify-between gap-2.5 border ${
+                            isDark
+                              ? 'bg-[#15161A] border-white/10 text-white'
+                              : 'bg-white/85 border-black/5 text-slate-900'
+                          }`}
+                        >
+                          <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
+                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                              <span>{configCert?.TrainingCertificateID || 'TC-00001'}</span>
+                            </div>
+                            <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
+                              {configCert?.TrainingCertificateName || 'Security Awareness Certificate'}
+                            </h4>
+                            <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                              {configCert?.Description || 'Completion certificate awarded once the training path is completed.'}
+                            </p>
+                          </div>
+
+                          {/* Square Certificate Thumbnail on Right */}
+                          <button
+                            type="button"
+                            onClick={() => configCert && setPreviewCertModal(configCert)}
+                            className="w-[64px] h-[64px] rounded-xl bg-slate-950 relative overflow-hidden flex-shrink-0 cursor-pointer border border-black/10 dark:border-white/15 flex items-center justify-center"
+                            title="Click to preview certificate"
+                          >
+                            {configCert?.['Certificate(html)'] ? (
+                              <CertificateThumbnail
+                                certificate={configCert}
+                                userName={draft.userName || DEMO_USER.name}
+                                trainingPathName={activeConfigPath.TrainingPathName}
+                              />
+                            ) : (
+                              <Award className="w-6 h-6 text-amber-300" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
 
                   const isDateActive = expiryMode === 'date';
                   const isDaysActive = expiryMode === 'days';
@@ -582,7 +718,7 @@ const AddTrainingPath = () => {
                           </div>
 
                           <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[9.5px] font-bold text-white whitespace-nowrap flex-shrink-0">
-                            {configVideos.length} {configVideos.length === 1 ? 'Video' : 'Videos'} · 1 Quiz · 1 Certificate
+                            {configSummaryLabel}
                           </span>
                         </div>
                         {activeConfigPath.Description && (
@@ -593,201 +729,222 @@ const AddTrainingPath = () => {
                       </div>
 
                       {/* Two-Column Split: Path Content Overview (Left ~58%) & Expiry Config (Right ~42%) */}
-                      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch overflow-hidden">
-                        {/* 👈 LEFT COLUMN: TRAINING PATH CONTENTS (grow shrink-0 lets sections breathe to match right panel height without clipping) */}
-                        <div className="lg:col-span-7 min-h-0 overflow-y-auto pr-1 custom-light-scrollbar flex flex-col gap-3">
-                          {/* Row 1: Videos Section (2-column grid) */}
-                          <div
-                            className={`grow shrink-0 rounded-2xl p-4 border flex flex-col justify-between gap-3 text-left ${
-                              isDark
-                                ? 'bg-[#1D1615] border-white/10 text-white'
-                                : 'bg-[#F5E5E1] border-[#E8CEC8] text-slate-900'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-1.5">
-                                <Play className="w-3.5 h-3.5 fill-current" />
-                                <h3 className="text-[13px] font-voda font-bold tracking-tight">
-                                  Videos
-                                </h3>
-                              </div>
-                              <span
-                                className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold ${
-                                  isDark ? 'bg-white/10 text-white' : 'bg-white text-slate-800'
+                      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch overflow-y-auto lg:overflow-hidden">
+                        {/* 👈 LEFT COLUMN: TRAINING PATH CONTENTS (2-row layout; only videos grid scrolls internally) */}
+                        <div className="lg:col-span-7 min-h-0 lg:overflow-hidden flex flex-col gap-3">
+                          {configIsZipPath ? (
+                            <>
+                              {/* Zip Path Row 1: Zip Training Package */}
+                              <div
+                                className={`flex-shrink-0 rounded-2xl px-3.5 py-3 border flex flex-col gap-1.5 text-left ${
+                                  isDark
+                                    ? 'bg-[#2E200C] border-white/10 text-white'
+                                    : 'bg-[#FFEFCE] border-[#FFE19C] text-slate-900'
                                 }`}
                               >
-                                {configVideos.length} {configVideos.length === 1 ? 'Module' : 'Modules'}
-                              </span>
-                            </div>
+                                <div className="flex items-center justify-between gap-1.5 flex-shrink-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <UploadCloud className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                                    <h3 className="text-[13px] font-voda font-bold tracking-tight">
+                                      Training Package
+                                    </h3>
+                                  </div>
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                      isDark ? 'bg-white/10 text-white' : 'bg-white text-slate-800'
+                                    }`}
+                                  >
+                                    {configZipPackage?.duration ? `${configZipPackage.duration} Mins` : 'Zip Package'}
+                                  </span>
+                                </div>
 
-                            {configVideos.length > 0 ? (
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 my-auto">
-                                {configVideos.map((vid) => {
-                                  const vidSrc = getVideoSource(vid);
-                                  return (
-                                    <div
-                                      key={vid.TrainingVideoID}
-                                      className={`rounded-xl p-2.5 flex items-center justify-between gap-2.5 border ${
+                                <div className="py-1">
+                                  <div
+                                    className={`rounded-xl p-3 flex items-center justify-between gap-2.5 border ${
+                                      isDark
+                                        ? 'bg-[#15161A] border-white/10 text-white'
+                                        : 'bg-white/85 border-black/5 text-slate-900'
+                                    }`}
+                                  >
+                                    <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
+                                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                                        <span>{configZipPackage?.PackageID || 'SP-PACKAGE'}</span>
+                                      </div>
+                                      <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
+                                        {configZipPackage?.PackageName || 'Imported Training Package'}
+                                      </h4>
+                                      <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                                        {configZipPackage?.Description || 'Interactive SCORM / HTML5 training package.'}
+                                      </p>
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => configZipPackage && setPreviewPackageModal(configZipPackage)}
+                                      className={`px-3 py-1.5 rounded-lg text-[9.5px] font-bold cursor-pointer flex-shrink-0 border ${
                                         isDark
-                                          ? 'bg-[#15161A] border-white/10 text-white'
-                                          : 'bg-white/85 border-black/5 text-slate-900'
+                                          ? 'bg-white text-black border-white/20 hover:bg-white/90'
+                                          : 'bg-black text-white border-black hover:bg-black/85'
                                       }`}
                                     >
-                                      <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
-                                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
-                                          <span>{vid.TrainingVideoID}</span>
-                                        </div>
-                                        <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
-                                          {vid.TrainingVideoName}
-                                        </h4>
-                                        <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
-                                          {vid.Description || 'Comprehensive training video module on identifying phishing lures.'}
-                                        </p>
-                                      </div>
+                                      Preview
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
 
-                                      {/* Square Video Thumbnail on Right */}
-                                      <button
-                                        type="button"
-                                        onClick={() => setActiveVideoModal(vid)}
-                                        className="w-[68px] h-[68px] rounded-xl bg-black relative overflow-hidden flex-shrink-0 cursor-pointer border border-black/10 dark:border-white/15"
-                                        title="Click to play video"
-                                      >
-                                        <VideoThumbnail videoSrc={vidSrc} className="w-full h-full object-cover" />
-                                        <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                                          <div className="w-6 h-6 rounded-full bg-black/80 text-white flex items-center justify-center border border-white/25">
-                                            <Play className="w-3 h-3 fill-white ml-0.5" />
+                              {/* Zip Path Row 2: Certificate (Full Width) */}
+                              <div className="flex-shrink-0">
+                                {certificateSection}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              {/* Standard Row 1: Videos Section (scrollable internally when multiple rows exceed space) */}
+                              <div
+                                className={`min-h-0 flex flex-col rounded-2xl px-3.5 py-3 border gap-1.5 text-left ${
+                                  isDark
+                                    ? 'bg-[#1D1615] border-white/10 text-white'
+                                    : 'bg-[#F5E5E1] border-[#E8CEC8] text-slate-900'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between flex-shrink-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <Play className="w-3.5 h-3.5 fill-current" />
+                                    <h3 className="text-[13px] font-voda font-bold tracking-tight">
+                                      Videos
+                                    </h3>
+                                  </div>
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                      isDark ? 'bg-white/10 text-white' : 'bg-white text-slate-800'
+                                    }`}
+                                  >
+                                    {configVideos.length} {configVideos.length === 1 ? 'Module' : 'Modules'}
+                                  </span>
+                                </div>
+
+                                {configVideos.length > 0 ? (
+                                  <div className="flex-1 min-h-0 overflow-y-auto custom-light-scrollbar pr-1 py-1">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                      {configVideos.map((vid) => {
+                                        const vidSrc = getVideoSource(vid);
+                                        return (
+                                          <div
+                                            key={vid.TrainingVideoID}
+                                            className={`rounded-xl p-2.5 flex items-center justify-between gap-2.5 border ${
+                                              isDark
+                                                ? 'bg-[#15161A] border-white/10 text-white'
+                                                : 'bg-white/85 border-black/5 text-slate-900'
+                                            }`}
+                                          >
+                                            <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
+                                              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
+                                                <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                                                <span>{vid.TrainingVideoID}</span>
+                                              </div>
+                                              <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
+                                                {vid.TrainingVideoName}
+                                              </h4>
+                                              <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                                                {vid.Description || 'Comprehensive training video module on identifying phishing lures.'}
+                                              </p>
+                                            </div>
+
+                                            {/* Square Video Thumbnail on Right */}
+                                            <button
+                                              type="button"
+                                              onClick={() => setActiveVideoModal(vid)}
+                                              className="w-[64px] h-[64px] rounded-xl bg-black relative overflow-hidden flex-shrink-0 cursor-pointer border border-black/10 dark:border-white/15"
+                                              title="Click to play video"
+                                            >
+                                              <VideoThumbnail videoSrc={vidSrc} className="w-full h-full object-cover" />
+                                              <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                                                <div className="w-6 h-6 rounded-full bg-black/80 text-white flex items-center justify-center border border-white/25">
+                                                  <Play className="w-3 h-3 fill-white ml-0.5" />
+                                                </div>
+                                              </div>
+                                            </button>
                                           </div>
-                                        </div>
-                                      </button>
+                                        );
+                                      })}
                                     </div>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                No videos attached to this training path.
-                              </p>
-                            )}
-                          </div>
-
-                          {/* Row 2: Quiz & Certificate Sections side-by-side (2-column grid) */}
-                          <div className="grow shrink-0 grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {/* Quiz Section (No thumbnail, Preview button only) */}
-                            <div
-                              className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 text-left h-full ${
-                                isDark
-                                  ? 'bg-[#142019] border-white/10 text-white'
-                                  : 'bg-[#E2EFE7] border-[#C8DFD1] text-slate-900'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-1.5">
-                                <div className="flex items-center gap-1.5">
-                                  <HelpCircle className="w-3.5 h-3.5" />
-                                  <h3 className="text-[13px] font-voda font-bold tracking-tight">
-                                    Quiz
-                                  </h3>
-                                </div>
-                                <span
-                                  className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold ${
-                                    isDark ? 'bg-white/10 text-white' : 'bg-white text-slate-800'
-                                  }`}
-                                >
-                                  {configQuestionCount} Qs · {configPassingScore}%
-                                </span>
-                              </div>
-
-                              <div
-                                className={`rounded-xl p-3 flex items-center justify-between gap-2.5 border flex-1 ${
-                                  isDark
-                                    ? 'bg-[#15161A] border-white/10 text-white'
-                                    : 'bg-white/85 border-black/5 text-slate-900'
-                                }`}
-                              >
-                                <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
-                                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
-                                    <span>{configQuiz?.TrainingQuizID || 'TQ-00001'}</span>
                                   </div>
-                                  <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
-                                    {configQuiz?.TrainingQuizName || 'Phishing Awareness Assessment'}
-                                  </h4>
-                                  <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
-                                    {configQuiz?.Description || `${configQuestionCount} questions · Pass: ${configPassingScore}%`}
+                                ) : (
+                                  <p className="text-[10px] text-slate-500 dark:text-slate-400 py-1">
+                                    No videos attached to this training path.
                                   </p>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  onClick={() => configQuiz && setPreviewQuizModal(configQuiz)}
-                                  className={`px-3 py-1.5 rounded-lg text-[9.5px] font-bold cursor-pointer flex-shrink-0 border ${
-                                    isDark
-                                      ? 'bg-white text-black border-white/20 hover:bg-white/90'
-                                      : 'bg-black text-white border-black hover:bg-black/85'
-                                  }`}
-                                >
-                                  Preview
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Certificate Section (Same rectangle + square thumbnail design as Video) */}
-                            <div
-                              className={`rounded-2xl p-4 border flex flex-col justify-between gap-3 text-left h-full ${
-                                isDark
-                                  ? 'bg-[#211C13] border-white/10 text-white'
-                                  : 'bg-[#F8EED9] border-[#E7D7B4] text-slate-900'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-1.5">
-                                <div className="flex items-center gap-1.5">
-                                  <Award className="w-3.5 h-3.5" />
-                                  <h3 className="text-[13px] font-voda font-bold tracking-tight">
-                                    Certificate
-                                  </h3>
-                                </div>
+                                )}
                               </div>
 
-                              <div
-                                className={`rounded-xl p-3 flex items-center justify-between gap-2.5 border flex-1 ${
-                                  isDark
-                                    ? 'bg-[#15161A] border-white/10 text-white'
-                                    : 'bg-white/85 border-black/5 text-slate-900'
-                                }`}
-                              >
-                                <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
-                                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
-                                    <span>{configCert?.TrainingCertificateID || 'TC-00001'}</span>
+                              {/* Standard Row 2: Quiz (0 or 1) & Certificate (1) */}
+                              <div className={`flex-shrink-0 grid grid-cols-1 ${configQuiz ? 'md:grid-cols-2' : ''} gap-3 items-stretch`}>
+                                {configQuiz && (
+                                  <div
+                                    className={`rounded-2xl px-3.5 py-3 border flex flex-col gap-1.5 text-left ${
+                                      isDark
+                                        ? 'bg-[#142019] border-white/10 text-white'
+                                        : 'bg-[#E2EFE7] border-[#C8DFD1] text-slate-900'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1.5 flex-shrink-0">
+                                      <div className="flex items-center gap-1.5">
+                                        <HelpCircle className="w-3.5 h-3.5" />
+                                        <h3 className="text-[13px] font-voda font-bold tracking-tight">
+                                          Quiz
+                                        </h3>
+                                      </div>
+                                      <span
+                                        className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                          isDark ? 'bg-white/10 text-white' : 'bg-white text-slate-800'
+                                        }`}
+                                      >
+                                        {configQuestionCount} Qs · {configPassingScore}%
+                                      </span>
+                                    </div>
+
+                                    <div className="py-1">
+                                      <div
+                                        className={`rounded-xl p-3 flex items-center justify-between gap-2.5 border ${
+                                          isDark
+                                            ? 'bg-[#15161A] border-white/10 text-white'
+                                            : 'bg-white/85 border-black/5 text-slate-900'
+                                        }`}
+                                      >
+                                        <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
+                                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-bold font-mono-tech bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-white w-fit">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                                            <span>{configQuiz.TrainingQuizID || 'TQ-00001'}</span>
+                                          </div>
+                                          <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
+                                            {configQuiz.TrainingQuizName || 'Phishing Awareness Assessment'}
+                                          </h4>
+                                          <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                                            {configQuiz.Description || `${configQuestionCount} questions · Pass: ${configPassingScore}%`}
+                                          </p>
+                                        </div>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => setPreviewQuizModal(configQuiz)}
+                                          className={`px-3 py-1.5 rounded-lg text-[9.5px] font-bold cursor-pointer flex-shrink-0 border ${
+                                            isDark
+                                              ? 'bg-white text-black border-white/20 hover:bg-white/90'
+                                              : 'bg-black text-white border-black hover:bg-black/85'
+                                          }`}
+                                        >
+                                          Preview
+                                        </button>
+                                      </div>
+                                    </div>
                                   </div>
-                                  <h4 className="text-[11.5px] font-bold leading-snug line-clamp-1">
-                                    {configCert?.TrainingCertificateName || 'Security Awareness Certificate'}
-                                  </h4>
-                                  <p className="text-[9px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
-                                    {configCert?.Description || 'Completion certificate awarded once the training path and quiz are passed.'}
-                                  </p>
-                                </div>
+                                )}
 
-                                {/* Square Certificate Thumbnail on Right */}
-                                <button
-                                  type="button"
-                                  onClick={() => configCert && setPreviewCertModal(configCert)}
-                                  className="w-[68px] h-[68px] rounded-xl bg-slate-950 relative overflow-hidden flex-shrink-0 cursor-pointer border border-black/10 dark:border-white/15 flex items-center justify-center"
-                                  title="Click to preview certificate"
-                                >
-                                  {configCert?.['Certificate(html)'] ? (
-                                    <CertificateThumbnail
-                                      certificate={configCert}
-                                      userName={draft.userName || DEMO_USER.name}
-                                      trainingPathName={activeConfigPath.TrainingPathName}
-                                    />
-                                  ) : (
-                                    <Award className="w-6 h-6 text-amber-300" />
-                                  )}
-                                </button>
+                                {certificateSection}
                               </div>
-                            </div>
-                          </div>
+                            </>
+                          )}
                         </div>
 
                         {/* 👉 RIGHT COLUMN: TRAINING EXPIRY DATE CONFIGURATION */}
@@ -949,7 +1106,7 @@ const AddTrainingPath = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 items-start pb-4">
                     {trainingPathsJson.map((path) => {
                     const isSelected = selectedPathId === path.TrainingPathID;
-                    const { videos, questionCount, passingScore } = resolvePathDetails(path);
+                    const { isZipPath, zipPackage, videos, quiz, questionCount, passingScore } = resolvePathDetails(path);
                     const coverSrc = getCoverImage(path['Thumbnail(CoverImage)'] || 'CovImg-001.png');
 
                     return (
@@ -968,35 +1125,53 @@ const AddTrainingPath = () => {
                         >
                           {/* Stats items docked at bottom of the open drawer */}
                           <div className="absolute bottom-0 left-0 right-0 h-[50px] flex items-center justify-between px-3.5 py-1.5 opacity-0 group-hover:opacity-100 -translate-y-1 group-hover:translate-y-0 transition-all duration-300 delay-75 pointer-events-none group-hover:pointer-events-auto">
-                            {/* Item 1: Videos */}
-                            <div className="flex items-center gap-1.5">
-                              <div className="w-7 h-7 rounded-full bg-black text-white flex items-center justify-center flex-shrink-0 shadow-2xs">
-                                <Play className="w-4 h-4 fill-current ml-0.5" />
+                            {isZipPath ? (
+                              <div className="flex items-center gap-1.5">
+                                <div className="w-7 h-7 rounded-full bg-black text-white flex items-center justify-center flex-shrink-0 shadow-2xs">
+                                  <UploadCloud className="w-4 h-4 text-amber-400" />
+                                </div>
+                                <div className="flex flex-col text-left leading-tight">
+                                  <span className="text-[10px] font-bold text-slate-900">
+                                    Zip Package
+                                  </span>
+                                  <span className="text-[8.5px] text-slate-500">
+                                    {zipPackage?.duration ? `${zipPackage.duration}m` : 'Interactive'}
+                                  </span>
+                                </div>
                               </div>
-                              <div className="flex flex-col text-left leading-tight">
-                                <span className="text-[10px] font-bold text-slate-900">
-                                  {videos.length} Videos
-                                </span>
-                                <span className="text-[8.5px] text-slate-500">
-                                  Total: 10s
-                                </span>
-                              </div>
-                            </div>
+                            ) : (
+                              <>
+                                {/* Item 1: Videos */}
+                                <div className="flex items-center gap-1.5">
+                                  <div className="w-7 h-7 rounded-full bg-black text-white flex items-center justify-center flex-shrink-0 shadow-2xs">
+                                    <Play className="w-4 h-4 fill-current ml-0.5" />
+                                  </div>
+                                  <div className="flex flex-col text-left leading-tight">
+                                    <span className="text-[10px] font-bold text-slate-900">
+                                      {videos.length} Videos
+                                    </span>
+                                    <span className="text-[8.5px] text-slate-500">
+                                      Total: {path.UsedTime ? `${path.UsedTime}m` : '10s'}
+                                    </span>
+                                  </div>
+                                </div>
 
-                            {/* Item 2: Quiz */}
-                            <div className="flex items-center gap-1.5 -ml-3">
-                              <div className="w-7 h-7 rounded-full bg-black text-white flex items-center justify-center flex-shrink-0 shadow-2xs">
-                                <HelpCircle className="w-4 h-4" />
-                              </div>
-                              <div className="flex flex-col text-left leading-tight">
-                                <span className="text-[10px] font-bold text-slate-900">
-                                  1 Quiz
-                                </span>
-                                <span className="text-[8.5px] text-slate-500">
-                                  {questionCount} Qs
-                                </span>
-                              </div>
-                            </div>
+                                {/* Item 2: Quiz */}
+                                <div className="flex items-center gap-1.5 -ml-3">
+                                  <div className="w-7 h-7 rounded-full bg-black text-white flex items-center justify-center flex-shrink-0 shadow-2xs">
+                                    <HelpCircle className="w-4 h-4" />
+                                  </div>
+                                  <div className="flex flex-col text-left leading-tight">
+                                    <span className="text-[10px] font-bold text-slate-900">
+                                      {quiz ? '1 Quiz' : 'No Quiz'}
+                                    </span>
+                                    <span className="text-[8.5px] text-slate-500">
+                                      {quiz ? `${questionCount} Qs` : 'Optional'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </>
+                            )}
 
                             {/* Item 3: Certificate */}
                             <div className="flex items-center gap-1.5 mr-2">
@@ -1008,7 +1183,7 @@ const AddTrainingPath = () => {
                                   1 Cert
                                 </span>
                                 <span className="text-[8.5px] text-slate-500">
-                                  Pass: {passingScore}%
+                                  {quiz ? `Pass: ${passingScore}%` : 'Included'}
                                 </span>
                               </div>
                             </div>
@@ -1209,26 +1384,70 @@ const AddTrainingPath = () => {
                 {/* ── Thin Divider Line ── */}
                 <div className="w-full h-px bg-white/20 my-2 flex-shrink-0" />
 
-                {/* ── 2 COLUMNS: VIDEOS (LEFT) & QUIZ + CERTIFICATE (RIGHT) ── */}
+                {/* ── 2 COLUMNS: VIDEOS OR ZIP PACKAGE (LEFT) & QUIZ + CERTIFICATE (RIGHT) ── */}
                 <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch text-slate-900 overflow-hidden">
-                  {/* 👈 LEFT COLUMN: VIDEOS CARD (Soft Peach/Blush #F5E5E1) */}
+                  {/* 👈 LEFT COLUMN: VIDEOS OR ZIP PACKAGE CARD */}
                   {(() => {
-                    const { videos } = resolvePathDetails(detailItem);
+                    const { isZipPath, zipPackage, videos } = resolvePathDetails(detailItem);
+                    if (isZipPath) {
+                      return (
+                        <div className="relative rounded-[12px] p-3.5 sm:p-4 bg-[#FFEFCE] flex flex-col justify-between overflow-hidden shadow-xs h-full">
+                          <div className="flex flex-col min-h-0">
+                            <div className="flex-shrink-0">
+                              <div className="flex items-center justify-between mb-0.5">
+                                <h3 className="text-[15px] font-voda font-bold text-black tracking-tight flex items-center gap-1.5">
+                                  <UploadCloud className="w-4 h-4 text-amber-600" />
+                                  Training Package
+                                </h3>
+                                <span className="px-3 py-0.5 rounded-full bg-white text-black font-bold text-[9px] shadow-xs">
+                                  {zipPackage?.duration ? `${zipPackage.duration} Mins` : 'Zip Package'}
+                                </span>
+                              </div>
+                              <p className="text-[10.5px] text-slate-700 text-left mb-1.5">
+                                Interactive SCORM / HTML5 package included in this training path
+                              </p>
+                              <div className="w-full h-px bg-slate-300/80 mb-3" />
+                            </div>
+
+                            <div className="p-3 rounded-xl bg-[#D3BA73]/25 flex items-center justify-between gap-2.5 text-left shadow-xs relative z-10">
+                              <div className="flex flex-col gap-1 flex-1 min-w-0">
+                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold bg-white text-black w-fit shadow-2xs">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                                  <span>{zipPackage?.PackageID || 'SP-PACKAGE'}</span>
+                                </div>
+                                <h4 className="text-[11.5px] font-bold text-black leading-snug line-clamp-1">
+                                  {zipPackage?.PackageName || 'Imported Training Package'}
+                                </h4>
+                                <p className="text-[9px] text-slate-700 leading-snug line-clamp-2">
+                                  {zipPackage?.Description || 'Interactive SCORM / HTML5 training package.'}
+                                </p>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => zipPackage && setPreviewPackageModal(zipPackage)}
+                                className="px-3 py-1 rounded-full bg-white text-black text-[9.5px] font-bold shadow-xs hover:bg-white/90 cursor-pointer flex-shrink-0"
+                              >
+                                Preview
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+
                     return (
-                      <div className="relative rounded-[12px] p-3.5 sm:p-4 bg-[#F5E5E1] flex flex-col justify-between overflow-hidden shadow-xs h-full">
-                        <div className="flex flex-col flex-1 min-h-0 justify-between">
+                      <div className="relative rounded-[12px] p-3.5 sm:p-4 bg-[#F5E5E1] flex flex-col overflow-hidden shadow-xs h-full min-h-0">
+                        <div className="flex flex-col flex-1 min-h-0">
                           {/* Header */}
                           <div className="flex-shrink-0">
                             <div className="flex items-center justify-between mb-0.5">
                               <h3 className="text-[15px] font-voda font-bold text-black tracking-tight">
                                 Videos
                               </h3>
-                              <button
-                                type="button"
-                                className="px-3.5 py-1 rounded-full bg-white text-black font-bold text-[9px] shadow-xs hover:bg-white/90 cursor-pointer"
-                              >
-                                Change Videos
-                              </button>
+                              <span className="px-3 py-0.5 rounded-full bg-white text-black font-bold text-[9px] shadow-xs">
+                                {videos.length} {videos.length === 1 ? 'Module' : 'Modules'}
+                              </span>
                             </div>
                             <p className="text-[10.5px] text-slate-700 text-left mb-1.5">
                               Below are the videos present in this training path
@@ -1236,14 +1455,14 @@ const AddTrainingPath = () => {
                             <div className="w-full h-px bg-slate-300/80 mb-2" />
                           </div>
 
-                          {/* Videos Stack */}
-                          <div className="flex flex-col gap-2 flex-1 min-h-0 justify-between relative z-10">
-                            {videos.slice(0, 2).map((vid) => (
+                          {/* Videos Stack (Scrollable internally) */}
+                          <div className="flex flex-col gap-2.5 flex-1 min-h-0 overflow-y-auto custom-light-scrollbar pr-1 py-1 relative z-10">
+                            {videos.map((vid) => (
                               <div
                                 key={vid.TrainingVideoID}
-                                className="p-2 sm:p-2.5 rounded-xl bg-[#CF9387]/30 flex items-center justify-between gap-2.5 text-left shadow-xs flex-1 min-h-0 overflow-hidden"
+                                className="p-2.5 rounded-xl bg-[#CF9387]/30 flex items-center justify-between gap-2.5 text-left shadow-xs flex-shrink-0"
                               >
-                                <div className="flex flex-col flex-1 min-w-0 justify-between h-full py-0.5">
+                                <div className="flex flex-col flex-1 min-w-0 gap-1 py-0.5">
                                   <div>
                                     <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold bg-white text-black w-fit mb-1 shadow-2xs">
                                       <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
@@ -1253,7 +1472,7 @@ const AddTrainingPath = () => {
                                       {vid.TrainingVideoName}
                                     </h4>
                                   </div>
-                                  <p className="text-[9px] text-slate-700 leading-snug line-clamp-2 mt-0.5">
+                                  <p className="text-[9px] text-slate-700 leading-snug line-clamp-2">
                                     {vid.Description}
                                   </p>
                                 </div>
@@ -1304,85 +1523,81 @@ const AddTrainingPath = () => {
                     );
                   })()}
 
-                  {/* 👉 RIGHT COLUMN: QUIZ (TOP) & CERTIFICATE (BOTTOM) */}
+                  {/* 👉 RIGHT COLUMN: QUIZ (OPTIONAL TOP) & CERTIFICATE (BOTTOM) */}
                   {(() => {
                     const { quiz, certificate, questionCount, passingScore } =
                       resolvePathDetails(detailItem);
                     return (
-                      <div className="flex flex-col gap-3 justify-between h-full overflow-hidden">
+                      <div className="flex flex-col gap-3 h-full overflow-hidden">
                         {/* 1. QUIZ CARD (Soft Sage Green #E2EFE7) */}
-                        <div className="relative rounded-[14px] p-3.5 sm:p-4 bg-[#E2EFE7] flex flex-col justify-between overflow-hidden shadow-xs flex-1 min-h-0">
-                          <div className="flex flex-col justify-between h-full">
-                            <div>
-                              <div className="flex items-center justify-between mb-0.5">
-                                <h3 className="text-[15px] font-voda font-bold text-black tracking-tight">
-                                  Quiz
-                                </h3>
-                                <button
-                                  type="button"
-                                  className="px-3.5 py-1 rounded-full bg-white text-black font-bold text-[9px] shadow-xs hover:bg-white/90 cursor-pointer"
-                                >
-                                  Change Quiz
-                                </button>
-                              </div>
-                              <p className="text-[10.5px] text-slate-700 text-left mb-1.5">
-                                Below is the quiz present in this training path
-                              </p>
-                              <div className="w-full h-px bg-slate-300/80 mb-2" />
-                            </div>
-
-                            {/* Quiz Inner Card */}
-                            <div className="p-2.5 sm:p-3 -mt-5 rounded-xl bg-[#356B2F]/30 flex items-center justify-between gap-2.5 text-left shadow-xs relative z-10">
-                              <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 mb-2 rounded-full text-[9px] font-bold bg-white text-black w-fit shadow-2xs">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
-                                  <span>{quiz?.TrainingQuizID || 'TQ-00002'}</span>
+                        {quiz && (
+                          <div className="relative rounded-[14px] p-3.5 sm:p-4 bg-[#E2EFE7] flex flex-col justify-between overflow-hidden shadow-xs flex-1 min-h-0">
+                            <div className="flex flex-col justify-between h-full">
+                              <div>
+                                <div className="flex items-center justify-between mb-0.5">
+                                  <h3 className="text-[15px] font-voda font-bold text-black tracking-tight">
+                                    Quiz
+                                  </h3>
                                 </div>
-                                <h4 className="text-[11.5px] font-bold text-black leading-snug line-clamp-1">
-                                  {quiz?.TrainingQuizName || 'Spotting Deceptive Email Lures & Headers'}
-                                </h4>
+                                <p className="text-[10.5px] text-slate-700 text-left mb-1.5">
+                                  Below is the quiz present in this training path
+                                </p>
+                                <div className="w-full h-px bg-slate-300/80 mb-2" />
                               </div>
 
-                              <div className="flex flex-row items-start gap-4 flex-shrink-0">
-                                {/* Left Section: Stats Group (Vertically Middle Aligned) */}
-                                <div className="flex items-center gap-1.5 self-center mr-6">
-                                  <span className="text-[29px] font-voda font-extrabold text-black leading-none">
-                                    {questionCount}
-                                  </span>
-                                  <div className="flex flex-col text-left leading-none">
-                                    <span className="text-[8.5px] font-bold text-slate-800">
-                                      Total Questions
-                                    </span>
-                                    <span className="text-[8px] font-bold text-[#15803D]">
-                                      Passing Score: {passingScore}%
-                                    </span>
+                              {/* Quiz Inner Card */}
+                              <div className="p-2.5 sm:p-3 rounded-xl bg-[#356B2F]/30 flex items-center justify-between gap-2.5 text-left shadow-xs relative z-10">
+                                <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 mb-2 rounded-full text-[9px] font-bold bg-white text-black w-fit shadow-2xs">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                                    <span>{quiz.TrainingQuizID || 'TQ-00002'}</span>
                                   </div>
+                                  <h4 className="text-[11.5px] font-bold text-black leading-snug line-clamp-1">
+                                    {quiz.TrainingQuizName || 'Spotting Deceptive Email Lures & Headers'}
+                                  </h4>
                                 </div>
 
-                                {/* Right Section: Preview Button (Top Aligned) */}
-                                <button
-                                  type="button"
-                                  onClick={() => setPreviewQuizModal(quiz)}
-                                  className="px-3 py-0.5 rounded-full bg-white text-black text-[9.5px] font-bold shadow-xs hover:bg-white/90 cursor-pointer self-start"
-                                >
-                                  Preview
-                                </button>
+                                <div className="flex flex-row items-start gap-4 flex-shrink-0">
+                                  {/* Left Section: Stats Group (Vertically Middle Aligned) */}
+                                  <div className="flex items-center gap-1.5 self-center mr-6">
+                                    <span className="text-[29px] font-voda font-extrabold text-black leading-none">
+                                      {questionCount}
+                                    </span>
+                                    <div className="flex flex-col text-left leading-none">
+                                      <span className="text-[8.5px] font-bold text-slate-800">
+                                        Total Questions
+                                      </span>
+                                      <span className="text-[8px] font-bold text-[#15803D]">
+                                        Passing Score: {passingScore}%
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  {/* Right Section: Preview Button (Top Aligned) */}
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewQuizModal(quiz)}
+                                    className="px-3 py-0.5 rounded-full bg-white text-black text-[9.5px] font-bold shadow-xs hover:bg-white/90 cursor-pointer self-start"
+                                  >
+                                    Preview
+                                  </button>
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          {/* 3D Asset pinned in bottom right */}
-                          <div className="absolute -right-[2%] -bottom-[5%] w-[82px] h-[92px] pointer-events-none select-none flex items-center justify-center z-0">
-                            <img
-                              src={quizBottomAsset || '/assets/QuizImageStartANewCampaign.png'}
-                              alt="Quiz Asset"
-                              className="w-full h-full object-contain filter drop-shadow-md"
-                              onError={(e) => {
-                                e.currentTarget.style.display = 'none';
-                              }}
-                            />
+                            {/* 3D Asset pinned in bottom right */}
+                            <div className="absolute -right-[2%] -bottom-[5%] w-[82px] h-[92px] pointer-events-none select-none flex items-center justify-center z-0">
+                              <img
+                                src={quizBottomAsset || '/assets/QuizImageStartANewCampaign.png'}
+                                alt="Quiz Asset"
+                                className="w-full h-full object-contain filter drop-shadow-md"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                              />
+                            </div>
                           </div>
-                        </div>
+                        )}
 
                         {/* 2. CERTIFICATE CARD (Soft Warm Sand/Cream #F8EED9) */}
                         <div className="relative rounded-[14px] p-3.5 sm:p-4 bg-[#F8EED9] flex flex-col justify-between overflow-hidden shadow-xs flex-1 min-h-0">
@@ -1392,12 +1607,6 @@ const AddTrainingPath = () => {
                                 <h3 className="text-[15px] font-voda font-bold text-black tracking-tight">
                                   Certificate
                                 </h3>
-                                <button
-                                  type="button"
-                                  className="px-3.5 py-1 rounded-full bg-white text-black font-bold text-[9px] shadow-xs hover:bg-white/90 cursor-pointer"
-                                >
-                                  Change Certificate
-                                </button>
                               </div>
                               <p className="text-[10.5px] text-slate-700 text-left mb-1.5">
                                 Below is the certificate present in this training path
@@ -1423,7 +1632,7 @@ const AddTrainingPath = () => {
 
                               <button
                                 type="button"
-                                onClick={() => setPreviewCertModal(certificate)}
+                                onClick={() => certificate && setPreviewCertModal(certificate)}
                                 className="px-3 py-0.5 rounded-full bg-white text-black text-[9.5px] font-bold shadow-xs hover:bg-white/90 cursor-pointer flex-shrink-0"
                               >
                                 Preview
@@ -1574,33 +1783,78 @@ const AddTrainingPath = () => {
           typeof document !== 'undefined' &&
           createPortal(
             <div className="fixed inset-0 z-[2147483646] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-              <div className="w-full max-w-4xl max-h-[90vh] bg-white dark:bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl border border-white/15 flex flex-col">
+              <div className="w-full max-w-5xl h-[88vh] bg-white dark:bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-white/15 flex flex-col">
                 <div className="px-5 py-3 border-b border-black/10 dark:border-white/10 flex items-center justify-between bg-slate-100 dark:bg-[#121418]">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-voda font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                       Certificate Preview: {previewCertModal.TrainingCertificateName}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewCertModal(null)}
-                    className="p-1 rounded-lg text-slate-500 hover:text-black dark:hover:text-white cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        exportCertificateAsPdf(previewCertModal, {
+                          userName: draft.userName || DEMO_USER.name,
+                          trainingPathName:
+                            detailItem?.TrainingPathName ||
+                            trainingPathsJson.find((p) => p.TrainingPathID === selectedPathId)?.TrainingPathName ||
+                            'Anti-Phishing Path',
+                          completionDate: '15-Jan-2026',
+                        })
+                      }
+                      className="h-7 px-3.5 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-[9px] font-bold font-voda uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
+                      title="Download Certificate as PDF"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download as PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewCertModal(null)}
+                      className="p-1 rounded-lg text-slate-500 hover:text-black dark:hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="p-4 overflow-auto flex items-center justify-center bg-slate-200 dark:bg-black/60">
-                  <iframe
-                    title="Certificate Preview"
-                    srcDoc={previewCertModal['Certificate(html)']
-                      ?.replace(/{{userName}}/g, draft.userName || DEMO_USER.name)
-                      ?.replace(/{{trainingPathName}}/g, detailItem?.TrainingPathName || trainingPathsJson.find((p) => p.TrainingPathID === selectedPathId)?.TrainingPathName || 'Anti-Phishing Path')
-                      ?.replace(/{{completionDate}}/g, '15-Jan-2026')
-                      ?.replace(/{{certificateId}}/g, previewCertModal.TrainingCertificateID)}
-                    className="w-[850px] h-[520px] border-none rounded-xl bg-white shadow-xl"
-                  />
-                </div>
+                <ScaledCertificateFrame
+                  html={resolveCertificateHtml(previewCertModal, {
+                    userName: draft.userName || DEMO_USER.name,
+                    trainingPathName:
+                      detailItem?.TrainingPathName ||
+                      trainingPathsJson.find((p) => p.TrainingPathID === selectedPathId)?.TrainingPathName ||
+                      'Anti-Phishing Path',
+                    completionDate: '15-Jan-2026',
+                  })}
+                  title="Certificate Preview"
+                  className="bg-slate-200 dark:bg-black/60"
+                />
+              </div>
+            </div>,
+            document.body
+          )}
+
+        {/* ========================================================================= */}
+        {/* ── 🌟 ZIP PACKAGE PREVIEW MODAL                                          */}
+        {/* ========================================================================= */}
+        {previewPackageModal &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[2147483646] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6"
+              onClick={() => setPreviewPackageModal(null)}
+            >
+              <div
+                className="w-full max-w-4xl h-[85vh] rounded-2xl overflow-hidden shadow-2xl border border-white/15 flex flex-col"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <PackageViewerModal
+                  pkg={previewPackageModal}
+                  onClose={() => setPreviewPackageModal(null)}
+                  isInline
+                />
               </div>
             </div>,
             document.body

@@ -1,8 +1,14 @@
 import React from "react";
-import { Layers, X, Play, HelpCircle, Award, Check, UploadCloud } from "lucide-react";
+import { Layers, X, Play, HelpCircle, Award, Check, UploadCloud, Download } from "lucide-react";
 
 import PackageFrame from "../PackageFrame";
+import { ScaledCertificateFrame } from "../shared/ScaledCertificateFrame";
 import { useUserType } from "@/UserTypeContext/UserTypeContext";
+import {
+  exportCertificateAsPdf,
+  resolveCertificateHtml,
+  resolveCertificateUserName,
+} from "../../../../services/certificateExport";
 
 export const PathwaySequencePlayerModal = ({
   path,
@@ -16,22 +22,10 @@ export const PathwaySequencePlayerModal = ({
   isInline = false
 }) => {
   const userContext = useUserType?.() || {};
-  const loggedInName = React.useMemo(() => {
-    if (userContext.user?.UserName) return userContext.user.UserName;
-    try {
-      const activeUser = localStorage.getItem("voisshield_active_user");
-      if (activeUser) {
-        const parsed = JSON.parse(activeUser);
-        if (parsed?.UserName) return parsed.UserName;
-      }
-      const currentUser = localStorage.getItem("voisshield_current_user");
-      if (currentUser) {
-        const parsed = JSON.parse(currentUser);
-        if (parsed?.UserName) return parsed.UserName;
-      }
-    } catch { /* ignore */ }
-    return "Abhay H S";
-  }, [userContext.user]);
+  const loggedInName = React.useMemo(
+    () => resolveCertificateUserName(userContext.user),
+    [userContext.user],
+  );
 
   const [activeItemIndex, setActiveItemIndex] = React.useState(0);
 
@@ -125,15 +119,34 @@ export const PathwaySequencePlayerModal = ({
               {path.TrainingPathName}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-              isDark ? "text-slate-400 hover:text-white hover:bg-white/5" : "text-slate-500 hover:text-slate-800 hover:bg-black/5"
-            }`}
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {activeItem.type === "certificate" && (
+              <button
+                type="button"
+                onClick={() =>
+                  exportCertificateAsPdf(activeItem.data, {
+                    userName: loggedInName,
+                    trainingPathName: path.TrainingPathName,
+                    completionDate: "18-Sep-2026",
+                  })
+                }
+                className="h-7 px-3.5 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-[9px] font-bold font-voda uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
+                title="Download Certificate as PDF"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download as PDF</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                isDark ? "text-slate-400 hover:text-white hover:bg-white/5" : "text-slate-500 hover:text-slate-800 hover:bg-black/5"
+              }`}
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Content Layout */}
@@ -366,24 +379,19 @@ export const PathwaySequencePlayerModal = ({
               );
             })()}
             {activeItem.type === "certificate" && (() => {
-              const rawHtml = activeItem.data["Certificate(html)"] || "";
-              const renderedHtml = rawHtml
-                .replace(/{{userName}}/g, loggedInName)
-                .replace(/{{trainingPathName}}/g, path.TrainingPathName || "Anti-Phishing & Social Engineering Remediation")
-                .replace(/{{completionDate}}/g, "18-Sep-2026")
-                .replace(/{{certificateId}}/g, activeItem.data.TrainingCertificateID);
+              const renderedHtml = resolveCertificateHtml(activeItem.data, {
+                userName: loggedInName,
+                trainingPathName: path.TrainingPathName,
+                completionDate: "18-Sep-2026",
+              });
 
               return (
-                <div className="flex-1 w-full h-full p-6 lg:p-10 flex flex-col items-center justify-center bg-slate-900 overflow-y-auto custom-light-scrollbar">
-                  <div className="max-w-4xl w-full flex-1 flex flex-col min-h-0 bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-300">
-                    <iframe
-                      title="Sequence Certificate View"
-                      srcDoc={renderedHtml}
-                      className="w-full h-full min-h-[500px] border-none"
-                      sandbox="allow-same-origin"
-                    />
-                  </div>
-                </div>
+                <ScaledCertificateFrame
+                  html={renderedHtml}
+                  title="Sequence Certificate View"
+                  sandbox="allow-same-origin"
+                  className={isDark ? "bg-slate-900" : "bg-slate-100"}
+                />
               );
             })()}
           </div>

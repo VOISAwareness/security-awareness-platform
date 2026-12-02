@@ -29,6 +29,7 @@ import {
   ChevronDown,
   Code,
   Copy,
+  Download,
   Eraser,
   Eye,
   EyeOff,
@@ -68,6 +69,7 @@ import {
 
 import HtmlCodeEditor from "../../../../GlobalComponents/HtmlCodeEditor";
 import Toast from "../../../../GlobalComponents/Toast";
+import { ScaledCertificateFrame } from "../../components/shared/ScaledCertificateFrame";
 import { api } from "../../../../services/api";
 import {
   DRAG_START_PX,
@@ -102,7 +104,6 @@ import {
   toUnit,
 } from "../../../../services/canvasText";
 import {
-  CERT_BORDER_WIDTH,
   CERT_FX_PARAMETERS,
   CERT_INNER_HEIGHT,
   CERT_INNER_WIDTH,
@@ -117,6 +118,7 @@ import {
   previewCertificateHtml,
   stripEditorAttributes,
 } from "../../../../services/certificateLayout";
+import { exportCertificateAsPdf } from "../../../../services/certificateExport";
 import { canRedo, canUndo, moveTo, newHistory, recordStep } from "../../../../services/pageHistory";
 import {
   classifyPicture,
@@ -324,6 +326,16 @@ const normalizeCertPageMarkup = (html) => {
   page.style.position = "relative";
   page.style.margin = "0px auto";
   page.style.boxSizing = "border-box";
+  // Repair legacy shapes whose border-width/color was saved without an explicit border-style
+  page.querySelectorAll(`.${ITEM_CLASS}`).forEach((el) => {
+    const hasNonZeroWidth = el.style.borderWidth && el.style.borderWidth !== "0px";
+    const hasBorderColor = Boolean(el.style.borderColor);
+    const hasShorthand = Boolean(el.style.border);
+    if ((hasNonZeroWidth || hasBorderColor) && !el.style.borderStyle && !hasShorthand) {
+      el.style.borderStyle = "solid";
+      if (!el.style.borderWidth) el.style.borderWidth = "2px";
+    }
+  });
   return holder.innerHTML;
 };
 
@@ -350,7 +362,6 @@ const resolveInitialCertificate = (initialHtml) => {
     return {
       pageHtml: DEFAULT_CERT_PAGE_HTML,
       bgColor: "#ffffff",
-      borderColor: "#0f172a",
       bgImage: "",
     };
   }
@@ -358,7 +369,6 @@ const resolveInitialCertificate = (initialHtml) => {
   return {
     pageHtml: ensureCertificatePageHtml(parsed.bodyHtml),
     bgColor: parsed.bgColor || "#ffffff",
-    borderColor: parsed.borderColor || "#0f172a",
     bgImage: parsed.bgImage || "",
   };
 };
@@ -402,16 +412,13 @@ export const CertificateCanvasEditor = ({
   const fxRef = useRef(null);
   const shapeMenuRef = useRef(null);
   const canvasBgRef = useRef(null);
-  const borderColorRef = useRef(null);
   const textColorMenuRef = useRef(null);
   const linkMenuRef = useRef(null);
 
   const [bgColor, setBgColor] = useState(initialData.bgColor);
-  const [borderColor, setBorderColor] = useState(initialData.borderColor);
   const [bgImage, setBgImage] = useState(initialData.bgImage);
   const cardStyleRef = useRef({
     bgColor: initialData.bgColor,
-    borderColor: initialData.borderColor,
     bgImage: initialData.bgImage,
   });
 
@@ -424,7 +431,6 @@ export const CertificateCanvasEditor = ({
   const [showFxMenu, setShowFxMenu] = useState(false);
   const [showShapeMenu, setShowShapeMenu] = useState(false);
   const [showCanvasBgMenu, setShowCanvasBgMenu] = useState(false);
-  const [showBorderColorMenu, setShowBorderColorMenu] = useState(false);
   const [showTextColorMenu, setShowTextColorMenu] = useState(false);
   const [showLinkMenu, setShowLinkMenu] = useState(false);
   const [showGridlines, setShowGridlines] = useState(false);
@@ -494,7 +500,6 @@ export const CertificateCanvasEditor = ({
         buildCertificateHtml({
           bodyHtml: pageHtml,
           bgColor: nextStyle.bgColor,
-          borderColor: nextStyle.borderColor,
           bgImage: nextStyle.bgImage,
         }),
       );
@@ -1083,7 +1088,6 @@ export const CertificateCanvasEditor = ({
       if (fxRef.current && !fxRef.current.contains(event.target)) setShowFxMenu(false);
       if (shapeMenuRef.current && !shapeMenuRef.current.contains(event.target)) setShowShapeMenu(false);
       if (canvasBgRef.current && !canvasBgRef.current.contains(event.target)) setShowCanvasBgMenu(false);
-      if (borderColorRef.current && !borderColorRef.current.contains(event.target)) setShowBorderColorMenu(false);
       if (textColorMenuRef.current && !textColorMenuRef.current.contains(event.target)) setShowTextColorMenu(false);
       if (linkMenuRef.current && !linkMenuRef.current.contains(event.target)) setShowLinkMenu(false);
     };
@@ -1420,33 +1424,33 @@ export const CertificateCanvasEditor = ({
     switch (shapeType) {
       case "circle":
         shapeHtml = `
-          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 110px; height: 110px; background-color: #E60000; border-radius: 50%; cursor: move; text-align: center; box-shadow: none;">
+          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 110px; height: 110px; background-color: #E60000; border-radius: 50%; cursor: move; text-align: center; box-shadow: none;">
             <div style="outline: none; max-width: 85%; word-break: break-word; color: #FFFFFF; font-weight: bold; font-size: 12px;">CERTIFIED</div>
           </div>
         `;
         break;
       case "rounded":
         shapeHtml = `
-          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 160px; height: 70px; background-color: #2563EB; border-radius: 12px; cursor: move; text-align: center; box-shadow: none;">
+          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 160px; height: 70px; background-color: #2563EB; border-radius: 12px; cursor: move; text-align: center; box-shadow: none;">
             <div style="outline: none; max-width: 90%; word-break: break-word; color: #FFFFFF; font-weight: bold; font-size: 13px;">Badge Text</div>
           </div>
         `;
         break;
       case "ellipse":
         shapeHtml = `
-          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 180px; height: 44px; background-color: #16A34A; border-radius: 9999px; cursor: move; text-align: center; box-shadow: none;">
+          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 180px; height: 44px; background-color: #16A34A; border-radius: 9999px; cursor: move; text-align: center; box-shadow: none;">
             <div style="outline: none; max-width: 90%; word-break: break-word; color: #FFFFFF; font-weight: bold; font-size: 12px;">Security Verified</div>
           </div>
         `;
         break;
       case "divider":
         shapeHtml = `
-          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; display: block; width: 520px; height: 3px; background-color: #CBD5E1; cursor: move; box-shadow: none;"></div>
+          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; box-sizing: border-box; display: block; width: 520px; height: 3px; background-color: #CBD5E1; cursor: move; box-shadow: none;"></div>
         `;
         break;
       case "card":
         shapeHtml = `
-          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; display: flex; align-items: center; justify-content: center; width: 500px; min-height: 58px; padding: 12px 18px; background-color: #FEF2F2; border-left: 5px solid #E60000; border-radius: 8px; cursor: move; box-shadow: none; text-align: center;">
+          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 500px; min-height: 58px; padding: 12px 18px; background-color: #FEF2F2; border-left: 5px solid #E60000; border-radius: 8px; cursor: move; box-shadow: none; text-align: center;">
             <div style="outline: none; width: 100%; color: #991B1B; font-size: 12px; font-weight: 700;">Official Cyber Security Compliance Accreditation</div>
           </div>
         `;
@@ -1454,7 +1458,7 @@ export const CertificateCanvasEditor = ({
       case "rect":
       default:
         shapeHtml = `
-          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 160px; height: 80px; background-color: #0F172A; border-radius: 4px; cursor: move; text-align: center; box-shadow: none;">
+          <div id="${shapeId}" class="${ITEM_CLASS}" data-type="shape" style="position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 160px; height: 80px; background-color: #0F172A; border-radius: 4px; cursor: move; text-align: center; box-shadow: none;">
             <div style="outline: none; max-width: 90%; word-break: break-word; color: #FFFFFF; font-weight: bold; font-size: 13px;">Shape Text</div>
           </div>
         `;
@@ -1531,13 +1535,6 @@ export const CertificateCanvasEditor = ({
     setBgColor(color);
     emitFullCertificate(rawHtmlMode ? rawHtmlCode : editorRef.current?.innerHTML ?? internalHtmlRef.current, {
       bgColor: color,
-    });
-  };
-
-  const updateCardBorderColor = (color) => {
-    setBorderColor(color);
-    emitFullCertificate(rawHtmlMode ? rawHtmlCode : editorRef.current?.innerHTML ?? internalHtmlRef.current, {
-      borderColor: color,
     });
   };
 
@@ -1730,11 +1727,9 @@ export const CertificateCanvasEditor = ({
       nextBody = parsed.bodyHtml;
       nextStyles = {
         bgColor: parsed.bgColor || bgColor,
-        borderColor: parsed.borderColor || borderColor,
         bgImage: parsed.bgImage ?? bgImage,
       };
       setBgColor(nextStyles.bgColor);
-      setBorderColor(nextStyles.borderColor);
       setBgImage(nextStyles.bgImage);
     }
     const laidOut = ensureCertificatePageHtml(nextBody);
@@ -2344,10 +2339,43 @@ export const CertificateCanvasEditor = ({
   const updateActiveItemBorder = (styleType, widthValue, colorValue) => {
     const target = styleTargetOf(activeElement?.element);
     if (!target) return;
-    if (styleType !== undefined) target.style.borderStyle = styleType;
-    if (widthValue !== undefined) target.style.borderWidth = widthValue;
-    if (colorValue !== undefined) target.style.borderColor = colorValue;
-    setShowBorderMenu(false);
+    // Always write explicit borderStyle + borderWidth + borderColor inline so borders
+    // render identically in preview iframes and PDF exports (outside Tailwind's reset).
+    if (styleType !== undefined) {
+      target.style.borderStyle = styleType;
+      if (styleType === "none") {
+        target.style.borderWidth = "0px";
+      } else {
+        if (!target.style.borderWidth || target.style.borderWidth === "0px") {
+          target.style.borderWidth = "2px";
+        }
+        if (!target.style.borderColor) {
+          target.style.borderColor = "#0F172A";
+        }
+      }
+    }
+    if (widthValue !== undefined) {
+      target.style.borderWidth = widthValue;
+      if (widthValue === "0px") {
+        target.style.borderStyle = "none";
+      } else {
+        if (!target.style.borderStyle || target.style.borderStyle === "none") {
+          target.style.borderStyle = "solid";
+        }
+        if (!target.style.borderColor) {
+          target.style.borderColor = "#0F172A";
+        }
+      }
+    }
+    if (colorValue !== undefined) {
+      target.style.borderColor = colorValue;
+      if (!target.style.borderStyle || target.style.borderStyle === "none") {
+        target.style.borderStyle = "solid";
+      }
+      if (!target.style.borderWidth || target.style.borderWidth === "0px") {
+        target.style.borderWidth = "2px";
+      }
+    }
     synchroniseEditorValue();
   };
 
@@ -2416,13 +2444,12 @@ export const CertificateCanvasEditor = ({
       if (e.key === "Escape") {
         if (previewDoc) setPreviewDoc(null);
         else if (showShortcuts) setShowShortcuts(false);
-        else if (showLinkMenu || showTextColorMenu || showFxMenu || showShapeMenu || showCanvasBgMenu || showBorderColorMenu) {
+        else if (showLinkMenu || showTextColorMenu || showFxMenu || showShapeMenu || showCanvasBgMenu) {
           setShowLinkMenu(false);
           setShowTextColorMenu(false);
           setShowFxMenu(false);
           setShowShapeMenu(false);
           setShowCanvasBgMenu(false);
-          setShowBorderColorMenu(false);
         } else if (editingRef.current) {
           const el = editingRef.current;
           stopEditing();
@@ -3102,7 +3129,6 @@ export const CertificateCanvasEditor = ({
           onClick={() => {
             setShowShapeMenu((p) => !p);
             setShowCanvasBgMenu(false);
-            setShowBorderColorMenu(false);
           }}
           className={subtleToolbarBtnClass}
           title="Insert Shape"
@@ -3181,7 +3207,6 @@ export const CertificateCanvasEditor = ({
           disabled={disabled || rawHtmlMode}
           onClick={() => {
             setShowCanvasBgMenu((p) => !p);
-            setShowBorderColorMenu(false);
             setShowShapeMenu(false);
           }}
           className="flex h-6 px-1 items-center justify-center rounded border border-white/10 dark:border-black/10 bg-[#181A20] dark:bg-white text-slate-300 dark:text-slate-700 hover:bg-white/10 cursor-pointer"
@@ -3213,52 +3238,6 @@ export const CertificateCanvasEditor = ({
                 type="color"
                 value={bgColor}
                 onChange={(e) => updateCardBgColor(e.target.value)}
-                className="h-4.5 w-6 cursor-pointer rounded border border-white/20 bg-transparent"
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Certificate Border Color */}
-      <div ref={borderColorRef} className="relative flex-shrink-0">
-        <button
-          type="button"
-          disabled={disabled || rawHtmlMode}
-          onClick={() => {
-            setShowBorderColorMenu((p) => !p);
-            setShowCanvasBgMenu(false);
-            setShowShapeMenu(false);
-          }}
-          className="flex h-6 px-1 items-center gap-1 justify-center rounded border border-white/10 dark:border-black/10 bg-[#181A20] dark:bg-white text-amber-400 hover:bg-white/10 cursor-pointer"
-          title="Certificate frame border colour"
-        >
-          <Square className="h-3 w-3" />
-        </button>
-        {showBorderColorMenu && (
-          <div className="absolute left-0 top-full z-[9999] mt-1 flex w-44 flex-col gap-1.5 rounded-xl border border-white/20 bg-[#1A1C23] p-2 text-left shadow-2xl">
-            <span className="text-[8px] font-bold uppercase text-slate-400">Certificate Border</span>
-            <div className="grid grid-cols-5 gap-1">
-              {PRESET_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    updateCardBorderColor(c);
-                    setShowBorderColorMenu(false);
-                  }}
-                  style={{ backgroundColor: c }}
-                  className="h-4.5 w-4.5 rounded border border-white/30 hover:scale-110 transition-transform cursor-pointer"
-                />
-              ))}
-            </div>
-            <div className="flex items-center justify-between gap-1 pt-1 border-t border-white/10">
-              <span className="text-[8.5px] text-slate-300">Custom:</span>
-              <input
-                type="color"
-                value={borderColor}
-                onChange={(e) => updateCardBorderColor(e.target.value)}
                 className="h-4.5 w-6 cursor-pointer rounded border border-white/20 bg-transparent"
               />
             </div>
@@ -3383,7 +3362,6 @@ export const CertificateCanvasEditor = ({
             const fullDoc = buildCertificateHtml({
               bodyHtml: currentBody,
               bgColor,
-              borderColor,
               bgImage,
             });
             setPreviewDoc(previewCertificateHtml(fullDoc));
@@ -4020,6 +3998,14 @@ export const CertificateCanvasEditor = ({
                 className="w-4 h-4 rounded cursor-pointer border-none bg-transparent"
                 title="Custom fill colour"
               />
+              <button
+                type="button"
+                onClick={() => updateActiveItemColor("transparent")}
+                className="px-1.5 h-4 rounded border border-white/25 text-[8px] font-bold text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+                title="Transparent fill (no background)"
+              >
+                None
+              </button>
               <button type="button" onClick={handleEyedropperForObject} className={tool} title="Eyedropper fill">
                 <Pipette className="w-3.5 h-3.5" />
               </button>
@@ -4307,35 +4293,47 @@ export const CertificateCanvasEditor = ({
         onClick={() => setPreviewDoc(null)}
       >
         <div
-          className="mx-auto flex w-full max-w-4xl flex-1 min-h-0 flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#12141A] shadow-2xl"
+          className="mx-auto flex w-full max-w-5xl flex-1 min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#12141A] shadow-2xl"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex h-11 flex-shrink-0 items-center justify-between border-b border-white/10 px-5 text-white">
-            <div className="flex items-center gap-2">
-              <Award className="h-4 w-4 text-emerald-400" />
-              <span className="font-voda text-xs font-bold uppercase tracking-wider">
+          <div className="flex h-12 flex-shrink-0 items-stretch justify-between border-b border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#12141A]">
+            <div className="px-5 flex items-center gap-2">
+              <Award className="h-4 w-4 text-[#16A34A]" />
+              <span className="font-voda text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                 Certificate Preview (Sample Data)
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setPreviewDoc(null)}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
-              title="Close preview (Esc)"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="flex flex-1 min-h-0 items-center justify-center bg-slate-950 p-4 overflow-auto">
-            <div className="w-[800px] h-[500px] max-w-full flex-shrink-0 rounded-2xl overflow-hidden shadow-2xl">
-              <iframe
-                title="Certificate Live Preview"
-                srcDoc={previewDoc}
-                sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-                className="w-full h-full border-none"
-              />
+            <div className="flex items-center h-full flex-shrink-0">
+              <div className="px-3 flex items-center">
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportCertificateAsPdf(previewDoc, {
+                      fileName: "Certificate_Preview",
+                    })
+                  }
+                  className="h-7 px-3.5 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-[9px] font-bold font-voda uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
+                  title="Download Certificate as PDF"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download as PDF</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="px-4 h-full flex items-center justify-center border-l border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
+                title="Close preview (Esc)"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           </div>
+          <ScaledCertificateFrame
+            html={previewDoc}
+            title="Certificate Live Preview"
+            className="bg-slate-100 dark:bg-slate-950"
+          />
         </div>
       </div>,
       document.body,
@@ -4421,8 +4419,6 @@ export const CertificateCanvasEditor = ({
                       transform: `scale(${canvasFit})`,
                       transformOrigin: "0 0",
                       boxSizing: "border-box",
-                      border: `${CERT_BORDER_WIDTH}px solid ${borderColor}`,
-                      borderRadius: "16px",
                       backgroundColor: bgColor,
                       ...(bgImage
                         ? {
