@@ -69,8 +69,8 @@ resource "aws_lambda_function" "reference_api" {
     variables = {
       TABLE_PREFIX     = var.name_prefix
       UPLOAD_BUCKET    = aws_s3_bucket.assets.bucket
-      INGEST_FUNCTION  = aws_lambda_alias.live["recipient-ingest"].arn
-      EXTRACT_FUNCTION = aws_lambda_alias.live["package-extract"].arn
+      INGEST_FUNCTION  = aws_lambda_alias.callee["recipient-ingest"].arn
+      EXTRACT_FUNCTION = aws_lambda_alias.callee["package-extract"].arn
       # Hosted pictures for emails and browser pages (scorm_cdn.tf: /media/*).
       MEDIA_BASE_URL = "https://${aws_cloudfront_distribution.scorm.domain_name}/media"
       # The ready-made scenario covers (scorm_cdn.tf: /covers/*). GET
@@ -137,7 +137,7 @@ resource "aws_iam_role_policy" "reference_api_s3" {
       {
         Effect   = "Allow"
         Action   = ["lambda:InvokeFunction"]
-        Resource = [aws_lambda_alias.live["recipient-ingest"].arn, aws_lambda_alias.live["package-extract"].arn]
+        Resource = [aws_lambda_alias.callee["recipient-ingest"].arn, aws_lambda_alias.callee["package-extract"].arn]
       },
       {
         # Deleting a package also removes the files package-extract unpacked.
