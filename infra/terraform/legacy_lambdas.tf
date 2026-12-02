@@ -98,8 +98,12 @@ resource "aws_lambda_function" "legacy" {
   architectures = ["x86_64"]
   handler       = "lambda_function.lambda_handler"
   filename      = data.archive_file.legacy[each.key].output_path
-  timeout       = each.value.timeout
-  memory_size   = each.value.memory
+  # A numbered version for each change Terraform makes to the settings (it
+  # snapshots the deployed code); deploy-lambda.yml publishes one for each code
+  # deploy. Both point the "live" alias at the newest (lambda_aliases.tf).
+  publish     = true
+  timeout     = each.value.timeout
+  memory_size = each.value.memory
 
   environment {
     variables = each.value.env

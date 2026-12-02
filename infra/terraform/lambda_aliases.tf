@@ -12,8 +12,9 @@
 #
 # - announcement-feedback stays on the bare function: its SNS subscription
 #   would have to be replaced (destroyed and created) to call an alias.
-# - The five functions deployed by deploy-lambda.yml (legacy_lambdas.tf) get
-#   theirs with the workflow change (4b-2).
+# - The five functions deployed by deploy-lambda.yml (legacy_lambdas.tf) have
+#   theirs at the end of this file: that workflow publishes a version and moves
+#   "live" after each code deploy.
 # - The permissions each function already had (for the bare function) stay;
 #   these add the same for the alias, which is a separate resource to Lambda.
 
@@ -105,4 +106,51 @@ resource "aws_lambda_permission" "keep_warm_live" {
   qualifier     = aws_lambda_alias.live[each.key].name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.keep_warm.arn
+}
+
+# --- The five functions deploy-lambda.yml ships (legacy_lambdas.tf) ---------
+#
+# Their code is deployed by the workflow, which then publishes a version and
+# points "live" at it; a settings change made here publishes one too. Either
+# way "live" follows the newest version: Terraform reads the newest published
+# one, so a deploy shows no change here.
+#
+# What calls the alias: the routes declared in Terraform (approval's workflow
+# routes, POST /campaigns/{id}/send, the tracking button and /ack routes) and
+# campaign-scheduler. The routes still made by hand (GET /track/{token}, the
+# campaign-reader and report-event routes, approval's original ones) call the
+# bare function, so a rollback doesn't reach them until they are imported
+# (docs/runbooks/rollback.md). Their own resource, as with callee above.
+
+resource "aws_lambda_alias" "legacy_live" {
+  for_each         = aws_lambda_function.legacy
+  name             = "live"
+  description      = "What callers run; deploy-lambda.yml moves it to each new version"
+  function_name    = each.value.function_name
+  function_version = each.value.version
+}
+
+resource "aws_lambda_permission" "legacy_api_live" {
+  for_each      = toset(["approval", "email-sender"])
+  statement_id  = "AllowAPIGatewayInvokeLive"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.legacy[each.key].function_name
+  qualifier     = aws_lambda_alias.legacy_live[each.key].name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+# The tracking routes in Terraform, each as narrow as the bare function's.
+resource "aws_lambda_permission" "tracking_live" {
+  for_each = {
+    TrackingButtons  = "POST/track/*"
+    TrackingAck      = "GET/ack/*"
+    TrackingAckPress = "POST/ack/*"
+  }
+  statement_id  = "AllowAPIGatewayInvoke${each.key}Live"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.legacy["tracking"].function_name
+  qualifier     = aws_lambda_alias.legacy_live["tracking"].name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/${each.value}"
 }

@@ -19,8 +19,9 @@ resource "aws_lambda_permission" "email_sender_tf_routes" {
 resource "aws_apigatewayv2_integration" "email_sender" {
   api_id                 = aws_apigatewayv2_api.main.id
   integration_type       = "AWS_PROXY"
-  integration_uri        = aws_lambda_function.legacy["email-sender"].invoke_arn
+  integration_uri        = aws_lambda_alias.legacy_live["email-sender"].invoke_arn # the live alias (lambda_aliases.tf)
   payload_format_version = "2.0"
+  depends_on             = [aws_lambda_permission.legacy_api_live["email-sender"]]
 }
 
 # Trigger a send for an APPROVED campaign. The Lambda itself performs the
