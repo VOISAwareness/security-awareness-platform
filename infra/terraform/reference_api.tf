@@ -211,6 +211,7 @@ locals {
     "DELETE /landing-pages/{id}",
     "GET /user-lists",
     "GET /user-lists/{id}/members",
+    "GET /user-lists/{id}",
     "POST /user-lists/bulk-upload",
     "POST /user-lists/{id}/ingest",
     "PUT /user-lists/{id}",

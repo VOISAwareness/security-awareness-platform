@@ -787,11 +787,18 @@ const UserListViaBulkUpload = () => {
         const csvName =
           (uploadedFileName || name).replace(/\.[^/.]+$/, "") + ".csv";
         showToast("Uploading recipient list...", "info");
+        let told = false;
         const saved = await api.userLists.upload({
           name,
           description: desc,
           file: new File([csv], csvName, { type: "text/csv" }),
           listId: editId || undefined,
+          // a large list is processed on the server for a while: say so once
+          onProgress: () => {
+            if (told) return;
+            told = true;
+            showToast(`Processing ${loadedMembers.length.toLocaleString("en-US")} recipients...`, "info");
+          },
         });
         showToast(
           `Saved '${name}' with ${saved?.totalUsers ?? loadedMembers.length} recipients!`,

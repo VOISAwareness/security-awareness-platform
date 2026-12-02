@@ -118,6 +118,22 @@ export function trainingReportPath({ q = '', dept = 'All', status = 'All', page 
   return `/training/report?q=${encodeURIComponent(q)}&dept=${encodeURIComponent(dept)}&status=${encodeURIComponent(status)}&page=${page}&size=${size}&role=${encodeURIComponent(role)}`;
 }
 
+// How often, and for how long, an upload checks its list (recipient-ingest).
+const LIST_CHECK_MS = 2000;
+const LIST_WAIT_MS = 20 * 60 * 1000;
+
+/** Wait for a list to be READY (its row), or throw when it FAILED or takes too long. */
+export async function waitForList(id, { onProgress, read = (x) => api.userLists.get(x), pause = (ms) => new Promise((r) => { setTimeout(r, ms); }), every = LIST_CHECK_MS, limit = LIST_WAIT_MS } = {}) {
+  for (let waited = 0; waited <= limit; waited += every) {
+    const list = await read(id);
+    if (list?.status === 'READY') return list;
+    if (list?.status === 'FAILED') throw new Error(list.error || 'The list could not be processed.');
+    onProgress?.(list);
+    await pause(every);
+  }
+  throw new Error('The list is still being processed; check the User DLs page in a few minutes.');
+}
+
 export const api = {
   senderIdentities: {
     list: () => request('/sender-identities'),
@@ -241,9 +257,15 @@ export const api = {
     remove: (id) =>
       request(`/user-lists/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
-    // Option A upload: presign -> PUT the file straight to S3 -> trigger ingest.
-    // `listId` is optional; passing it replaces an existing list in place.
-    async upload({ name, description, file, listId }) {
+    // One list's row, read afresh: its status while recipient-ingest takes it.
+    get: (id) => request(`/user-lists/${encodeURIComponent(id)}`, { fresh: true }),
+
+    // Option A upload: presign -> PUT the file straight to S3 -> start the
+    // ingest, then wait until the list is READY (a large list takes minutes,
+    // in pieces on the server). `listId` is optional; passing it replaces an
+    // existing list in place. `onProgress(list)` hears each check while it
+    // waits; a FAILED list throws its reason.
+    async upload({ name, description, file, listId, onProgress, wait = waitForList }) {
       const presign = await request('/user-lists/bulk-upload', {
         method: 'POST',
         body: { name, description, fileName: file.name, listId },
@@ -254,9 +276,11 @@ export const api = {
         body: file,
       });
       if (!put.ok) throw new Error(`Upload to storage failed (${put.status})`);
-      return request(`/user-lists/${encodeURIComponent(presign.listId)}/ingest`, {
+      const started = await request(`/user-lists/${encodeURIComponent(presign.listId)}/ingest`, {
         method: 'POST',
       });
+      if (started?.status === 'READY') return started; // an older API that waited
+      return wait(presign.listId, { onProgress });
     },
   },
   gamificationRules: {
