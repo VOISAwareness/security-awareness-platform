@@ -27,7 +27,6 @@ vi.mock("../../../../UserTypeContext/UserTypeContext", () => ({
 
 vi.mock("../../../../services/announcements", () => ({
   useAnnouncementData: vi.fn(),
-  useNextAnnouncementId: (kind) => (kind === "ROLLOUT" ? "ANC-00012" : ""),
 
   announcementTemplatesLive: {
     announcement: [
@@ -651,13 +650,4 @@ describe("AnnouncementsDetailsAndSettings", () => {
       }),
     ).toBeInTheDocument();
   });
-});
-
-test("shows the id the roll-out will get, read-only, above the title", () => {
-  useAnnouncementData.mockReturnValue({ loading: false, error: null, refresh: vi.fn() });
-  renderPage();
-  const id = screen.getByLabelText("Announcement ID");
-  expect(id).toHaveValue("ANC-00012");
-  expect(id).toHaveAttribute("readonly");
-  expect(screen.getByLabelText(/Announcement Title/)).toBeInTheDocument();
 });

@@ -7,7 +7,6 @@ import {
   publishTemplate,
   updateTemplate,
   useAnnouncementData,
-  useNextAnnouncementId,
 } from "../../../../services/announcements";
 import AnnouncementEmailDetailsTab from "../AnnouncementEmailDetailsTab/AnnouncementEmailDetailsTab";
 import { createPortal } from "react-dom";
@@ -270,7 +269,7 @@ const withTemplate = (blank, template) =>
       )
     : blank;
 
-const ScenarioDetailsTab = ({ formData, setFormData, setErrorMsg, nextTemplateId = "" }) => {
+const ScenarioDetailsTab = ({ formData, setFormData, setErrorMsg, editing = false }) => {
   const { isDark } = useUserType?.() || { isDark: false };
   const [customTargetAudience, setCustomTargetAudience] = useState(false);
   const [customAnnouncementType, setCustomAnnouncementType] = useState(false);
@@ -389,14 +388,14 @@ const ScenarioDetailsTab = ({ formData, setFormData, setErrorMsg, nextTemplateId
                 gap-1.5
               "
             >
-              {/* Read-only: the server numbers a template (ANT-00001) when
-                  it is saved; until then this shows the next one. */}
               <FormInput
                 label="Template ID"
-                value={formData.announcementScenarioId || nextTemplateId}
-                onChange={() => {}}
-                placeholder="ANT-00001"
-                disabled
+                value={formData.announcementScenarioId}
+                onChange={(e) =>
+                  updateField("announcementScenarioId", e.target.value)
+                }
+                placeholder="ANC-XXX"
+                disabled={editing}
               />
 
               <FormInput
@@ -610,8 +609,6 @@ const ScenarioDetailsTab = ({ formData, setFormData, setErrorMsg, nextTemplateId
 const AnnouncementTemplateDetails = () => {
   // Templates and user lists from the backend (services/announcements.js).
   useAnnouncementData();
-  // The id a new template will be saved under (ANT-00001), shown read-only.
-  const nextTemplateId = useNextAnnouncementId("TEMPLATE");
   const { isDark } = useUserType?.() || {
     isDark: false,
   };
@@ -701,7 +698,10 @@ const AnnouncementTemplateDetails = () => {
         return;
       }
 
-      // No Template ID check: the server numbers the template (ANT-00001).
+      if (!formData.announcementScenarioId.trim()) {
+        setErrorMsg("Please specify a Scenario Id");
+        return;
+      }
 
       if (!formData.announcementDescription.trim()) {
         setErrorMsg("Please enter a Scenario Description");
@@ -1004,7 +1004,7 @@ const AnnouncementTemplateDetails = () => {
             {/* Scenario Details */}
             {activeTab === 0 && (
               <ScenarioDetailsTab
-                nextTemplateId={nextTemplateId}
+                editing={Boolean(editId)}
                 formData={formData}
                 setFormData={setFormData}
                 goNext={goNext}

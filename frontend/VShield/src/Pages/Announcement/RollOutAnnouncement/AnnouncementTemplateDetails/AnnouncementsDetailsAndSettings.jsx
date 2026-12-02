@@ -6,7 +6,6 @@ import Toast from "../../../../GlobalComponents/Toast";
 import {
   announcementTemplatesLive,
   useAnnouncementData,
-  useNextAnnouncementId,
 } from "../../../../services/announcements";
 // Templates and user lists from the backend (services/announcements.js),
 // kept in objects shaped like the sample files they replace.
@@ -64,8 +63,6 @@ const AnnouncementsDetailsAndSettings = () => {
   // Templates and user lists from the backend (services/announcements.js).
   useAnnouncementData();
   const navigate = useNavigate();
-  // The id the roll-out will be published under (ANC-00001), shown read-only.
-  const nextRolloutId = useNextAnnouncementId("ROLLOUT");
   const userContext = useUserType?.() || {};
 
   // Theme check
@@ -395,67 +392,34 @@ const AnnouncementsDetailsAndSettings = () => {
                 {/* 🌟 3. Top-Right Arm of L-Shape Container (#F1F5F7) */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-[calc(100%-170px)] ml-auto h-[129px] rounded-t-xl px-4 py-2 flex flex-col justify-center gap-1.5 z-10 -ml-2"
+                  className="w-[calc(100%-170px)] ml-auto h-[129px] rounded-t-xl px-4 py-2.5 flex flex-col justify-center gap-1.5 z-10 -ml-2"
                 >
-                  {/* The id this roll-out will get (ANC-00001), as Create
-                      Scenario shows its Scenario ID: read-only, the server
-                      numbers it when it is published. */}
-                  <div className="flex flex-col">
-                    <label
-                      htmlFor="announcement-id"
-                      className="text-[12.5px] mb-1.5 font-bold text-slate-900 dark:text-white leading-none"
-                    >
-                      Announcement ID
-                    </label>
-                    <div
-                      title="Given automatically when the announcement is published"
-                      className="w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs bg-slate-100 text-slate-500 cursor-not-allowed dark:bg-[#15161A] dark:text-white"
-                    >
-                      <input
-                        id="announcement-id"
-                        type="text"
-                        value={nextRolloutId}
-                        placeholder="ANC-00001"
-                        readOnly
-                        disabled
-                        aria-readonly="true"
-                        className="w-full bg-transparent text-[10.5px] font-medium font-mono-tech outline-none placeholder-slate-400 cursor-not-allowed"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col">
-                    <label
-                      htmlFor="announcement-title"
-                      className="text-[12.5px] mb-1.5 font-bold text-slate-900 dark:text-white leading-none"
-                    >
-                      Announcement Title{" "}
-                      <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">
-                        *
-                      </span>
-                    </label>
-                    <div
-                      className={`w-full h-9 px-3 py-1.5 rounded-xl flex items-start shadow-2xs ${
-                        isDark
-                          ? "bg-[#15161A] text-white"
-                          : "bg-white text-slate-900"
-                      }`}
-                    >
-                      <textarea
-                        id="announcement-title"
-                        rows={1}
-                        value={announcementCampaignTitle}
-                        onChange={(e) => {
-                          setAnnouncementCampaignTitle(e.target.value);
-                          setErrorMsg("");
-                          persistChanges({
-                            announcementCampaignTitle: e.target.value,
-                          });
-                        }}
-                        placeholder="Type Here"
-                        className="vshield-canvas-scroll w-full h-full bg-transparent text-[11.5px] font-medium outline-none placeholder-slate-400 resize-none overflow-y-auto text-left align-top leading-normal"
-                      />
-                    </div>
+                  <label className="text-[12.5px] py-2.5 mt-2 font-bold text-slate-900 dark:text-white leading-none">
+                    Announcement Title{" "}
+                    <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">
+                      *
+                    </span>
+                  </label>
+                  <div
+                    className={`w-full h-auto min-h-[80px] p-3 rounded-2xl flex items-start shadow-2xs ${
+                      isDark
+                        ? "bg-[#15161A] text-white"
+                        : "bg-white text-slate-900"
+                    }`}
+                  >
+                    <textarea
+                      rows={3}
+                      value={announcementCampaignTitle}
+                      onChange={(e) => {
+                        setAnnouncementCampaignTitle(e.target.value);
+                        setErrorMsg("");
+                        persistChanges({
+                          announcementCampaignTitle: e.target.value,
+                        });
+                      }}
+                      placeholder="Type Here"
+                      className="w-full bg-transparent text-[11.5px] font-medium outline-none placeholder-slate-400 resize-none text-left align-top leading-normal"
+                    />
                   </div>
                 </div>
 

@@ -47,29 +47,6 @@ export async function loadAnnouncementData({ client = api } = {}) {
   return announcementTemplatesLive.announcement;
 }
 
-/**
- * The id the next announcement of a kind ('TEMPLATE' or 'ROLLOUT') will get,
- * for showing on the wizards: "ANC-00012", or '' until it is known (or when
- * it can't be read). Someone else may still take it first: the server draws
- * the real one when it is saved.
- */
-export function useNextAnnouncementId(kind, { client = api } = {}) {
-  const [nextId, setNextId] = useState('');
-  useEffect(() => {
-    let active = true;
-    Promise.resolve()
-      .then(() => client.announcements.nextIds())
-      .then((ids) => {
-        if (active) setNextId(String(ids?.[kind] || ''));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [kind, client]);
-  return nextId;
-}
-
 /** A new template from the Create Announcement form. */
 export async function publishTemplate(formData, { actor = currentActor(), client = api } = {}) {
   const fields = Object.fromEntries(Object.entries(formData || {}).filter(([k]) => !NOT_STORED.has(k)));

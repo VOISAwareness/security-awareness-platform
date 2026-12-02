@@ -158,7 +158,7 @@ const AnnouncementsReviewPublish = () => {
   const scenarioId =
     draft.announcementScenarioId ||
     matchedScenario?.announcementScenarioId ||
-    "";
+    "ANC-001";
   const scenarioName =
     draft.announcementScenarioName ||
     matchedScenario?.announcementScenarioName ||
