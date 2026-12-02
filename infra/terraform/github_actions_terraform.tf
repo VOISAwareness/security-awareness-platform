@@ -307,6 +307,15 @@ resource "aws_iam_role_policy" "github_terraform" {
         Resource = aws_iam_role.github_terraform.arn
       },
       {
+        # Read (never write) the hand-made role deploy-lambda.yml assumes, so a
+        # plan from the workflow can refresh the inline policy Terraform keeps on
+        # it (github_actions_lambda_deploy.tf). Its policy is changed from a terminal.
+        Sid      = "ReadLambdaDeployRole"
+        Effect   = "Allow"
+        Action   = ["iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies"]
+        Resource = "arn:aws:iam::${local.account_id}:role/GitHubActionsLambdaDeployRole"
+      },
+      {
         Sid      = "Api"
         Effect   = "Allow"
         Action   = ["apigateway:GET", "apigateway:POST", "apigateway:PUT", "apigateway:PATCH", "apigateway:DELETE"]
