@@ -99,12 +99,13 @@ const formatSentDate = (value) => {
 // Yes / No / anything else (Null, empty, or a template value like "Yes/No")
 const answer = (v) => {
   const s = String(v ?? "").trim().toLowerCase();
-  return s === "yes" ? "yes" : s === "no" ? "no" : "unknown";
+  return s === "yes" ? "yes" : s === "no" ? "no" : s === "not yet" ? "notYet" : "unknown";
 };
 
 const CHIP = {
   yes: "bg-emerald-100 text-emerald-900",
   no: "bg-rose-100 text-rose-900",
+  notYet: "bg-amber-100 text-amber-900",
   unknown: "bg-slate-200 text-slate-700",
 };
 
@@ -442,7 +443,9 @@ const ViewAnalyticsModal = ({
                             ? "Acknowledged"
                             : acknowledgeA === "no"
                               ? "Not Acknowledged"
-                              : "Acknowledge N/A"}
+                              : acknowledgeA === "notYet"
+                                ? "Not Yet Acknowledged"
+                                : "Acknowledge N/A"}
                         </span>
                       </div>
                     );

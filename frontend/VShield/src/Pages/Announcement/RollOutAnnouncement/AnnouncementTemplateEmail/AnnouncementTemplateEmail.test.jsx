@@ -108,6 +108,19 @@ vi.mock("../../../../GlobalComponents/Toast", () => ({
   ),
 }));
 
+/* The shared canvas editor (tested on its own) as a plain textarea. */
+
+vi.mock("../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor", () => ({
+  default: ({ value, onChange, mode }) => (
+    <textarea
+      aria-label="Email Body Editor"
+      data-mode={mode}
+      value={value || ""}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+
 vi.mock("../../../../shared/SharedStyles", () => ({
   PAGE_SCALE: 1,
 }));
@@ -143,11 +156,17 @@ Object.defineProperty(window, "localStorage", {
 
 const renderPage = () => render(<AnnouncementsCampaignEmail />);
 
+// The Sender Email ID dropdown (GlobalComponents/DropdownSelect).
+const chooseSender = (email) => {
+  fireEvent.click(screen.getAllByText("Select from dropdown")[0]);
+  fireEvent.click(screen.getByRole("option", { name: email }));
+};
+
 const selectAndLoadList = async () => {
   const dropdowns = screen.getAllByText("Select from dropdown");
 
-  // Recipient List dropdown
-  fireEvent.click(dropdowns[1]);
+  // Recipient List dropdown (the last one: the sender's no longer says it once chosen)
+  fireEvent.click(dropdowns[dropdowns.length - 1]);
 
   fireEvent.click(await screen.findByText("Security Team List"));
 
@@ -247,12 +266,7 @@ describe("AnnouncementsCampaignEmail", () => {
   test("saves draft and proceeds to review", async () => {
     renderPage();
 
-    // First select is Sender Email ID.
-    fireEvent.change(screen.getAllByRole("combobox")[0], {
-      target: {
-        value: "security@vodafone.com",
-      },
-    });
+    chooseSender("security@vodafone.com");
 
     // There are two Type Here inputs:
     // Sender Name and Email Subject.
@@ -265,6 +279,17 @@ describe("AnnouncementsCampaignEmail", () => {
     });
 
     await selectAndLoadList();
+
+    // The email needs an acknowledgement On-Click before it can go on.
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/On-Click/);
+
+    const editor = screen.getByLabelText("Email Body Editor");
+    expect(editor).toHaveAttribute("data-mode", "announcement");
+    fireEvent.change(editor, {
+      target: { value: '<a href="{{ackLink}}?then=myspace">I acknowledge</a>' },
+    });
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -289,7 +314,45 @@ describe("AnnouncementsCampaignEmail", () => {
         selectedListName: "Security Team List",
 
         isListLoaded: true,
+
+        announcementEmailBody: '<a href="{{ackLink}}?then=myspace">I acknowledge</a>',
+        // no path attached: the roll-out's training columns say so
+        training: "No",
+        mandatory: "NA",
+        trainingPathAttached: "",
+        announcementAcknowledged: 0,
       }),
     );
+  });
+
+  test("Attach Training Path goes to step 3 with the On-Click's points", async () => {
+    renderPage();
+    chooseSender("security@vodafone.com");
+    fireEvent.change(screen.getAllByPlaceholderText("Type Here")[1], { target: { value: "Policy update" } });
+    await selectAndLoadList();
+
+    // the step strip shows step 3 as soon as the On-Click asks for it
+    expect(screen.queryByText("Attach Training")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email Body Editor"), {
+      target: { value: '<div data-ack-points="20"><a href="{{ackLink}}?then=path">I acknowledge</a></div>' },
+    });
+    expect(screen.getByText("Attach Training")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    expect(mockNavigate).toHaveBeenCalledWith("/announcements/training");
+    const savedDraft = JSON.parse(storage.getItem("voisshield_active_announcement_draft"));
+    expect(savedDraft.announcementAcknowledged).toBe(20);
+  });
+
+  test("the chosen template's edited email is already on the canvas", () => {
+    storage.setItem(
+      "voisshield_active_announcement_draft",
+      JSON.stringify({
+        announcementScenarioId: "SCN-001",
+        announcementEmailBody: '<p>Edited</p><a href="{{ackLink}}">OK</a>',
+      }),
+    );
+    renderPage();
+    expect(screen.getByLabelText("Email Body Editor")).toHaveValue('<p>Edited</p><a href="{{ackLink}}">OK</a>');
   });
 });

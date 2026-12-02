@@ -259,6 +259,69 @@ Some is reusable (ids, preview fill); the On-Click rules are simulation-specific
 - **Preview:** `previewHtml` / `previewSubject` fill placeholders with sample
   values and strip editor-only markup, so the author sees what the recipient sees.
 
+### 8a. The announcement mode (`mode="announcement"`)
+
+The same component, with `mode="announcement"`, is the announcement email
+editor: Announcements → create template (`AnnouncementEmailDetailsTab`) and
+Roll out → Email (`AnnouncementTemplateEmail`, which opens on the chosen
+template's edited email for last-minute changes). It is the first surface to
+swap in its own semantics layer, `services/announcementActions.js`:
+
+- No browser page (no `onBrowserPageChange`), and every email element may
+  carry an On-Click.
+- The On-Click has three options, each registering the acknowledgement first:
+  only that; attach a training path (assigned, then My Training); redirect to
+  My Space. Each is a `{{ackLink}}` link: `{{ackLink}}`, `?then=path`,
+  `?then=myspace`. announcement-sender makes it each person's
+  `GET /ack/{token}`; the tracking Lambda records it and redirects. (Links
+  saved earlier may read `?then=package&path=<id>` or `?then=path&path=<id>`;
+  both still work, and read as "attach a training path".)
+- "Only register" and "Attach training path" also set the acknowledgement's
+  points, in the Gamification Engine's card inside the On-Click window. They
+  are kept on the element as `data-ack-points`, one value per email; the
+  roll-out stores them as `announcementAcknowledged`, which the points engine
+  scores (once per person) when they acknowledge.
+- "Attach training path" adds step 3 to the Roll out wizard,
+  **Attach Training Path** (`AnnouncementsAttachTrainingPath`): the campaign
+  wizard's path gallery (`StartCampaign/TrainingPathGallery`), Mandatory or
+  Not Mandatory, and an expiry (a date, or a number of days after the person
+  acknowledges). The roll-out row keeps `training` (Yes/No), `mandatory`
+  (Yes/No/NA), `trainingPathAttached`, `trainingExpireType` and
+  `trainingExpireDate` (`services/announcementTraining.js`); reference-api
+  checks them. Mandatory training is labelled on My Training.
+- `announcementProblem(html)` blocks Next until there is at least one.
+- Templates, Elements and fx come from `Pages/Announcement/announcementMaterials.js`,
+  in place of the phishing lures and credential screens: ten comms templates
+  grouped Security & Compliance / IT & Operations / People & Culture /
+  Leadership / Events, and blocks such as Header Banner, Info Note, Key Dates,
+  Event Details, Leader Quote, Next Steps and Divider. None carries an
+  On-Click: the author sets it on the button. A new template starts from the
+  first one. The fx (subject and body) is `ANNOUNCEMENT_FX`: `@UserName` only,
+  the one announcement-sender fills in. `announcementMaterials.test.mjs` keeps
+  lures and preset On-Clicks out.
+- The On-Click window saves in two steps: the action (Save On Click Action),
+  then, for the two that carry points, the acknowledgement points (Save
+  Points), which start at +30 (`DEFAULT_ACK_POINTS`).
+- Collapsed, the announcement editor's ribbon shows only the tools that fit
+  its first row (the rest are hidden, not clipped, so menus still open);
+  expanded, every tool shows.
+- Ids: templates ANT-00001, roll-outs ANC-00001 (reference-api); both
+  wizards show the next one read-only (`GET /announcements` nextIds).
+  `seed-data/migrate_announcement_ids.py` renamed the old ANC-00N templates.
+- The wizards' step strips navigate only from Review: an earlier step opens
+  its page; elsewhere BACK and NEXT move between steps.
+- Dropdowns in the wizards (`GlobalComponents/DropdownSelect`, the roll-out's
+  recipient pickers) open in `GlobalComponents/AnchoredPanel`: portalled to
+  `<body>`, fixed under the field and zoom-matched, so no card clips or covers them.
+  The Email ID dropdowns turn on its `searchable` and `sortable` (A to Z / Z to A).
+- Acknowledgement is stored per person on their recipients row
+  (`acknowledged`: Not Yet → Yes; No once the roll-out's end has passed), with
+  a count (`acknowledgedYes`) on the roll-out's announcements row.
+  Every roll-out has an End Time after its Start Time (no "Auto End post
+  sending"; reference-api refuses one without). After the end, pressing the
+  button records nothing: no Yes, no event (so no points), no training, no
+  count; the page says the announcement has ended.
+
 For a **non-simulation editor** (Certificate, generic Landing page) you keep the
 canvas (§2–§7) and replace this layer with your own notion of "what the output
 means" — or drop actions entirely.

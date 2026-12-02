@@ -47,6 +47,29 @@ export async function loadAnnouncementData({ client = api } = {}) {
   return announcementTemplatesLive.announcement;
 }
 
+/**
+ * The id the next announcement of a kind ('TEMPLATE' or 'ROLLOUT') will get,
+ * for showing on the wizards: "ANC-007", or '' until it is known (or when it
+ * can't be read). Someone else may still take it first: the server draws the
+ * real one when it is saved.
+ */
+export function useNextAnnouncementId(kind, { client = api } = {}) {
+  const [nextId, setNextId] = useState('');
+  useEffect(() => {
+    let active = true;
+    Promise.resolve()
+      .then(() => client.announcements.nextIds())
+      .then((ids) => {
+        if (active) setNextId(String(ids?.[kind] || ''));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [kind, client]);
+  return nextId;
+}
+
 /** A new template from the Create Announcement form. */
 export async function publishTemplate(formData, { actor = currentActor(), client = api } = {}) {
   const fields = Object.fromEntries(Object.entries(formData || {}).filter(([k]) => !NOT_STORED.has(k)));
@@ -149,11 +172,14 @@ export function fromRollout(r, { emails = false } = {}) {
 
 const OUTCOME_STATUS = { APPROVED: 'Scheduled', SENDING: 'Sending', SENT: 'Sent', FAILED: 'Failed', CANCELLED: 'Cancelled' };
 const ANSWER = { yes: 'Yes', no: 'No' };
+// Acknowledged may also be "not yet": sent, unanswered, and the roll-out still open.
+const ACK_ANSWER = { ...ANSWER, 'not yet': 'Not Yet' };
 
 /**
  * GET /announcements/{id}/outcome in the shape View Analytics was written
  * against (AnnouncementOutcomeData.json): one row per person, each answer
  * "Yes", "No" or "N/A" (not known: acknowledged before it was sent to them,
+ * Acknowledge also "Not Yet" while the roll-out is open,
  * trained when the roll-out links no training).
  */
 export function toAnalyticsOutcome(o) {
@@ -168,7 +194,7 @@ export function toAnalyticsOutcome(o) {
     AnnouncementDetails: o.rows.map((r) => ({
       EmailIDs: r.email,
       SuccessfullySent: ANSWER[r.sent] || 'N/A',
-      Acknowledge: ANSWER[r.acknowledged] || 'N/A',
+      Acknowledge: ACK_ANSWER[r.acknowledged] || 'N/A',
       Trained: ANSWER[r.trained] || 'N/A',
     })),
   };

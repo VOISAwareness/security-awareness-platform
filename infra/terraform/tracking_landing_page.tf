@@ -2,7 +2,9 @@
 # legacy_lambdas.tf; its shared role is not managed here.
 # Terraform only attaches this one inline policy: it reads the clicked
 # campaign and its landing page, so the phishing link opens the landing page
-# chosen in the wizard, and assigns the campaign's training path.
+# chosen in the wizard, and assigns the campaign's training path. An
+# announcement's acknowledgement is counted on its roll-out, and its On-Click
+# may assign a training path too.
 
 locals {
   # role ARNs end in the role's name (after any path)
@@ -31,6 +33,15 @@ resource "aws_iam_role_policy" "tracking_landing_page" {
         Effect   = "Allow"
         Action   = "dynamodb:Query"
         Resource = ["${aws_dynamodb_table.users.arn}/index/email-index"]
+      },
+      {
+        # An announcement's acknowledgement (GET /ack/{token}) adds one to its
+        # roll-out's count (acknowledgedYes). The person's own row, in
+        # recipients, is the record; their On-Click may also assign a path
+        # (training_assignments, above).
+        Effect   = "Allow"
+        Action   = "dynamodb:UpdateItem"
+        Resource = [aws_dynamodb_table.announcements.arn]
       },
     ]
   })

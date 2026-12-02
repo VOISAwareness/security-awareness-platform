@@ -42,6 +42,7 @@ vi.mock("../../../../UserTypeContext/UserTypeContext", () => ({
 
 vi.mock("../../../../services/announcements", () => ({
   useAnnouncementData: vi.fn(),
+  useNextAnnouncementId: (kind) => (kind === "TEMPLATE" ? "ANC-007" : ""),
 
   publishTemplate: mockPublishTemplate,
 
@@ -168,7 +169,7 @@ vi.mock("../AnnouncementEmailDetailsTab/AnnouncementEmailDetailsTab", () => ({
 
             announcementEmailSubject: "Security awareness notification",
 
-            announcementEmailBody: "<p>Security awareness email body</p>",
+            announcementEmailBody: '<p>Security awareness email body</p><a href="{{ackLink}}">I acknowledge</a>',
           }));
 
           setErrorMsg("");
@@ -192,6 +193,20 @@ vi.mock("../AnnouncementEmailDetailsTab/AnnouncementEmailDetailsTab", () => ({
         }}
       >
         Clear Email Details
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setFormData((previous) => ({
+            ...previous,
+            announcementSenderEmailId: "security@vodafone.com",
+            announcementEmailSubject: "Security awareness notification",
+            announcementEmailBody: "<p>No On-Click anywhere</p>",
+          }));
+        }}
+      >
+        Fill Email Without On-Click
       </button>
     </section>
   ),
@@ -288,7 +303,7 @@ const editTemplateData = {
 
   announcementEmailSubject: "Existing subject",
 
-  announcementEmailBody: "<p>Existing email body</p>",
+  announcementEmailBody: '<p>Existing email body</p><a href="{{ackLink}}">I acknowledge</a>',
 };
 
 const renderPage = () => {
@@ -296,7 +311,7 @@ const renderPage = () => {
 };
 
 const getTemplateIdInput = () => {
-  return screen.getByPlaceholderText("ANC-XXX");
+  return screen.getByPlaceholderText("Assigned when saved");
 };
 
 const getTemplateNameInput = () => {
@@ -311,8 +326,14 @@ const getDescriptionInput = () => {
   return inputs.find((element) => element.tagName.toLowerCase() === "textarea");
 };
 
+// The Type and Target Audience dropdowns (GlobalComponents/DropdownSelect).
 const getScenarioSelects = (container) => {
-  return container.querySelectorAll("select");
+  return container.querySelectorAll('button[aria-haspopup="listbox"]');
+};
+
+const choose = (container, index, label) => {
+  fireEvent.click(getScenarioSelects(container)[index]);
+  fireEvent.click(screen.getByRole("option", { name: label }));
 };
 
 const fillValidScenarioDetails = (container) => {
@@ -322,17 +343,9 @@ const fillValidScenarioDetails = (container) => {
 
   const descriptionInput = getDescriptionInput();
 
-  const selects = getScenarioSelects(container);
-
   expect(templateIdInput).toBeTruthy();
   expect(templateNameInput).toBeTruthy();
   expect(descriptionInput).toBeTruthy();
-
-  fireEvent.change(templateIdInput, {
-    target: {
-      value: "ANC-100",
-    },
-  });
 
   fireEvent.change(templateNameInput, {
     target: {
@@ -346,17 +359,9 @@ const fillValidScenarioDetails = (container) => {
     },
   });
 
-  fireEvent.change(selects[0], {
-    target: {
-      value: "Security Awareness",
-    },
-  });
+  choose(container, 0, "Security Awareness");
 
-  fireEvent.change(selects[1], {
-    target: {
-      value: "All Employees",
-    },
-  });
+  choose(container, 1, "All Employees");
 };
 
 const moveToEmailStep = async (container, { fillDetails = true } = {}) => {
@@ -459,9 +464,10 @@ describe("AnnouncementTemplateDetails", () => {
   test("renders empty template fields in create mode", () => {
     renderPage();
 
-    expect(getTemplateIdInput()).toHaveValue("");
+    // the id it will be saved under, read-only: the server numbers it
+    expect(getTemplateIdInput()).toHaveValue("ANC-007");
 
-    expect(getTemplateIdInput()).toBeEnabled();
+    expect(getTemplateIdInput()).toBeDisabled();
 
     expect(getTemplateNameInput()).toHaveValue("");
 
@@ -482,7 +488,7 @@ describe("AnnouncementTemplateDetails", () => {
     );
   });
 
-  test("shows scenario-ID validation when only name is entered", () => {
+  test("with only a name, asks for the description next (no Template ID to type)", () => {
     renderPage();
 
     fireEvent.change(getTemplateNameInput(), {
@@ -498,7 +504,7 @@ describe("AnnouncementTemplateDetails", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Please specify a Scenario Id",
+      "Please enter a Scenario Description",
     );
   });
 
@@ -516,6 +522,17 @@ describe("AnnouncementTemplateDetails", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Please select an Email ID",
     );
+  });
+
+  test("needs an acknowledgement On-Click before leaving the email step", async () => {
+    const { container } = renderPage();
+
+    await moveToEmailStep(container);
+    fireEvent.click(screen.getByRole("button", { name: /fill email without on-click/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/On-Click/);
+    expect(screen.queryByTestId("review-dashboard")).not.toBeInTheDocument();
   });
 
   test("publishes new template using publishTemplate", async () => {
@@ -537,7 +554,8 @@ describe("AnnouncementTemplateDetails", () => {
 
     expect(mockPublishTemplate).toHaveBeenCalledWith(
       expect.objectContaining({
-        announcementScenarioId: "ANC-100",
+        // none typed: the server numbers it
+        announcementScenarioId: "",
 
         announcementScenarioName: "Security Awareness Template",
 
@@ -553,7 +571,7 @@ describe("AnnouncementTemplateDetails", () => {
 
         announcementEmailSubject: "Security awareness notification",
 
-        announcementEmailBody: "<p>Security awareness email body</p>",
+        announcementEmailBody: '<p>Security awareness email body</p><a href="{{ackLink}}">I acknowledge</a>',
       }),
     );
   });
@@ -619,9 +637,9 @@ describe("AnnouncementTemplateDetails", () => {
 
     const selects = getScenarioSelects(container);
 
-    expect(selects[0]).toHaveValue("Policy Update");
+    expect(selects[0]).toHaveTextContent("Policy Update");
 
-    expect(selects[1]).toHaveValue("Managers");
+    expect(selects[1]).toHaveTextContent("Managers");
   });
 
   test("disables Template ID in edit mode", () => {
@@ -638,10 +656,11 @@ describe("AnnouncementTemplateDetails", () => {
     expect(getTemplateIdInput()).toBeDisabled();
   });
 
-  test("keeps Template ID enabled in create mode", () => {
+  test("Template ID is read-only in create mode too, showing the next ANC id", () => {
     renderPage();
 
-    expect(getTemplateIdInput()).toBeEnabled();
+    expect(getTemplateIdInput()).toBeDisabled();
+    expect(getTemplateIdInput()).toHaveValue("ANC-007");
   });
 
   test("loads existing email values on email step in edit mode", async () => {
@@ -749,7 +768,7 @@ describe("AnnouncementTemplateDetails", () => {
 
         announcementEmailSubject: "Existing subject",
 
-        announcementEmailBody: "<p>Existing email body</p>",
+        announcementEmailBody: '<p>Existing email body</p><a href="{{ackLink}}">I acknowledge</a>',
       }),
     );
   });
@@ -1067,5 +1086,17 @@ describe("AnnouncementTemplateDetails", () => {
     ).toBeInTheDocument();
 
     expect(getTemplateIdInput()).toBeInTheDocument();
+  });
+
+  test("only from Review & Publish can an earlier step be clicked", async () => {
+    const { container } = renderPage();
+    await moveToEmailStep(container);
+    // on the email step the step strip doesn't navigate
+    expect(screen.queryByRole("button", { name: /^Go to step 1:/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /fill valid email details/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Go to step 2:/ }));
+    expect(screen.getByTestId("email-details-tab")).toBeInTheDocument();
   });
 });

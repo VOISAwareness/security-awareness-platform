@@ -51,9 +51,10 @@ resource "aws_iam_role_policy" "email_sender_queue" {
         Resource = aws_sqs_queue.send_chunks.arn
       },
       {
-        Effect   = "Allow"
-        Action   = "lambda:InvokeFunction"
-        Resource = aws_lambda_function.legacy["email-sender"].arn
+        Effect = "Allow"
+        Action = "lambda:InvokeFunction"
+        # itself, as invoked: the live alias, or the bare function for a run started by hand
+        Resource = [aws_lambda_function.legacy["email-sender"].arn, aws_lambda_alias.legacy_live["email-sender"].arn]
       },
     ]
   })
