@@ -113,8 +113,14 @@ resource "aws_lambda_function" "legacy" {
   }
 }
 
+# One-time adoption of the five hand-made functions. Only the NAMES drive it:
+# an import's for_each must be fully known at plan time, and the values in
+# local.legacy_lambdas can include things that do not exist until apply (the
+# tracking queue's URL), which made `terraform plan` fail with "Invalid
+# for_each argument". Once every environment has imported these functions this
+# block can be deleted (a fresh account creates them instead of importing).
 import {
-  for_each = local.legacy_lambdas
+  for_each = toset(keys(local.legacy_lambdas))
   to       = aws_lambda_function.legacy[each.key]
   id       = "${var.name_prefix}-${each.key}"
 }
