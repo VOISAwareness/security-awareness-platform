@@ -12,6 +12,13 @@ permissions:
   id-token: write
   contents: read
 
+# One deploy at a time: a run publishes the version of whatever code is in
+# $LATEST and moves "live" to it, so two overlapping runs could interleave. A
+# later run waits for the earlier one (and only the newest waiting run is kept).
+concurrency:
+  group: deploy-lambda
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
