@@ -34,9 +34,10 @@ locals {
       }
     }
     email-sender = {
-      # One run sends a whole campaign until phase 3 splits sending into
-      # chunks: at 3 s it was cut off after ~3 emails. A retried run cannot
-      # send twice: the APPROVED -> SENDING lock stops it.
+      # With SEND_QUEUE_URL (send_queue.tf) a request only locks the campaign
+      # and a second run puts its audience on the queue in chunks (about 15 s
+      # for 100k people); send-worker emails them. 900 s stays for the inline
+      # path the code keeps when it has no queue.
       timeout = 900
       memory  = 256
       env = {
@@ -47,6 +48,9 @@ locals {
         SES_REGION              = var.aws_region
         TEMPLATE_BUCKET         = aws_s3_bucket.assets.id
         TEMPLATE_KEY            = "email-templates/security-awareness-v1.html"
+        # campaigns are sent in chunks through this queue (send_queue.tf)
+        SEND_QUEUE_URL  = aws_sqs_queue.send_chunks.url
+        SEND_CHUNK_SIZE = tostring(var.send_chunk_size)
         # Kept as they are in AWS (ignore_changes below), never in git.
         SES_SENDER_EMAIL    = "set-in-aws"
         SES_RECIPIENT_EMAIL = "set-in-aws"

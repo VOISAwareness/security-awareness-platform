@@ -177,3 +177,25 @@ variable "report_pull_secret_parameter" {
   type        = string
   default     = "/security-awareness/sharepoint/report-pull-client-secret"
 }
+
+variable "ses_max_send_rate" {
+  description = "Emails a second SES lets this account send (its 'maximum send rate': 1 in the sandbox, 14 or more once production access is granted). Campaign sending (send_queue.tf) stays at or under it."
+  type        = number
+  default     = 1
+}
+
+variable "send_workers" {
+  description = "How many send-worker runs may email at once (2 is the least SQS allows). Each sends at ses_max_send_rate / send_workers."
+  type        = number
+  default     = 2
+  validation {
+    condition     = var.send_workers >= 2 && var.send_workers <= 1000
+    error_message = "send_workers must be between 2 and 1000."
+  }
+}
+
+variable "send_chunk_size" {
+  description = "People per queued chunk. One worker run emails a chunk; at ses_max_send_rate / send_workers a second it must finish well inside the worker's 300 s (50 at 0.5/s is 100 s)."
+  type        = number
+  default     = 50
+}
