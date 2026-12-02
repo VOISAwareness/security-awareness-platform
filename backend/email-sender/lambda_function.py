@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import secrets
+import time
 import uuid
 from datetime import UTC, datetime
 from email.utils import formataddr
@@ -19,7 +20,9 @@ from botocore.exceptions import BotoCoreError, ClientError
 CAMPAIGNS_TABLE = os.environ["CAMPAIGNS_TABLE"]
 RECIPIENTS_TABLE = os.environ["RECIPIENTS_TABLE"]
 SES_REGION = os.environ["SES_REGION"]
-SES_SENDER_EMAIL = os.environ["SES_SENDER_EMAIL"]
+# The default From address and the smoke-test recipient. Only the starting run
+# needs them; send-worker (which gets its From address in each chunk) has none.
+SES_SENDER_EMAIL = os.environ.get("SES_SENDER_EMAIL", "")
 # The addresses a campaign may send from: SES identities verified (whitelisted)
 # in this account, comma-separated. A campaign's chosen sender (senderEmailId,
 # picked from Email IDs & Domains) is used only when it is one of them;
@@ -27,8 +30,19 @@ SES_SENDER_EMAIL = os.environ["SES_SENDER_EMAIL"]
 SES_ALLOWED_SENDERS = frozenset(
     a.strip().lower() for a in os.environ.get("SES_ALLOWED_SENDERS", "").split(",") if a.strip()
 )
-SES_RECIPIENT_EMAIL = os.environ["SES_RECIPIENT_EMAIL"]
+SES_RECIPIENT_EMAIL = os.environ.get("SES_RECIPIENT_EMAIL", "")
 API_BASE_URL = os.environ["API_BASE_URL"].rstrip("/")
+
+# Phase 3: with a queue, a campaign is sent in chunks by send-worker (see
+# "Sending through the queue" below). Without one, this run sends it all.
+SEND_QUEUE_URL = os.environ.get("SEND_QUEUE_URL", "").strip()
+SEND_CHUNK_SIZE = max(1, int(os.environ.get("SEND_CHUNK_SIZE", "50")))
+# Emails a second for ONE send-worker (SES's rate shared by the workers).
+SEND_RATE_PER_SECOND = max(0.1, float(os.environ.get("SEND_RATE_PER_SECOND", "1")))
+# How long a worker owns the person it is about to email. A second worker that
+# is handed the same chunk (a queue can deliver one twice) waits instead of
+# emailing the same person; a claim that runs out (a worker that died) is taken over.
+CLAIM_SECONDS = max(30, int(os.environ.get("SEND_CLAIM_SECONDS", "120")))
 
 
 # ---------------------------------------------------------------------------
@@ -41,6 +55,9 @@ ses_client = boto3.client(
     "ses",
     region_name=SES_REGION
 )
+
+sqs_client = boto3.client("sqs")
+lambda_client = boto3.client("lambda")
 
 campaigns_table = dynamodb.Table(CAMPAIGNS_TABLE)
 recipients_table = dynamodb.Table(RECIPIENTS_TABLE)
@@ -473,28 +490,31 @@ def recipients_for_test_campaign(campaign):
     return recipients
 
 
-def query_list_members(list_id):
-    """Return [{email, name}] for every member of a recipient list."""
-    recipients = []
+def iter_list_members(list_id, limit=None):
+    """{email, name} for each member of a recipient list, page by page (in
+    the table's order, the same every time)."""
     query_kwargs = {"KeyConditionExpression": Key("userListId").eq(list_id)}
+    if limit:
+        query_kwargs["Limit"] = limit
 
     while True:
         response = members_table.query(**query_kwargs)
         for item in response.get("Items", []):
             email = item.get("email")
             if email:
-                recipients.append(
-                    {
-                        "email": email,
-                        "name": item.get("userName") or DEFAULT_RECIPIENT_NAME,
-                    }
-                )
+                yield {
+                    "email": email,
+                    "name": item.get("userName") or DEFAULT_RECIPIENT_NAME,
+                }
         last_key = response.get("LastEvaluatedKey")
-        if not last_key:
+        if not last_key or limit:
             break
         query_kwargs["ExclusiveStartKey"] = last_key
 
-    return recipients
+
+def query_list_members(list_id):
+    """Return [{email, name}] for every member of a recipient list."""
+    return list(iter_list_members(list_id))
 
 
 def resolve_recipients(campaign):
@@ -528,6 +548,32 @@ def resolve_recipients(campaign):
         return [{"email": single_email, "name": DEFAULT_RECIPIENT_NAME}]
 
     return [{"email": SES_RECIPIENT_EMAIL, "name": DEFAULT_RECIPIENT_NAME}]
+
+
+def iter_recipients(campaign):
+    """resolve_recipients, without holding a whole list in memory."""
+    list_id = campaign.get("selectedListId")
+    if list_id and not uses_test_recipients(campaign):
+        if members_table is None:
+            raise ValueError(
+                "USER_LIST_MEMBERS_TABLE is not configured; "
+                "cannot resolve the recipient list"
+            )
+        return iter_list_members(list_id)
+    return iter(resolve_recipients(campaign))
+
+
+def has_recipients(campaign):
+    """True when the campaign has anyone to send to (reads one member of a list)."""
+    list_id = campaign.get("selectedListId")
+    if list_id and not uses_test_recipients(campaign):
+        if members_table is None:
+            raise ValueError(
+                "USER_LIST_MEMBERS_TABLE is not configured; "
+                "cannot resolve the recipient list"
+            )
+        return any(True for _ in iter_list_members(list_id, limit=1))
+    return bool(resolve_recipients(campaign))
 
 
 # ---------------------------------------------------------------------------
@@ -620,6 +666,418 @@ def mark_recipient_failed(
 
 
 # ---------------------------------------------------------------------------
+# Composing one email (both ways of sending)
+# ---------------------------------------------------------------------------
+
+def compose(content, campaign_id, recipient_name, tracking_url):
+    """The SES Message for one person. `content` is {templateHtml | emailBody,
+    rawSubject}. Raises ValueError for a body that can't be sent."""
+    if content.get("templateHtml") is not None:
+        html = personalize_template(
+            template_html=content["templateHtml"],
+            user_name=recipient_name,
+            campaign_id=campaign_id,
+            tracking_url=tracking_url,
+        )
+    else:
+        html = render_inline_body(
+            email_body=content["emailBody"],
+            user_name=recipient_name,
+            tracking_url=tracking_url,
+        )
+    text = (
+        "Security Awareness POC notification.\n\n"
+        f"Hello {recipient_name},\n\n"
+        f"Campaign reference: {campaign_id}\n\n"
+        "Open the security notice:\n"
+        f"{tracking_url}"
+    )
+    return {
+        "Subject": {"Data": render_subject(content["rawSubject"], recipient_name), "Charset": "UTF-8"},
+        "Body": {
+            "Html": {"Data": html, "Charset": "UTF-8"},
+            "Text": {"Data": text, "Charset": "UTF-8"},
+        },
+    }
+
+
+def raw_subject_of(campaign):
+    return campaign.get("emailSubject") or campaign.get("subject") or "Security Awareness Notification"
+
+
+def new_tracking_link():
+    """(token, its fingerprint, the tracking URL) for one person."""
+    token = secrets.token_urlsafe(32)
+    url = f"{API_BASE_URL}/track/{quote(token, safe='')}"
+    validate_tracking_url(url)
+    return token, create_token_fingerprint(token), url
+
+
+# ---------------------------------------------------------------------------
+# Sending through the queue (phase 3)
+# ---------------------------------------------------------------------------
+#
+# 1. The request (POST /campaigns/{id}/send, or campaign-scheduler) checks the
+#    campaign as before, locks it APPROVED -> SENDING with zeroed counters and
+#    hands a `fanout` job to this function (a new run, not waited for): the
+#    answer is 202 at once, whatever the list's size.
+# 2. The fan-out run reads the audience page by page and puts it on the queue
+#    in numbered chunks of SEND_CHUNK_SIZE, then records how many (sendChunks).
+#    A retried fan-out puts the same chunks again; that is harmless (3).
+# 3. send-worker (this code's send_worker_handler, a Lambda per chunk, at most
+#    a few at once) emails each person at SEND_RATE_PER_SECOND. A person's
+#    recipientId comes from the campaign and their address, so a chunk that
+#    is retried (SES throttling, a time-out) skips who it already emailed and
+#    re-sends a half-done one with the same link. Each chunk is counted on
+#    the campaign once (doneChunks).
+# 4. Whichever finishes last (the fan-out or a chunk) marks the campaign SENT
+#    (anyone emailed) or SEND_FAILED (nobody), only while it is SENDING.
+
+# SES answers that mean "not now": the chunk is tried again later.
+RETRY_LATER_CODES = frozenset({
+    "Throttling", "ThrottlingException", "TooManyRequestsException",
+    "ServiceUnavailable", "InternalFailure", "RequestTimeout",
+})
+# Leave this much of a worker's run to record what it did.
+WORKER_RESERVE_MS = 20000
+
+
+class RetryLater(Exception):
+    """This chunk can't be finished now; SQS hands it out again later."""
+
+
+def log(context, message, **fields):
+    print(json.dumps({"message": message, "requestId": getattr(context, "aws_request_id", None), **fields}))
+
+
+def recipient_id_for(campaign_id, email):
+    """The same id for the same person in the same campaign, every time."""
+    digest = hashlib.sha256(f"{campaign_id}|{email.strip().lower()}".encode()).hexdigest()
+    return f"REC-{digest[:32]}"
+
+
+def start_queued_send(campaign_id, campaign, context):
+    """Lock the campaign and hand the fan-out to a new run. 202."""
+    if not has_recipients(campaign):
+        return refuse_send(
+            campaign_id,
+            "Campaign has no recipients. Attach a recipient list or a single user "
+            "(for a test campaign, add test email IDs) before sending.",
+        )
+    now = utc_timestamp()
+    # A concurrent change raises ConditionalCheckFailedException: 409 (outer handler).
+    campaigns_table.update_item(
+        Key={"campaignId": campaign_id},
+        UpdateExpression=(
+            "SET #status = :sending, sendingStartedAt = :now, updatedAt = :now, sendMode = :queue, "
+            "sentCount = :zero, failedCount = :zero, chunksDone = :zero "
+            "REMOVE sendChunks, doneChunks, firstFailureReason, lastSesMessageId"
+        ),
+        ConditionExpression="#status = :approved",
+        ExpressionAttributeNames={"#status": "status"},
+        ExpressionAttributeValues={":sending": "SENDING", ":approved": "APPROVED", ":now": now,
+                                   ":queue": "QUEUE", ":zero": 0},
+    )
+    try:
+        lambda_client.invoke(
+            FunctionName=getattr(context, "function_name", None) or os.environ["AWS_LAMBDA_FUNCTION_NAME"],
+            InvocationType="Event",
+            Payload=json.dumps({"fanout": {"campaignId": campaign_id}}).encode(),
+        )
+    except Exception as error:
+        mark_campaign_failed(campaign_id, f"The send could not be started: {type(error).__name__}")
+        raise
+    log(context, "Campaign send queued", campaignId=campaign_id)
+    return build_response(202, {
+        "message": "Campaign send started",
+        "campaignId": campaign_id,
+        "campaignStatus": "SENDING",
+    })
+
+
+def put_chunks(entries):
+    """Up to 10 chunks on the queue; any SQS refuses are tried once more."""
+    response = sqs_client.send_message_batch(QueueUrl=SEND_QUEUE_URL, Entries=entries)
+    failed = {f["Id"] for f in response.get("Failed", [])}
+    if failed:
+        retry = [e for e in entries if e["Id"] in failed]
+        response = sqs_client.send_message_batch(QueueUrl=SEND_QUEUE_URL, Entries=retry)
+        if response.get("Failed"):
+            raise RuntimeError(f"{len(response['Failed'])} chunks could not be queued")
+
+
+def fan_out(campaign_id, context):
+    """Put the campaign's audience on the queue in numbered chunks."""
+    campaign = campaigns_table.get_item(Key={"campaignId": campaign_id}).get("Item")
+    if not campaign or campaign.get("status") != "SENDING":
+        log(context, "Fan-out skipped: campaign is not sending", campaignId=campaign_id)
+        return {"chunks": 0, "skipped": True}
+    source = sender_for(campaign)
+    chunks, people, chunk, entries = 0, 0, [], []
+
+    def close_chunk():
+        nonlocal chunks, chunk
+        body = {"campaignId": campaign_id, "chunk": chunks, "source": source, "recipients": chunk}
+        entries.append({"Id": str(chunks), "MessageBody": json.dumps(body)})
+        chunks += 1
+        chunk = []
+        if len(entries) == 10:
+            put_chunks(entries)
+            entries.clear()
+
+    for recipient in iter_recipients(campaign):
+        chunk.append({"email": recipient["email"], "name": recipient.get("name") or DEFAULT_RECIPIENT_NAME})
+        people += 1
+        if len(chunk) == SEND_CHUNK_SIZE:
+            close_chunk()
+    if chunk:
+        close_chunk()
+    if entries:
+        put_chunks(entries)
+
+    updated = campaigns_table.update_item(
+        Key={"campaignId": campaign_id},
+        UpdateExpression="SET sendChunks = :n, updatedAt = :now",
+        ConditionExpression="#status = :sending",
+        ExpressionAttributeNames={"#status": "status"},
+        ExpressionAttributeValues={":n": chunks, ":now": utc_timestamp(), ":sending": "SENDING"},
+        ReturnValues="ALL_NEW",
+    )["Attributes"]
+    log(context, "Campaign fanned out", campaignId=campaign_id, chunks=chunks, recipients=people)
+    finish_if_done(updated, context)
+    return {"chunks": chunks, "recipients": people}
+
+
+def content_of(campaign):
+    """What every email of the campaign is made from (validated once)."""
+    bucket, key = campaign.get("templateBucket"), campaign.get("templateKey")
+    if bucket and key:
+        html = s3_client.get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8")
+        validate_template(html)
+        return {"templateHtml": html, "rawSubject": raw_subject_of(campaign)}
+    body = campaign.get("emailBody")
+    if not (isinstance(body, str) and body.strip()) or not inline_link_present(body):
+        raise ValueError("Campaign has no email body with a link placeholder")
+    return {"templateHtml": None, "emailBody": body, "rawSubject": raw_subject_of(campaign)}
+
+
+def release_claim(campaign_id, recipient_id):
+    """Give the person back (SES said not now): the retry may email them at once.
+    Best effort: if this fails, the claim simply runs out by itself."""
+    try:
+        recipients_table.update_item(
+            Key={"campaignId": campaign_id, "recipientId": recipient_id},
+            UpdateExpression="SET claimUntil = :zero",
+            ConditionExpression="sendStatus = :pending",
+            ExpressionAttributeValues={":zero": 0, ":pending": "PENDING"},
+        )
+    except ClientError:
+        pass
+
+
+def deliver(campaign_id, content, source, recipient, pace):
+    """Email one person once. ("sent", sesMessageId) or ("failed", reason).
+    Raises RetryLater when SES says not now."""
+    email = recipient["email"]
+    name = recipient.get("name") or DEFAULT_RECIPIENT_NAME
+    recipient_id = recipient_id_for(campaign_id, email)
+    token, fingerprint, tracking_url = new_tracking_link()
+    created_at = utc_timestamp()
+    try:
+        recipients_table.put_item(
+            Item={
+                "campaignId": campaign_id,
+                "recipientId": recipient_id,
+                "recipientName": name,
+                "recipientEmail": email,
+                "trackingToken": token,
+                "trackingUrl": tracking_url,
+                "tokenFingerprint": fingerprint,
+                "sendStatus": "PENDING",
+                "claimUntil": int(time.time()) + CLAIM_SECONDS,
+                "createdAt": created_at,
+                "updatedAt": created_at,
+            },
+            ConditionExpression="attribute_not_exists(recipientId)",
+        )
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+            raise
+        # an earlier try of this chunk got here first
+        row = recipients_table.get_item(Key={"campaignId": campaign_id, "recipientId": recipient_id},
+                                        ConsistentRead=True)["Item"]
+        if row.get("sendStatus") == "SENT":
+            return "sent", row.get("sesMessageId")
+        if row.get("sendStatus") == "SEND_FAILED":
+            return "failed", row.get("failureReason") or "SEND_FAILED"
+        # PENDING: another worker may be emailing this very person right now (a
+        # queue can hand one chunk to two workers). Take the row over only when
+        # its claim has run out (that worker died); otherwise hand the chunk back,
+        # and the retry finds the person SENT.
+        now = int(time.time())
+        try:
+            recipients_table.update_item(
+                Key={"campaignId": campaign_id, "recipientId": recipient_id},
+                UpdateExpression="SET claimUntil = :until",
+                ConditionExpression="sendStatus = :pending AND (attribute_not_exists(claimUntil) OR claimUntil < :now)",
+                ExpressionAttributeValues={":until": now + CLAIM_SECONDS, ":now": now, ":pending": "PENDING"},
+            )
+        except ClientError as claim_error:
+            if claim_error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
+            raise RetryLater("claimed") from claim_error
+        tracking_url = row["trackingUrl"]  # it is ours now: send it, with the link it already has
+
+    try:
+        message = compose(content, campaign_id, name, tracking_url)
+    except ValueError as error:
+        mark_recipient_failed(campaign_id, recipient_id, str(error))
+        return "failed", str(error)[:200]
+
+    pace()
+    try:
+        response = ses_client.send_email(Source=source, Destination={"ToAddresses": [email]}, Message=message)
+    except ClientError as error:
+        code = error.response.get("Error", {}).get("Code", "AWSClientError")
+        if code in RETRY_LATER_CODES:
+            release_claim(campaign_id, recipient_id)
+            raise RetryLater(code) from error
+        mark_recipient_failed(campaign_id, recipient_id, code)
+        return "failed", code
+    except BotoCoreError as error:
+        release_claim(campaign_id, recipient_id)
+        raise RetryLater(type(error).__name__) from error
+
+    message_id = response["MessageId"]
+    sent_at = utc_timestamp()
+    recipients_table.update_item(
+        Key={"campaignId": campaign_id, "recipientId": recipient_id},
+        UpdateExpression=("SET sendStatus = :sent, sentAt = :sentAt, sesMessageId = :messageId, "
+                          "updatedAt = :sentAt REMOVE failureReason, failedAt, claimUntil"),
+        ExpressionAttributeValues={":sent": "SENT", ":sentAt": sent_at, ":messageId": message_id},
+    )
+    return "sent", message_id
+
+
+def pacer(rate):
+    """A function that waits so calls come at most `rate` a second."""
+    gap, last = 1.0 / rate, [0.0]
+
+    def pace():
+        wait = last[0] + gap - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        last[0] = time.monotonic()
+    return pace
+
+
+def time_left(context):
+    getter = getattr(context, "get_remaining_time_in_millis", None)
+    return getter() if getter else 10**9
+
+
+def send_chunk(job, context):
+    """Email one chunk and count it on the campaign (once)."""
+    campaign_id, number = job["campaignId"], int(job["chunk"])
+    campaign = campaigns_table.get_item(Key={"campaignId": campaign_id}).get("Item")
+    if not campaign or campaign.get("status") != "SENDING":
+        log(context, "Chunk dropped: campaign is not sending", campaignId=campaign_id, chunk=number)
+        return
+    content = content_of(campaign)
+    pace = pacer(SEND_RATE_PER_SECOND)
+    sent = failed = 0
+    last_message_id = first_failure = None
+    for recipient in job["recipients"]:
+        if time_left(context) < WORKER_RESERVE_MS:
+            raise RetryLater("time")  # the rest next time; who was emailed is skipped then
+        outcome, detail = deliver(campaign_id, content, job["source"], recipient, pace)
+        if outcome == "sent":
+            sent += 1
+            last_message_id = detail or last_message_id
+        else:
+            failed += 1
+            first_failure = first_failure or detail
+
+    sets = ["updatedAt = :now"]
+    values = {":s": sent, ":f": failed, ":one": 1, ":cs": {str(number)}, ":c": str(number),
+              ":now": utc_timestamp(), ":sending": "SENDING"}
+    if last_message_id:
+        sets.append("lastSesMessageId = :m")
+        values[":m"] = last_message_id
+    if first_failure:
+        sets.append("firstFailureReason = if_not_exists(firstFailureReason, :r)")
+        values[":r"] = str(first_failure)[:500]
+    try:
+        updated = campaigns_table.update_item(
+            Key={"campaignId": campaign_id},
+            UpdateExpression="ADD sentCount :s, failedCount :f, chunksDone :one, doneChunks :cs SET " + ", ".join(sets),
+            ConditionExpression="#status = :sending AND (attribute_not_exists(doneChunks) OR NOT contains(doneChunks, :c))",
+            ExpressionAttributeNames={"#status": "status"},
+            ExpressionAttributeValues=values,
+            ReturnValues="ALL_NEW",
+        )["Attributes"]
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+            raise
+        log(context, "Chunk already counted", campaignId=campaign_id, chunk=number)
+        return
+    log(context, "Chunk sent", campaignId=campaign_id, chunk=number, sentCount=sent, failedCount=failed)
+    finish_if_done(updated, context)
+
+
+def finish_if_done(campaign, context):
+    """SENT (anyone emailed) or SEND_FAILED (nobody) once every chunk is in."""
+    if campaign.get("status") != "SENDING" or campaign.get("sendChunks") is None:
+        return
+    if int(campaign.get("chunksDone") or 0) < int(campaign["sendChunks"]):
+        return
+    campaign_id, now = campaign["campaignId"], utc_timestamp()
+    sent, failed = int(campaign.get("sentCount") or 0), int(campaign.get("failedCount") or 0)
+    if sent:
+        update = ("SET #status = :done, sentAt = :now, recipientCount = :sent, updatedAt = :now"
+                  + (", sesMessageId = :m" if campaign.get("lastSesMessageId") else "")
+                  + " REMOVE doneChunks, failureReason, failedAt")
+        values = {":done": "SENT", ":now": now, ":sent": sent, ":sending": "SENDING"}
+        if campaign.get("lastSesMessageId"):
+            values[":m"] = campaign["lastSesMessageId"]
+    else:
+        update = ("SET #status = :done, failureReason = :reason, failedAt = :now, updatedAt = :now "
+                  "REMOVE doneChunks")
+        values = {":done": "SEND_FAILED", ":now": now, ":sending": "SENDING",
+                  ":reason": str(campaign.get("firstFailureReason") or "No recipients could be emailed")[:500]}
+    try:
+        campaigns_table.update_item(
+            Key={"campaignId": campaign_id},
+            UpdateExpression=update,
+            ConditionExpression="#status = :sending",
+            ExpressionAttributeNames={"#status": "status"},
+            ExpressionAttributeValues=values,
+        )
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+            raise
+        return  # the other finisher got there first
+    log(context, "Campaign send complete", campaignId=campaign_id, campaignStatus=values[":done"],
+        sentCount=sent, failedCount=failed)
+
+
+def send_worker_handler(event, context):
+    """send-worker: one chunk per message (SQS); a chunk that can't finish
+    now is handed back to the queue and tried again later."""
+    failures = []
+    for record in event.get("Records", []):
+        try:
+            send_chunk(json.loads(record["body"]), context)
+        except RetryLater as why:
+            log(context, "Chunk will be retried", reason=str(why))
+            failures.append({"itemIdentifier": record["messageId"]})
+        except Exception as error:
+            log(context, "Chunk failed", errorType=type(error).__name__)
+            failures.append({"itemIdentifier": record["messageId"]})
+    return {"batchItemFailures": failures}
+
+
+# ---------------------------------------------------------------------------
 # Main Lambda handler
 # ---------------------------------------------------------------------------
 
@@ -691,6 +1149,10 @@ def refuse_send(campaign_id, message):
 
 def lambda_handler(event, context):
     """Send one recipient-specific tracked POC email."""
+    # the second half of a queued send: put the audience on the queue
+    if isinstance(event, dict) and "fanout" in event:
+        return fan_out(event["fanout"]["campaignId"], context)
+
     campaign_id = get_campaign_id(event)
 
     recipient_id = None
@@ -792,6 +1254,9 @@ def lambda_handler(event, context):
         # user, or the configured verified recipient. A missing members table
         # for a list-based campaign raises ValueError -> 400 below, before
         # anything is locked.
+        if SEND_QUEUE_URL:
+            return start_queued_send(campaign_id, campaign, context)
+
         recipients = resolve_recipients(campaign)
         source_address = sender_for(campaign)
 
