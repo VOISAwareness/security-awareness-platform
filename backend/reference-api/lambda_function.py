@@ -2372,7 +2372,9 @@ def training_content(route, event, params, context):
 #   POST /my-training/package  {viewer, TrainingPathID, status, completed,
 #                               passed, score, location, suspendData,
 #                               sessionSeconds, finished}
-#   GET  /training/assignments?path=    -> everyone's (one path's, with `path`)
+#   GET  /training/assignments?path=&role= -> one path's assignments (the roles that manage
+#                                         training; `path` is required: everyone's is the paged
+#                                         GET /training/report)
 #   GET  /training/report?q=&dept=&status=&page=&size=
 #                              -> the Training report worked out here: its
 #                                 KPIs and departments over everyone, and one
@@ -2712,20 +2714,23 @@ def my_training(route, event, context):
         return ok(training_report(report_records(), query.get("q") or "", query.get("dept") or "All",
                                   query.get("status") or "All", page, size))
     if route == "GET /training/assignments":
+        if query.get("role") not in TRAINING_REPORT_ROLES:
+            return err(403, "Assignments are for the roles that manage training.")
         path_id = query.get("path")
-        if path_id:
-            rows, kwargs = [], {"IndexName": "path-assignedAt-index",
-                                "KeyConditionExpression": Key("TrainingPathID").eq(path_id),
-                                "ScanIndexForward": False}
-            tbl = table("training-assignments")
-            while True:
-                resp = tbl.query(**kwargs)
-                rows.extend(resp.get("Items", []))
-                if not resp.get("LastEvaluatedKey"):
-                    break
-                kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
-        else:
-            rows = scan_all("training-assignments")
+        if not path_id:
+            # everyone's assignments in one answer went over Lambda's response limit
+            # and named every learner; the whole list is the paged GET /training/report
+            return err(400, "path is required: one training path's assignments")
+        rows, kwargs = [], {"IndexName": "path-assignedAt-index",
+                            "KeyConditionExpression": Key("TrainingPathID").eq(path_id),
+                            "ScanIndexForward": False}
+        tbl = table("training-assignments")
+        while True:
+            resp = tbl.query(**kwargs)
+            rows.extend(resp.get("Items", []))
+            if not resp.get("LastEvaluatedKey"):
+                break
+            kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
         people = people_by_email()
         rows = [{**r, "UserName": people.get(r.get("owner"), ("", ""))[0]} for r in enrich_assignments(rows)]
         rows.sort(key=lambda r: str(r.get("assignedAt", "")), reverse=True)
