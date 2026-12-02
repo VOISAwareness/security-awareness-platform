@@ -33,8 +33,14 @@ MAX_LANDING_BYTES = 350 * 1024
 # "My Training" link can leave the API's domain. Optional: a campaign saved
 # from the app carries its own (appBaseUrl), used when this is not set.
 APP_BASE_URL = os.environ.get("APP_BASE_URL", "")
+# Phase 2b: a button press is answered straight away and its writes (the
+# click or compromise, the training) go onto this queue for tracking-worker
+# (worker_handler), retried there and dead-lettered if they keep failing.
+# Unset, or unreachable: the writes are made here, as before.
+TRACKING_QUEUE_URL = os.environ.get("TRACKING_QUEUE_URL", "")
 
 dynamodb = boto3.resource("dynamodb")
+sqs = boto3.client("sqs")
 
 recipients_table = dynamodb.Table(RECIPIENTS_TABLE)
 events_table = dynamodb.Table(EVENTS_TABLE)
@@ -763,12 +769,32 @@ def wants_browser_page(event):
     return str(query.get("next") or "").strip().lower() == BROWSER_NEXT
 
 
-def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, stage, context, agent=""):
+def conditional_failed(error):
+    return error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
+
+
+def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, stage, context, agent="", event_id=None):
     """One CLICK event and the recipient's click summary. `agent` (the
     browser's signature, cut short) is kept on the event, so a batch of
     presses from an unknown scanner can be spotted and its signature added
-    to SCANNER_USER_AGENTS."""
-    event_id = f"EVT-{uuid.uuid4().hex}"
+    to SCANNER_USER_AGENTS.
+
+    Safe to repeat with the same `event_id` (a queue redelivers): the
+    summary counts it once (lastClickEventId) and the event is written once."""
+    event_id = event_id or f"EVT-{uuid.uuid4().hex}"
+    try:
+        recipients_table.update_item(
+            Key={"campaignId": campaign_id, "recipientId": recipient_id},
+            UpdateExpression=(
+                "SET clickedAt = if_not_exists(clickedAt, :clickedAt), lastClickedAt = :clickedAt, "
+                "updatedAt = :clickedAt, lastClickEventId = :id ADD clickCount :increment"
+            ),
+            ConditionExpression="attribute_not_exists(lastClickEventId) OR lastClickEventId <> :id",
+            ExpressionAttributeValues={":clickedAt": event_timestamp, ":increment": 1, ":id": event_id},
+        )
+    except ClientError as error:
+        if not conditional_failed(error):
+            raise
     item = {
         "campaignId": campaign_id,
         "eventId": event_id,
@@ -781,24 +807,11 @@ def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, sta
     }
     if agent:
         item["userAgent"] = agent
-    events_table.put_item(Item=item)
-    recipients_table.update_item(
-        Key={
-            "campaignId": campaign_id,
-            "recipientId": recipient_id
-        },
-        UpdateExpression=(
-            "SET clickedAt = "
-            "if_not_exists(clickedAt, :clickedAt), "
-            "lastClickedAt = :clickedAt, "
-            "updatedAt = :clickedAt "
-            "ADD clickCount :increment"
-        ),
-        ExpressionAttributeValues={
-            ":clickedAt": event_timestamp,
-            ":increment": 1
-        }
-    )
+    try:
+        events_table.put_item(Item=item, ConditionExpression="attribute_not_exists(eventId)")
+    except ClientError as error:
+        if not conditional_failed(error):
+            raise
     print(json.dumps({
         "message": "Click event recorded",
         "campaignId": campaign_id,
@@ -809,48 +822,108 @@ def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, sta
     }))
 
 
-def record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp, context):
+def record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp, context, event_id=None):
     """
     One COMPROMISE event and the recipient's compromise summary. Only that
     the browser page was submitted is stored: never anything typed into it.
     A compromise is also a click, so clickedAt is set if it is missing.
+    Safe to repeat with the same `event_id`, as record_click.
     """
-    event_id = f"EVT-{uuid.uuid4().hex}"
-    events_table.put_item(
-        Item={
-            "campaignId": campaign_id,
-            "eventId": event_id,
-            "recipientId": recipient_id,
-            "eventType": "COMPROMISE",
-            "eventTimestamp": event_timestamp,
-            "eventSource": "BROWSER_PAGE",
-            "trackingToken": tracking_token
-        }
-    )
-    recipients_table.update_item(
-        Key={
-            "campaignId": campaign_id,
-            "recipientId": recipient_id
-        },
-        UpdateExpression=(
-            "SET compromisedAt = if_not_exists(compromisedAt, :at), "
-            "clickedAt = if_not_exists(clickedAt, :at), "
-            "lastCompromisedAt = :at, "
-            "updatedAt = :at "
-            "ADD compromiseCount :increment"
-        ),
-        ExpressionAttributeValues={
-            ":at": event_timestamp,
-            ":increment": 1
-        }
-    )
+    event_id = event_id or f"EVT-{uuid.uuid4().hex}"
+    try:
+        recipients_table.update_item(
+            Key={"campaignId": campaign_id, "recipientId": recipient_id},
+            UpdateExpression=(
+                "SET compromisedAt = if_not_exists(compromisedAt, :at), clickedAt = if_not_exists(clickedAt, :at), "
+                "lastCompromisedAt = :at, updatedAt = :at, lastCompromiseEventId = :id ADD compromiseCount :increment"
+            ),
+            ConditionExpression="attribute_not_exists(lastCompromiseEventId) OR lastCompromiseEventId <> :id",
+            ExpressionAttributeValues={":at": event_timestamp, ":increment": 1, ":id": event_id},
+        )
+    except ClientError as error:
+        if not conditional_failed(error):
+            raise
+    try:
+        events_table.put_item(
+            Item={
+                "campaignId": campaign_id,
+                "eventId": event_id,
+                "recipientId": recipient_id,
+                "eventType": "COMPROMISE",
+                "eventTimestamp": event_timestamp,
+                "eventSource": "BROWSER_PAGE",
+                "trackingToken": tracking_token
+            },
+            ConditionExpression="attribute_not_exists(eventId)",
+        )
+    except ClientError as error:
+        if not conditional_failed(error):
+            raise
     print(json.dumps({
         "message": "Compromise event recorded",
         "campaignId": campaign_id,
         "recipientId": recipient_id,
         "eventId": event_id,
-        "requestId": context.aws_request_id
+        "requestId": getattr(context, "aws_request_id", None)
     }))
+
+
+# --- the follow-up writes (phase 2b) -------------------------------------------
+#
+# A press is answered as soon as its token is found; what it changes is one
+# message on TRACKING_QUEUE_URL, applied by tracking-worker (worker_handler):
+# the click or compromise and the training. Every write is safe to repeat
+# (the event id travels with the message), so a redelivered message changes
+# nothing twice; a message that keeps failing lands on the dead-letter queue.
+# Without a queue, or when the queue can't be reached, the writes are made
+# straight away, as before: a press is never lost.
+
+def follow_up(kind, recipient, tracking_token, event_timestamp, stage, agent, context):
+    message = {
+        "kind": kind,  # "click" or "compromise"
+        "eventId": f"EVT-{uuid.uuid4().hex}",
+        "recipient": {k: recipient[k] for k in ("campaignId", "recipientId", "recipientEmail", "email",
+                                                 "trainingAssignmentId") if recipient.get(k)},
+        "token": tracking_token,
+        "at": event_timestamp,
+        "stage": stage,
+        "agent": agent,
+    }
+    if TRACKING_QUEUE_URL:
+        try:
+            sqs.send_message(QueueUrl=TRACKING_QUEUE_URL, MessageBody=json.dumps(message))
+            return "queued"
+        except Exception as error:  # noqa: BLE001 - never lose the press: write it here instead
+            print(json.dumps({"message": "Queue unavailable; writing the press directly",
+                              "error": type(error).__name__, "requestId": getattr(context, "aws_request_id", None)}))
+    apply_follow_up(message, context)
+    return "written"
+
+
+def apply_follow_up(message, context):
+    """The writes a press makes (record_click / record_compromise + the training)."""
+    recipient, at = message["recipient"], message["at"]
+    campaign_id, recipient_id = recipient["campaignId"], recipient["recipientId"]
+    if message["kind"] == "compromise":
+        record_compromise(campaign_id, recipient_id, message["token"], at, context, event_id=message["eventId"])
+    else:
+        record_click(campaign_id, recipient_id, message["token"], at, message.get("stage") or "LANDING_PAGE",
+                     context, message.get("agent") or "", event_id=message["eventId"])
+    assign_training(campaign_id, recipient, at)
+
+
+def worker_handler(event, context):
+    """tracking-worker: the queue's messages, each applied; the ones that
+    failed are handed back (ReportBatchItemFailures) to be retried."""
+    failed = []
+    for record in (event or {}).get("Records", []):
+        try:
+            apply_follow_up(json.loads(record["body"]), context)
+        except Exception as error:  # noqa: BLE001 - retried by the queue, then dead-lettered
+            print(json.dumps({"message": "Follow-up failed; will retry", "error": type(error).__name__,
+                              "messageId": record.get("messageId"), "requestId": getattr(context, "aws_request_id", None)}))
+            failed.append({"itemIdentifier": record.get("messageId")})
+    return {"batchItemFailures": failed}
 
 
 def is_acknowledge(event):
@@ -1012,13 +1085,11 @@ def lambda_handler(event, context):
             return html_response(200, build_acknowledged_page(first))
 
         campaign_id = recipient["campaignId"]
-        recipient_id = recipient["recipientId"]
         event_timestamp = utc_timestamp()
 
         if is_compromise(event):
             # The request body (whatever the form carried) is never read.
-            record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp, context)
-            assign_training(campaign_id, recipient, event_timestamp)
+            follow_up("compromise", recipient, tracking_token, event_timestamp, "BROWSER_PAGE", "", context)
             return html_response(200, oops_page(campaign_id, recipient, read_campaign(campaign_id)))
 
         browser = wants_browser_page(event)
@@ -1032,11 +1103,8 @@ def lambda_handler(event, context):
             print(json.dumps({"message": "Scanner press not counted", "campaignId": campaign_id,
                               "requestId": context.aws_request_id}))
         else:
-            record_click(
-                campaign_id, recipient_id, tracking_token, event_timestamp,
-                "BROWSER_PAGE" if browser else "LANDING_PAGE", context, user_agent(event),
-            )
-            assign_training(campaign_id, recipient, event_timestamp)
+            follow_up("click", recipient, tracking_token, event_timestamp,
+                      "BROWSER_PAGE" if browser else "LANDING_PAGE", user_agent(event), context)
 
         # The click is recorded; now the browser page when the link asked for
         # it, else the page the campaign chose for people who click, or the

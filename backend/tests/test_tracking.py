@@ -37,7 +37,7 @@ class _Table:
     def query(self, **kw):
         return {"Items": list(self.rows.values())}
 
-    def put_item(self, Item):
+    def put_item(self, Item, **kw):
         self.puts.append(Item)
 
     def update_item(self, **kw):
