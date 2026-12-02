@@ -169,18 +169,20 @@ const TemplateTabs = ({ activeTab, onTabChange }) => {
       {ANNOUNCEMENT_STEPS.map((step) => {
         const isCurrent = activeTab === step.id;
         const isCompleted = activeTab > step.id;
+        // Only from Review & Publish can a step be clicked to go back to it;
+        // before that, BACK and NEXT move between steps (NEXT checks each).
+        const onReview = activeTab === ANNOUNCEMENT_STEPS.length - 1;
+        const canGoBack = onReview && isCompleted;
 
         return (
           <button
             key={step.id}
             type="button"
-            disabled={!isCurrent}
+            disabled={!isCurrent && !canGoBack}
+            aria-label={canGoBack ? `Go to step ${step.id + 1}: ${step.titleLine1} ${step.titleLine2}` : undefined}
+            title={canGoBack ? `Go back to ${step.titleLine2}` : undefined}
             onClick={() => {
-              // Prevent changing tabs by clicking
-              // Navigation is controlled only by BACK and NEXT
-              if (isCurrent) {
-                onTabChange(step.id);
-              }
+              if (canGoBack) onTabChange(step.id);
             }}
             className={`
               flex-1
@@ -203,7 +205,7 @@ const TemplateTabs = ({ activeTab, onTabChange }) => {
                     cursor-default
                   `
                   : `
-                    cursor-not-allowed
+                    ${canGoBack ? "cursor-pointer hover:opacity-90" : "cursor-not-allowed"}
                     ${
                       isCompleted
                         ? "bg-black dark:bg-white text-[#8ED973] dark:text-[#74D054]"

@@ -691,9 +691,10 @@ const AnnouncementsCampaignEmail = () => {
                       Email Subject{" "}
                       <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                     </label>
-                    {/* As Create Scenario's: 3 lines show, a longer subject scrolls. */}
+                    {/* As Create Scenario's: 3 lines show, a longer subject
+                        scrolls; no taller, so the canvas below keeps its room. */}
                     <div
-                      className={`w-full h-[92px] pl-2.5 pr-1 py-1.5 mt-1 rounded-xl flex items-start shadow-2xs relative ${
+                      className={`w-full h-[60px] flex-shrink-0 pl-2.5 pr-1 py-1.5 mt-1 rounded-xl flex items-start shadow-2xs relative ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"

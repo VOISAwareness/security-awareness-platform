@@ -299,6 +299,17 @@ swap in its own semantics layer, `services/announcementActions.js`:
   first one. The fx (subject and body) is `ANNOUNCEMENT_FX`: `@UserName` only,
   the one announcement-sender fills in. `announcementMaterials.test.mjs` keeps
   lures and preset On-Clicks out.
+- The On-Click window saves in two steps: the action (Save On Click Action),
+  then, for the two that carry points, the acknowledgement points (Save
+  Points), which start at +30 (`DEFAULT_ACK_POINTS`).
+- Collapsed, the announcement editor's ribbon shows only the tools that fit
+  its first row (the rest are hidden, not clipped, so menus still open);
+  expanded, every tool shows.
+- Ids: templates ANT-00001, roll-outs ANC-00001 (reference-api); both
+  wizards show the next one read-only (`GET /announcements` nextIds).
+  `seed-data/migrate_announcement_ids.py` renamed the old ANC-00N templates.
+- The wizards' step strips navigate only from Review: an earlier step opens
+  its page; elsewhere BACK and NEXT move between steps.
 - Dropdowns in the wizards (`GlobalComponents/DropdownSelect`, the roll-out's
   recipient pickers) open in `GlobalComponents/AnchoredPanel`: portalled to
   `<body>`, fixed under the field and zoom-matched, so no card clips or covers them.

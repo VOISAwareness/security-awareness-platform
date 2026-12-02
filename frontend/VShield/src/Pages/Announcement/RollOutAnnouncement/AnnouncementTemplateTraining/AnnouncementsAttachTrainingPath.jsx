@@ -273,7 +273,8 @@ const AnnouncementsAttachTrainingPath = () => {
                     (Announcement ends: {endLabel})
                   </span>
                 </span>
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-stretch gap-3">
+                <div className="flex items-center gap-2 flex-wrap min-w-0">
                   <label className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-900 dark:text-white cursor-pointer">
                     <input
                       type="radio"
@@ -325,15 +326,32 @@ const AnnouncementsAttachTrainingPath = () => {
                     </span>
                   )}
                 </div>
-                <span className="text-[10.5px] font-bold text-slate-900 dark:text-white" data-testid="expiry-preview">
-                  Training Expiration Date will be:{" "}
-                  <span className={choice.expireType ? "text-[#E60000] dark:text-[#FF8A8A]" : "text-slate-500"}>
-                    {preview.text}
+
+                {/* What it comes to, in a rounded panel beside the choices */}
+                <div
+                  className={`ml-auto w-[300px] flex-shrink-0 rounded-xl border px-3 py-1.5 flex flex-col justify-center gap-0.5 shadow-2xs ${
+                    preview.warning
+                      ? isDark
+                        ? "bg-amber-500/10 border-amber-400/30"
+                        : "bg-amber-50 border-amber-300"
+                      : isDark
+                        ? "bg-[#15161A] border-white/10"
+                        : "bg-white border-slate-200"
+                  }`}
+                >
+                  <span className="text-[10.5px] font-bold text-slate-900 dark:text-white leading-snug" data-testid="expiry-preview">
+                    <span className="block text-[8.5px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Training Expiration Date will be:{" "}
+                    </span>
+                    <span className={choice.expireType ? "text-[#E60000] dark:text-[#FF8A8A]" : "text-slate-500"}>
+                      {preview.text}
+                    </span>
                   </span>
-                </span>
-                {preview.warning && (
-                  <span className="text-[9.5px] font-semibold text-amber-600 dark:text-amber-300">{preview.warning}</span>
-                )}
+                  {preview.warning && (
+                    <span className="text-[9px] font-semibold leading-snug text-amber-700 dark:text-amber-300">{preview.warning}</span>
+                  )}
+                </div>
+                </div>
               </div>
             </div>
 

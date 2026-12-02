@@ -376,11 +376,31 @@ const AnnouncementsReviewPublish = () => {
               const isCompleted = step.step < CURRENT_STEP_NUMBER;
               const isCurrent = step.step === CURRENT_STEP_NUMBER;
               const isFilled = step.step <= CURRENT_STEP_NUMBER;
+              // From Review & Publish (only), a step before it opens that
+              // step's page; the draft keeps everything already filled in.
+              const goTo = isCompleted ? () => navigate(step.path) : undefined;
 
               return (
                 <div
                   key={step.id}
+                  role={goTo ? "button" : undefined}
+                  tabIndex={goTo ? 0 : undefined}
+                  aria-label={goTo ? `Go to step ${step.step}: ${step.titleLine1} ${step.titleLine2}` : undefined}
+                  title={goTo ? `Go back to ${step.titleLine1} ${step.titleLine2}` : undefined}
+                  onClick={goTo}
+                  onKeyDown={
+                    goTo
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            goTo();
+                          }
+                        }
+                      : undefined
+                  }
                   className={`flex-1 flex items-center justify-center gap-2.5 px-4 h-full transition-colors duration-200 select-none ${
+                    goTo ? "cursor-pointer hover:opacity-90" : ""
+                  } ${
                     isFilled
                       ? "bg-black dark:bg-white text-white dark:text-black"
                       : "bg-transparent"

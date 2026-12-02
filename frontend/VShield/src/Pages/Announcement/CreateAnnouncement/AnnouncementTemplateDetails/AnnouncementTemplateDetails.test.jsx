@@ -1087,4 +1087,16 @@ describe("AnnouncementTemplateDetails", () => {
 
     expect(getTemplateIdInput()).toBeInTheDocument();
   });
+
+  test("only from Review & Publish can an earlier step be clicked", async () => {
+    const { container } = renderPage();
+    await moveToEmailStep(container);
+    // on the email step the step strip doesn't navigate
+    expect(screen.queryByRole("button", { name: /^Go to step 1:/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /fill valid email details/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Go to step 2:/ }));
+    expect(screen.getByTestId("email-details-tab")).toBeInTheDocument();
+  });
 });

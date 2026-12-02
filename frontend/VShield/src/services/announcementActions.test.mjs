@@ -81,3 +81,9 @@ test("the preview's acknowledgement links go nowhere", () => {
     '<a href="#">Go</a><a href="https://x.example">x</a>',
   );
 });
+
+test("an acknowledgement is worth +30 until the author changes it", async () => {
+  const { DEFAULT_ACK_POINTS, cleanAckPoints } = await import("./announcementActions.js");
+  assert.equal(DEFAULT_ACK_POINTS, 30);
+  assert.equal(cleanAckPoints(DEFAULT_ACK_POINTS), 30);
+});

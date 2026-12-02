@@ -129,6 +129,8 @@ export function legacyPathIn(html) {
 }
 
 export const MAX_ACK_POINTS = 1000;
+/** What an acknowledgement is worth until the author changes it. */
+export const DEFAULT_ACK_POINTS = 30;
 
 /** Whole points between 0 and MAX_ACK_POINTS (anything else reads as 0). */
 export function cleanAckPoints(value) {

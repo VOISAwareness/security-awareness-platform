@@ -574,6 +574,18 @@ describe("AnnouncementsReviewPublish", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/announcements/email");
   });
 
+  test("from Review, a step before it opens that step's page", () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Go to step 1:/ }));
+    expect(mockNavigate).toHaveBeenCalledWith("/announcements/details");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Go to step 2:/ }));
+    expect(mockNavigate).toHaveBeenCalledWith("/announcements/email");
+    // Review itself is not a link
+    expect(screen.queryByRole("button", { name: /^Go to step 3:/ })).not.toBeInTheDocument();
+  });
+
   test("with a training path attached: step 4, Back to step 3, and the choice shown", () => {
     saveDraft({
       ...completeDraft,

@@ -131,13 +131,14 @@ import {
 } from "../../../../services/pictures";
 import scenariosJsonData from "../../ScenariosData.json";
 import {
-  ANNOUNCEMENT_ACTIONS,
-  MAX_ACK_POINTS,
   ackLink,
   ackPointsIn,
+  ANNOUNCEMENT_ACTIONS,
   announcementAction,
   cleanAckPoints,
+  DEFAULT_ACK_POINTS,
   isAnnouncementAction,
+  MAX_ACK_POINTS,
   parseAckLink,
 } from "../../../../services/announcementActions";
 import {
@@ -646,7 +647,9 @@ const linkAction = (href) => {
   return "landing";
 };
 
-const CLOSED_ACTION_MODAL = { open: false, element: null, actionType: "landing", points: 0 };
+// `stage` (announcements): "action" picks the On-Click; "points" then asks
+// what the acknowledgement is worth (a second Save), for the actions that carry points.
+const CLOSED_ACTION_MODAL = { open: false, element: null, actionType: "landing", points: 0, stage: "action" };
 
 // Marks canvas items copied to the clipboard, so a paste puts back the items.
 const ITEM_COPY_MARK = "data-vshield-copy";
@@ -848,6 +851,49 @@ const EmailBodyRichTextEditor = ({
   const [rawHtmlMode, setRawHtmlMode] = useState(false);
   const [rawHtmlCode, setRawHtmlCode] = useState(value || "");
   const [isExpanded, setIsExpanded] = useState(false);
+
+  // Collapsed, the announcement editor's ribbon keeps to its first row: the
+  // tools that wrap onto a second row are hidden (not clipped, which would
+  // cut off the first row's drop-down menus) until the editor is expanded,
+  // where every tool shows. Measured again when the ribbon's width changes.
+  const toolsRowRef = useRef(null);
+  const toolsWidthRef = useRef(0);
+  const fitCollapsedTools = useCallback(() => {
+    const box = toolsRowRef.current;
+    if (!box) return;
+    const kids = [...box.children];
+    kids.forEach((k) => {
+      if (k.dataset.collapsedHidden) {
+        k.style.display = k.dataset.collapsedHidden === "-" ? "" : k.dataset.collapsedHidden;
+        delete k.dataset.collapsedHidden;
+      }
+    });
+    if (isExpanded || mode !== "announcement" || !kids.length) return;
+    const firstTop = kids[0].offsetTop;
+    kids.forEach((k) => {
+      if (k.offsetTop > firstTop + 2) {
+        k.dataset.collapsedHidden = k.style.display || "-";
+        k.style.display = "none";
+      }
+    });
+  }, [isExpanded, mode]);
+  useLayoutEffect(() => {
+    fitCollapsedTools();
+  });
+  useEffect(() => {
+    const box = toolsRowRef.current;
+    if (!box || typeof ResizeObserver === "undefined") return undefined;
+    const watch = new ResizeObserver(() => {
+      // only a change of width moves tools between rows (hiding them
+      // changes the height, which must not set this off again)
+      const width = box.clientWidth;
+      if (width === toolsWidthRef.current) return;
+      toolsWidthRef.current = width;
+      fitCollapsedTools();
+    });
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [fitCollapsedTools]);
   const [toast, setToast] = useState(null);
   const [showFxMenu, setShowFxMenu] = useState(false);
   const [showShapeMenu, setShowShapeMenu] = useState(false);
@@ -2345,7 +2391,13 @@ const EmailBodyRichTextEditor = ({
       synchroniseEditorValue();
       if (ackAction.points && made) {
         // The acknowledgement's points are set in the On-Click window.
-        setActionConfigModal({ open: true, element: made, actionType: ackAction.id, points: currentAckPoints() });
+        setActionConfigModal({
+          open: true,
+          element: made,
+          actionType: ackAction.id,
+          points: currentAckPoints(),
+          stage: "points",
+        });
         showToast("Link made. Now set the points the acknowledgement is worth.", "info");
       } else {
         showToast(`Link made: ${ackAction.label}.`, "success");
@@ -3882,6 +3934,7 @@ const EmailBodyRichTextEditor = ({
         element: el,
         actionType: parsed?.action || (isAnnouncementAction(fromAttr) ? fromAttr : "ack"),
         points: own != null ? cleanAckPoints(own) : currentAckPoints(),
+        stage: "action",
       });
       return;
     }
@@ -3928,7 +3981,9 @@ const EmailBodyRichTextEditor = ({
 
   // The points the email's acknowledgement is worth so far (data-ack-points
   // on its On-Click elements), the starting value for a new one.
-  const currentAckPoints = () => ackPointsIn(pageEl()?.innerHTML || editorRef.current?.innerHTML || "") ?? 0;
+  // The announcement's points so far, or the default (+30) when none are set.
+  const currentAckPoints = () =>
+    ackPointsIn(pageEl()?.innerHTML || editorRef.current?.innerHTML || "") ?? DEFAULT_ACK_POINTS;
 
   // An announcement's On-Click: one of the three acknowledgement actions, as
   // the link the sender makes the person's own. "Attach Training Path" has
@@ -3983,6 +4038,13 @@ const EmailBodyRichTextEditor = ({
     const targetEl = actionConfigModal.element || activeElement?.element;
     if (!targetEl) return;
     if (isAnnouncement) {
+      // First Save: the action. One that carries points asks for them next
+      // (the second Save); the others are saved now.
+      const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+      if (chosen.points && actionConfigModal.stage !== "points") {
+        setActionConfigModal((prev) => ({ ...prev, actionType: chosen.id, stage: "points" }));
+        return;
+      }
       saveAnnouncementAction(targetEl);
       return;
     }
@@ -5131,7 +5193,7 @@ const EmailBodyRichTextEditor = ({
           the right sit on the first row, level with the tools beside them.
           In HTML view the formatting tools do nothing, so they are hidden
           and only a label is shown in their place. */}
-      <div className="flex min-w-0 flex-1 flex-wrap content-start items-center gap-[3px]">
+      <div ref={toolsRowRef} className="flex min-w-0 flex-1 flex-wrap content-start items-center gap-[3px]">
         {rawHtmlMode ? (
           <span className="flex h-6 items-center gap-1 px-1 text-[8.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <Code className="h-3 w-3" />
@@ -6270,8 +6332,8 @@ const EmailBodyRichTextEditor = ({
   };
 
   // The acknowledgement's points, in the Gamification Engine's card: the
-  // coloured pill, the current points and the [- | +] stepper. Saved with the
-  // On-Click (no separate Update), for this announcement only.
+  // coloured pill, the current points and the [- | +] stepper. Asked after the
+  // On-Click is saved (its second Save), for this announcement only.
   const renderAckPointsCard = () => {
     const points = cleanAckPoints(actionConfigModal.points);
     const setPoints = (value) => setActionConfigModal((prev) => ({ ...prev, points: value }));
@@ -6371,13 +6433,27 @@ const EmailBodyRichTextEditor = ({
             </div>
           </label>
         ))}
-        {chosen.points && renderAckPointsCard()}
         {chosen.training && (
           <p className="text-[10px] leading-snug text-amber-200/90 px-0.5">
             When you roll this out, step 3 &quot;Attach Training Path&quot; asks for the path, whether it is
             Mandatory, and when it expires.
           </p>
         )}
+      </div>
+    );
+  };
+
+  // The On-Click's second step (announcements): what the acknowledgement is
+  // worth, asked after the action is saved, for the actions that carry points.
+  const renderAckPointsStep = () => {
+    const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+    return (
+      <div className="flex flex-col gap-2 text-xs">
+        <p className="text-[10px] text-slate-400">
+          <span className="font-bold text-emerald-300">{chosen.label}</span>. Now set the points a person
+          earns when they acknowledge this announcement. One value for the whole announcement.
+        </p>
+        {renderAckPointsCard()}
       </div>
     );
   };
@@ -6410,7 +6486,7 @@ const EmailBodyRichTextEditor = ({
           </div>
 
           {isAnnouncement ? (
-            renderAnnouncementActionOptions()
+            actionConfigModal.stage === "points" ? renderAckPointsStep() : renderAnnouncementActionOptions()
           ) : currentPageId === BROWSER_PAGE_ID ? (
             <div className="flex flex-col gap-2 text-xs">
               <p className="text-[10px] text-slate-400">
@@ -6511,7 +6587,16 @@ const EmailBodyRichTextEditor = ({
           )}
 
           <div className="mt-2 flex justify-end gap-2 border-t border-white/10 pt-3">
-            {isAnnouncement && (
+            {isAnnouncement && actionConfigModal.stage === "points" && (
+              <button
+                type="button"
+                onClick={() => setActionConfigModal((prev) => ({ ...prev, stage: "action" }))}
+                className="mr-auto rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/5 cursor-pointer"
+              >
+                Back
+              </button>
+            )}
+            {isAnnouncement && actionConfigModal.stage !== "points" && (
               <button
                 type="button"
                 onClick={clearAnnouncementAction}
@@ -6532,7 +6617,7 @@ const EmailBodyRichTextEditor = ({
               onClick={saveActionConfig}
               className="rounded-lg bg-[#E60000] px-4 py-1.5 text-xs font-bold text-white hover:bg-red-700 cursor-pointer"
             >
-              Save On Click Action
+              {isAnnouncement && actionConfigModal.stage === "points" ? "Save Points" : "Save On Click Action"}
             </button>
           </div>
         </div>

@@ -431,13 +431,14 @@ const AnnouncementEmailDetailsTab = ({
                 flex
                 flex-col
                 min-w-0
+                min-h-0
                 lg:border-l
                 lg:border-slate-200
                 dark:lg:border-white/10
                 lg:pl-6
               "
             >
-              <div className="flex flex-col gap-0.5">
+              <div className="flex flex-col gap-0.5 flex-1 min-h-0">
                 <label
                   className="
                     text-[12.5px]
@@ -454,16 +455,17 @@ const AnnouncementEmailDetailsTab = ({
                   </span>
                 </label>
 
-                {/* As Create Scenario's: as tall as Email ID + Sender Name
-                    beside it; 3+ lines show, a longer subject scrolls. */}
+                {/* As Create Scenario's: 3+ lines show, a longer subject
+                    scrolls. It fills what the band leaves (no fixed height),
+                    so it never spills over and pushes the canvas down. */}
                 <div
                   className="
                     w-full
-                    h-[92px]
+                    flex-1
+                    min-h-[57px]
                     pl-2.5
                     pr-1
                     py-1.5
-                    mb-2
                     rounded-xl
                     flex
                     items-start
