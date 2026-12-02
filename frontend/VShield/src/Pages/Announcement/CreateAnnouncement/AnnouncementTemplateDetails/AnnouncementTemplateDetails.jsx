@@ -1,16 +1,13 @@
 import { useState, useEffect } from "react";
 import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
+import { ANNOUNCEMENT_TEMPLATES } from "../../announcementMaterials";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import AnnouncementReviewPublishDashboard from "../AnnouncementReviewPublishDashboard/AnnouncementReviewPublishDashboard";
 import {
-  announcementTemplatesLive,
   publishTemplate,
   updateTemplate,
   useAnnouncementData,
 } from "../../../../services/announcements";
-// Templates and user lists from the backend (services/announcements.js),
-// kept in objects shaped like the sample files they replace.
-const announcamentScenariosJsonData = announcementTemplatesLive;
 import AnnouncementEmailDetailsTab from "../AnnouncementEmailDetailsTab/AnnouncementEmailDetailsTab";
 import { createPortal } from "react-dom";
 import {
@@ -672,10 +669,9 @@ const AnnouncementTemplateDetails = () => {
     announcementSenderEmailId: "",
     announcementSenderName: "",
     announcementEmailSubject: "",
-    announcementEmailBody:
-      announcamentScenariosJsonData?.announcement?.find(
-        (scenario) => scenario.announcementScenarioId === "ANC-001",
-      )?.announcementEmailBody || "",
+    // A new template starts from the first comms template (its button has no
+    // On-Click yet: the author sets one before going on).
+    announcementEmailBody: ANNOUNCEMENT_TEMPLATES[0].html,
 
     // --------------------------------------------------------
     // Outcome Details

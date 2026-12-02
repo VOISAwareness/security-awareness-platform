@@ -18,6 +18,7 @@ import PeopleSearchFooter from "../../../../GlobalComponents/PeopleSearchFooter"
 import Toast from "../../../../GlobalComponents/Toast";
 import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
 import AnchoredPanel from "../../../../GlobalComponents/AnchoredPanel";
+import { ANNOUNCEMENT_FX } from "../../announcementMaterials";
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
 import { announcementProblem, rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
 import { NO_TRAINING, rolloutSteps } from "../../../../services/announcementTraining";
@@ -80,44 +81,8 @@ const VODAFONE_FONT_STYLE = `
 const CURRENT_STEP_NUMBER = 2; // Step 2: Campaign Email
 
 // Essential Dynamic Email Variables
-const FX_PARAMETERS = [
-  { label: "@UserName", code: "{{userName}}", desc: "Target user full name" },
-  {
-    label: "@UserEmailID",
-    code: "{{email}}",
-    desc: "Target user email address",
-  },
-  {
-    label: "@UserDepartment",
-    code: "{{department}}",
-    desc: "Target user department",
-  },
-  {
-    label: "@UserCountry",
-    code: "{{country}}",
-    desc: "Target user work location",
-  },
-  {
-    label: "@PhishLink",
-    code: "{{phishLink}}",
-    desc: "Simulation trackable landing link",
-  },
-  {
-    label: "@ManagerName",
-    code: "{{managerName}}",
-    desc: "Target direct reporting manager",
-  },
-  {
-    label: "@EmployeeID",
-    code: "{{employeeId}}",
-    desc: "Corporate employee badge number",
-  },
-  {
-    label: "@CurrentDate",
-    code: "{{currentDate}}",
-    desc: "Simulation execution timestamp",
-  },
-];
+// The subject's fx: those announcement-sender fills in (see ANNOUNCEMENT_FX).
+const FX_PARAMETERS = ANNOUNCEMENT_FX;
 
 const AnnouncementsCampaignEmail = () => {
   // Templates and user lists from the backend (services/announcements.js).
@@ -653,6 +618,9 @@ const AnnouncementsCampaignEmail = () => {
                     <DropdownSelect
                       value={announcementSenderEmailId}
                       ariaLabel="Sender Email ID"
+                      searchable
+                      searchPlaceholder="Search Email IDs..."
+                      sortable
                       placeholder="Select from dropdown"
                       options={availableSenderEmails.map((email) => ({ value: email, label: email }))}
                       className="mb-2"
@@ -720,34 +688,39 @@ const AnnouncementsCampaignEmail = () => {
                   {/* Email Subject with right-aligned "fx" mini dropdown */}
                   <div className="flex flex-col gap-0.5">
                     <label className="text-[12.5px] -mt-1 font-bold text-slate-900 dark:text-white self-start text-left">
-                      Email Subject
+                      Email Subject{" "}
+                      <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                     </label>
+                    {/* As Create Scenario's: 3 lines show, a longer subject scrolls. */}
                     <div
-                      className={`w-full h-12 px-2.5 mt-1 rounded-xl flex items-center justify-between shadow-2xs relative ${
+                      className={`w-full h-[92px] pl-2.5 pr-1 py-1.5 mt-1 rounded-xl flex items-start shadow-2xs relative ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"
                       }`}
                     >
-                      <input
+                      <textarea
                         ref={subjectInputRef}
-                        type="text"
+                        rows={3}
                         value={announcementEmailSubject}
                         onChange={(e) => {
-                          setAnnouncementEmailSubject(e.target.value);
+                          // A subject is one line: Enter and pasted line breaks become spaces.
+                          const subject = e.target.value.replace(/[\r\n]+/g, " ");
+                          setAnnouncementEmailSubject(subject);
                           setErrorMsg("");
-                          persistChanges({
-                            announcementEmailSubject: e.target.value,
-                          });
+                          persistChanges({ announcementEmailSubject: subject });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.preventDefault();
                         }}
                         placeholder="Type Here"
-                        className="w-full bg-transparent text-[10.5px] font-medium outline-none placeholder-slate-400 pr-2 justify-self-start text-left"
+                        className="vshield-canvas-scroll w-full h-full min-h-[3lh] resize-none overflow-y-auto bg-transparent text-[10.5px] leading-[15px] font-medium text-left align-top outline-none placeholder-slate-400 pr-14"
                       />
 
                       {/* Mini Dropdown for Email Subject "fx" */}
                       <div
                         ref={subjectFxRef}
-                        className="relative flex-shrink-0 z-50"
+                        className="absolute right-3 top-1.5 z-50"
                       >
                         <button
                           type="button"

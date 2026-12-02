@@ -178,7 +178,8 @@ const getSenderNameInput = (container) => {
 };
 
 const getSubjectInput = (container) => {
-  return container.querySelectorAll('input[type="text"]')[1];
+  // The subject is a 3-row textarea, as Create Scenario's is.
+  return container.querySelector("textarea");
 };
 
 const waitForSenderLoading = async () => {
@@ -453,7 +454,16 @@ describe("AnnouncementEmailDetailsTab", () => {
 
     expect(screen.getByText("@UserName")).toBeInTheDocument();
 
-    expect(screen.getByText("@PhishLink")).toBeInTheDocument();
+    // only what announcement-sender fills in: no phish link, no department
+    expect(screen.queryByText("@PhishLink")).not.toBeInTheDocument();
+    expect(screen.queryByText("@UserDepartment")).not.toBeInTheDocument();
+  });
+
+  test("the subject stays one line: Enter and pasted line breaks become spaces", () => {
+    const { container } = renderComponent();
+    const subjectInput = getSubjectInput(container);
+    fireEvent.change(subjectInput, { target: { value: "Policy\nupdate" } });
+    expect(subjectInput).toHaveValue("Policy update");
   });
 
   test("inserts an FX parameter at the subject cursor position", async () => {

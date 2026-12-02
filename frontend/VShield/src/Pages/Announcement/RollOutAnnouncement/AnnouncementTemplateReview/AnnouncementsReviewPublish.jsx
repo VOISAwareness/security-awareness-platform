@@ -162,7 +162,7 @@ const AnnouncementsReviewPublish = () => {
   const scenarioName =
     draft.announcementScenarioName ||
     matchedScenario?.announcementScenarioName ||
-    "Immediate Password Verification Required";
+    "";
   const campaignTitle =
     draft.announcementCampaignTitle ||
     scenarioName ||

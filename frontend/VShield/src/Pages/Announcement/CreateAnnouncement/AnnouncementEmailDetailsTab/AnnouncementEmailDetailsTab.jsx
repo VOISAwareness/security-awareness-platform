@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
 
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
+import { ANNOUNCEMENT_FX } from "../../announcementMaterials";
 import { announcementTemplatesLive, useAnnouncementData } from "../../../../services/announcements";
 import { api } from "../../../../services/api";
 import { noVerifiedSender, senderChoices } from "../../../../services/campaignSenders";
@@ -11,48 +12,8 @@ import { noVerifiedSender, senderChoices } from "../../../../services/campaignSe
 // kept in objects shaped like the sample files they replace.
 const announcamentScenariosJsonData = announcementTemplatesLive;
 
-const FX_PARAMETERS = [
-  {
-    label: "@UserName",
-    code: "{{userName}}",
-    desc: "Target user full name",
-  },
-  {
-    label: "@UserEmailID",
-    code: "{{email}}",
-    desc: "Target user email address",
-  },
-  {
-    label: "@UserDepartment",
-    code: "{{department}}",
-    desc: "Target user department",
-  },
-  {
-    label: "@UserCountry",
-    code: "{{country}}",
-    desc: "Target user work location",
-  },
-  {
-    label: "@PhishLink",
-    code: "{{phishLink}}",
-    desc: "Simulation trackable landing link",
-  },
-  {
-    label: "@ManagerName",
-    code: "{{managerName}}",
-    desc: "Target direct reporting manager",
-  },
-  {
-    label: "@EmployeeID",
-    code: "{{employeeId}}",
-    desc: "Corporate employee badge number",
-  },
-  {
-    label: "@CurrentDate",
-    code: "{{currentDate}}",
-    desc: "Simulation execution timestamp",
-  },
-];
+// The subject's fx: those announcement-sender fills in (see ANNOUNCEMENT_FX).
+const FX_PARAMETERS = ANNOUNCEMENT_FX;
 
 const FormInput = ({ label, value, onChange, placeholder = "Type here" }) => {
   return (
@@ -420,6 +381,9 @@ const AnnouncementEmailDetailsTab = ({
                   value={formData?.announcementSenderEmailId || ""}
                   onChange={handleEmailIdChange}
                   ariaLabel="Email ID"
+                  searchable
+                  searchPlaceholder="Search Email IDs..."
+                  sortable
                   placeholder={senderRows === null ? "Loading Email IDs…" : "Select Email"}
                   emptyText={
                     senderRows === null
@@ -490,15 +454,19 @@ const AnnouncementEmailDetailsTab = ({
                   </span>
                 </label>
 
+                {/* As Create Scenario's: as tall as Email ID + Sender Name
+                    beside it; 3+ lines show, a longer subject scrolls. */}
                 <div
                   className="
                     w-full
-                    h-12
-                    px-2.5
+                    h-[92px]
+                    pl-2.5
+                    pr-1
+                    py-1.5
                     mb-2
                     rounded-xl
                     flex
-                    items-center
+                    items-start
                     shadow-2xs
                     relative
                     bg-white
@@ -506,25 +474,37 @@ const AnnouncementEmailDetailsTab = ({
                     dark:bg-[#15161A] dark:border-white/10 dark:text-white dark:focus:border-[#F8B2C0]
                   "
                 >
-                  <input
+                  <textarea
                     ref={subjectInputRef}
-                    type="text"
+                    rows={3}
                     value={announcementEmailSubject}
                     onChange={(event) =>
+                      // A subject is one line: Enter and pasted line breaks become spaces.
                       updateField(
                         "announcementEmailSubject",
-                        event.target.value,
+                        event.target.value.replace(/[\r\n]+/g, " "),
                       )
                     }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.preventDefault();
+                    }}
                     placeholder="Type here"
                     className="
+                      vshield-canvas-scroll
                       w-full
+                      h-full
+                      min-h-[3lh]
+                      resize-none
+                      overflow-y-auto
                       bg-transparent
                       text-[10.5px]
+                      leading-[15px]
                       font-medium
+                      text-left
+                      align-top
                       outline-none
                       placeholder-slate-400
-                      pr-12
+                      pr-14
                     "
                   />
 
@@ -534,9 +514,8 @@ const AnnouncementEmailDetailsTab = ({
                     ref={subjectFxRef}
                     className="
     absolute
-    right-2
-    top-1/2
-    -translate-y-1/2
+    right-3
+    top-1.5
     z-[99999]
   "
                     style={{

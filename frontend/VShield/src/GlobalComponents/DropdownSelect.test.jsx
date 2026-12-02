@@ -58,3 +58,46 @@ describe("DropdownSelect", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });
+
+describe("DropdownSelect, searchable and sortable (Email IDs)", () => {
+  const EMAILS = [
+    { value: "__none", label: "No verified Email IDs yet", disabled: true },
+    { value: "zed@corp.com", label: "zed@corp.com" },
+    { value: "amy@corp.com", label: "amy@corp.com" },
+    { value: "old@corp.com", label: "old@corp.com (not verified)", disabled: true },
+    { value: "mia@corp.com", label: "mia@corp.com" },
+  ];
+  const rows = () => screen.getAllByRole("option").map((o) => o.textContent);
+  const open = () => {
+    render(<DropdownSelect ariaLabel="Email ID" options={EMAILS} value="" onChange={() => {}} searchable sortable />);
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  };
+
+  test("A to Z by default, Z to A on a click; the notice stays first, unverified last", () => {
+    open();
+    expect(rows()).toEqual([
+      "No verified Email IDs yet",
+      "amy@corp.com",
+      "mia@corp.com",
+      "zed@corp.com",
+      "old@corp.com (not verified)",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Sort Z to A" }));
+    expect(rows()).toEqual([
+      "No verified Email IDs yet",
+      "zed@corp.com",
+      "mia@corp.com",
+      "amy@corp.com",
+      "old@corp.com (not verified)",
+    ]);
+  });
+
+  test("the search narrows the rows, and says when nothing matches", () => {
+    open();
+    const search = screen.getByRole("textbox", { name: "Search Email ID" });
+    fireEvent.change(search, { target: { value: "MI" } });
+    expect(rows()).toEqual(["No verified Email IDs yet", "mia@corp.com"]);
+    fireEvent.change(search, { target: { value: "nobody" } });
+    expect(rows()).toEqual(["No verified Email IDs yet"]);
+  });
+});

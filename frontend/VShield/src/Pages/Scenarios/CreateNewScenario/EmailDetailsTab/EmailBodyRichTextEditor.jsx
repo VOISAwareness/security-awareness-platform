@@ -142,6 +142,7 @@ import {
 } from "../../../../services/announcementActions";
 import {
   ANNOUNCEMENT_ELEMENTS,
+  ANNOUNCEMENT_FX,
   ANNOUNCEMENT_TEMPLATES,
   announcementElementHtml,
 } from "../../../Announcement/announcementMaterials";
@@ -202,7 +203,7 @@ const FX_PARAMETERS = [
 
 // An announcement's fx: only the name (announcement-sender fills @UserName;
 // nothing else is known about the person when it is sent), and no phish link.
-const ANNOUNCEMENT_FX_PARAMETERS = PERSONAL_FX.filter((fx) => fx.label === "@UserName");
+const ANNOUNCEMENT_FX_PARAMETERS = ANNOUNCEMENT_FX;
 
 const PRESET_COLORS = [
   "#E60000",
@@ -2070,7 +2071,12 @@ const EmailBodyRichTextEditor = ({
     const page = pageOf(editorRef.current);
     if (!page || !layerItems(page).length) {
       replaceCurrentPage(laidOut);
-      showToast(`Applied "${option.name}". Double-click a panel to select its parts.`, "success");
+      showToast(
+        isAnnouncement
+          ? `Applied "${option.name}". Its button has no On Click yet: select the button and set one.`
+          : `Applied "${option.name}". Double-click a panel to select its parts.`,
+        "success",
+      );
       return;
     }
     // Something is on the page already: the template is added on top of it,
@@ -2102,7 +2108,9 @@ const EmailBodyRichTextEditor = ({
     synchroniseEditorValue();
     selectItems(added);
     showToast(
-      `Added "${option.name}" on top of the page. Drag it into place; Ctrl+G groups it, Ctrl+[ sends it back.`,
+      `Added "${option.name}" on top of the page. Drag it into place; Ctrl+G groups it, Ctrl+[ sends it back.${
+        isAnnouncement ? " Its button has no On Click yet." : ""
+      }`,
       "success",
     );
   };

@@ -3,228 +3,358 @@
 // place of the phishing lures and credential screens a scenario uses.
 //
 // The HTML is flowing markup with canvas-item markers, as the scenario's
-// templates are; the editor lays it out on the page (canvasLayout.js). Each
-// template's main button already carries the plain acknowledgement
-// On-Click ({{ackLink}}, services/announcementActions.js); the author can
-// change it to one of the other two. Elements arrive with no On-Click.
+// templates are; the editor lays it out on the page (canvasLayout.js).
+// Nothing here carries an On-Click: each template's button is a plain button
+// whose On-Click the author sets (the announcement can't go on without one,
+// announcementActions.announcementProblem). Elements arrive the same way.
 //
 // Templates are grouped by `section` (the Templates menu heads each group),
 // so they must stay in section order.
 
-import { ACK_LINK } from "../../services/announcementActions.js";
+// The fx an announcement can use, in its subject and its body: only the name,
+// because announcement-sender fills in @UserName and nothing else (it knows
+// nothing more about the person). Anything else would be sent as typed.
+export const ANNOUNCEMENT_FX = Object.freeze([
+  { label: "@UserName", code: "{{userName}}", desc: "Recipient's full name" },
+]);
 
-const ACK_BUTTON = (label, colour) => `
-        <div class="vshield-canvas-item vshield-custom-btn" data-type="button" data-action="ack" data-url="${ACK_LINK}" style="position:relative;display:block;text-align:center;margin:16px 0 20px 0;cursor:move;">
-          <a href="${ACK_LINK}" data-action="ack" onclick="return false;" style="background-color:${colour};color:#ffffff;text-decoration:none;padding:10px 26px;border-radius:6px;font-weight:700;display:inline-block;cursor:pointer;" contenteditable="true">${label}</a>
+// A button with no On-Click yet: select it and choose one in On Click.
+const BUTTON = (label, colour) => `
+        <div class="vshield-canvas-item vshield-custom-btn" data-type="button" style="position:relative;display:block;text-align:center;margin:16px 0 20px 0;cursor:move;">
+          <a href="#" onclick="return false;" style="background-color:${colour};color:#ffffff;text-decoration:none;padding:10px 26px;border-radius:6px;font-weight:700;display:inline-block;cursor:pointer;" contenteditable="true">${label}</a>
         </div>`;
 
-const card = (headerColour, heading, body, button, from = "Sent by Information Security. Questions? Reply to this email.") => `
-      <div class="vshield-canvas-item" data-type="card" style="position:relative;display:block;max-width:560px;margin:10px auto;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:none;">
-        <div class="vshield-canvas-item" data-type="element" style="position:relative;display:block;background-color:${headerColour};padding:16px 20px;cursor:move;">
-          <h2 contenteditable="true" style="color:#ffffff;margin:0;font-size:16px;font-weight:900;outline:none;">${heading}</h2>
-        </div>
-        <div class="vshield-canvas-item" data-type="text" style="position:relative;display:block;padding:20px;color:#1E293B;font-size:13px;line-height:1.5;cursor:move;">
-          ${body}
-        </div>${button}
-        <div class="vshield-canvas-item" data-type="text" style="position:relative;display:block;padding:0 20px 16px 20px;font-size:11px;color:#64748B;cursor:move;">
+// One block of text in the card's body.
+const text = (html) => `
+        <div class="vshield-canvas-item" data-type="text" style="position:relative;display:block;padding:0 20px;margin:0 0 12px 0;color:#1E293B;font-size:13px;line-height:1.55;cursor:move;">
+          ${html}
+        </div>`;
+
+const para = (html, style = "margin:0;") => `<p contenteditable="true" style="${style}">${html}</p>`;
+const greeting = (word = "Dear") => para(`${word} <strong>{{userName}}</strong>,`, "margin:16px 0 0 0;");
+const heading = (label, colour = "#0F172A") =>
+  `<h3 contenteditable="true" style="margin:0 0 6px 0;font-size:13px;font-weight:800;color:${colour};">${label}</h3>`;
+const list = (items, ordered = false) => {
+  const tag = ordered ? "ol" : "ul";
+  return `<${tag} contenteditable="true" style="margin:0;padding-left:20px;">${items.map((i) => `<li style="margin:0 0 4px 0;">${i}</li>`).join("")}</${tag}>`;
+};
+// A two- or three-column table; the first row is its header.
+const table = (rows, accent = "#F1F5F9") => {
+  const [head, ...body] = rows;
+  const cell = "padding:7px 10px;border:1px solid #E2E8F0;text-align:left;vertical-align:top;";
+  return `<table contenteditable="true" style="width:100%;border-collapse:collapse;font-size:12px;">
+            <tr>${head.map((h) => `<th style="${cell}background-color:${accent};font-weight:800;color:#0F172A;">${h}</th>`).join("")}</tr>
+            ${body.map((r) => `<tr>${r.map((c) => `<td style="${cell}color:#334155;">${c}</td>`).join("")}</tr>`).join("\n            ")}
+          </table>`;
+};
+// A tinted box inside the body (a warning, a tip, a key fact).
+const callout = (html, bg, border, colour) => `
+        <div class="vshield-canvas-item" data-type="card" style="position:relative;display:block;margin:0 20px 12px 20px;padding:10px 14px;background-color:${bg};border-left:4px solid ${border};border-radius:6px;color:${colour};font-size:12px;line-height:1.5;cursor:move;">
+          <p contenteditable="true" style="margin:0;">${html}</p>
+        </div>`;
+
+// The email: a header strip (optional eyebrow line), the blocks, the button
+// and the sender's sign-off.
+const email = ({ colour, eyebrow, title, blocks, button, from }) => `
+      <div class="vshield-canvas-item" data-type="card" style="position:relative;display:block;max-width:600px;margin:10px auto;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:none;font-family:Arial,Helvetica,sans-serif;">
+        <div class="vshield-canvas-item" data-type="element" style="position:relative;display:block;background-color:${colour};padding:18px 22px;cursor:move;">
+          ${eyebrow ? `<p contenteditable="true" style="margin:0 0 4px 0;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:rgba(255,255,255,0.8);outline:none;">${eyebrow}</p>` : ""}
+          <h2 contenteditable="true" style="color:#ffffff;margin:0;font-size:18px;font-weight:900;outline:none;">${title}</h2>
+        </div>${blocks.join("")}${BUTTON(button, colour)}
+        <div class="vshield-canvas-item" data-type="text" style="position:relative;display:block;padding:12px 20px 16px 20px;border-top:1px solid #E2E8F0;font-size:11px;color:#64748B;line-height:1.5;cursor:move;">
           <p contenteditable="true" style="margin:0;">${from}</p>
         </div>
       </div>
     `;
 
+const AMBER = ["#FEF3C7", "#F59E0B", "#78350F"];
+const BLUE = ["#EFF6FF", "#2563EB", "#1E3A8A"];
+const GREEN = ["#F0FDF4", "#16A34A", "#14532D"];
+const RED = ["#FEF2F2", "#DC2626", "#7F1D1D"];
+
 export const ANNOUNCEMENT_TEMPLATES = [
+  // ---------------------------------------------------------------- Security & Compliance
   {
     id: "ann-policy-update",
     section: "Security & Compliance",
-    name: "Policy Update",
-    html: card(
-      "#E60000",
-      "Information Security Policy Update",
-      `<p contenteditable="true" style="margin-top:0;">Dear <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">We have updated the Acceptable Use Policy. The main changes cover personal devices, file sharing and the use of AI tools with company data.</p>
-          <p contenteditable="true" style="margin-bottom:0;">Please read the summary and confirm you have understood it.</p>`,
-      ACK_BUTTON("I have read and understood", "#E60000"),
-    ),
+    name: "Policy Update (Acceptable Use)",
+    html: email({
+      colour: "#E60000",
+      eyebrow: "Policy update · Effective 1 March",
+      title: "Our Acceptable Use Policy Has Changed",
+      blocks: [
+        text(greeting()),
+        text(
+          para(
+            "We have updated the <strong>Acceptable Use Policy</strong>, which explains how company devices, accounts and data may be used. The update reflects new ways of working, including AI tools and personal devices. Please read the summary below and acknowledge that you have understood it.",
+          ),
+        ),
+        text(
+          heading("What's changing") +
+            list([
+              "<strong>AI tools:</strong> company, customer or colleague data must only be entered into approved AI tools listed on the intranet.",
+              "<strong>Personal devices:</strong> work email and chat may be used on a personal phone only through the managed apps.",
+              "<strong>File sharing:</strong> share files with people outside the company only from approved storage, never from personal accounts.",
+              "<strong>Reporting:</strong> a lost or stolen device must be reported to the Service Desk within 24 hours.",
+            ]),
+        ),
+        text(
+          heading("Key dates") +
+            table([
+              ["Date", "What happens"],
+              ["1 February", "The updated policy is published on the intranet"],
+              ["1 March", "The policy takes effect"],
+              ["15 March", "Last day to acknowledge this announcement"],
+            ]),
+        ),
+        callout("<strong>Why it matters:</strong> most data leaks start with a well-meant shortcut. These rules protect you, our customers and the company.", ...BLUE),
+      ],
+      button: "I have read and understood the policy",
+      from: "Information Security &amp; Compliance · Questions? Reply to this email or contact your Information Security Partner.",
+    }),
   },
   {
-    id: "ann-security-bulletin",
+    id: "ann-phishing-alert",
     section: "Security & Compliance",
-    name: "Security Bulletin",
-    html: card(
-      "#0F172A",
-      "Security Bulletin: Active Phishing Campaign",
-      `<p contenteditable="true" style="margin-top:0;">Hello <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">We are seeing emails that pretend to come from our payroll provider and ask you to "confirm your bank details". They are not genuine.</p>
-          <p contenteditable="true" style="margin-bottom:0;">Do not click their links. Report them with the Report Phishing button in Outlook.</p>`,
-      ACK_BUTTON("Got it", "#0F172A"),
-    ),
+    name: "Security Alert (Active Scam)",
+    html: email({
+      colour: "#0F172A",
+      eyebrow: "Security alert · Please read today",
+      title: "Fake Payroll Emails Are Targeting Staff",
+      blocks: [
+        text(greeting("Hello")),
+        text(
+          para(
+            "Since Monday, several colleagues have received emails that claim to come from our payroll provider. They say a payment has been held and ask you to \"confirm your bank details\" through a link. <strong>These emails are not genuine.</strong> Payroll will never ask for your bank details by email.",
+          ),
+        ),
+        text(
+          heading("How to spot them") +
+            list([
+              "The sender's address is close to, but not exactly, the provider's real one.",
+              "The message is urgent: \"within 24 hours\" or \"your salary will be delayed\".",
+              "The link goes to a page that asks you to sign in or enter bank details.",
+              "The greeting is generic, or your name is spelled oddly.",
+            ]),
+        ),
+        text(
+          heading("What to do") +
+            list(
+              [
+                "Don't click the link or open any attachment.",
+                "Report the email with the <strong>Report Phishing</strong> button in Outlook.",
+                "Delete it once it has been reported.",
+              ],
+              true,
+            ),
+        ),
+        callout("<strong>Already clicked or entered details?</strong> That's okay, tell us straight away. Call the Service Desk and say \"possible phishing\": the sooner we know, the easier it is to protect your account.", ...RED),
+      ],
+      button: "I know what to look for",
+      from: "Security Operations Centre · Never share your password with anyone, including IT.",
+    }),
   },
   {
     id: "ann-mandatory-training",
     section: "Security & Compliance",
-    name: "Mandatory Training",
-    html: card(
-      "#1D4ED8",
-      "Your Annual Security Awareness Training",
-      `<p contenteditable="true" style="margin-top:0;">Hi <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">This year's security awareness training is now open. It takes about 20 minutes and must be completed within 14 days.</p>
-          <p contenteditable="true" style="margin-bottom:0;">Select the button below to acknowledge and start.</p>`,
-      ACK_BUTTON("Acknowledge and start training", "#1D4ED8"),
-    ),
+    name: "Mandatory Training Assignment",
+    html: email({
+      colour: "#1D4ED8",
+      eyebrow: "Mandatory training · 30 minutes",
+      title: "Your Annual Security &amp; Privacy Training",
+      blocks: [
+        text(greeting("Hi")),
+        text(
+          para(
+            "This year's security and privacy training is now open. Everyone completes it once a year, as our regulators and customers expect. It is split into short modules, so you can take it in one go or a few minutes at a time.",
+          ),
+        ),
+        text(
+          heading("What it covers") +
+            table([
+              ["Module", "Time"],
+              ["Spotting phishing and scams", "8 min"],
+              ["Passwords and sign-in", "6 min"],
+              ["Handling personal data", "10 min"],
+              ["Working safely away from the office", "6 min"],
+            ]),
+        ),
+        callout("<strong>Complete it by 31 March.</strong> You'll earn points and a badge in My Space when you finish.", ...AMBER),
+      ],
+      button: "Acknowledge and start",
+      from: "Learning &amp; Development with Information Security · Need help? Contact the Learning team.",
+    }),
   },
-  {
-    id: "ann-data-protection",
-    section: "Security & Compliance",
-    name: "Data Protection Reminder",
-    html: card(
-      "#0E7490",
-      "Handling Personal Data: A Reminder",
-      `<p contenteditable="true" style="margin-top:0;">Hi <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">Customer and colleague data must only be stored in approved systems. A few reminders:</p>
-          <ul contenteditable="true" style="margin:8px 0;padding-left:18px;"><li>Don't email spreadsheets of personal data outside the company.</li><li>Lock your screen whenever you step away.</li><li>Report a suspected data breach to the Data Protection Office straight away.</li></ul>
-          <p contenteditable="true" style="margin-bottom:0;">Thank you for keeping our customers' trust.</p>`,
-      ACK_BUTTON("I understand", "#0E7490"),
-      "Sent by the Data Protection Office. Questions? Reply to this email.",
-    ),
-  },
+  // ---------------------------------------------------------------- IT & Operations
   {
     id: "ann-maintenance",
     section: "IT & Operations",
     name: "Planned Maintenance",
-    html: card(
-      "#475569",
-      "Planned Maintenance: Email and VPN",
-      `<p contenteditable="true" style="margin-top:0;">Hello <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">Email and VPN will be unavailable on <strong>Saturday from 22:00 to 02:00</strong> while we upgrade our servers.</p>
-          <p contenteditable="true" style="margin-bottom:0;">Save your work before it starts. Nothing else needs to be done.</p>`,
-      ACK_BUTTON("Noted", "#475569"),
-      "Sent by IT Operations. Questions? Contact the Service Desk.",
-    ),
+    html: email({
+      colour: "#475569",
+      eyebrow: "Service notice",
+      title: "Planned Maintenance This Weekend",
+      blocks: [
+        text(greeting("Hello")),
+        text(para("We are upgrading core systems this weekend to improve speed and security. Some services will be unavailable for a few hours. No action is needed from you beyond saving your work.")),
+        text(
+          table([
+            ["Service", "When", "Impact"],
+            ["Email and calendar", "Sat 22:00 to Sun 01:00", "Unavailable"],
+            ["VPN and remote access", "Sat 23:00 to Sun 02:00", "Unavailable"],
+            ["Intranet", "Sat 22:00 to Sat 23:00", "Read-only"],
+          ]),
+        ),
+        callout("<strong>Before you log off on Saturday:</strong> save and close open documents, and restart your laptop on Monday morning to pick up the update.", ...BLUE),
+      ],
+      button: "Noted",
+      from: "IT Operations · Live status: the Service Status page on the intranet.",
+    }),
   },
   {
     id: "ann-new-tool",
     section: "IT & Operations",
-    name: "New Tool Launch",
-    html: card(
-      "#2563EB",
-      "Introducing Our New Collaboration Tool",
-      `<p contenteditable="true" style="margin-top:0;">Hi <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">From next month we are moving team chat and file sharing to one place. Your existing files will be moved for you.</p>
-          <p contenteditable="true" style="margin-bottom:0;">A short guide and drop-in help sessions are available on the intranet.</p>`,
-      ACK_BUTTON("Thanks, I'm ready", "#2563EB"),
-      "Sent by Digital Workplace. Questions? Contact the Service Desk.",
-    ),
+    name: "New System Launch",
+    html: email({
+      colour: "#2563EB",
+      eyebrow: "Coming soon",
+      title: "One Place for Chat, Meetings and Files",
+      blocks: [
+        text(greeting("Hi")),
+        text(para("From next month, team chat, meetings and file sharing move into one collaboration tool. Your existing files and channels will be moved for you, so there is nothing to copy across.")),
+        text(
+          heading("Timeline") +
+            table([
+              ["When", "What happens"],
+              ["Week 1", "Pilot with the IT and Communications teams"],
+              ["Week 2", "Everyone gets access; drop-in help sessions start"],
+              ["Week 4", "The old chat tool becomes read-only"],
+            ]),
+        ),
+        text(heading("Getting ready") + list(["Watch the five-minute introduction on the intranet.", "Join a drop-in session if you'd like a guided tour.", "Keep using the old tool until your access arrives."])),
+      ],
+      button: "Thanks, I'm ready",
+      from: "Digital Workplace team · Questions? Ask in the Help channel or contact the Service Desk.",
+    }),
   },
-  {
-    id: "ann-outage-resolved",
-    section: "IT & Operations",
-    name: "Incident Resolved",
-    html: card(
-      "#16A34A",
-      "Service Restored",
-      `<p contenteditable="true" style="margin-top:0;">Hello <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">The issue affecting sign-in to internal applications this morning has been fixed. All services are working normally.</p>
-          <p contenteditable="true" style="margin-bottom:0;">If you still have trouble, restart your device, then contact the Service Desk.</p>`,
-      ACK_BUTTON("Thanks for the update", "#16A34A"),
-      "Sent by IT Operations. Questions? Contact the Service Desk.",
-    ),
-  },
-  {
-    id: "ann-welcome",
-    section: "People & Culture",
-    name: "Welcome New Joiners",
-    html: card(
-      "#9333EA",
-      "Please Welcome Our New Colleagues",
-      `<p contenteditable="true" style="margin-top:0;">Hi <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">This month we welcome twelve new colleagues across Sales, Engineering and Finance.</p>
-          <p contenteditable="true" style="margin-bottom:0;">Say hello when you see them, and help them find their way around.</p>`,
-      ACK_BUTTON("Welcome aboard!", "#9333EA"),
-      "Sent by People & Culture.",
-    ),
-  },
+  // ---------------------------------------------------------------- People & Culture
   {
     id: "ann-survey",
     section: "People & Culture",
-    name: "Employee Survey",
-    html: card(
-      "#DB2777",
-      "Our Annual Employee Survey Is Open",
-      `<p contenteditable="true" style="margin-top:0;">Hello <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">Tell us what is working and what we could do better. The survey takes about ten minutes and is anonymous.</p>
-          <p contenteditable="true" style="margin-bottom:0;">It closes at the end of the month.</p>`,
-      ACK_BUTTON("I'll take part", "#DB2777"),
-      "Sent by People & Culture.",
-    ),
+    name: "Employee Engagement Survey",
+    html: email({
+      colour: "#DB2777",
+      eyebrow: "Your voice matters",
+      title: "Our Employee Survey Is Open",
+      blocks: [
+        text(greeting("Hello")),
+        text(para("Tell us what is working and what we could do better. The survey takes about ten minutes and is <strong>completely anonymous</strong>: results are only shown for groups of ten people or more.")),
+        text(heading("Last year you told us, so we...") + list(["asked for clearer career paths, so we launched the new career framework;", "wanted more flexibility, so teams now agree their own office days;", "asked for better tools, so we're rolling out a new collaboration platform."])),
+        callout("The survey closes on <strong>30 April</strong>.", ...GREEN),
+      ],
+      button: "I'll take part",
+      from: "People &amp; Culture",
+    }),
   },
   {
-    id: "ann-hybrid-working",
+    id: "ann-benefits",
     section: "People & Culture",
-    name: "Workplace Update",
-    html: card(
-      "#0F766E",
-      "Update to Our Hybrid Working Guidelines",
-      `<p contenteditable="true" style="margin-top:0;">Dear <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">We have refreshed the hybrid working guidelines after your feedback. Teams now agree their own office days with their manager.</p>
-          <p contenteditable="true" style="margin-bottom:0;">The full guidelines are on the intranet.</p>`,
-      ACK_BUTTON("I have read the update", "#0F766E"),
-      "Sent by People & Culture.",
-    ),
+    name: "Benefits Enrolment",
+    html: email({
+      colour: "#0F766E",
+      eyebrow: "Benefits · Enrolment window",
+      title: "Choose Your Benefits for Next Year",
+      blocks: [
+        text(greeting()),
+        text(para("The annual benefits window is open. This is your chance to review your health cover, pension contribution and wellbeing allowance for the year ahead. If you change nothing, this year's choices carry over.")),
+        text(
+          heading("What's new this year") +
+            list(["A higher wellbeing allowance, usable for gym, classes or mental-health apps.", "Dental cover can now include your partner and children.", "A pension calculator shows the effect of each contribution level."]),
+        ),
+        callout("<strong>The window closes on 15 November.</strong> Changes take effect on 1 January.", ...AMBER),
+      ],
+      button: "I've noted the deadline",
+      from: "Reward &amp; Benefits team · Questions? Contact the HR Service Centre.",
+    }),
   },
+  // ---------------------------------------------------------------- Leadership
   {
     id: "ann-leadership-message",
     section: "Leadership",
-    name: "Message from Leadership",
-    html: card(
-      "#111827",
-      "A Message from Our Chief Executive",
-      `<p contenteditable="true" style="margin-top:0;">Dear <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">Thank you for everything you did this quarter. We met our goals because of the care you show our customers every day.</p>
-          <p contenteditable="true" style="margin-bottom:0;">Next quarter our focus is simple: keep customers' data safe and our service reliable.</p>`,
-      ACK_BUTTON("Thank you", "#111827"),
-      "On behalf of the Leadership Team.",
-    ),
+    name: "Message from the CEO",
+    html: email({
+      colour: "#111827",
+      eyebrow: "A message from our Chief Executive",
+      title: "Thank You, and What Comes Next",
+      blocks: [
+        text(greeting()),
+        text(para("As we close the quarter, I want to thank you. We met our customer-satisfaction goal for the first time in two years, and we did it while protecting the trust our customers place in us.")),
+        text(
+          heading("Highlights") +
+            list(["Customer satisfaction up 6 points.", "Our network reliability reached 99.95%.", "Over 4,000 of you completed security training early."]),
+        ),
+        text(
+          heading("Our focus next quarter") +
+            list(["Keeping customer data safe in everything we build.", "Making it simpler for customers to reach the right person first time.", "Investing in your skills, with new learning paths in My Space."], true),
+        ),
+        text(para("I'll talk about all of this at the town hall and answer your questions there.", "margin:0;font-style:italic;")),
+      ],
+      button: "Thank you",
+      from: "Chief Executive, on behalf of the Leadership Team",
+    }),
   },
+  // ---------------------------------------------------------------- Events
   {
     id: "ann-town-hall",
-    section: "Leadership",
+    section: "Events",
     name: "Town Hall Invitation",
-    html: card(
-      "#E60000",
-      "You're Invited: Quarterly Town Hall",
-      `<p contenteditable="true" style="margin-top:0;">Hi <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">Join the leadership team for results, plans and an open Q&amp;A.</p>
-          <p contenteditable="true" style="margin-bottom:0;"><strong>When:</strong> Thursday, 10:00 to 11:00<br><strong>Where:</strong> Main auditorium and online</p>`,
-      ACK_BUTTON("I'll attend", "#E60000"),
-      "Sent by Internal Communications.",
-    ),
+    html: email({
+      colour: "#E60000",
+      eyebrow: "You're invited",
+      title: "Quarterly Town Hall",
+      blocks: [
+        text(greeting("Hi")),
+        text(para("Join the leadership team for the quarter's results, our plans for the next one and an open Q&amp;A. Send your questions in advance, anonymously if you prefer.")),
+        text(
+          table([
+            ["Time", "Agenda"],
+            ["10:00", "Welcome and the quarter in numbers"],
+            ["10:15", "Customer and product update"],
+            ["10:35", "Security: what we learned this quarter"],
+            ["10:45", "Open Q&amp;A"],
+          ]),
+        ),
+        callout("<strong>Thursday 10:00 to 11:00</strong> · Main auditorium, or online through the link in your calendar invite.", ...BLUE),
+      ],
+      button: "I'll attend",
+      from: "Internal Communications",
+    }),
   },
   {
-    id: "ann-event",
+    id: "ann-awareness-week",
     section: "Events",
-    name: "Event / Awareness Week",
-    html: card(
-      "#7C3AED",
-      "Cyber Awareness Week",
-      `<p contenteditable="true" style="margin-top:0;">Hello <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">Join us next week for short sessions on passwords, phishing and staying safe while travelling. Earn points and badges in My Space for every session you attend.</p>`,
-      ACK_BUTTON("Count me in", "#7C3AED"),
-    ),
-  },
-  {
-    id: "ann-newsletter",
-    section: "Events",
-    name: "Monthly Newsletter",
-    html: card(
-      "#1D4ED8",
-      "This Month at a Glance",
-      `<p contenteditable="true" style="margin-top:0;">Hello <strong>{{userName}}</strong>,</p>
-          <p contenteditable="true">Here is what happened this month and what's coming up:</p>
-          <ul contenteditable="true" style="margin:8px 0;padding-left:18px;"><li>Our new office opened in the city centre.</li><li>Cyber Awareness Week starts on the 14th.</li><li>Volunteering days are now open for booking.</li></ul>
-          <p contenteditable="true" style="margin-bottom:0;">Have a story to share? Reply to this email.</p>`,
-      ACK_BUTTON("Read", "#1D4ED8"),
-      "Sent by Internal Communications.",
-    ),
+    name: "Cyber Awareness Week",
+    html: email({
+      colour: "#7C3AED",
+      eyebrow: "Cyber Awareness Week · 14 to 18 October",
+      title: "Five Days, Five Habits That Keep Us Safe",
+      blocks: [
+        text(greeting("Hello")),
+        text(para("Every day next week there's a 20-minute live session, a quick quiz and a prize draw. Every session you attend earns points and badges in My Space.")),
+        text(
+          table([
+            ["Day", "Topic"],
+            ["Monday", "Spotting phishing in email and messages"],
+            ["Tuesday", "Passphrases and password managers"],
+            ["Wednesday", "Safe travel and public Wi-Fi"],
+            ["Thursday", "Protecting customer data"],
+            ["Friday", "Quiz final and prize draw"],
+          ]),
+        ),
+      ],
+      button: "Count me in",
+      from: "Information Security · Sessions are recorded for anyone who can't attend live.",
+    }),
   },
 ];
 
