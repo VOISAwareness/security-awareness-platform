@@ -2372,7 +2372,12 @@ def training_content(route, event, params, context):
 #   POST /my-training/package  {viewer, TrainingPathID, status, completed,
 #                               passed, score, location, suspendData,
 #                               sessionSeconds, finished}
-#   GET  /training/assignments?path=    -> everyone's (the Training report)
+#   GET  /training/assignments?path=    -> everyone's (one path's, with `path`)
+#   GET  /training/report?q=&dept=&status=&page=&size=
+#                              -> the Training report worked out here: its
+#                                 KPIs and departments over everyone, and one
+#                                 page of the records the filters leave
+#                                 (training_report)
 # The quiz's answers never reach a learner (GET /training/quizzes leaves them
 # out unless an editor role asks). Each answer is checked here, and the first
 # one given for a question in an attempt is kept (attemptAnswers), so trying
@@ -2389,6 +2394,7 @@ MY_TRAINING_ROUTES = frozenset({
     "POST /my-training/quiz",
     "POST /my-training/package",
     "GET /training/assignments",
+    "GET /training/report",
 })
 # A package path (isZipPath, attachedZipID: a SCORM / HTML5 package in place of
 # videos and a quiz) reports through the player's SCORM run-time
@@ -2586,8 +2592,119 @@ def record_training_event(row, event_type, at):
             raise
 
 
+# --- the Training report, worked out here ----------------------------------------
+# The same rules as Pages/Training/TrainingReport (its stats, rawRecords,
+# departmentStats, departments and filters), so the page reads a page of
+# records, never everyone's assignments.
+
+REPORT_TTL_SECONDS = 60
+REPORT_PAGE_MAX = 2000
+REPORT_STATUSES = ("Completed", "In Progress", "Not Started", "Overdue")
+_report_cache = {"at": 0.0, "records": None}
+_REPORT_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def day_text(iso):
+    """'02-Mar-2026' (myTraining.js dayText), or '' when there is none."""
+    try:
+        d = datetime.fromisoformat(str(iso or "").replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if d.tzinfo is not None:
+        d = d.astimezone(UTC)
+    return f"{d.day:02d}-{_REPORT_MONTHS[d.month - 1]}-{d.year}"
+
+
+def report_status(a):
+    """Completed (passed), In Progress (open), Overdue (finished, not passed)
+    or Not Started: myTraining.js legacyStatus read as the report reads it."""
+    status = a.get("status")
+    if status == "COMPLETED" and a.get("quizPassed"):
+        return "Completed"
+    if status == "IN_PROGRESS":
+        return "In Progress"
+    if status == "COMPLETED":
+        return "Overdue"
+    return "Not Started"
+
+
+def report_record(a, people):
+    email = str(a.get("owner") or "")
+    name = (people.get(email) or ("", ""))[0] or " ".join(
+        w[:1].upper() + w[1:] for w in email.lower().strip().split("@")[0].split("."))
+    status = report_status(a)
+    try:
+        score = float(a.get("quizScore") or 0)
+        score = 0 if math.isnan(score) else math.trunc(score)
+    except (TypeError, ValueError):
+        score = 0
+    # progress: passed 100; a failed quiz (finished, or open again after it) its score; open 50; else 0
+    failed = status == "Overdue" or (a.get("status") == "IN_PROGRESS" and a.get("quizPassed") is False)
+    pct = 100 if status == "Completed" else min(99, score) if failed else 50 if status == "In Progress" else 0
+    try:
+        attempts = int(a.get("attemptCount") or 0)
+    except (TypeError, ValueError):
+        attempts = 0
+    return {
+        "fullName": name, "email": email, "department": a.get("department") or "—",
+        "startDate": day_text(a.get("assignedAt")) or "—",
+        "completionDate": (day_text(a.get("completedAt")) or "—") if status == "Completed" else "—",
+        "completionPercentage": pct, "status": status, "enrollments": attempts or 1,
+    }
+
+
+def report_records():
+    """Every assignment as a report record, newest first; cached briefly."""
+    now = time.monotonic()
+    if _report_cache["records"] is not None and now - _report_cache["at"] < REPORT_TTL_SECONDS:
+        return _report_cache["records"]
+    rows = scan_all("training-assignments")
+    rows.sort(key=lambda r: str(r.get("assignedAt", "")), reverse=True)
+    people = people_by_email()
+    records = [report_record(a, people) for a in rows]
+    _report_cache.update(at=now, records=records)
+    return records
+
+
+def training_report(records, q="", dept="All", status="All", page=0, size=10):
+    counts = dict.fromkeys(REPORT_STATUSES, 0)
+    by_dept = {}
+    for r in records:
+        counts[r["status"]] += 1
+        d = by_dept.setdefault(r["department"] or "Unassigned", {"name": r["department"] or "Unassigned", "total": 0,
+                                                                  "completed": 0, "ongoing": 0, "overdue": 0, "notStarted": 0})
+        d["total"] += 1
+        d[{"Completed": "completed", "In Progress": "ongoing", "Overdue": "overdue"}.get(r["status"], "notStarted")] += 1
+    departments = sorted(({**d, "completionRate": math.floor(d["completed"] / d["total"] * 100 + 0.5) if d["total"] else 0}
+                          for d in by_dept.values() if d["name"] != "—"), key=lambda d: -d["total"])
+    query, dept = str(q or "").strip().lower(), str(dept or "All")
+    found = [r for r in records
+             if (not query or query in r["fullName"].lower() or query in r["department"].lower() or query in r["email"].lower())
+             and (dept == "All" or r["department"].lower() == dept.lower())
+             and (status not in REPORT_STATUSES or r["status"] == status)]
+    size = max(1, min(int(size), REPORT_PAGE_MAX))
+    pages = max(1, -(-len(found) // size))
+    page = max(0, min(int(page), pages - 1))
+    return {
+        "stats": {"total": len(records), "completed": counts["Completed"], "ongoing": counts["In Progress"],
+                  "notStarted": counts["Not Started"], "overdue": counts["Overdue"]},
+        "departmentStats": departments,
+        "departments": sorted({r["department"] for r in records if r["department"] and r["department"] != "—"}),
+        "learners": len(records),
+        "total": len(found), "page": page, "pages": pages, "size": size,
+        "records": found[page * size:(page + 1) * size],
+    }
+
+
 def my_training(route, event, context):
     query = event.get("queryStringParameters") or {}
+    if route == "GET /training/report":
+        try:
+            page, size = int(query.get("page") or 0), int(query.get("size") or 10)
+        except ValueError:
+            return err(400, "page and size must be numbers")
+        return ok(training_report(report_records(), query.get("q") or "", query.get("dept") or "All",
+                                  query.get("status") or "All", page, size))
     if route == "GET /training/assignments":
         path_id = query.get("path")
         if path_id:

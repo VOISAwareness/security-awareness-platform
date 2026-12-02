@@ -390,6 +390,10 @@ export const api = {
     // Everyone's (the Training report); `path` narrows to one programme.
     assignments: (path) =>
       request(`/training/assignments${path ? `?path=${encodeURIComponent(path)}` : ''}`),
+    // The Training report, worked out on the server: KPIs and departments over
+    // everyone, and one page of the records the filters leave.
+    report: ({ q = '', dept = 'All', status = 'All', page = 0, size = 10 } = {}) =>
+      request(`/training/report?q=${encodeURIComponent(q)}&dept=${encodeURIComponent(dept)}&status=${encodeURIComponent(status)}&page=${page}&size=${size}`),
   },
   // Announcements: TEMPLATE rows (the gallery) and ROLLOUT rows (one sending
   // of a template). `actor` is client-asserted, as elsewhere.

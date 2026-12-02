@@ -293,3 +293,56 @@ def test_only_package_paths_take_package_reports(mod, zip_path):
     # a videos-and-quiz path's rows carry no package fields
     row = call(mod, "GET /my-training", query={"viewer": ANA})[1]["data"][0]
     assert "isZipPath" not in row and "package" not in row
+
+
+# --- GET /training/report: worked out here, a page at a time ---------------------
+
+def report_rows():
+    def a(owner, status, at, **kw):
+        return {"owner": owner, "assignmentId": f"A#{at}", "TrainingPathID": "TP-1", "status": status, "assignedAt": at, **kw}
+    return [
+        a("ana.lopez@x.example", "COMPLETED", "2026-11-03T09:00:00Z", quizPassed=True, completedAt="2026-11-05T10:00:00Z", department="Sales", attemptCount=2),
+        a("ben.kim@x.example", "COMPLETED", "2026-11-02T09:00:00Z", quizPassed=False, quizScore=62.7, department="Sales"),
+        a("cara.das@x.example", "IN_PROGRESS", "2026-11-04T09:00:00Z", department="Legal"),
+        a("dev.rao@x.example", "IN_PROGRESS", "2026-11-01T09:00:00Z", quizPassed=False, quizScore=40, department="Legal"),
+        a("eve.tan@x.example", "ASSIGNED", "2026-10-30T09:00:00Z"),
+    ]
+
+
+def test_report_records_read_as_the_report_reads_them(mod):
+    people = {"ana.lopez@x.example": ("Ana Lopez", "Sales")}
+    recs = {r["email"]: r for r in (mod.report_record(a, people) for a in report_rows())}
+    assert recs["ana.lopez@x.example"] == {"fullName": "Ana Lopez", "email": "ana.lopez@x.example", "department": "Sales",
+                                           "startDate": "03-Nov-2026", "completionDate": "05-Nov-2026",
+                                           "completionPercentage": 100, "status": "Completed", "enrollments": 2}
+    assert recs["ben.kim@x.example"]["status"] == "Overdue" and recs["ben.kim@x.example"]["completionPercentage"] == 62
+    assert recs["ben.kim@x.example"]["fullName"] == "Ben Kim"  # from the address when not in the users table
+    assert recs["cara.das@x.example"]["completionPercentage"] == 50
+    dev = recs["dev.rao@x.example"]  # open again after a failed quiz: in progress, its score as progress
+    assert dev["status"] == "In Progress" and dev["completionPercentage"] == 40
+    eve = recs["eve.tan@x.example"]
+    assert eve["status"] == "Not Started" and eve["department"] == "—" and eve["enrollments"] == 1
+
+
+def test_the_report_counts_everyone_and_pages_what_the_filters_leave(mod):
+    rows = sorted(report_rows(), key=lambda r: r["assignedAt"], reverse=True)
+    records = [mod.report_record(a, {}) for a in rows]
+    r = mod.training_report(records, page=0, size=2)
+    assert r["stats"] == {"total": 5, "completed": 1, "ongoing": 2, "notStarted": 1, "overdue": 1}
+    assert [d["name"] for d in r["departmentStats"]] == ["Legal", "Sales"]  # "—" left out
+    assert r["departmentStats"][1]["completionRate"] == 50 and r["departments"] == ["Legal", "Sales"]
+    assert r["total"] == 5 and r["pages"] == 3 and [x["email"] for x in r["records"]] == ["cara.das@x.example", "ana.lopez@x.example"]
+    assert mod.training_report(records, dept="sales", size=10)["total"] == 2  # department, ignoring case
+    assert mod.training_report(records, status="In Progress", size=10)["total"] == 2
+    assert mod.training_report(records, q="RAO", size=10)["records"][0]["email"] == "dev.rao@x.example"
+    assert mod.training_report(records, page=99, size=2)["page"] == 2
+    assert mod.training_report(records, size=99999)["size"] == mod.REPORT_PAGE_MAX
+
+
+def test_report_route(mod, monkeypatch):
+    monkeypatch.setattr(mod, "report_records", lambda: [mod.report_record(a, {}) for a in report_rows()])
+    call = lambda **qs: mod.lambda_handler({"routeKey": "GET /training/report", "queryStringParameters": qs}, SimpleNamespace(aws_request_id="t"))  # noqa: E731
+    res = call(size="2", status="Completed")
+    body = json.loads(res["body"])["data"]
+    assert res["statusCode"] == 200 and body["total"] == 1 and body["stats"]["total"] == 5
+    assert call(page="x")["statusCode"] == 400
