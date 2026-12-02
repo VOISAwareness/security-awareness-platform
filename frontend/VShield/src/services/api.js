@@ -417,9 +417,6 @@ export const api = {
     // summary); the answer carries `result` ({passed, score}).
     package: (viewer, TrainingPathID, report) =>
       fetchWithResult('/my-training/package', { viewer, TrainingPathID, ...report }),
-    // Everyone's (the Training report); `path` narrows to one programme.
-    assignments: (path) =>
-      request(`/training/assignments${path ? `?path=${encodeURIComponent(path)}` : ''}`),
     // The Training report, worked out on the server: KPIs and departments over
     // everyone, and one page of the records the filters leave.
     report: (query = {}) => request(trainingReportPath(query)),

@@ -186,13 +186,25 @@ def test_what_is_refused(mod, env):
     assert call(mod, "POST /my-training/quiz", {"viewer": ANA, "TrainingPathID": "TP-1"})[0] == 404  # not enrolled
 
 
-def test_the_report_lists_everyone_with_names(mod, env):
+def test_a_paths_assignments_list_its_learners_with_names(mod, env):
     call(mod, "POST /my-training/enrol", {"viewer": ANA, "TrainingPathID": "TP-1"})
     call(mod, "POST /my-training/enrol", {"viewer": "ben@x.example", "TrainingPathID": "TP-1"})
-    status, body = call(mod, "GET /training/assignments", query={"path": "TP-1"})
+    status, body = call(mod, "GET /training/assignments", query={"path": "TP-1", "role": "Campaign Manager"})
     assert status == 200 and {r["owner"] for r in body["data"]} == {ANA, "ben@x.example"}
     assert {r["UserName"] for r in body["data"]} == {"Ana Lopez", ""}
-    assert call(mod, "GET /training/assignments")[1]["count"] == 2
+
+
+def test_assignments_are_for_the_roles_that_manage_training_and_one_path_at_a_time(mod, env):
+    call(mod, "POST /my-training/enrol", {"viewer": ANA, "TrainingPathID": "TP-1"})
+    for role in ("Admin", "Campaign Creator", "Campaign Manager"):
+        assert call(mod, "GET /training/assignments", query={"path": "TP-1", "role": role})[0] == 200, role
+    for role in ("Regular User", "GMT", "Gamification Engine Manager", "admin", ""):
+        status, body = call(mod, "GET /training/assignments", query={"path": "TP-1", "role": role})
+        assert status == 403 and ANA not in json.dumps(body), role
+    assert call(mod, "GET /training/assignments", query={"path": "TP-1"})[0] == 403  # no role at all
+    # everyone's in one answer is gone, even for an allowed role: that is GET /training/report
+    status, body = call(mod, "GET /training/assignments", query={"role": "Admin"})
+    assert status == 400 and ANA not in json.dumps(body)
 
 
 def test_score_quiz(mod):
