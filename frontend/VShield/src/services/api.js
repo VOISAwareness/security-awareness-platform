@@ -1,4 +1,5 @@
 import { withScheduleInstants } from './calendarDates.js';
+import { currentRole } from './identity.js';
 import { afterWrite, cachedGet, readUrl } from './queryCache.js';
 
 // Central API client for the VShield backend (AWS HTTP API).
@@ -111,6 +112,11 @@ const withAppBase = (fields) => {
   const origin = appOrigin();
   return origin && fields && typeof fields === 'object' ? { ...fields, appBaseUrl: origin } : fields;
 };
+
+/** GET /training/report's path: the filters and page, and the signed-in role (the server checks it). */
+export function trainingReportPath({ q = '', dept = 'All', status = 'All', page = 0, size = 10, role = currentRole() } = {}) {
+  return `/training/report?q=${encodeURIComponent(q)}&dept=${encodeURIComponent(dept)}&status=${encodeURIComponent(status)}&page=${page}&size=${size}&role=${encodeURIComponent(role)}`;
+}
 
 export const api = {
   senderIdentities: {
@@ -392,8 +398,7 @@ export const api = {
       request(`/training/assignments${path ? `?path=${encodeURIComponent(path)}` : ''}`),
     // The Training report, worked out on the server: KPIs and departments over
     // everyone, and one page of the records the filters leave.
-    report: ({ q = '', dept = 'All', status = 'All', page = 0, size = 10 } = {}) =>
-      request(`/training/report?q=${encodeURIComponent(q)}&dept=${encodeURIComponent(dept)}&status=${encodeURIComponent(status)}&page=${page}&size=${size}`),
+    report: (query = {}) => request(trainingReportPath(query)),
   },
   // Announcements: TEMPLATE rows (the gallery) and ROLLOUT rows (one sending
   // of a template). `actor` is client-asserted, as elsewhere.
