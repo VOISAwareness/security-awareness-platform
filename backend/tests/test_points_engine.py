@@ -71,6 +71,15 @@ def engine(mod, monkeypatch):
             recipients.put_item(Item={"campaignId": cid, "recipientId": "R-ana", "recipientEmail": "Ana@Example.test"})
             recipients.put_item(Item={"campaignId": cid, "recipientId": "R-ben", "recipientEmail": BEN})
         recipients.put_item(Item={"campaignId": "CMP-1", "recipientId": "R-nobody"})
+        announcements = make_table(db, f"{p}-announcements", "announcementId")
+        announcements.put_item(Item={"announcementId": "ANR-1", "kind": "ROLLOUT", "announcementCampaignTitle": "VPN change",
+                                     "announcementAcknowledged": 25})
+        announcements.put_item(Item={"announcementId": "ANR-0", "kind": "ROLLOUT", "announcementCampaignTitle": "No points"})
+        announcements.put_item(Item={"announcementId": "ANR-T", "kind": "ROLLOUT", "announcementAcknowledged": 25,
+                                     "isAnnouncementTestCampaign": True})
+        for aid in ("ANR-1", "ANR-0", "ANR-T", "ANR-GONE"):
+            recipients.put_item(Item={"campaignId": aid, "recipientId": "R-ana", "kind": "ANNOUNCEMENT",
+                                      "recipientEmail": "Ana@Example.test"})
         # Built inside the mock, never against AWS; rules cache starts empty.
         monkeypatch.setattr(mod, "dynamodb", db)
         monkeypatch.setattr(mod, "client", db.meta.client)
@@ -237,3 +246,35 @@ def test_logs_carry_no_email(engine, capsys):
     out = capsys.readouterr().out
     assert "ana@" not in out.lower()
     assert '"person": "' in out
+
+
+def test_an_acknowledgement_is_worth_what_its_rollout_says_once(engine):
+    run(engine, record("ACKNOWLEDGED", campaign="ANR-1"), record("ACKNOWLEDGED", campaign="ANR-1"))
+    r = rows(engine)
+    entry = r["E#ANR-1#Acknowledged"]
+    assert (entry["delta"], entry["campaignName"]) == (25, "VPN change")
+    assert r["TOTAL"]["points"] == 25 and r["TOTAL"]["entries"] == 1
+
+
+def test_an_acknowledgement_without_points_a_test_or_no_rollout_scores_nothing(engine):
+    out = run(engine, *(record("ACKNOWLEDGED", campaign=c) for c in ("ANR-0", "ANR-T", "ANR-GONE")))
+    assert out == {"batchItemFailures": []}
+    assert rows(engine) == {}
+
+
+def test_an_acknowledgement_it_may_not_read_is_skipped_not_retried(engine, monkeypatch):
+    from botocore.exceptions import ClientError
+
+    real = engine.mod.dynamodb.Table
+
+    def table(name):
+        if name.endswith("-announcements"):
+            class Denied:
+                def get_item(self, **_):
+                    raise ClientError({"Error": {"Code": "AccessDeniedException"}}, "GetItem")
+            return Denied()
+        return real(name)
+
+    monkeypatch.setattr(engine.mod.dynamodb, "Table", table)
+    assert run(engine, record("ACKNOWLEDGED", campaign="ANR-1")) == {"batchItemFailures": []}
+    assert rows(engine) == {}

@@ -2,6 +2,7 @@
 email (moto's in-memory DynamoDB; nothing leaves the process)."""
 import importlib.util
 import os
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -172,6 +173,36 @@ def test_attach_training_path_assigns_it_and_opens_my_training(mod, db):
     # again: still one assignment, still taken to My Training
     assert hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "path", "path": "TP-7"})["statusCode"] == 302
     assert len(assignments(db, "cy@x.example")) == 1
+
+
+def _rollout_person(db, rid, **training):
+    db.rec.put_item(Item={"campaignId": "ANR-001", "recipientId": rid, "kind": "ANNOUNCEMENT", "trackingToken": f"{rid}-token",
+                          "recipientEmail": f"{rid.lower()}@x.example", "sendStatus": "SENT", "acknowledged": "Not Yet",
+                          "ackClosesAt": "2999-01-01T00:00:00Z", "ackPaths": ["TP-00001"], "ackTrainingPath": "TP-00001",
+                          **training})
+
+
+def test_the_rollouts_own_path_is_assigned_mandatory_until_its_date(mod, db):
+    _rollout_person(db, "R5", ackTrainingMandatory=True, ackTrainingExpiresAt="2026-12-31T23:59:59Z")
+    res = hit(mod, "POST /ack/{trackingToken}", "R5-token", {"then": "path"})  # no path on the link
+    assert res["statusCode"] == 302 and res["headers"]["Location"].endswith("/my-training")
+    [a] = assignments(db, "r5@x.example")
+    assert (a["TrainingPathID"], a["mandatory"], a["dueAt"]) == ("TP-00001", True, "2026-12-31T23:59:59Z")
+
+
+def test_the_rollouts_own_path_is_due_days_after_acknowledging(mod, db):
+    _rollout_person(db, "R6", ackTrainingMandatory=False, ackTrainingDays=3)
+    hit(mod, "POST /ack/{trackingToken}", "R6-token", {"then": "path"})
+    [a] = assignments(db, "r6@x.example")
+    acked = datetime.fromisoformat(a["assignedAt"].replace("Z", "+00:00"))
+    due = datetime.fromisoformat(a["dueAt"].replace("Z", "+00:00"))
+    assert a["mandatory"] is False and (due - acked).days == 3
+
+
+def test_without_a_path_on_the_link_or_the_row_nothing_is_assigned(mod, db):
+    res = hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "path"})
+    assert res["statusCode"] == 200 and "Thanks for reading" in res["body"]
+    assert assignments(db, "cy@x.example") == []
 
 
 def test_launch_training_package_opens_the_paths_player(mod, db):

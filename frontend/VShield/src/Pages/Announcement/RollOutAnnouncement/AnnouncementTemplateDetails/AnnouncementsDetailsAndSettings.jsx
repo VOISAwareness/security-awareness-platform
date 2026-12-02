@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
-import { Check, Edit2 } from "lucide-react";
+import { Check } from "lucide-react";
 import Toast from "../../../../GlobalComponents/Toast";
 import {
   announcementTemplatesLive,
@@ -12,6 +12,8 @@ import {
 const AnnouncamentScenariosJsonData = announcementTemplatesLive;
 import gamificationCardLogo from "../../../../assets/GamificationCardLogoStartNewCamapignScreen.png";
 import { PAGE_SCALE } from "../../../../shared/SharedStyles";
+import { rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
+import { rolloutSteps } from "../../../../services/announcementTraining";
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
@@ -53,30 +55,6 @@ const VODAFONE_FONT_STYLE = `
   }
 `;
 
-const CAMPAIGN_STEPS = [
-  {
-    id: "details",
-    step: 1,
-    titleLine1: "Details &",
-    titleLine2: "Settings",
-    path: "/announcements/details",
-  },
-  {
-    id: "email",
-    step: 2,
-    titleLine1: "Announcement",
-    titleLine2: "Email Template",
-    path: "/announcements/email",
-  },
-  {
-    id: "review",
-    step: 3,
-    titleLine1: "Review &",
-    titleLine2: "Publish",
-    path: "/announcements/review",
-  },
-];
-
 const CURRENT_STEP_NUMBER = 1; // Step 1: Details & Settings
 
 const AnnouncementsDetailsAndSettings = () => {
@@ -84,8 +62,6 @@ const AnnouncementsDetailsAndSettings = () => {
   useAnnouncementData();
   const navigate = useNavigate();
   const userContext = useUserType?.() || {};
-  const [acknowledgedPoints, setAcknowledgedPoints] = useState(50);
-  const [isEditingPoints, setIsEditingPoints] = useState(false);
 
   // Theme check
   const [isDark, setIsDark] = useState(() => {
@@ -132,6 +108,23 @@ const AnnouncementsDetailsAndSettings = () => {
 
   // Base L-shape container color
   const lCardBg = isDark ? "#1C1E24" : "#F1F5F7";
+
+  // The email as it stands (the draft's, else the chosen template's): its
+  // On-Click sets the acknowledgement's points and whether a training path
+  // is attached (step 3). The points are set in the On-Click, not here.
+  const isStartFresh =
+    draft.announcementScenarioId === "start-fresh" ||
+    draft.announcementScenarioName === "Start Fresh" ||
+    Boolean(draft.isStartFresh);
+  const chosenTemplate = (AnnouncamentScenariosJsonData?.announcement || []).find(
+    (s) => s.announcementScenarioId === draft.announcementScenarioId,
+  );
+  const emailBody =
+    draft.announcementEmailBody ?? (isStartFresh ? "" : chosenTemplate?.announcementEmailBody || "");
+  const acknowledgedPoints = rolloutAckPoints(
+    emailBody,
+    draft.announcementAcknowledged ?? chosenTemplate?.announcementAcknowledged,
+  );
 
   // Prevent scenario names and descriptions from populating here (Start Fresh or Scenario Chosen -> Always empty by default)
   const allScenarioTitles = new Set(
@@ -248,16 +241,7 @@ const AnnouncementsDetailsAndSettings = () => {
     navigate("/announcements");
   };
 
-  const stepsList = CAMPAIGN_STEPS || [
-    {
-      id: 1,
-      step: 1,
-      titleLine1: "Campaign Details",
-      titleLine2: "& Settings",
-    },
-    { id: 2, step: 2, titleLine1: "Select", titleLine2: "Email Template" },
-    { id: 3, step: 3, titleLine1: "Review &", titleLine2: "Launch" },
-  ];
+  const stepsList = rolloutSteps(wantsTrainingPath(emailBody));
 
   return (
     <>
@@ -568,45 +552,12 @@ const AnnouncementsDetailsAndSettings = () => {
                             Acknowledged:
                           </span>
 
-                          {isEditingPoints ? (
-                            <>
-                              <input
-                                type="number"
-                                value={acknowledgedPoints}
-                                onChange={(e) => {
-                                  setAcknowledgedPoints(e.target.value);
-
-                                  persistChanges({
-                                    announcementAcknowledged: e.target.value,
-                                  });
-                                }}
-                                className="w-[70px] px-2 py-1 rounded-full bg-white text-black text-[12px] font-bold text-center outline-none"
-                                autoFocus
-                              />
-
-                              <button
-                                type="button"
-                                onClick={() => setIsEditingPoints(false)}
-                                className="w-7 h-7 rounded-full bg-green-500 hover:bg-green-600 flex items-center justify-center cursor-pointer"
-                              >
-                                <Check className="w-3 h-3 text-white" />
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <span className="px-3 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-white text-[12px] font-bold">
-                                {acknowledgedPoints}
-                              </span>
-
-                              <button
-                                type="button"
-                                onClick={() => setIsEditingPoints(true)}
-                                className="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
-                              >
-                                <Edit2 className="w-3 h-3 text-white" />
-                              </button>
-                            </>
-                          )}
+                          <span
+                            className="px-3 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-white text-[12px] font-bold"
+                            title="Set in the email's On-Click (next step)"
+                          >
+                            {acknowledgedPoints}
+                          </span>
                         </div>
 
                         {/* Right: Controller Image */}

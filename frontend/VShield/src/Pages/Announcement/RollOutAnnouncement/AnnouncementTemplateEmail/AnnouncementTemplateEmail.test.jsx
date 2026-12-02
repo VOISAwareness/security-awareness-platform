@@ -315,8 +315,32 @@ describe("AnnouncementsCampaignEmail", () => {
         isListLoaded: true,
 
         announcementEmailBody: '<a href="{{ackLink}}?then=myspace">I acknowledge</a>',
+        // no path attached: the roll-out's training columns say so
+        training: "No",
+        mandatory: "NA",
+        trainingPathAttached: "",
+        announcementAcknowledged: 0,
       }),
     );
+  });
+
+  test("Attach Training Path goes to step 3 with the On-Click's points", async () => {
+    renderPage();
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "security@vodafone.com" } });
+    fireEvent.change(screen.getAllByPlaceholderText("Type Here")[1], { target: { value: "Policy update" } });
+    await selectAndLoadList();
+
+    // the step strip shows step 3 as soon as the On-Click asks for it
+    expect(screen.queryByText("Attach Training")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email Body Editor"), {
+      target: { value: '<div data-ack-points="20"><a href="{{ackLink}}?then=path">I acknowledge</a></div>' },
+    });
+    expect(screen.getByText("Attach Training")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    expect(mockNavigate).toHaveBeenCalledWith("/announcements/training");
+    const savedDraft = JSON.parse(storage.getItem("voisshield_active_announcement_draft"));
+    expect(savedDraft.announcementAcknowledged).toBe(20);
   });
 
   test("the chosen template's edited email is already on the canvas", () => {

@@ -17,7 +17,8 @@ import { usePeopleSearch } from "../../../../services/people";
 import PeopleSearchFooter from "../../../../GlobalComponents/PeopleSearchFooter";
 import Toast from "../../../../GlobalComponents/Toast";
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
-import { announcementProblem } from "../../../../services/announcementActions";
+import { announcementProblem, rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
+import { NO_TRAINING, rolloutSteps } from "../../../../services/announcementTraining";
 import { PAGE_SCALE } from '../../../../shared/SharedStyles';
 
 // =========================================================================
@@ -73,30 +74,6 @@ const VODAFONE_FONT_STYLE = `
   opacity: 0.65;
  }
 `;
-
-const CAMPAIGN_STEPS = [
-  {
-    id: "details",
-    step: 1,
-    titleLine1: "Details &",
-    titleLine2: "Settings",
-    path: "/announcements/details",
-  },
-  {
-    id: "email",
-    step: 2,
-    titleLine1: "Announcement Email",
-    titleLine2: "Campaign",
-    path: "/announcements/email",
-  },
-  {
-    id: "review",
-    step: 3,
-    titleLine1: "Review &",
-    titleLine2: "Publish",
-    path: "/announcements/review",
-  },
-];
 
 const CURRENT_STEP_NUMBER = 2; // Step 2: Campaign Email
 
@@ -444,6 +421,9 @@ const AnnouncementsCampaignEmail = () => {
     }
 
     const finalHtml = announcementEmailBody;
+    // The On-Click sets the acknowledgement's points, and whether step 3
+    // attaches a training path; without one the roll-out has no training.
+    const needsTraining = wantsTrainingPath(finalHtml);
     persistChanges({
       announcementSenderEmailId: announcementSenderEmailId.trim(),
       announcementSenderName: announcementSenderName.trim(),
@@ -454,9 +434,11 @@ const AnnouncementsCampaignEmail = () => {
       isListLoaded,
       loadedData,
       selectedSingleUserEmail: selectedSingleUser?.UserEMailID,
+      announcementAcknowledged: rolloutAckPoints(finalHtml, draft.announcementAcknowledged),
+      ...(needsTraining ? {} : NO_TRAINING),
     });
 
-    navigate("/announcements/review");
+    navigate(needsTraining ? "/announcements/training" : "/announcements/review");
   };
 
   const handleGoBack = () => {
@@ -475,11 +457,8 @@ const AnnouncementsCampaignEmail = () => {
     navigate("/announcements/details");
   };
 
-  const stepsList = CAMPAIGN_STEPS || [
-    { id: "details", step: 1, titleLine1: "Details &", titleLine2: "Settings" },
-    { id: "email", step: 2, titleLine1: "Campaign", titleLine2: "Email" },
-    { id: "review", step: 3, titleLine1: "Review &", titleLine2: "Publish" },
-  ];
+  // Step 3 (Attach Training Path) appears as soon as an On-Click asks for it.
+  const stepsList = rolloutSteps(wantsTrainingPath(announcementEmailBody));
 
   // 1. Department Breakdown (from the loaded list's members)
   const activeData = loadedData || currentSelectedList;

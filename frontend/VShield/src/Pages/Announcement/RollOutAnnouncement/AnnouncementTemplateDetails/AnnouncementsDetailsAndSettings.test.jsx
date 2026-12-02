@@ -207,12 +207,12 @@ describe("AnnouncementsDetailsAndSettings", () => {
     expect(getDescriptionField()).toHaveValue("");
   });
 
-  test("renders acknowledged points with default value 50", () => {
+  test("renders acknowledged points: 0 until an On-Click or the template sets them", () => {
     renderPage();
 
     expect(screen.getByText("Acknowledged:")).toBeInTheDocument();
 
-    expect(screen.getByText("50")).toBeInTheDocument();
+    expect(screen.getByText("0")).toBeInTheDocument();
   });
 
   test("renders the gamification image", () => {
@@ -409,7 +409,7 @@ describe("AnnouncementsDetailsAndSettings", () => {
 
       autoEndPostSending: true,
 
-      announcementAcknowledged: 50,
+      announcementAcknowledged: 0,
     });
 
     expect(mockNavigate).toHaveBeenCalledWith("/announcements/email");
@@ -657,53 +657,27 @@ describe("AnnouncementsDetailsAndSettings", () => {
   );
 });
 
-  test("allows acknowledged points to be edited", () => {
+  test("shows the points the email's On-Click sets, read-only", () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        announcementEmailBody: '<div data-ack-points="25"><a href="{{ackLink}}">I acknowledge</a></div>',
+      }),
+    );
     renderPage();
 
-    const acknowledgedLabel = screen.getByText("Acknowledged:");
-
-    const pointsSection = acknowledgedLabel.parentElement;
-
-    const editButton = pointsSection.querySelector("button");
-
-    fireEvent.click(editButton);
-
-    const pointsInput = screen.getByRole("spinbutton");
-
-    expect(pointsInput).toHaveValue(50);
-
-    fireEvent.change(pointsInput, {
-      target: {
-        value: "100",
-      },
-    });
-
-    expect(pointsInput).toHaveValue(100);
-
-    const storedDraft = JSON.parse(localStorage.getItem(STORAGE_KEY));
-
-    expect(storedDraft.announcementAcknowledged).toBe("100");
+    expect(screen.getByText("25")).toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
   });
 
-  test("closes acknowledged points editing mode", () => {
+  test("adds the Attach Training Path step when the On-Click attaches one", () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ announcementEmailBody: '<a href="{{ackLink}}?then=path">Acknowledge</a>' }),
+    );
     renderPage();
 
-    const acknowledgedLabel = screen.getByText("Acknowledged:");
-
-    const pointsSection = acknowledgedLabel.parentElement;
-
-    fireEvent.click(pointsSection.querySelector("button"));
-
-    expect(screen.getByRole("spinbutton")).toBeInTheDocument();
-
-    const updatedPointsSection =
-      screen.getByText("Acknowledged:").parentElement;
-
-    fireEvent.click(updatedPointsSection.querySelector("button"));
-
-    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
-
-    expect(screen.getByText("50")).toBeInTheDocument();
+    expect(screen.getByText("Attach Training")).toBeInTheDocument();
   });
 
   test("renders when dark theme is provided through user context", () => {

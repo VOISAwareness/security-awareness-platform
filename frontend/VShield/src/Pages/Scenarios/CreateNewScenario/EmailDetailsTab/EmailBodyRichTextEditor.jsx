@@ -28,6 +28,7 @@ import {
   Bold,
   BringToFront,
   Check,
+  BadgeCheck,
   ChevronDown,
   Code,
   Copy,
@@ -131,8 +132,11 @@ import {
 import scenariosJsonData from "../../ScenariosData.json";
 import {
   ANNOUNCEMENT_ACTIONS,
+  MAX_ACK_POINTS,
   ackLink,
+  ackPointsIn,
   announcementAction,
+  cleanAckPoints,
   isAnnouncementAction,
   parseAckLink,
 } from "../../../../services/announcementActions";
@@ -641,7 +645,7 @@ const linkAction = (href) => {
   return "landing";
 };
 
-const CLOSED_ACTION_MODAL = { open: false, element: null, actionType: "landing", pathId: "" };
+const CLOSED_ACTION_MODAL = { open: false, element: null, actionType: "landing", points: 0 };
 
 // Marks canvas items copied to the clipboard, so a paste puts back the items.
 const ITEM_COPY_MARK = "data-vshield-copy";
@@ -983,21 +987,6 @@ const EmailBodyRichTextEditor = ({
   });
 
   const [actionConfigModal, setActionConfigModal] = useState(CLOSED_ACTION_MODAL);
-  // Training paths for an announcement's On-Click (loaded when it first opens).
-  const [trainingPaths, setTrainingPaths] = useState({ loading: false, error: "", items: null });
-  const trainingPathsAskedRef = useRef(false);
-  const loadTrainingPaths = useCallback(() => {
-    if (trainingPathsAskedRef.current) return;
-    trainingPathsAskedRef.current = true;
-    setTrainingPaths({ loading: true, error: "", items: null });
-    api.training
-      .paths()
-      .then((rows) => setTrainingPaths({ loading: false, error: "", items: Array.isArray(rows) ? rows : [] }))
-      .catch(() => {
-        trainingPathsAskedRef.current = false; // try again next time it opens
-        setTrainingPaths({ loading: false, error: "Training paths could not be loaded.", items: [] });
-      });
-  }, []);
 
   const fxRef = useRef(null);
   const shapeMenuRef = useRef(null);
@@ -2346,11 +2335,10 @@ const EmailBodyRichTextEditor = ({
         made = made || a;
       });
       synchroniseEditorValue();
-      if (ackAction.needsPath && made) {
-        // The path is chosen in the On-Click window.
-        loadTrainingPaths();
-        setActionConfigModal({ open: true, element: made, actionType: ackAction.id, pathId: "" });
-        showToast("Link made. Now choose the training path it assigns.", "info");
+      if (ackAction.points && made) {
+        // The acknowledgement's points are set in the On-Click window.
+        setActionConfigModal({ open: true, element: made, actionType: ackAction.id, points: currentAckPoints() });
+        showToast("Link made. Now set the points the acknowledgement is worth.", "info");
       } else {
         showToast(`Link made: ${ackAction.label}.`, "success");
       }
@@ -3877,15 +3865,15 @@ const EmailBodyRichTextEditor = ({
     const onBrowser = currentPageIdRef.current === BROWSER_PAGE_ID;
     const el = activeElement.element;
     if (isAnnouncement) {
-      loadTrainingPaths();
       const href = (el.tagName === "A" ? el : el.querySelector("a"))?.getAttribute("href");
       const parsed = parseAckLink(href);
       const fromAttr = el.getAttribute("data-action");
+      const own = el.getAttribute("data-ack-points");
       setActionConfigModal({
         open: true,
         element: el,
         actionType: parsed?.action || (isAnnouncementAction(fromAttr) ? fromAttr : "ack"),
-        pathId: parsed?.pathId || el.getAttribute("data-path-id") || "",
+        points: own != null ? cleanAckPoints(own) : currentAckPoints(),
       });
       return;
     }
@@ -3919,6 +3907,7 @@ const EmailBodyRichTextEditor = ({
     targetEl.removeAttribute("data-url");
     targetEl.removeAttribute("data-target-page");
     targetEl.removeAttribute("data-path-id");
+    targetEl.removeAttribute("data-ack-points");
     targetEl.onclick = null;
     [targetEl, ...targetEl.querySelectorAll("a")].forEach((a) => {
       if (a.tagName === "A") {
@@ -3929,21 +3918,30 @@ const EmailBodyRichTextEditor = ({
     });
   };
 
-  // An announcement's On-Click: one of the four acknowledgement actions, as
-  // the link the sender makes the person's own. The two that assign training
-  // need a path: a package path for the package, any path otherwise.
+  // The points the email's acknowledgement is worth so far (data-ack-points
+  // on its On-Click elements), the starting value for a new one.
+  const currentAckPoints = () => ackPointsIn(pageEl()?.innerHTML || editorRef.current?.innerHTML || "") ?? 0;
+
+  // An announcement's On-Click: one of the three acknowledgement actions, as
+  // the link the sender makes the person's own. "Attach Training Path" has
+  // no path here: the roll-out's next step chooses it. The points are one
+  // value for the announcement (an acknowledgement scores once), so every
+  // On-Click that carries them is kept at the same number.
   const saveAnnouncementAction = (targetEl) => {
     const action = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
-    const pathId = action.needsPath ? String(actionConfigModal.pathId || "").trim() : "";
-    if (action.needsPath && !pathId) {
-      showToast("Choose the training path this On-Click assigns.", "warning", "Training Path Needed");
-      return;
-    }
-    const url = ackLink(action.id, pathId);
+    const url = ackLink(action.id);
+    const points = cleanAckPoints(actionConfigModal.points);
     targetEl.setAttribute("data-action", action.id);
     targetEl.setAttribute("data-url", url);
-    if (pathId) targetEl.setAttribute("data-path-id", pathId);
-    else targetEl.removeAttribute("data-path-id");
+    targetEl.removeAttribute("data-path-id");
+    if (action.points) {
+      targetEl.setAttribute("data-ack-points", String(points));
+      (pageEl() || editorRef.current)?.querySelectorAll("[data-ack-points]").forEach((other) => {
+        other.setAttribute("data-ack-points", String(points));
+      });
+    } else {
+      targetEl.removeAttribute("data-ack-points");
+    }
     targetEl.removeAttribute("data-target-page");
     targetEl.onclick = null;
     let anchors = targetEl.tagName === "A" ? [targetEl] : [...targetEl.querySelectorAll("a")];
@@ -6263,12 +6261,83 @@ const EmailBodyRichTextEditor = ({
     );
   };
 
-  // An announcement's four On-Click options, and the training path for the
-  // two that assign one (a package path for the package).
+  // The acknowledgement's points, in the Gamification Engine's card: the
+  // coloured pill, the current points and the [- | +] stepper. Saved with the
+  // On-Click (no separate Update), for this announcement only.
+  const renderAckPointsCard = () => {
+    const points = cleanAckPoints(actionConfigModal.points);
+    const setPoints = (value) => setActionConfigModal((prev) => ({ ...prev, points: value }));
+    const step = (delta) => setPoints(cleanAckPoints(cleanAckPoints(actionConfigModal.points) + delta));
+    return (
+      <div className="flex flex-col pt-1" data-testid="ack-points-card">
+        <div className="flex items-stretch w-full min-h-[86px]">
+          <div
+            className="w-[42%] rounded-lg p-2.5 mb-2 mr-2.5 flex flex-col justify-start flex-shrink-0 shadow-2xs"
+            style={{ backgroundColor: "#dbeafe" }}
+          >
+            <h5 className="text-[12px] font-bold uppercase tracking-tight text-black leading-tight">Acknowledged</h5>
+            <p className="text-[8.5px] text-black/85 leading-snug mt-1">
+              Given once, when a person registers their acknowledgement of this announcement
+            </p>
+          </div>
+          <div className="flex-1 rounded-t-lg p-2.5 flex flex-col justify-between bg-[#202127]">
+            <div className="flex items-start justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-tight leading-tight">
+                Current
+                <br />
+                Points
+              </span>
+              <span
+                className="w-7 h-7 rounded-full flex items-center justify-center text-black"
+                style={{ backgroundColor: "#dbeafe" }}
+              >
+                <BadgeCheck className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="text-[24px] font-bold leading-none">{points > 0 ? `+${points}` : points}</div>
+          </div>
+        </div>
+        <div className="w-full p-2.5 rounded-lg -mt-px flex items-center justify-center bg-[#202127]">
+          <div className="w-full max-w-[220px] px-2.5 py-1 rounded-lg border border-white/10 bg-[#292B35] flex items-center justify-between">
+            <input
+              type="number"
+              min={0}
+              max={MAX_ACK_POINTS}
+              aria-label="Acknowledgement points"
+              value={actionConfigModal.points ?? ""}
+              onChange={(e) => setPoints(e.target.value)}
+              onBlur={() => setPoints(cleanAckPoints(actionConfigModal.points))}
+              className="bg-transparent font-bold text-[13px] text-center w-20 outline-none"
+            />
+            <div className="px-2 py-0.5 rounded-md flex items-center gap-2 font-bold text-[11px] select-none bg-white/10 text-slate-200">
+              <button
+                type="button"
+                onClick={() => step(-5)}
+                className="hover:text-red-500 cursor-pointer px-0.5 leading-none"
+                title="Decrease 5 pts"
+              >
+                –
+              </button>
+              <span className="opacity-30">|</span>
+              <button
+                type="button"
+                onClick={() => step(5)}
+                className="hover:text-green-500 cursor-pointer px-0.5 leading-none"
+                title="Increase 5 pts"
+              >
+                +
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // An announcement's three On-Click options; the points for the two that
+  // carry them. The training path is chosen in the roll-out's next step.
   const renderAnnouncementActionOptions = () => {
     const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
-    const paths = (trainingPaths.items || []).filter((p) => chosen.needsPath !== "package" || p?.isZipPath);
-    const pathName = (p) => p?.TrainingPathName || p?.title || p?.TrainingPathTitle || p?.TrainingPathID;
     return (
       <div className="flex flex-col gap-2 text-xs">
         <p className="text-[10px] text-slate-400">
@@ -6294,37 +6363,12 @@ const EmailBodyRichTextEditor = ({
             </div>
           </label>
         ))}
-        {chosen.needsPath && (
-          <div className="flex flex-col gap-1 pt-1">
-            <label htmlFor="ann-onclick-path" className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-              {chosen.needsPath === "package" ? "Training package (a package path)" : "Training path"}
-            </label>
-            <select
-              id="ann-onclick-path"
-              value={actionConfigModal.pathId || ""}
-              onChange={(e) => setActionConfigModal((prev) => ({ ...prev, pathId: e.target.value }))}
-              disabled={trainingPaths.loading}
-              className="rounded-lg border border-white/15 bg-[#0F1115] px-2 py-1.5 text-xs text-white outline-none focus:border-white/40"
-            >
-              <option value="">{trainingPaths.loading ? "Loading..." : "Choose..."}</option>
-              {paths.map((p) => (
-                <option key={p.TrainingPathID} value={p.TrainingPathID}>
-                  {pathName(p)}
-                </option>
-              ))}
-              {actionConfigModal.pathId && !paths.some((p) => p.TrainingPathID === actionConfigModal.pathId) && (
-                <option value={actionConfigModal.pathId}>{actionConfigModal.pathId} (not found)</option>
-              )}
-            </select>
-            {trainingPaths.error && <span className="text-[10px] text-red-300">{trainingPaths.error}</span>}
-            {!trainingPaths.loading && !trainingPaths.error && trainingPaths.items && !paths.length && (
-              <span className="text-[10px] text-amber-300">
-                {chosen.needsPath === "package"
-                  ? "No training path is built on a package yet. Create one in Training first."
-                  : "No training paths yet. Create one in Training first."}
-              </span>
-            )}
-          </div>
+        {chosen.points && renderAckPointsCard()}
+        {chosen.training && (
+          <p className="text-[10px] leading-snug text-amber-200/90 px-0.5">
+            When you roll this out, step 3 &quot;Attach Training Path&quot; asks for the path, whether it is
+            Mandatory, and when it expires.
+          </p>
         )}
       </div>
     );

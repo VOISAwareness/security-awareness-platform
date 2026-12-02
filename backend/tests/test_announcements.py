@@ -314,3 +314,66 @@ def test_the_outcome_says_who_it_reached_read_it_and_finished_its_training(mod, 
     # a template has no outcome
     tid = call(mod, "POST /announcements", TEMPLATE)[1]["data"]["announcementId"]
     assert call(mod, "GET /announcements/{id}/outcome", query={"actor": ANA}, row_id=tid)[0] == 409
+
+
+def _paths_table(mod):
+    db = mod.dynamodb
+    tbl = db.create_table(
+        TableName=f"{mod.TABLE_PREFIX}-training-paths", BillingMode="PAY_PER_REQUEST",
+        KeySchema=[{"AttributeName": "TrainingPathID", "KeyType": "HASH"}],
+        AttributeDefinitions=[{"AttributeName": "TrainingPathID", "AttributeType": "S"}])
+    tbl.put_item(Item={"TrainingPathID": "TP-00001", "TrainingPathName": "Phishing 101"})
+    return tbl
+
+
+ROLLOUT = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Policy", "submit": "request"}
+
+
+def test_a_rollout_without_training_reads_no_and_na(mod, table):
+    status, body = call(mod, "POST /announcements", {**ROLLOUT, "trainingPathAttached": "TP-9", "announcementAcknowledged": "15"})
+    assert status == 201
+    row = body["data"]
+    assert (row["training"], row["mandatory"], row["trainingPathAttached"], row["trainingExpireDate"]) == ("No", "NA", "", "")
+    assert row["announcementAcknowledged"] == 15
+    assert call(mod, "POST /announcements", {**ROLLOUT, "announcementAcknowledged": -1})[0] == 400
+    assert call(mod, "POST /announcements", {**ROLLOUT, "announcementAcknowledged": "lots"})[0] == 400
+
+
+def test_a_rollout_attaches_a_path_mandatory_or_not_with_its_expiry(mod, table):
+    _paths_table(mod)
+    training = {**ROLLOUT, "training": "Yes", "mandatory": "Yes", "trainingPathAttached": "TP-00001",
+                "trainingExpireType": "DATE", "trainingExpireDate": "12/31/2026", "trainingExpiresAt": "1999-01-01T00:00:00Z"}
+    status, body = call(mod, "POST /announcements", training)
+    assert status == 201
+    row = body["data"]
+    assert (row["training"], row["mandatory"], row["trainingPathAttached"], row["trainingPathName"]) == (
+        "Yes", "Yes", "TP-00001", "Phishing 101")
+    # the end of that day, UK time (GMT in December), worked out by the server
+    assert (row["trainingExpireDate"], row["trainingExpiresAt"]) == ("12/31/2026", "2026-12-31T23:59:59Z")
+
+    status, body = call(mod, "POST /announcements", {**training, "mandatory": "No", "trainingExpireType": "DAYS", "trainingExpireDate": "4"})
+    assert status == 201
+    assert (body["data"]["mandatory"], body["data"]["trainingExpireDate"]) == ("No", 4)
+    assert "trainingExpiresAt" not in body["data"]
+
+    bad = [
+        {"trainingPathAttached": ""},
+        {"trainingPathAttached": "TP-404"},
+        {"mandatory": "NA"},
+        {"trainingExpireType": ""},
+        {"trainingExpireDate": "31/12/2026"},
+        {"trainingExpireType": "DAYS", "trainingExpireDate": 0},
+        {"trainingExpireType": "DAYS", "trainingExpireDate": 2.5},
+    ]
+    for change in bad:
+        assert call(mod, "POST /announcements", {**training, **change})[0] == 400, change
+
+
+def test_a_changed_rollout_is_checked_again(mod, table):
+    _paths_table(mod)
+    rid = call(mod, "POST /announcements", ROLLOUT)[1]["data"]["announcementId"]
+    change = {"actor": ANA, "training": "Yes", "mandatory": "No", "trainingPathAttached": "TP-00001",
+              "trainingExpireType": "DAYS", "trainingExpireDate": 3}
+    status, body = call(mod, "PUT /announcements/{id}", change, rid)
+    assert status == 200 and body["data"]["trainingPathAttached"] == "TP-00001"
+    assert call(mod, "PUT /announcements/{id}", {**change, "trainingExpireDate": 999}, rid)[0] == 400

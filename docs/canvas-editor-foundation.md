@@ -269,14 +269,27 @@ swap in its own semantics layer, `services/announcementActions.js`:
 
 - No browser page (no `onBrowserPageChange`), and every email element may
   carry an On-Click.
-- The On-Click has four options, each registering the acknowledgement first:
-  only that; launch a training package (a package path's player); attach a
-  training path (assigned, then My Training); redirect to My Space. Each is a
-  `{{ackLink}}` link: `{{ackLink}}`, `?then=package&path=<id>`,
-  `?then=path&path=<id>`, `?then=myspace`. announcement-sender makes it each
-  person's `GET /ack/{token}`; the tracking Lambda records it and redirects.
-- `announcementProblem(html)` blocks Next until there is at least one, with
-  its path chosen where it assigns one.
+- The On-Click has three options, each registering the acknowledgement first:
+  only that; attach a training path (assigned, then My Training); redirect to
+  My Space. Each is a `{{ackLink}}` link: `{{ackLink}}`, `?then=path`,
+  `?then=myspace`. announcement-sender makes it each person's
+  `GET /ack/{token}`; the tracking Lambda records it and redirects. (Links
+  saved earlier may read `?then=package&path=<id>` or `?then=path&path=<id>`;
+  both still work, and read as "attach a training path".)
+- "Only register" and "Attach training path" also set the acknowledgement's
+  points, in the Gamification Engine's card inside the On-Click window. They
+  are kept on the element as `data-ack-points`, one value per email; the
+  roll-out stores them as `announcementAcknowledged`, which the points engine
+  scores (once per person) when they acknowledge.
+- "Attach training path" adds step 3 to the Roll out wizard,
+  **Attach Training Path** (`AnnouncementsAttachTrainingPath`): the campaign
+  wizard's path gallery (`StartCampaign/TrainingPathGallery`), Mandatory or
+  Not Mandatory, and an expiry (a date, or a number of days after the person
+  acknowledges). The roll-out row keeps `training` (Yes/No), `mandatory`
+  (Yes/No/NA), `trainingPathAttached`, `trainingExpireType` and
+  `trainingExpireDate` (`services/announcementTraining.js`); reference-api
+  checks them. Mandatory training is labelled on My Training.
+- `announcementProblem(html)` blocks Next until there is at least one.
 - Templates, Elements and fx come from `Pages/Announcement/announcementMaterials.js`
   and `@UserName` only, in place of the phishing lures and credential screens.
 - Acknowledgement is stored per person on their recipients row

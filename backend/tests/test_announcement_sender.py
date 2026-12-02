@@ -263,6 +263,25 @@ def test_the_bodys_own_on_click_links_become_each_persons_address(mod, aws, monk
     assert len(sent) == 2
 
 
+def test_the_rollouts_attached_training_goes_on_each_row(mod, aws, monkeypatch):
+    monkeypatch.setattr(mod, "API_BASE_URL", "https://api.x.example")
+    body = '<a href="{{ackLink}}?then=path">I acknowledge</a>'
+    rollout(aws, announcementEmailBody=body, training="Yes", mandatory="Yes", trainingPathAttached="TP-00001",
+            trainingExpireType="DATE", trainingExpireDate="12/31/2026", trainingExpiresAt="2026-12-31T23:59:59Z")
+    mod.lambda_handler({"announcementId": "ANR-001"}, ctx())
+    for row in rows(aws):
+        assert row["ackPaths"] == ["TP-00001"] and row["ackTrainingPath"] == "TP-00001"
+        assert row["ackTrainingMandatory"] is True and row["ackTrainingExpiresAt"] == "2026-12-31T23:59:59Z"
+        assert "ackTrainingDays" not in row
+
+
+def test_training_fields_for_a_row(mod):
+    assert mod.training_of({"training": "No", "trainingPathAttached": "TP-1"}) == {}
+    assert mod.training_of({"training": "Yes", "trainingPathAttached": "TP-1", "mandatory": "No",
+                            "trainingExpireType": "DAYS", "trainingExpireDate": 3}) == {
+        "ackTrainingPath": "TP-1", "ackTrainingMandatory": False, "ackTrainingDays": 3}
+
+
 def test_the_paths_a_body_may_assign(mod):
     assert mod.ack_paths('<a href="{{ackLink}}?then=package&path=TP%2D1">a</a>'
                          '<a href="{{ackLink}}?then=path&amp;path=TP-2">b</a>'

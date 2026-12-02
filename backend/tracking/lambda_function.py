@@ -978,10 +978,12 @@ def is_announcement(recipient):
 
 
 # What an announcement's On-Click does after noting the acknowledgement. The
-# editor writes it on the link: {{ackLink}}?then=<action>[&path=<TrainingPathID>]
-# (frontend services/announcementActions.js). Anything else is a plain
-# acknowledgement.
-ACK_THEN_PACKAGE = "package"  # assign the path, open its player
+# editor writes it on the link: {{ackLink}}?then=<action> (frontend
+# services/announcementActions.js). Anything else is a plain acknowledgement.
+# "path" assigns the roll-out's own path (the row's ackTrainingPath, from the
+# wizard's Attach Training Path step); links saved before that step carry
+# their path (&path=<TrainingPathID>), and "package" is such an older link.
+ACK_THEN_PACKAGE = "package"  # assign the link's path, open its player (older links)
 ACK_THEN_PATH = "path"  # assign the path, open My Training
 ACK_THEN_MY_SPACE = "myspace"  # open My Space
 MY_SPACE_PATH = "/my-space"
@@ -1059,13 +1061,32 @@ def record_acknowledgement(recipient, event_timestamp, context):
     return True
 
 
+def training_due(recipient, path_id, acknowledged):
+    """When the assigned path is due: for the roll-out's own path its expiry
+    (a date, or days after acknowledging), else TRAINING_DUE_DAYS."""
+    own = path_id == recipient.get("ackTrainingPath")
+    if own and recipient.get("ackTrainingExpiresAt"):
+        try:
+            return datetime.fromisoformat(str(recipient["ackTrainingExpiresAt"]).replace("Z", "+00:00")).astimezone(UTC)
+        except ValueError:
+            pass
+    days = TRAINING_DUE_DAYS
+    if own and recipient.get("ackTrainingDays") is not None:
+        try:
+            days = max(1, int(recipient["ackTrainingDays"]))
+        except (TypeError, ValueError):
+            days = TRAINING_DUE_DAYS
+    return datetime.fromtimestamp(acknowledged.timestamp() + days * 86400, UTC)
+
+
 def assign_announcement_path(recipient, path_id, acknowledged_at):
     """
-    Give the person the training path the announcement's On-Click names
-    (source ASSIGNED, due in TRAINING_DUE_DAYS), unless they already have it
-    and haven't passed it. Only a path the sender found in the email
-    (ackPaths on the row) is ever assigned, so editing the link can't hand
-    out another. Best effort: True when they have it (new or already).
+    Give the person the training path the announcement's On-Click assigns
+    (source ASSIGNED, due when the roll-out says: training_due), unless they
+    already have it and haven't passed it. The roll-out's Mandatory goes on
+    the assignment (My Training labels it). Only a path the sender put on the
+    row (ackPaths) is ever assigned, so editing the link can't hand out
+    another. Best effort: True when they have it (new or already).
     """
     email = str(recipient.get("recipientEmail") or "").strip().lower()
     if not email or not path_id or path_id not in (recipient.get("ackPaths") or []):
@@ -1079,7 +1100,7 @@ def assign_announcement_path(recipient, path_id, acknowledged_at):
         ).get("Items", [])
         person = people[0] if people else {}
         at = datetime.fromisoformat(acknowledged_at.replace("Z", "+00:00"))
-        due = datetime.fromtimestamp(at.timestamp() + TRAINING_DUE_DAYS * 86400, UTC)
+        due = training_due(recipient, path_id, at)
         stamp = at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         assignments_table.put_item(
             Item={
@@ -1096,6 +1117,7 @@ def assign_announcement_path(recipient, path_id, acknowledged_at):
                 "status": "ASSIGNED",
                 "videosWatched": [],
                 "attemptCount": 0,
+                "mandatory": path_id == recipient.get("ackTrainingPath") and recipient.get("ackTrainingMandatory") is True,
             },
             ConditionExpression="attribute_not_exists(assignmentId)",
         )
@@ -1144,6 +1166,8 @@ def acknowledge(event, recipient, context):
         return html_response(200, build_acknowledged_page("closed"))
     first = record_acknowledgement(recipient, now, context)
     then, path_id = ack_request(event)
+    if then == ACK_THEN_PATH and not path_id:
+        path_id = str(recipient.get("ackTrainingPath") or "")  # the roll-out's own path
     target = ""
     if then == ACK_THEN_MY_SPACE:
         target = app_url(MY_SPACE_PATH)

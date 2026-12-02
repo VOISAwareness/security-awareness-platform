@@ -58,6 +58,13 @@ resource "aws_iam_role_policy" "points_engine" {
         ]
       },
       {
+        # An announcement's acknowledgement: its roll-out says what it is
+        # worth (announcementAcknowledged) and whether it was a test.
+        Effect   = "Allow"
+        Action   = "dynamodb:GetItem"
+        Resource = aws_dynamodb_table.announcements.arn
+      },
+      {
         # The entry and the total, written together in one transaction.
         Effect   = "Allow"
         Action   = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"]

@@ -17,6 +17,8 @@ import { announcementTemplatesLive, saveRollout, updateRollout, useAnnouncementD
 // kept in objects shaped like the sample files they replace.
 const announcamentScenariosJsonData = announcementTemplatesLive;
 const userDLsJson = userListsLive;
+import { wantsTrainingPath } from "../../../../services/announcementActions";
+import { expiryText, rolloutSteps, stepNumber } from "../../../../services/announcementTraining";
 import initialLandingCatalogues from "../../../LandingPageCatalogue/LandingPageCatalogues.json";
 import gamificationCardLogo from "../../../../assets/GamificationCardLogoStartNewCamapignScreen.png";
 import { PAGE_SCALE } from '../../../../shared/SharedStyles';
@@ -70,31 +72,6 @@ const VODAFONE_FONT_STYLE = `
   }
 `;
 
-const CAMPAIGN_STEPS = [
-  {
-    id: "details",
-    step: 1,
-    titleLine1: "Details &",
-    titleLine2: "Settings",
-    path: "/announcements/details",
-  },
-  {
-    id: "email",
-    step: 2,
-    titleLine1: "Announcement Email",
-    titleLine2: "Campaign",
-    path: "/announcements/email",
-  },
-  {
-    id: "review",
-    step: 3,
-    titleLine1: "Review &",
-    titleLine2: "Publish",
-    path: "/announcements/review",
-  },
-];
-
-const CURRENT_STEP_NUMBER = 3; // Step 3: Review & Publish
 
 const AnnouncementsReviewPublish = () => {
   // Templates and user lists from the backend (services/announcements.js).
@@ -151,6 +128,19 @@ const AnnouncementsReviewPublish = () => {
 
   // Changing a rejected roll-out (from Requests & Approvals' Edit), not a new one
   const editingId = draft.editingRolloutId || "";
+
+  // Step 3 (Attach Training Path) is in the wizard when the email's On-Click
+  // attaches a path; this is then step 4.
+  const needsTraining = wantsTrainingPath(draft.announcementEmailBody);
+  const CURRENT_STEP_NUMBER = stepNumber("review", needsTraining);
+  const trainingSummary =
+    draft.training === "Yes"
+      ? [
+          `${draft.trainingPathAttached}${draft.trainingPathName ? ` · ${draft.trainingPathName}` : ""}`,
+          draft.mandatory === "Yes" ? "Mandatory" : "Not Mandatory",
+          `Expires: ${expiryText(draft)}`,
+        ]
+      : null;
 
   // Base background for L-shapes
   const lCardBg = isDark ? "#1C1E24" : "#F1F5F7";
@@ -295,17 +285,17 @@ const AnnouncementsReviewPublish = () => {
   const [isPublishing, setIsPublishing] = useState(false);
 
   // Stepper list
-  const stepsList = CAMPAIGN_STEPS || [
-    { id: "details", step: 1, titleLine1: "Details &", titleLine2: "Settings" },
-    { id: "email", step: 2, titleLine1: "Campaign", titleLine2: "Email" },
-    { id: "review", step: 3, titleLine1: "Review &", titleLine2: "Publish" },
-  ];
+  const stepsList = rolloutSteps(needsTraining);
 
   // Publish the roll-out, or send it for approval: saved to the backend.
   const [publishError, setPublishError] = useState("");
 
   const submitRollout = async (submit) => {
     if (isPublishing) return;
+    if (needsTraining && draft.training !== "Yes") {
+      setPublishError("Attach the training path first (step 3: Attach Training Path).");
+      return;
+    }
     setIsPublishing(true);
     setPublishError("");
     try {
@@ -669,10 +659,21 @@ const AnnouncementsReviewPublish = () => {
                     </div>
 
                     {/* Points Pills 2x3 Grid */}
-                    <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
                       <span className="px-4 py-1 rounded-full bg-white/20 backdrop-blur-xs text-white text-[12px] font-bold shadow-2xs">
                         Acknowledged: {acknowledgedPoints}
                       </span>
+                      {/* The training step's choice: the path, Mandatory or not, its expiry */}
+                      {trainingSummary &&
+                        trainingSummary.map((line) => (
+                          <span
+                            key={line}
+                            className="max-w-[80%] truncate px-3 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-white text-[10.5px] font-bold shadow-2xs"
+                            title={line}
+                          >
+                            {line}
+                          </span>
+                        ))}
                     </div>
 
                     {/* 3D Asset pinned in bottom right */}
@@ -864,7 +865,7 @@ const AnnouncementsReviewPublish = () => {
           >
             <button
               type="button"
-              onClick={() => navigate("/announcements/email")}
+              onClick={() => navigate(needsTraining ? "/announcements/training" : "/announcements/email")}
               className="w-[90px] h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase transition-all cursor-pointer shadow-xs flex items-center justify-center tracking-wider"
             >
               BACK

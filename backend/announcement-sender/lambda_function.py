@@ -17,7 +17,11 @@ an APPROVED roll-out's start has come. It:
    body's own On-Click links ({{ackLink}}, set in the editor), each made this
    person's address; a body saved before those existed gets a fixed one. The
    row starts acknowledged = "Not Yet", with the roll-out's end (ackClosesAt)
-   and the training paths its links may assign (ackPaths);
+   and the training paths its links may assign (ackPaths). When the roll-out
+   attaches a training path (training = "Yes"), the row also carries it
+   (ackTrainingPath), whether it is Mandatory (ackTrainingMandatory) and when
+   it expires: a date (ackTrainingExpiresAt) or days after acknowledging
+   (ackTrainingDays). Tracking reads these when the person acknowledges;
 4. ends the roll-out SENT (something went out) or FAILED (nothing did).
 
 Safety:
@@ -231,9 +235,11 @@ def ack_url(token):
 # The announcement editor's On-Click links (frontend
 # services/announcementActions.js): {{ackLink}} plus what happens next,
 #   {{ackLink}}                          acknowledge only
-#   {{ackLink}}?then=package&path=<id>   ... and open the path's player
-#   {{ackLink}}?then=path&path=<id>      ... and assign the path (My Training)
+#   {{ackLink}}?then=path                ... and assign the roll-out's path (My Training)
 #   {{ackLink}}?then=myspace             ... and open My Space
+# and, saved before the path moved to the roll-out's own step,
+#   {{ackLink}}?then=package&path=<id>   ... and open the path's player
+#   {{ackLink}}?then=path&path=<id>      ... and assign that path
 # Each becomes this person's own GET /ack/{token} address.
 ACK_LINK = re.compile(r"\{\{\s*ackLink\s*\}\}", re.IGNORECASE)
 ACK_PATH = re.compile(r"\{\{\s*ackLink\s*\}\}[^\"'\s<>]*?[?&](?:amp;)?path=([^&\"'\s<>]+)", re.IGNORECASE)
@@ -253,6 +259,22 @@ def ack_paths(html):
         if value and len(value) <= 128 and value not in found:
             found.append(value)
     return found
+
+
+def training_of(rollout):
+    """The row fields for the roll-out's attached training ({} without any)."""
+    path = str(rollout.get("trainingPathAttached") or "").strip()
+    if rollout.get("training") != "Yes" or not path:
+        return {}
+    fields = {"ackTrainingPath": path, "ackTrainingMandatory": rollout.get("mandatory") == "Yes"}
+    if rollout.get("trainingExpireType") == "DATE" and rollout.get("trainingExpiresAt"):
+        fields["ackTrainingExpiresAt"] = str(rollout["trainingExpiresAt"])
+    elif rollout.get("trainingExpireType") == "DAYS":
+        try:
+            fields["ackTrainingDays"] = int(rollout.get("trainingExpireDate"))
+        except (TypeError, ValueError):
+            pass  # tracking falls back to its default
+    return fields
 
 
 def with_ack_links(html, url):
@@ -305,9 +327,13 @@ def send_one(rollout, person, source):
         row["expiresAt"] = rollout["expiresAt"]  # the roll-out's retention
     if rollout.get("endAt"):
         row["ackClosesAt"] = str(rollout["endAt"])
+    training = training_of(rollout)
     paths = ack_paths(rollout.get("announcementEmailBody"))
+    if training and training["ackTrainingPath"] not in paths:
+        paths.append(training["ackTrainingPath"])
     if paths:
         row["ackPaths"] = paths
+    row.update(training)
     recipients_table.put_item(Item=row, ConditionExpression="attribute_not_exists(recipientId)")
 
     def fail(reason):

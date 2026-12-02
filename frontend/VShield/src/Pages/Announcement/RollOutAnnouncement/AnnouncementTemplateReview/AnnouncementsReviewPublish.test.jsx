@@ -431,9 +431,7 @@ describe("AnnouncementsReviewPublish", () => {
 
     expect(screen.getByText("Settings")).toBeInTheDocument();
 
-    expect(screen.getByText("Announcement Email")).toBeInTheDocument();
-
-    expect(screen.getByText("Campaign")).toBeInTheDocument();
+    expect(screen.getByText("Email Template")).toBeInTheDocument();
 
     expect(screen.getByText("Review &")).toBeInTheDocument();
 
@@ -574,6 +572,39 @@ describe("AnnouncementsReviewPublish", () => {
     );
 
     expect(mockNavigate).toHaveBeenCalledWith("/announcements/email");
+  });
+
+  test("with a training path attached: step 4, Back to step 3, and the choice shown", () => {
+    saveDraft({
+      ...completeDraft,
+      announcementEmailBody: '<a href="{{ackLink}}?then=path">I acknowledge</a>',
+      training: "Yes",
+      mandatory: "Yes",
+      trainingPathAttached: "TP-00002",
+      trainingPathName: "Phishing 101",
+      trainingExpireType: "DAYS",
+      trainingExpireDate: 4,
+    });
+    renderPage();
+
+    expect(screen.getByText("Attach Training")).toBeInTheDocument();
+    expect(screen.getByText("TP-00002 · Phishing 101")).toBeInTheDocument();
+    expect(screen.getByText("Mandatory")).toBeInTheDocument();
+    expect(screen.getByText("Expires: 4 days after acknowledging")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^back$/i }));
+    expect(mockNavigate).toHaveBeenCalledWith("/announcements/training");
+  });
+
+  test("won't save a roll-out whose training step was skipped", async () => {
+    mockAdminUser();
+    saveDraft({ ...completeDraft, announcementEmailBody: '<a href="{{ackLink}}?then=path">I acknowledge</a>' });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /publish announcement/i }));
+
+    expect(await screen.findByText(/Attach the training path first/)).toBeInTheDocument();
+    expect(mockSaveRollout).not.toHaveBeenCalled();
   });
 
   /* =====================================================
