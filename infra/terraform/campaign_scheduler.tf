@@ -70,7 +70,7 @@ resource "aws_iam_role_policy" "campaign_scheduler" {
       {
         Effect   = "Allow"
         Action   = "lambda:InvokeFunction"
-        Resource = aws_lambda_alias.live["announcement-sender"].arn
+        Resource = aws_lambda_alias.callee["announcement-sender"].arn
       },
     ]
   })
@@ -100,7 +100,7 @@ resource "aws_lambda_function" "campaign_scheduler" {
       # Announcement roll-outs (announcement_sender.tf); while sending is off
       # due ones are only logged and stay APPROVED.
       ANNOUNCEMENTS_TABLE          = aws_dynamodb_table.announcements.name
-      ANNOUNCEMENT_SENDER_FUNCTION = aws_lambda_alias.live["announcement-sender"].arn
+      ANNOUNCEMENT_SENDER_FUNCTION = aws_lambda_alias.callee["announcement-sender"].arn
       ANNOUNCEMENT_SENDING_ENABLED = tostring(var.announcement_sending_enabled)
     }
   }
