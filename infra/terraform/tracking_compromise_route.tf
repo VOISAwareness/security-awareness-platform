@@ -34,3 +34,12 @@ resource "aws_apigatewayv2_route" "tracking_compromise" {
   route_key = "POST /track/{trackingToken}/compromise"
   target    = "integrations/${aws_apigatewayv2_integration.tracking.id}"
 }
+
+# Phase 2a: opening a phishing link shows a lure page; its "View document"
+# button posts here, and only that counts as phished (mail scanners open
+# links, they don't press buttons). Covered by the POST /track/* permission above.
+resource "aws_apigatewayv2_route" "tracking_open" {
+  api_id    = aws_apigatewayv2_api.main.id
+  route_key = "POST /track/{trackingToken}/open"
+  target    = "integrations/${aws_apigatewayv2_integration.tracking.id}"
+}
