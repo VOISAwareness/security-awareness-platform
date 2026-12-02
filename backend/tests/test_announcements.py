@@ -63,25 +63,42 @@ TEMPLATE = {"kind": "TEMPLATE", "actor": ANA, "announcementScenarioName": "Passw
 
 
 def test_a_template_is_numbered_listed_and_its_id_is_its_scenario_id(mod, table):
-    table.put_item(Item={"announcementId": "ANC-006", "kind": "TEMPLATE", "status": "ACTIVE"})
+    table.put_item(Item={"announcementId": "ANT-00006", "kind": "TEMPLATE", "status": "ACTIVE"})
     status, body = call(mod, "POST /announcements", {**TEMPLATE, "status": "SENT", "createdBy": "someone@else"})
     assert status == 201
     row = body["data"]
-    assert row["announcementId"] == row["announcementScenarioId"] == "ANC-007"
+    assert row["announcementId"] == row["announcementScenarioId"] == "ANT-00007"
     assert (row["status"], row["createdBy"]) == ("ACTIVE", ANA)  # never what the body claims
     listed = call(mod, "GET /announcements", query={"kind": "TEMPLATE"})[1]
-    assert [r["announcementId"] for r in listed["data"]][0] == "ANC-007" and listed["count"] == 2
+    assert [r["announcementId"] for r in listed["data"]][0] == "ANT-00007" and listed["count"] == 2
     assert call(mod, "GET /announcements", query={"kind": "ROLLOUT"})[1]["count"] == 0
+
+
+def test_rollouts_are_anc_from_00001_even_beside_an_old_anc_template(mod, table):
+    # a template from before the renumbering (ANC-006, 3 digits) doesn't
+    # push the roll-outs' ANC count on, and doesn't share their counter
+    table.put_item(Item={"announcementId": "ANC-006", "kind": "TEMPLATE", "status": "ACTIVE"})
+    mod.table("settings").put_item(Item={"settingId": "counter#ANC", "n": 6})
+    listed = call(mod, "GET /announcements")[1]
+    assert listed["nextIds"] == {"TEMPLATE": "ANT-00001", "ROLLOUT": "ANC-00001"}
+
+    rollout = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Q4", "selectedListId": "UL-1",
+               "submit": "approve", **TIMES}
+    assert call(mod, "POST /announcements", rollout)[1]["data"]["announcementId"] == "ANC-00001"
+    # the next ids follow the counters, without drawing them
+    assert call(mod, "GET /announcements")[1]["nextIds"]["ROLLOUT"] == "ANC-00002"
+    assert call(mod, "GET /announcements")[1]["nextIds"]["ROLLOUT"] == "ANC-00002"
+    assert call(mod, "POST /announcements", rollout)[1]["data"]["announcementId"] == "ANC-00002"
 
 
 def test_a_rollout_is_published_or_sent_for_approval(mod, table):
     rollout = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Q4 reminder", "selectedListId": "UL-1", **TIMES}
     assert call(mod, "POST /announcements", rollout)[0] == 400  # publish or request?
     status, body = call(mod, "POST /announcements", {**rollout, "submit": "approve"})
-    assert status == 201 and body["data"]["announcementId"] == "ANR-001"
+    assert status == 201 and body["data"]["announcementId"] == "ANC-00001"
     assert (body["data"]["status"], body["data"]["approvedBy"]) == ("APPROVED", ANA)
     body = call(mod, "POST /announcements", {**rollout, "submit": "request"})[1]
-    assert body["data"]["announcementId"] == "ANR-002" and body["data"]["status"] == "PENDING_APPROVAL"
+    assert body["data"]["announcementId"] == "ANC-00002" and body["data"]["status"] == "PENDING_APPROVAL"
 
 
 def test_approval_rules(mod, table):
@@ -247,7 +264,7 @@ def test_the_seeded_templates_are_the_six_built_in_ones():
     seed = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(seed)
     rows = seed.template_rows(json.loads(seed.SOURCE.read_text(encoding="utf-8")))
-    assert [r["announcementId"] for r in rows] == [f"ANC-00{i}" for i in range(1, 7)]
+    assert [r["announcementId"] for r in rows] == [f"ANT-0000{i}" for i in range(1, 7)]
     assert all(r["kind"] == "TEMPLATE" and r["status"] == "ACTIVE" and r["seed"] is True for r in rows)
     assert all(r["announcementId"] == r["announcementScenarioId"] for r in rows)
 
@@ -394,3 +411,38 @@ def test_a_changed_rollout_is_checked_again(mod, table):
     status, body = call(mod, "PUT /announcements/{id}", change, rid)
     assert status == 200 and body["data"]["trainingPathAttached"] == "TP-00001"
     assert call(mod, "PUT /announcements/{id}", {**change, "trainingExpireDate": 999}, rid)[0] == 400
+
+
+def _migration():
+    spec = importlib.util.spec_from_file_location("migrate_ids", BACKEND / "seed-data" / "migrate_announcement_ids.py")
+    migrate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migrate)
+    return migrate
+
+
+def test_the_migration_renumbers_old_templates_and_repoints_their_rollouts(mod, table):
+    migrate = _migration()
+    assert migrate.new_id("ANC-003") == "ANT-00003"
+    assert migrate.new_id("ANC-00001") == "ANT-00001" and migrate.new_id("ANR-001") is None
+    table.put_item(Item={"announcementId": "ANC-003", "announcementScenarioId": "ANC-003", "kind": "TEMPLATE",
+                         "announcementScenarioName": "Policy"})
+    table.put_item(Item={"announcementId": "ANC-004", "kind": "TEMPLATE"})
+    table.put_item(Item={"announcementId": "ANT-00004", "kind": "TEMPLATE"})  # its new id is taken: left alone
+    table.put_item(Item={"announcementId": "ANR-001", "kind": "ROLLOUT", "announcementScenarioId": "ANC-003"})
+    table.put_item(Item={"announcementId": "ANC-00001", "kind": "ROLLOUT", "announcementScenarioId": "ANT-00009"})
+
+    rows = table.scan()["Items"]
+    renames, repoints = migrate.plan(rows)
+    assert [(o, n) for o, n, _ in renames] == [("ANC-003", "ANT-00003")]
+    assert repoints == [("ANR-001", "ANC-003", "ANT-00003")]
+    assert migrate.clashes(rows) == ["ANC-004"]
+
+    migrate.apply(table, renames, repoints)
+    moved = table.get_item(Key={"announcementId": "ANT-00003"})["Item"]
+    assert moved["announcementScenarioId"] == "ANT-00003" and moved["announcementScenarioName"] == "Policy"
+    assert "Item" not in table.get_item(Key={"announcementId": "ANC-003"})
+    assert table.get_item(Key={"announcementId": "ANR-001"})["Item"]["announcementScenarioId"] == "ANT-00003"
+    # a new roll-out (ANC-00001) is never taken for an old template
+    assert table.get_item(Key={"announcementId": "ANC-00001"})["Item"]["kind"] == "ROLLOUT"
+    # nothing left to do the second time
+    assert migrate.plan(table.scan()["Items"]) == ([], [])

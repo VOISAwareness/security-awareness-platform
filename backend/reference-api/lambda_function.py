@@ -187,15 +187,16 @@ def parse_points(value):
     return int(number), None
 
 
-def next_sequence_id(rows, key_attr, prefix):
-    """Continue a PREFIX-00N sequence, ignoring rows that don't match the shape."""
+def next_sequence_id(rows, key_attr, prefix, width=3):
+    """Continue a PREFIX-00N sequence, ignoring rows that don't match the shape.
+    `width` is how many digits the number is padded to."""
     nums = []
     pattern = rf"^{re.escape(prefix)}-(\d+)$"
     for row in rows:
         m = re.match(pattern, str(row.get(key_attr, "")))
         if m:
             nums.append(int(m.group(1)))
-    return f"{prefix}-{(max(nums) + 1) if nums else 1:03d}"
+    return f"{prefix}-{(max(nums) + 1) if nums else 1:0{width}d}"
 
 
 # New ids (SC-, LP-, SP-, announcement prefixes) come from an atomic counter
@@ -209,11 +210,18 @@ COUNTER_PREFIX = "counter#"
 ID_ATTEMPTS = 5
 
 
-def draw_id(prefix, existing):
+def counter_key(prefix, width=3):
+    """The settings row of a prefix's counter. A width other than 3 has its
+    own row, so a prefix renumbered in a new width (ANC: once templates,
+    3 digits; now roll-outs, 5) starts a fresh count."""
+    return {"settingId": f"{COUNTER_PREFIX}{prefix}" if width == 3 else f"{COUNTER_PREFIX}{prefix}#{width}"}
+
+
+def draw_id(prefix, existing, width=3):
     """The next PREFIX-00N id from the counter. `existing` is called (once,
     the first time this prefix is drawn) for the rows whose ids it must start
     past, as next_sequence_id reads them ([{"id": ...}])."""
-    tbl, key = table("settings"), {"settingId": f"{COUNTER_PREFIX}{prefix}"}
+    tbl, key = table("settings"), counter_key(prefix, width)
     for _ in range(2):
         try:
             got = tbl.update_item(
@@ -221,13 +229,13 @@ def draw_id(prefix, existing):
                 ExpressionAttributeNames={"#n": "n"}, ExpressionAttributeValues={":one": 1},
                 ReturnValues="UPDATED_NEW",
             )
-            return f"{prefix}-{int(got['Attributes']['n']):03d}"
+            return f"{prefix}-{int(got['Attributes']['n']):0{width}d}"
         except ClientError as e:
             if not conditional_failed(e):
                 raise
         # no counter yet: start it past the highest id there is (another
         # create may have started it meanwhile: then theirs stands)
-        last = next_sequence_id(existing(), "id", prefix)
+        last = next_sequence_id(existing(), "id", prefix, width)
         try:
             tbl.put_item(Item={**key, "n": int(last.rsplit("-", 1)[1]) - 1, "createdAt": iso_now()},
                          ConditionExpression="attribute_not_exists(settingId)")
@@ -235,6 +243,15 @@ def draw_id(prefix, existing):
             if not conditional_failed(e):
                 raise
     raise RuntimeError(f"could not draw an id for {prefix}")
+
+
+def peek_id(prefix, existing, width=3):
+    """The id draw_id would give next, without drawing it (for showing it on
+    a screen; someone else may still take it first). `existing` as draw_id's."""
+    row = table("settings").get_item(Key=counter_key(prefix, width)).get("Item")
+    if row:
+        return f"{prefix}-{int(row['n']) + 1:0{width}d}"
+    return next_sequence_id(existing(), "id", prefix, width)
 
 
 def ids_of(name, attr):
@@ -2935,12 +2952,17 @@ def my_training(route, event, context):
 # --- announcements (the Announcement screens) -------------------------------
 #
 # One table (announcements, PK announcementId, status-index) holds both kinds:
-#   TEMPLATE  a reusable announcement (the gallery); id ANC-00N
-#   ROLLOUT   one sending of a template to a user list; id ANR-00N
+#   TEMPLATE  a reusable announcement (the gallery, as Scenarios are for
+#             campaigns); id ANT-00001
+#   ROLLOUT   one sending of a template to a user list; id ANC-00001
+# (Templates were ANC-001 and roll-outs ANR-001 before; seed-data/
+# migrate_announcement_ids.py renames the old templates. Old ANR roll-outs
+# keep their ids. Nothing reads the kind from the prefix: `kind` says it.)
 # Field names are the screens' own (announcementScenarioName, ...); a
 # template's announcementScenarioId is its id. `actor` and `role` are
 # client-asserted, as elsewhere, until sign-in exists.
-#   GET    /announcements?kind=TEMPLATE|ROLLOUT
+#   GET    /announcements?kind=TEMPLATE|ROLLOUT  (+ nextIds: the id the
+#          next of each kind will get, for showing on the wizards)
 #   POST   /announcements {kind, actor, submit?: "approve"|"request", ...fields}
 #   PUT    /announcements/{id} {actor, ...fields}
 #   DELETE /announcements/{id}?actor=&role=  (its creator, an Admin or a
@@ -2963,7 +2985,25 @@ ANNOUNCEMENT_ROUTES = frozenset({
     "POST /announcements/{id}/cancel",
     "GET /announcements/{id}/outcome",
 })
-ANNOUNCEMENT_KINDS = {"TEMPLATE": "ANC", "ROLLOUT": "ANR"}
+ANNOUNCEMENT_KINDS = {"TEMPLATE": "ANT", "ROLLOUT": "ANC"}
+ANNOUNCEMENT_ID_WIDTH = 5
+
+
+def announcement_ids_of(kind, rows=None):
+    """[{"id": ...}] of the announcements of one kind, to start its counter
+    past. Only that kind: the old templates' ANC-00N must not push the
+    roll-outs' ANC count on."""
+    rows = scan_all("announcements") if rows is None else rows
+    return [{"id": r.get("announcementId")} for r in rows if r.get("kind") == kind]
+
+
+def next_announcement_ids(rows=None):
+    """{"TEMPLATE": "ANT-00007", "ROLLOUT": "ANC-00001"}: what each kind's
+    next create will be numbered (peek_id)."""
+    return {
+        kind: peek_id(prefix, lambda kind=kind: announcement_ids_of(kind, rows), ANNOUNCEMENT_ID_WIDTH)
+        for kind, prefix in ANNOUNCEMENT_KINDS.items()
+    }
 ANNOUNCEMENT_SERVER_OWNED = frozenset({
     "announcementId", "kind", "status", "createdAt", "createdBy", "updatedAt",
     "approvedBy", "approvedAt", "rejectedBy", "rejectedAt", "decisionComments",
@@ -3232,11 +3272,12 @@ def announcements(route, event, params, context):
     if route == "GET /announcements":
         kind = query.get("kind")
         now_s = time.time()
-        rows = [r for r in scan_all("announcements") if not rollout_expired(r, now_s)]
+        every = scan_all("announcements")
+        rows = [r for r in every if not rollout_expired(r, now_s)]
         if kind:
             rows = [r for r in rows if r.get("kind") == kind]
         rows.sort(key=lambda r: str(r.get("createdAt", "")), reverse=True)
-        return ok(rows, count=len(rows))
+        return ok(rows, count=len(rows), nextIds=next_announcement_ids(every))
 
     try:
         body = parse_body(event)
@@ -3275,7 +3316,7 @@ def announcements(route, event, params, context):
             item["expiresAt"] = expires
         prefix = ANNOUNCEMENT_KINDS[kind]
         for _ in range(ID_ATTEMPTS):
-            item["announcementId"] = draw_id(prefix, lambda: ids_of("announcements", "announcementId"))
+            item["announcementId"] = draw_id(prefix, lambda: announcement_ids_of(kind), ANNOUNCEMENT_ID_WIDTH)
             if kind == "TEMPLATE":
                 item["announcementScenarioId"] = item["announcementId"]
             try:

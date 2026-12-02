@@ -425,6 +425,10 @@ export const api = {
   // of a template). `actor` is client-asserted, as elsewhere.
   announcements: {
     list: (kind) => request(`/announcements${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`),
+    // The id the next template (ANT-00001) and roll-out (ANC-00001) will get:
+    // { TEMPLATE, ROLLOUT }. Its own query string, so it is never the list's cache.
+    nextIds: () =>
+      request('/announcements?kind=ROLLOUT&nextIds=1', { envelope: true, fresh: true }).then((p) => p?.nextIds || {}),
     // A roll-out also says how it is submitted: submit 'approve' (publish) or 'request'.
     create: (fields) => request('/announcements', { method: 'POST', body: fields }),
     update: (id, fields) =>

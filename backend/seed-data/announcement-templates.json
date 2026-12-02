@@ -1,6 +1,6 @@
 [
   {
-    "announcementScenarioId": "ANC-001",
+    "announcementScenarioId": "ANT-00001",
     "announcementScenarioName": "Immediate Password Verification Required",
     "announcementDescription": "High-urgency simulated IT credential verification prompt masquerading as Vodafone Enterprise IT Identity Management alerting about expired active directory credentials.",
     "announcementTargetAudience": "All Employees",
@@ -17,7 +17,7 @@
     "announcementAcknowledged": 50
   },
   {
-    "announcementScenarioId": "ANC-002",
+    "announcementScenarioId": "ANT-00002",
     "announcementScenarioName": "Employee Satisfaction Survey",
     "announcementDescription": "HR Pulse engagement check impersonating the internal VOIS Spirit Team inviting staff to participate in quarterly workplace sentiment evaluations.",
     "announcementTargetAudience": "Office Employees",
@@ -34,7 +34,7 @@
     "announcementAcknowledged": 50
   },
   {
-    "announcementScenarioId": "ANC-003",
+    "announcementScenarioId": "ANT-00003",
     "announcementScenarioName": "Upcoming Townhall Agenda",
     "announcementDescription": "Executive communications simulation teasing an unscheduled urgent global townhall with major restructuring announcements from leadership.",
     "announcementTargetAudience": "All Employees",
@@ -51,7 +51,7 @@
     "announcementAcknowledged": 50
   },
   {
-    "announcementScenarioId": "ANC-004",
+    "announcementScenarioId": "ANT-00004",
     "announcementScenarioName": "Mandatory Compliance Training Overdue",
     "announcementDescription": "Formal compliance escalation notice warning employees of impending management alerts due to overdue regulatory certifications.",
     "announcementTargetAudience": "Finance Team",
@@ -68,7 +68,7 @@
     "announcementAcknowledged": 50
   },
   {
-    "announcementScenarioId": "ANC-005",
+    "announcementScenarioId": "ANT-00005",
     "announcementScenarioName": "Mandatory Security Patch Pending",
     "announcementDescription": "Urgent IT Helpdesk impersonation targeting remote and hybrid workers about a critical zero-day vulnerability requiring manual desktop reboot & update confirmation.",
     "announcementTargetAudience": "Remote Employees",
@@ -85,7 +85,7 @@
     "announcementAcknowledged": 50
   },
   {
-    "announcementScenarioId": "ANC-006",
+    "announcementScenarioId": "ANT-00006",
     "announcementScenarioName": "Mandatory Security Patch Pending",
     "announcementDescription": "Urgent IT Helpdesk impersonation targeting remote and hybrid workers about a critical zero-day vulnerability requiring manual desktop reboot & update confirmation.",
     "announcementTargetAudience": "Remote Employees",
