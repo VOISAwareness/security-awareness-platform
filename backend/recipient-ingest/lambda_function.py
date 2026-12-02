@@ -124,7 +124,9 @@ def set_list(list_id, run, **fields):
 def start_next(job, context):
     """The next piece of this upload, in a new run (not waited for)."""
     lambda_client.invoke(
-        FunctionName=getattr(context, "function_name", None) or os.environ["AWS_LAMBDA_FUNCTION_NAME"],
+        # as invoked (its "live" alias), so a rolled-back release stays rolled back
+        FunctionName=(getattr(context, "invoked_function_arn", None) or getattr(context, "function_name", None)
+                      or os.environ["AWS_LAMBDA_FUNCTION_NAME"]),
         InvocationType="Event",
         Payload=json.dumps({"ingest": job}).encode(),
     )

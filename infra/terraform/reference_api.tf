@@ -61,6 +61,7 @@ resource "aws_lambda_function" "reference_api" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.reference_api.output_path
   source_code_hash = data.archive_file.reference_api.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
   timeout          = 10
   memory_size      = 1024 # ~0.6 vCPU (256 MB is ~0.15): starts and answers several times faster
 
@@ -68,8 +69,8 @@ resource "aws_lambda_function" "reference_api" {
     variables = {
       TABLE_PREFIX     = var.name_prefix
       UPLOAD_BUCKET    = aws_s3_bucket.assets.bucket
-      INGEST_FUNCTION  = aws_lambda_function.recipient_ingest.function_name
-      EXTRACT_FUNCTION = aws_lambda_function.package_extract.function_name
+      INGEST_FUNCTION  = aws_lambda_alias.live["recipient-ingest"].arn
+      EXTRACT_FUNCTION = aws_lambda_alias.live["package-extract"].arn
       # Hosted pictures for emails and browser pages (scorm_cdn.tf: /media/*).
       MEDIA_BASE_URL = "https://${aws_cloudfront_distribution.scorm.domain_name}/media"
       # The ready-made scenario covers (scorm_cdn.tf: /covers/*). GET
@@ -136,7 +137,7 @@ resource "aws_iam_role_policy" "reference_api_s3" {
       {
         Effect   = "Allow"
         Action   = ["lambda:InvokeFunction"]
-        Resource = [aws_lambda_function.recipient_ingest.arn, aws_lambda_function.package_extract.arn]
+        Resource = [aws_lambda_alias.live["recipient-ingest"].arn, aws_lambda_alias.live["package-extract"].arn]
       },
       {
         # Deleting a package also removes the files package-extract unpacked.
@@ -178,8 +179,9 @@ resource "aws_lambda_permission" "reference_api" {
 resource "aws_apigatewayv2_integration" "reference_api" {
   api_id                 = aws_apigatewayv2_api.main.id
   integration_type       = "AWS_PROXY"
-  integration_uri        = aws_lambda_function.reference_api.invoke_arn
+  integration_uri        = aws_lambda_alias.live["reference-api"].invoke_arn # the live alias (lambda_aliases.tf)
   payload_format_version = "2.0"
+  depends_on             = [aws_lambda_permission.api_live["reference-api"]]
 }
 
 locals {

@@ -780,7 +780,9 @@ def start_queued_send(campaign_id, campaign, context):
     )
     try:
         lambda_client.invoke(
-            FunctionName=getattr(context, "function_name", None) or os.environ["AWS_LAMBDA_FUNCTION_NAME"],
+            # as invoked (its alias, once it has one), so a rollback holds for the fan-out
+            FunctionName=(getattr(context, "invoked_function_arn", None) or getattr(context, "function_name", None)
+                          or os.environ["AWS_LAMBDA_FUNCTION_NAME"]),
             InvocationType="Event",
             Payload=json.dumps({"fanout": {"campaignId": campaign_id}}).encode(),
         )

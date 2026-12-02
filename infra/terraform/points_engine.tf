@@ -75,6 +75,7 @@ resource "aws_lambda_function" "points_engine" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.points_engine.output_path
   source_code_hash = data.archive_file.points_engine.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
   timeout          = 30
   memory_size      = 256
 
@@ -87,7 +88,7 @@ resource "aws_lambda_function" "points_engine" {
 
 resource "aws_lambda_event_source_mapping" "points_engine" {
   event_source_arn  = aws_dynamodb_table.events.stream_arn
-  function_name     = aws_lambda_function.points_engine.arn
+  function_name     = aws_lambda_alias.live["points-engine"].arn
   starting_position = "LATEST"
   batch_size        = 25
 

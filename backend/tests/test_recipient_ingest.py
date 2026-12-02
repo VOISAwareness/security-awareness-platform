@@ -139,3 +139,12 @@ def test_an_s3_shaped_event_still_starts_an_upload(ingest):
     ingest.mod.lambda_handler({"Records": [{"s3": {"bucket": {"name": "assets"}, "object": {"key": key}}}]}, ctx())
     lst = ingest.lists.get_item(Key={"userListId": "ul-7"})["Item"]
     assert lst["status"] == "READY" and lst["totalUsers"] == 1
+
+
+def test_the_next_piece_runs_under_the_alias_this_one_ran_under(ingest, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ingest.mod, "lambda_client", SimpleNamespace(invoke=lambda **kw: calls.append(kw)))
+    arn = "arn:aws:lambda:ap-south-1:123456789012:function:t-recipient-ingest:live"
+    c = SimpleNamespace(aws_request_id="t", function_name="t-recipient-ingest", invoked_function_arn=arn)
+    ingest.mod.start_next({"listId": "L1", "phase": "write", "start": 5}, c)
+    assert calls[0]["FunctionName"] == arn

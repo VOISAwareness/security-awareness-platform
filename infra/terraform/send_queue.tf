@@ -130,6 +130,7 @@ resource "aws_lambda_function" "send_worker" {
   handler          = "lambda_function.send_worker_handler"
   filename         = data.archive_file.send_worker.output_path
   source_code_hash = data.archive_file.send_worker.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
   timeout          = 300
   memory_size      = 256
 
@@ -146,7 +147,7 @@ resource "aws_lambda_function" "send_worker" {
 
 resource "aws_lambda_event_source_mapping" "send_worker" {
   event_source_arn        = aws_sqs_queue.send_chunks.arn
-  function_name           = aws_lambda_function.send_worker.arn
+  function_name           = aws_lambda_alias.live["send-worker"].arn
   batch_size              = 1 # a chunk per run keeps the rate exact
   function_response_types = ["ReportBatchItemFailures"]
   scaling_config {

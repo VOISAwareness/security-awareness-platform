@@ -104,6 +104,7 @@ resource "aws_lambda_function" "report_pull" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.report_pull.output_path
   source_code_hash = data.archive_file.report_pull.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
 
   # A run reads a few hundred reports at most; Graph's retries are inside it.
   timeout     = 300
@@ -135,7 +136,9 @@ resource "aws_cloudwatch_event_rule" "report_pull" {
 
 resource "aws_cloudwatch_event_target" "report_pull" {
   rule = aws_cloudwatch_event_rule.report_pull.name
-  arn  = aws_lambda_function.report_pull.arn
+  arn  = aws_lambda_alias.live["report-pull"].arn
+  # the alias may be invoked by this rule first (lambda_aliases.tf)
+  depends_on = [aws_lambda_permission.events_live["report-pull"]]
   # The next scheduled run reads everything since the watermark anyway, and
   # a run repeated by Lambda's own retry changes nothing (reports count once).
   retry_policy {
