@@ -198,6 +198,50 @@ def next_sequence_id(rows, key_attr, prefix):
     return f"{prefix}-{(max(nums) + 1) if nums else 1:03d}"
 
 
+# New ids (SC-, LP-, SP-, announcement prefixes) come from an atomic counter
+# in the settings table, one row per prefix (settingId "counter#<prefix>"),
+# so a create no longer reads the whole table to find the highest number and
+# two creates at once never draw the same one. The first time a prefix is
+# used, its counter starts from the highest id already in the table (one
+# read, ever). Every create still writes only when its id is free, so an id
+# someone typed by hand is never overwritten: the create draws the next one.
+COUNTER_PREFIX = "counter#"
+ID_ATTEMPTS = 5
+
+
+def draw_id(prefix, existing):
+    """The next PREFIX-00N id from the counter. `existing` is called (once,
+    the first time this prefix is drawn) for the rows whose ids it must start
+    past, as next_sequence_id reads them ([{"id": ...}])."""
+    tbl, key = table("settings"), {"settingId": f"{COUNTER_PREFIX}{prefix}"}
+    for _ in range(2):
+        try:
+            got = tbl.update_item(
+                Key=key, UpdateExpression="ADD #n :one", ConditionExpression="attribute_exists(settingId)",
+                ExpressionAttributeNames={"#n": "n"}, ExpressionAttributeValues={":one": 1},
+                ReturnValues="UPDATED_NEW",
+            )
+            return f"{prefix}-{int(got['Attributes']['n']):03d}"
+        except ClientError as e:
+            if not conditional_failed(e):
+                raise
+        # no counter yet: start it past the highest id there is (another
+        # create may have started it meanwhile: then theirs stands)
+        last = next_sequence_id(existing(), "id", prefix)
+        try:
+            tbl.put_item(Item={**key, "n": int(last.rsplit("-", 1)[1]) - 1, "createdAt": iso_now()},
+                         ConditionExpression="attribute_not_exists(settingId)")
+        except ClientError as e:
+            if not conditional_failed(e):
+                raise
+    raise RuntimeError(f"could not draw an id for {prefix}")
+
+
+def ids_of(name, attr):
+    """[{"id": ...}] of a table's ids, for starting a counter."""
+    return [{"id": r.get(attr)} for r in scan_all(name, ProjectionExpression="#k", ExpressionAttributeNames={"#k": attr})]
+
+
 def safe_name(name):
     return re.sub(r"[^A-Za-z0-9._-]", "_", str(name))
 
@@ -323,6 +367,17 @@ def campaign_scenario_refs(campaign_rows):
     for row in campaign_rows:
         referenced |= {str(row[attr]) for attr in ("scenarioId", "ScenarioID") if row.get(attr)}
     return referenced
+
+
+def draw_scenario_id(rows, referenced_ids):
+    """The next SC-00N from the counter (draw_id), past every id a row or a
+    campaign has used; an id some campaign still names is never drawn."""
+    seed = lambda: [*({"id": r.get("scenarioId")} for r in rows), *({"id": x} for x in referenced_ids)]  # noqa: E731
+    for _ in range(ID_ATTEMPTS):
+        sid = draw_id("SC", seed)
+        if sid not in referenced_ids:
+            return sid
+    raise RuntimeError("could not draw a scenario id")
 
 
 def next_scenario_id(rows, referenced_ids):
@@ -1891,10 +1946,10 @@ def training_packages(route, event, params, context):
             }
             if EXTRACT_FUNCTION:
                 item["ContentStatus"] = "PENDING"
-            # SP-00N, as the screen numbers them; two saves at once may pick
-            # the same number, so the write refuses a taken one and tries the next.
-            for _ in range(3):
-                item["PackageID"] = next_sequence_id(scan_all("training-packages"), "PackageID", "SP")
+            # SP-00N, as the screen numbers them, from the counter (draw_id);
+            # the write refuses a taken one and draws the next.
+            for _ in range(ID_ATTEMPTS):
+                item["PackageID"] = draw_id("SP", lambda: ids_of("training-packages", "PackageID"))
                 try:
                     tbl.put_item(Item=item, ConditionExpression="attribute_not_exists(PackageID)")
                     break
@@ -2990,9 +3045,8 @@ def announcements(route, event, params, context):
         if (expires := rollout_expiry(item)) is not None:
             item["expiresAt"] = expires
         prefix = ANNOUNCEMENT_KINDS[kind]
-        for _ in range(3):
-            taken = [r for r in scan_all("announcements") if str(r.get("announcementId", "")).startswith(prefix)]
-            item["announcementId"] = next_sequence_id(taken, "announcementId", prefix)
+        for _ in range(ID_ATTEMPTS):
+            item["announcementId"] = draw_id(prefix, lambda: ids_of("announcements", "announcementId"))
             if kind == "TEMPLATE":
                 item["announcementScenarioId"] = item["announcementId"]
             try:
@@ -3832,11 +3886,9 @@ def handle(event, context):
             # Continue the LP-00N sequence the catalogue already uses. The
             # write is conditional so two people creating at once never
             # overwrite each other's page; a lost race takes the next number.
-            for _attempt in range(5):
+            for _attempt in range(ID_ATTEMPTS):
                 if not chosen_id:
-                    item["LandingPageID"] = next_sequence_id(
-                        scan_all("landing-pages"), "LandingPageID", "LP"
-                    )
+                    item["LandingPageID"] = draw_id("LP", lambda: ids_of("landing-pages", "LandingPageID"))
                 try:
                     table("landing-pages").put_item(
                         Item=item,
@@ -3879,22 +3931,25 @@ def handle(event, context):
             refusal = create_refusal(item, rows, referenced)
             if refusal:
                 return refusal
+            # ids the API names come from the counter (draw_scenario_id); one
+            # the author typed is theirs, and refused below if it is taken
+            api_named = bool(item.get("revisionOf")) or not item.get("scenarioId")
             if item.get("revisionOf"):
                 # A revision is a new row the API names itself: an id or date
                 # carried over from the row it was made from must not stick.
-                item["scenarioId"] = next_scenario_id(rows, referenced)
+                item["scenarioId"] = draw_scenario_id(rows, referenced)
                 item["CreatedOn"] = created_on
             elif item.get("copyOf"):
                 # A copy keeps the id its editor showed (checked above, and
                 # the write below refuses one that is taken); without one,
                 # the API names it. Never the copied row's date.
                 if not item.get("scenarioId"):
-                    item["scenarioId"] = next_scenario_id(rows, referenced)
+                    item["scenarioId"] = draw_scenario_id(rows, referenced)
                 item["CreatedOn"] = created_on
             elif not item.get("scenarioId"):
                 # The wizard's first step asks the author to type an id, so the
                 # SC-00N sequence is only a fallback for when one wasn't supplied.
-                item["scenarioId"] = next_scenario_id(rows, referenced)
+                item["scenarioId"] = draw_scenario_id(rows, referenced)
             item.setdefault("CreatedOn", created_on)
             for field in (
                 "description",
@@ -3908,20 +3963,24 @@ def handle(event, context):
             oversize = too_large(item)
             if oversize:
                 return size_error(oversize)
-            try:
-                table("scenarios").put_item(
-                    Item=item,
-                    ConditionExpression="attribute_not_exists(scenarioId)",
-                )
-            except ClientError as e:
-                # Caught here on purpose: the outer handler would flatten this
-                # into a generic 500 and the author would never learn the id is
-                # taken. Unlike landing-pages, the id is user-typed, so a plain
-                # put_item would silently overwrite someone else's scenario.
-                if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
-                    return err(409, f"Scenario {item['scenarioId']} already exists")
-                raise
-            return respond(201, {"data": item})
+            for _attempt in range(ID_ATTEMPTS):
+                try:
+                    table("scenarios").put_item(
+                        Item=item,
+                        ConditionExpression="attribute_not_exists(scenarioId)",
+                    )
+                    return respond(201, {"data": item})
+                except ClientError as e:
+                    # Caught here on purpose: the outer handler would flatten this
+                    # into a generic 500 and the author would never learn the id is
+                    # taken. A user-typed id is never overwritten; an id the API
+                    # named that turns out taken (typed by hand earlier) is drawn again.
+                    if not conditional_failed(e):
+                        raise
+                    if not api_named:
+                        return err(409, f"Scenario {item['scenarioId']} already exists")
+                    item["scenarioId"] = draw_scenario_id(rows, referenced)
+            return err(409, "Could not assign a scenario id; please try again")
 
         if route == "PUT /scenarios/{id}":
             body = parse_body(event)

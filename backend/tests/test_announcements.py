@@ -38,6 +38,12 @@ def table(mod, monkeypatch):
             AttributeDefinitions=[{"AttributeName": "announcementId", "AttributeType": "S"}],
             BillingMode="PAY_PER_REQUEST",
         )
+        db.create_table(
+            TableName=f"{mod.TABLE_PREFIX}-settings",
+            KeySchema=[{"AttributeName": "settingId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "settingId", "AttributeType": "S"}],
+            BillingMode="PAY_PER_REQUEST",
+        )  # the id counters (draw_id)
         monkeypatch.setattr(mod, "dynamodb", db)
         yield tbl
 
