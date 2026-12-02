@@ -1,0 +1,343 @@
+## routes
+DELETE /announcements/{id}	integrations/7g9z94s	NONE
+DELETE /campaigns/{campaignId}	integrations/kbldz8v	NONE
+DELETE /landing-pages/{id}	integrations/7g9z94s	NONE
+DELETE /scenario-drafts/{id}	integrations/7g9z94s	NONE
+DELETE /scenarios/{id}	integrations/7g9z94s	NONE
+DELETE /sender-identities/{id}	integrations/7g9z94s	NONE
+DELETE /training/certificates/{id}	integrations/7g9z94s	NONE
+DELETE /training/packages/{id}	integrations/7g9z94s	NONE
+DELETE /training/paths/{id}	integrations/7g9z94s	NONE
+DELETE /training/quizzes/{id}	integrations/7g9z94s	NONE
+DELETE /training/videos/{id}	integrations/7g9z94s	NONE
+DELETE /user-lists/{id}	integrations/7g9z94s	NONE
+GET /ack/{trackingToken}	integrations/807d9yk	NONE
+GET /announcements	integrations/7g9z94s	NONE
+GET /announcements/{id}/outcome	integrations/7g9z94s	NONE
+GET /campaigns	integrations/kbldz8v	NONE
+GET /campaigns-catalog	integrations/7g9z94s	NONE
+GET /campaigns/tallies	integrations/kbldz8v	NONE
+GET /campaigns/{campaignId}	integrations/kbldz8v	NONE
+GET /campaigns/{campaignId}/results	integrations/kbldz8v	NONE
+GET /cover-images	integrations/7g9z94s	NONE
+GET /gamification-rules	integrations/7g9z94s	NONE
+GET /insights	integrations/skehhq0	NONE
+GET /insights-targets	integrations/7g9z94s	NONE
+GET /insights/board	integrations/skehhq0	NONE
+GET /insights/campaigns	integrations/skehhq0	NONE
+GET /insights/people	integrations/skehhq0	NONE
+GET /insights/picture	integrations/skehhq0	NONE
+GET /insights/picture/people	integrations/skehhq0	NONE
+GET /landing-pages	integrations/7g9z94s	NONE
+GET /landing-pages/{id}	integrations/7g9z94s	NONE
+GET /leaderboard	integrations/7g9z94s	NONE
+GET /levels	integrations/7g9z94s	NONE
+GET /my-training	integrations/7g9z94s	NONE
+GET /notifications	integrations/7g9z94s	NONE
+GET /scenario-drafts	integrations/7g9z94s	NONE
+GET /scenario-drafts/{id}	integrations/7g9z94s	NONE
+GET /scenarios	integrations/7g9z94s	NONE
+GET /scenarios/{id}	integrations/7g9z94s	NONE
+GET /sender-identities	integrations/7g9z94s	NONE
+GET /sender-identities/{id}	integrations/7g9z94s	NONE
+GET /standing	integrations/7g9z94s	NONE
+GET /track/{trackingToken}	integrations/x5k50ha	NONE
+GET /training/assignments	integrations/7g9z94s	NONE
+GET /training/certificates	integrations/7g9z94s	NONE
+GET /training/packages	integrations/7g9z94s	NONE
+GET /training/paths	integrations/7g9z94s	NONE
+GET /training/quizzes	integrations/7g9z94s	NONE
+GET /training/report	integrations/7g9z94s	NONE
+GET /training/videos	integrations/7g9z94s	NONE
+GET /user-lists	integrations/7g9z94s	NONE
+GET /user-lists/{id}	integrations/7g9z94s	NONE
+GET /user-lists/{id}/members	integrations/7g9z94s	NONE
+GET /users	integrations/7g9z94s	NONE
+GET /users/{id}	integrations/7g9z94s	NONE
+POST /ack/{trackingToken}	integrations/807d9yk	NONE
+POST /announcements	integrations/7g9z94s	NONE
+POST /announcements/{id}/cancel	integrations/7g9z94s	NONE
+POST /announcements/{id}/decision	integrations/7g9z94s	NONE
+POST /campaigns	integrations/kbldz8v	NONE
+POST /campaigns/{campaignId}/approve	integrations/h676tlh	NONE
+POST /campaigns/{campaignId}/cancel	integrations/kbldz8v	NONE
+POST /campaigns/{campaignId}/hold	integrations/kbldz8v	NONE
+POST /campaigns/{campaignId}/reinvoke	integrations/kbldz8v	NONE
+POST /campaigns/{campaignId}/reject	integrations/h676tlh	NONE
+POST /campaigns/{campaignId}/resume	integrations/kbldz8v	NONE
+POST /campaigns/{campaignId}/send	integrations/dfjz3j5	NONE
+POST /campaigns/{campaignId}/submit	integrations/h676tlh	NONE
+POST /campaigns/{campaignId}/withdraw	integrations/lft57sc	NONE
+POST /landing-pages	integrations/7g9z94s	NONE
+POST /media/images/upload	integrations/7g9z94s	NONE
+POST /my-training/check	integrations/7g9z94s	NONE
+POST /my-training/enrol	integrations/7g9z94s	NONE
+POST /my-training/package	integrations/7g9z94s	NONE
+POST /my-training/progress	integrations/7g9z94s	NONE
+POST /my-training/quiz	integrations/7g9z94s	NONE
+POST /notifications/read	integrations/7g9z94s	NONE
+POST /report/{trackingToken}	integrations/5906nyk	NONE
+POST /scenarios	integrations/7g9z94s	NONE
+POST /scenarios/cover-upload	integrations/7g9z94s	NONE
+POST /scenarios/{id}/publish	integrations/7g9z94s	NONE
+POST /sender-identities	integrations/7g9z94s	NONE
+POST /sender-identities/{id}/verify	integrations/7g9z94s	NONE
+POST /track/{trackingToken}/compromise	integrations/807d9yk	NONE
+POST /track/{trackingToken}/open	integrations/807d9yk	NONE
+POST /training/media/upload	integrations/7g9z94s	NONE
+POST /training/packages	integrations/7g9z94s	NONE
+POST /training/packages/upload	integrations/7g9z94s	NONE
+POST /training/packages/{id}/extract	integrations/7g9z94s	NONE
+POST /user-lists/bulk-upload	integrations/7g9z94s	NONE
+POST /user-lists/{id}/ingest	integrations/7g9z94s	NONE
+POST /users/lookup	integrations/7g9z94s	NONE
+PUT /announcements/{id}	integrations/7g9z94s	NONE
+PUT /campaigns/{campaignId}	integrations/kbldz8v	NONE
+PUT /gamification-rules/{id}	integrations/7g9z94s	NONE
+PUT /insights-targets	integrations/7g9z94s	NONE
+PUT /landing-pages/{id}	integrations/7g9z94s	NONE
+PUT /scenario-drafts/{id}	integrations/7g9z94s	NONE
+PUT /scenarios/{id}	integrations/7g9z94s	NONE
+PUT /sender-identities/{id}	integrations/7g9z94s	NONE
+PUT /training/certificates/{id}	integrations/7g9z94s	NONE
+PUT /training/paths/{id}	integrations/7g9z94s	NONE
+PUT /training/quizzes/{id}	integrations/7g9z94s	NONE
+PUT /training/videos/{id}	integrations/7g9z94s	NONE
+PUT /user-lists/{id}	integrations/7g9z94s	NONE
+## integrations
+5906nyk	AWS_PROXY	arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-report-event	2.0
+7g9z94s	AWS_PROXY	arn:aws:apigateway:ap-south-1:lambda:path/2015-03-31/functions/arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-reference-api:live/invocations	2.0
+7s9svls	AWS_PROXY	arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-campaign-reader	2.0
+807d9yk	AWS_PROXY	arn:aws:apigateway:ap-south-1:lambda:path/2015-03-31/functions/arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-tracking:live/invocations	2.0
+dfjz3j5	AWS_PROXY	arn:aws:apigateway:ap-south-1:lambda:path/2015-03-31/functions/arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-email-sender:live/invocations	2.0
+h676tlh	AWS_PROXY	arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-approval	2.0
+kbldz8v	AWS_PROXY	arn:aws:apigateway:ap-south-1:lambda:path/2015-03-31/functions/arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-campaigns-api:live/invocations	2.0
+lft57sc	AWS_PROXY	arn:aws:apigateway:ap-south-1:lambda:path/2015-03-31/functions/arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-approval:live/invocations	2.0
+skehhq0	AWS_PROXY	arn:aws:apigateway:ap-south-1:lambda:path/2015-03-31/functions/arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-insights-api:live/invocations	2.0
+x5k50ha	AWS_PROXY	arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-tracking	2.0
+## stages
+{
+    "Items": [
+        {
+            "AutoDeploy": true,
+            "CreatedDate": "2026-08-25T11:26:27+00:00",
+            "DefaultRouteSettings": {
+                "DetailedMetricsEnabled": false
+            },
+            "DeploymentId": "7t1ih9",
+            "LastDeploymentStatusMessage": "Successfully deployed stage with deployment ID '7t1ih9'",
+            "LastUpdatedDate": "2026-12-02T15:02:45+00:00",
+            "RouteSettings": {},
+            "StageName": "$default",
+            "StageVariables": {},
+            "Tags": {}
+        }
+    ]
+}
+## shared role: attached
+arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+## inline approval-reads-user-lists
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Action": "dynamodb:GetItem",
+            "Effect": "Allow",
+            "Resource": "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-user-lists"
+        }
+    ]
+}
+## inline email-sender-send-queue
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Action": "sqs:SendMessage",
+            "Effect": "Allow",
+            "Resource": "arn:aws:sqs:ap-south-1:798299234472:security-awareness-poc-send-chunks"
+        },
+        {
+            "Action": "lambda:InvokeFunction",
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-email-sender",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-email-sender:live"
+            ]
+        }
+    ]
+}
+## inline email-sender-ses-verification-status
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Action": "ses:GetIdentityVerificationAttributes",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-south-1"
+                }
+            },
+            "Effect": "Allow",
+            "Resource": "*"
+        }
+    ]
+}
+## inline LambdaSendMailPolicy
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "EmailSenderReadRecipientMembers",
+            "Effect": "Allow",
+            "Action": [
+                "dynamodb:Query",
+                "dynamodb:GetItem"
+            ],
+            "Resource": "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-user-list-members"
+        }
+    ]
+}
+## inline SecurityAwarenessPOCApplicationAccess
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ReadFixedEmailTemplate",
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetObject"
+            ],
+            "Resource": [
+                "arn:aws:s3:::security-awareness-poc-satyajit-2026/email-templates/security-awareness-v1.html"
+            ]
+        },
+        {
+            "Sid": "CampaignTableAccess",
+            "Effect": "Allow",
+            "Action": [
+                "dynamodb:GetItem",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem",
+                "dynamodb:Query",
+                "dynamodb:Scan"
+            ],
+            "Resource": [
+                "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-campaigns"
+            ]
+        },
+        {
+            "Sid": "SendEmailThroughSES",
+            "Effect": "Allow",
+            "Action": [
+                "ses:SendEmail"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Sid": "RecipientsTableAccess",
+            "Effect": "Allow",
+            "Action": [
+                "dynamodb:GetItem",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem",
+                "dynamodb:Query"
+            ],
+            "Resource": [
+                "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-recipients",
+                "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-recipients/index/trackingToken-index"
+            ]
+        },
+        {
+            "Sid": "EventsTableAccess",
+            "Effect": "Allow",
+            "Action": [
+                "dynamodb:GetItem",
+                "dynamodb:PutItem",
+                "dynamodb:Query"
+            ],
+            "Resource": [
+                "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-events"
+            ]
+        }
+    ]
+}
+## inline tracking-read-campaign-landing-page
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Action": "dynamodb:GetItem",
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-campaigns",
+                "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-landing-pages"
+            ]
+        },
+        {
+            "Action": [
+                "dynamodb:Query",
+                "dynamodb:PutItem"
+            ],
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-training-assignments"
+            ]
+        },
+        {
+            "Action": "dynamodb:Query",
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-users/index/email-index"
+            ]
+        },
+        {
+            "Action": "dynamodb:UpdateItem",
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:dynamodb:ap-south-1:798299234472:table/security-awareness-poc-announcements"
+            ]
+        }
+    ]
+}
+## inline tracking-send-followups
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Action": "sqs:SendMessage",
+            "Effect": "Allow",
+            "Resource": "arn:aws:sqs:ap-south-1:798299234472:security-awareness-poc-tracking-followups"
+        }
+    ]
+}
+## deploy role: attached
+arn:aws:iam::798299234472:policy/GitHubActionsLambdaDeployPolicy
+## deploy inline publish-versions-and-move-live
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Action": [
+                "lambda:GetFunction",
+                "lambda:GetFunctionConfiguration",
+                "lambda:PublishVersion",
+                "lambda:GetAlias",
+                "lambda:UpdateAlias"
+            ],
+            "Effect": "Allow",
+            "Resource": [
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-approval",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-campaign-reader",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-email-sender",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-report-event",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-tracking",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-approval:*",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-campaign-reader:*",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-email-sender:*",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-report-event:*",
+                "arn:aws:lambda:ap-south-1:798299234472:function:security-awareness-poc-tracking:*"
+            ],
+            "Sid": "PublishAndMoveLive"
+        }
+    ]
+}
