@@ -74,6 +74,17 @@ def test_a_template_is_numbered_listed_and_its_id_is_its_scenario_id(mod, table)
     assert call(mod, "GET /announcements", query={"kind": "ROLLOUT"})[1]["count"] == 0
 
 
+def test_the_list_says_the_next_ids_without_drawing_them(mod, table):
+    table.put_item(Item={"announcementId": "ANC-004", "kind": "TEMPLATE", "status": "ACTIVE"})
+    # no counter yet: past the highest id there is
+    assert call(mod, "GET /announcements")[1]["nextIds"] == {"TEMPLATE": "ANC-005", "ROLLOUT": "ANR-001"}
+    assert call(mod, "POST /announcements", TEMPLATE)[1]["data"]["announcementId"] == "ANC-005"
+    # then from the counter, and looking twice takes nothing
+    assert call(mod, "GET /announcements")[1]["nextIds"]["TEMPLATE"] == "ANC-006"
+    assert call(mod, "GET /announcements")[1]["nextIds"]["TEMPLATE"] == "ANC-006"
+    assert call(mod, "POST /announcements", TEMPLATE)[1]["data"]["announcementId"] == "ANC-006"
+
+
 def test_a_rollout_is_published_or_sent_for_approval(mod, table):
     rollout = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Q4 reminder", "selectedListId": "UL-1", **TIMES}
     assert call(mod, "POST /announcements", rollout)[0] == 400  # publish or request?

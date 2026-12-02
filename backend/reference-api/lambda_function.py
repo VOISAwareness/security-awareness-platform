@@ -237,6 +237,15 @@ def draw_id(prefix, existing):
     raise RuntimeError(f"could not draw an id for {prefix}")
 
 
+def peek_id(prefix, existing):
+    """The id draw_id would give next, without drawing it (for showing it on
+    a screen; someone else may still take it first). `existing` as draw_id's."""
+    row = table("settings").get_item(Key={"settingId": f"{COUNTER_PREFIX}{prefix}"}).get("Item")
+    if row:
+        return f"{prefix}-{int(row['n']) + 1:03d}"
+    return next_sequence_id(existing(), "id", prefix)
+
+
 def ids_of(name, attr):
     """[{"id": ...}] of a table's ids, for starting a counter."""
     return [{"id": r.get(attr)} for r in scan_all(name, ProjectionExpression="#k", ExpressionAttributeNames={"#k": attr})]
@@ -2940,7 +2949,8 @@ def my_training(route, event, context):
 # Field names are the screens' own (announcementScenarioName, ...); a
 # template's announcementScenarioId is its id. `actor` and `role` are
 # client-asserted, as elsewhere, until sign-in exists.
-#   GET    /announcements?kind=TEMPLATE|ROLLOUT
+#   GET    /announcements?kind=TEMPLATE|ROLLOUT  (+ nextIds: the id the
+#          next of each kind will get, for showing on the wizards)
 #   POST   /announcements {kind, actor, submit?: "approve"|"request", ...fields}
 #   PUT    /announcements/{id} {actor, ...fields}
 #   DELETE /announcements/{id}?actor=&role=  (its creator, an Admin or a
@@ -2964,6 +2974,13 @@ ANNOUNCEMENT_ROUTES = frozenset({
     "GET /announcements/{id}/outcome",
 })
 ANNOUNCEMENT_KINDS = {"TEMPLATE": "ANC", "ROLLOUT": "ANR"}
+
+
+def next_announcement_ids(rows):
+    """{"TEMPLATE": "ANC-007", "ROLLOUT": "ANR-003"}: what each kind's next
+    create will be numbered (peek_id), for the wizards to show read-only."""
+    every = [{"id": r.get("announcementId")} for r in rows]
+    return {kind: peek_id(prefix, lambda: every) for kind, prefix in ANNOUNCEMENT_KINDS.items()}
 ANNOUNCEMENT_SERVER_OWNED = frozenset({
     "announcementId", "kind", "status", "createdAt", "createdBy", "updatedAt",
     "approvedBy", "approvedAt", "rejectedBy", "rejectedAt", "decisionComments",
@@ -3232,11 +3249,12 @@ def announcements(route, event, params, context):
     if route == "GET /announcements":
         kind = query.get("kind")
         now_s = time.time()
-        rows = [r for r in scan_all("announcements") if not rollout_expired(r, now_s)]
+        every = scan_all("announcements")
+        rows = [r for r in every if not rollout_expired(r, now_s)]
         if kind:
             rows = [r for r in rows if r.get("kind") == kind]
         rows.sort(key=lambda r: str(r.get("createdAt", "")), reverse=True)
-        return ok(rows, count=len(rows))
+        return ok(rows, count=len(rows), nextIds=next_announcement_ids(every))
 
     try:
         body = parse_body(event)

@@ -42,6 +42,7 @@ vi.mock("../../../../UserTypeContext/UserTypeContext", () => ({
 
 vi.mock("../../../../services/announcements", () => ({
   useAnnouncementData: vi.fn(),
+  useNextAnnouncementId: (kind) => (kind === "TEMPLATE" ? "ANC-007" : ""),
 
   publishTemplate: mockPublishTemplate,
 
@@ -310,7 +311,7 @@ const renderPage = () => {
 };
 
 const getTemplateIdInput = () => {
-  return screen.getByPlaceholderText("ANC-XXX");
+  return screen.getByPlaceholderText("ANC-001");
 };
 
 const getTemplateNameInput = () => {
@@ -345,12 +346,6 @@ const fillValidScenarioDetails = (container) => {
   expect(templateIdInput).toBeTruthy();
   expect(templateNameInput).toBeTruthy();
   expect(descriptionInput).toBeTruthy();
-
-  fireEvent.change(templateIdInput, {
-    target: {
-      value: "ANC-100",
-    },
-  });
 
   fireEvent.change(templateNameInput, {
     target: {
@@ -469,9 +464,10 @@ describe("AnnouncementTemplateDetails", () => {
   test("renders empty template fields in create mode", () => {
     renderPage();
 
-    expect(getTemplateIdInput()).toHaveValue("");
+    // the id it will be saved under, read-only: the server numbers it
+    expect(getTemplateIdInput()).toHaveValue("ANC-007");
 
-    expect(getTemplateIdInput()).toBeEnabled();
+    expect(getTemplateIdInput()).toBeDisabled();
 
     expect(getTemplateNameInput()).toHaveValue("");
 
@@ -492,7 +488,7 @@ describe("AnnouncementTemplateDetails", () => {
     );
   });
 
-  test("shows scenario-ID validation when only name is entered", () => {
+  test("with only a name, asks for the description next (no Template ID to type)", () => {
     renderPage();
 
     fireEvent.change(getTemplateNameInput(), {
@@ -508,7 +504,7 @@ describe("AnnouncementTemplateDetails", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Please specify a Scenario Id",
+      "Please enter a Scenario Description",
     );
   });
 
@@ -558,7 +554,8 @@ describe("AnnouncementTemplateDetails", () => {
 
     expect(mockPublishTemplate).toHaveBeenCalledWith(
       expect.objectContaining({
-        announcementScenarioId: "ANC-100",
+        // none typed: the server numbers it
+        announcementScenarioId: "",
 
         announcementScenarioName: "Security Awareness Template",
 
@@ -659,10 +656,11 @@ describe("AnnouncementTemplateDetails", () => {
     expect(getTemplateIdInput()).toBeDisabled();
   });
 
-  test("keeps Template ID enabled in create mode", () => {
+  test("Template ID is read-only in create mode too, showing the next ANC id", () => {
     renderPage();
 
-    expect(getTemplateIdInput()).toBeEnabled();
+    expect(getTemplateIdInput()).toBeDisabled();
+    expect(getTemplateIdInput()).toHaveValue("ANC-007");
   });
 
   test("loads existing email values on email step in edit mode", async () => {
