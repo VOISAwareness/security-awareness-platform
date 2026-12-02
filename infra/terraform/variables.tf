@@ -252,3 +252,58 @@ variable "api_provisioned_concurrency" {
     error_message = "api_provisioned_concurrency keys must be reference-api, campaigns-api or insights-api."
   }
 }
+
+variable "adopt_existing" {
+  description = <<-EOT
+    The free account only: adopt the resources that were made by hand before
+    Terraform (imports.tf, the five legacy functions). Off in a new account,
+    where Terraform creates them.
+  EOT
+  type        = bool
+  default     = true
+}
+
+variable "existing_api_id" {
+  description = "With adopt_existing: the id of the hand-made HTTP API to adopt."
+  type        = string
+  default     = "1ldu4adn0l"
+}
+
+variable "github_repository" {
+  description = "owner/name of the GitHub repository whose workflows on main may deploy to this account."
+  type        = string
+  default     = "VOISAwareness/security-awareness-platform"
+  validation {
+    condition     = length(split("/", var.github_repository)) == 2
+    error_message = "github_repository must be owner/name."
+  }
+}
+
+variable "create_github_oidc_provider" {
+  description = "Create GitHub's sign-in to AWS (github_oidc.tf). Off in the free account, where it was made by hand."
+  type        = bool
+  default     = false
+}
+
+variable "create_lambda_deploy_role" {
+  description = "Create the role deploy-lambda.yml assumes (github_actions_lambda_deploy.tf). Off in the free account, where it was made by hand."
+  type        = bool
+  default     = false
+}
+
+variable "email_sender_from" {
+  description = <<-EOT
+    email-sender's default From address (SES_SENDER_EMAIL), used when a new
+    account creates the function: a verified team or system identity, never a
+    person's. After that Terraform leaves it as set in AWS, as it always has in
+    the free account (whose value stays out of git).
+  EOT
+  type        = string
+  default     = "set-in-aws"
+}
+
+variable "email_sender_smoke_recipient" {
+  description = "email-sender's recipient for a campaign with no audience (SES_RECIPIENT_EMAIL), when a new account creates the function: a team test mailbox. Left as set in AWS afterwards."
+  type        = string
+  default     = "set-in-aws"
+}

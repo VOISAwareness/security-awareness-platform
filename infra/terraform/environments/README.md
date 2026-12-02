@@ -57,8 +57,11 @@ any line that isn't a comment. When you fill a value in, delete its
   - `alarm_email` takes a team mailbox, never a person's address.
 - **A new setting** that differs per account goes in `variables.tf` with the
   free value as its default, and in both files.
-- **Not yet in these files: building a brand-new account.** It still needs
-  three things, which come in the next step (phase 5b):
-  - Terraform must stop importing this account's click-ops resources.
-  - It must create the shared Lambda role.
-  - It must declare the API routes that were made by hand.
+- **Building a brand-new account** (phase 5b):
+  - Done: `adopt_existing = false` turns off every import of the free
+    account's hand-made resources, so Terraform creates them instead.
+    `create_github_oidc_provider` and `create_lambda_deploy_role` create
+    GitHub's sign-in and the code-deploy role. `github_repository` names the
+    repository that may deploy.
+  - Still to come (5b-2): the shared Lambda role, the API's stage, and the API
+    routes that were made by hand.

@@ -46,3 +46,14 @@ table_backups             = false
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
 report_pull_schedule = "rate(3 hours)"
+
+# What already exists here because it was made by hand before Terraform:
+# Terraform adopts it rather than creating it.
+adopt_existing              = true
+existing_api_id             = "1ldu4adn0l"
+create_github_oidc_provider = false
+create_lambda_deploy_role   = false
+github_repository           = "VOISAwareness/security-awareness-platform"
+# email-sender's addresses stay as set in AWS (never in git)
+email_sender_from            = "set-in-aws"
+email_sender_smoke_recipient = "set-in-aws"

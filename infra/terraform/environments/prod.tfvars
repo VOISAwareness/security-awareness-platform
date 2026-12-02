@@ -69,3 +69,12 @@ report_pull_schedule = "rate(3 hours)"
 #   reported_at_field = "Created"
 #   modified_field    = "Modified"
 # }
+
+# A new account: Terraform creates everything, nothing is adopted.
+adopt_existing              = false
+create_github_oidc_provider = true # unless Vodafone's account already has GitHub's sign-in
+create_lambda_deploy_role   = true
+github_repository           = "CHANGE-ME-org/security-awareness-platform" # the repository in Vodafone's GitHub
+# email-sender's starting addresses: a verified team sender and a team test mailbox
+email_sender_from            = "CHANGE-ME@example.com"
+email_sender_smoke_recipient = "CHANGE-ME@example.com"
