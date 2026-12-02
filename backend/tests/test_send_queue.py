@@ -269,3 +269,66 @@ def test_without_a_queue_the_old_path_sends_in_the_request(t, monkeypatch):
     out = send(t)
     assert out["statusCode"] == 200 and t.invoked == []
     assert get(t)["status"] == "SENT" and len(t.ses.sent) == 2
+
+
+def pending_row(t, email="p0@example.com", claim_until=None):
+    rid = t.mod.recipient_id_for("CMP-1", email)
+    item = {"campaignId": "CMP-1", "recipientId": rid, "recipientEmail": email, "trackingToken": "tok",
+            "trackingUrl": "https://abc.execute-api.ap-south-1.amazonaws.com/track/tok", "sendStatus": "PENDING"}
+    if claim_until is not None:
+        item["claimUntil"] = claim_until
+    t.recipients.put_item(Item=item)
+    return rid
+
+
+def test_a_person_another_worker_is_emailing_is_not_emailed_again(t):
+    import time as _time
+    campaign(t, people=1)
+    send(t)
+    t.mod.lambda_handler(t.invoked[0], ctx())
+    [job] = chunks(t)
+    pending_row(t, claim_until=int(_time.time()) + 60)  # a live claim: someone is sending right now
+    assert worker(t, [job]) == {"batchItemFailures": [{"itemIdentifier": "m0"}]}  # handed back
+    assert t.ses.sent == []
+
+
+def test_a_claim_that_ran_out_is_taken_over_and_sends_once_with_the_same_link(t):
+    import time as _time
+    campaign(t, people=1)
+    send(t)
+    t.mod.lambda_handler(t.invoked[0], ctx())
+    [job] = chunks(t)
+    rid = pending_row(t, claim_until=int(_time.time()) - 5)  # the worker that held it died
+    assert worker(t, [job]) == {"batchItemFailures": []}
+    [sent] = t.ses.sent
+    assert "/track/tok" in sent["message"]["Body"]["Html"]["Data"]
+    row = t.recipients.get_item(Key={"campaignId": "CMP-1", "recipientId": rid})["Item"]
+    assert row["sendStatus"] == "SENT" and "claimUntil" not in row
+
+
+def test_one_chunk_handed_to_two_workers_at_once_emails_everyone_once(t):
+    import threading
+    import time as _time
+    from collections import Counter
+    campaign(t, people=4)
+    send(t)
+    t.mod.lambda_handler(t.invoked[0], ctx())
+    jobs = chunks(t)
+    real = t.ses.send_email
+
+    def slow(**kw):
+        _time.sleep(0.05)  # widen the window between claiming a person and marking them SENT
+        return real(**kw)
+    t.ses.send_email = slow
+    results = []
+    run = lambda: results.append(worker(t, [jobs[0]]))  # noqa: E731
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    [x.start() for x in threads]
+    [x.join() for x in threads]
+    worker(t, [jobs[0]])  # the queue hands back whatever one of them could not finish
+    for job in jobs[1:]:
+        worker(t, [job])
+    per = Counter(m["to"] for m in t.ses.sent)
+    assert per and all(n == 1 for n in per.values()), dict(per)
+    assert sorted(per) == [f"p{i}@example.com" for i in range(4)]
+    assert get(t)["status"] == "SENT" and int(get(t)["recipientCount"]) == 4

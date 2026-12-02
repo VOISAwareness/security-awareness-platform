@@ -39,6 +39,10 @@ SEND_QUEUE_URL = os.environ.get("SEND_QUEUE_URL", "").strip()
 SEND_CHUNK_SIZE = max(1, int(os.environ.get("SEND_CHUNK_SIZE", "50")))
 # Emails a second for ONE send-worker (SES's rate shared by the workers).
 SEND_RATE_PER_SECOND = max(0.1, float(os.environ.get("SEND_RATE_PER_SECOND", "1")))
+# How long a worker owns the person it is about to email. A second worker that
+# is handed the same chunk (a queue can deliver one twice) waits instead of
+# emailing the same person; a claim that runs out (a worker that died) is taken over.
+CLAIM_SECONDS = max(30, int(os.environ.get("SEND_CLAIM_SECONDS", "120")))
 
 
 # ---------------------------------------------------------------------------
@@ -857,6 +861,20 @@ def content_of(campaign):
     return {"templateHtml": None, "emailBody": body, "rawSubject": raw_subject_of(campaign)}
 
 
+def release_claim(campaign_id, recipient_id):
+    """Give the person back (SES said not now): the retry may email them at once.
+    Best effort: if this fails, the claim simply runs out by itself."""
+    try:
+        recipients_table.update_item(
+            Key={"campaignId": campaign_id, "recipientId": recipient_id},
+            UpdateExpression="SET claimUntil = :zero",
+            ConditionExpression="sendStatus = :pending",
+            ExpressionAttributeValues={":zero": 0, ":pending": "PENDING"},
+        )
+    except ClientError:
+        pass
+
+
 def deliver(campaign_id, content, source, recipient, pace):
     """Email one person once. ("sent", sesMessageId) or ("failed", reason).
     Raises RetryLater when SES says not now."""
@@ -876,6 +894,7 @@ def deliver(campaign_id, content, source, recipient, pace):
                 "trackingUrl": tracking_url,
                 "tokenFingerprint": fingerprint,
                 "sendStatus": "PENDING",
+                "claimUntil": int(time.time()) + CLAIM_SECONDS,
                 "createdAt": created_at,
                 "updatedAt": created_at,
             },
@@ -891,7 +910,23 @@ def deliver(campaign_id, content, source, recipient, pace):
             return "sent", row.get("sesMessageId")
         if row.get("sendStatus") == "SEND_FAILED":
             return "failed", row.get("failureReason") or "SEND_FAILED"
-        tracking_url = row["trackingUrl"]  # PENDING: send it, with the link it already has
+        # PENDING: another worker may be emailing this very person right now (a
+        # queue can hand one chunk to two workers). Take the row over only when
+        # its claim has run out (that worker died); otherwise hand the chunk back,
+        # and the retry finds the person SENT.
+        now = int(time.time())
+        try:
+            recipients_table.update_item(
+                Key={"campaignId": campaign_id, "recipientId": recipient_id},
+                UpdateExpression="SET claimUntil = :until",
+                ConditionExpression="sendStatus = :pending AND (attribute_not_exists(claimUntil) OR claimUntil < :now)",
+                ExpressionAttributeValues={":until": now + CLAIM_SECONDS, ":now": now, ":pending": "PENDING"},
+            )
+        except ClientError as claim_error:
+            if claim_error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
+            raise RetryLater("claimed") from claim_error
+        tracking_url = row["trackingUrl"]  # it is ours now: send it, with the link it already has
 
     try:
         message = compose(content, campaign_id, name, tracking_url)
@@ -905,10 +940,12 @@ def deliver(campaign_id, content, source, recipient, pace):
     except ClientError as error:
         code = error.response.get("Error", {}).get("Code", "AWSClientError")
         if code in RETRY_LATER_CODES:
+            release_claim(campaign_id, recipient_id)
             raise RetryLater(code) from error
         mark_recipient_failed(campaign_id, recipient_id, code)
         return "failed", code
     except BotoCoreError as error:
+        release_claim(campaign_id, recipient_id)
         raise RetryLater(type(error).__name__) from error
 
     message_id = response["MessageId"]
@@ -916,7 +953,7 @@ def deliver(campaign_id, content, source, recipient, pace):
     recipients_table.update_item(
         Key={"campaignId": campaign_id, "recipientId": recipient_id},
         UpdateExpression=("SET sendStatus = :sent, sentAt = :sentAt, sesMessageId = :messageId, "
-                          "updatedAt = :sentAt REMOVE failureReason, failedAt"),
+                          "updatedAt = :sentAt REMOVE failureReason, failedAt, claimUntil"),
         ExpressionAttributeValues={":sent": "SENT", ":sentAt": sent_at, ":messageId": message_id},
     )
     return "sent", message_id
