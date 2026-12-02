@@ -69,6 +69,11 @@ resource "aws_dynamodb_table" "recipients" {
     type = "S"
   }
 
+  attribute {
+    name = "sesMessageId"
+    type = "S"
+  }
+
   global_secondary_index {
     name            = "trackingToken-index"
     hash_key        = "trackingToken"
@@ -83,6 +88,18 @@ resource "aws_dynamodb_table" "recipients" {
     range_key          = "createdAt"
     projection_type    = "INCLUDE"
     non_key_attributes = ["sendStatus", "department", "sentAt", "openedAt", "clickedAt", "compromisedAt", "reportedAt", "trainingAssignmentId"]
+  }
+
+  # The row a reported email was sent to (report-pull, report_pull.tf): the
+  # report carries the email's Message-ID, whose first part is the SES
+  # message id email-sender keeps on the row. Keys and `kind` only (an
+  # announcement's row is not a phishing report). Adding it changes the table
+  # in place; DynamoDB fills it from the existing rows itself.
+  global_secondary_index {
+    name               = "sesMessageId-index"
+    hash_key           = "sesMessageId"
+    projection_type    = "INCLUDE"
+    non_key_attributes = ["kind"]
   }
 
   # Retention for announcement roll-outs: announcement-sender stamps each

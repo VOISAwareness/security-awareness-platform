@@ -127,3 +127,53 @@ variable "insights_builder_memory_mb" {
   type        = number
   default     = 1536
 }
+
+variable "report_pull_enabled" {
+  description = "Whether report-pull's schedule runs. Off until the SharePoint settings below are filled in (report_pull.tf); a run before that only logs that it is not configured."
+  type        = bool
+  default     = false
+}
+
+variable "report_pull_schedule" {
+  description = "How often report-pull reads new reports from the SharePoint list."
+  type        = string
+  default     = "rate(3 hours)"
+}
+
+variable "report_pull_sharepoint" {
+  description = <<-EOT
+    Where the Outlook team's flow writes reported emails, from the SharePoint and
+    Entra teams. "PLACEHOLDER" until they arrive. Ids, not secrets: the app's
+    client secret is an SSM SecureString (report_pull_secret_parameter), never here.
+    - tenant_id, client_id: the Entra tenant and the app registration (Graph Sites.Selected on the site)
+    - site_id: the Graph site id ("host,site-guid,web-guid"); list_id: the list's id (guid)
+    - message_id_field: the column holding the reported email's Message-ID header
+    - reported_at_field: the column with when it was reported (Created if the flow writes at once)
+    - modified_field: the column report-pull reads changes by (Modified; ask for it to be indexed)
+    Column names are the internal names Graph returns under `fields`.
+  EOT
+  type = object({
+    tenant_id         = string
+    client_id         = string
+    site_id           = string
+    list_id           = string
+    message_id_field  = string
+    reported_at_field = string
+    modified_field    = string
+  })
+  default = {
+    tenant_id         = "PLACEHOLDER"
+    client_id         = "PLACEHOLDER"
+    site_id           = "PLACEHOLDER"
+    list_id           = "PLACEHOLDER"
+    message_id_field  = "PLACEHOLDER"
+    reported_at_field = "Created"
+    modified_field    = "Modified"
+  }
+}
+
+variable "report_pull_secret_parameter" {
+  description = "Name of the SSM SecureString holding the app registration's client secret. Created by hand (aws ssm put-parameter --type SecureString), so the secret is never in git or Terraform state."
+  type        = string
+  default     = "/security-awareness/sharepoint/report-pull-client-secret"
+}
