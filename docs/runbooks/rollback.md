@@ -35,7 +35,8 @@ happen first, roll back again afterwards.
 | Covered | Functions |
 | --- | --- |
 | Yes | reference-api, campaigns-api, insights-api, insights-builder, insights-summarise, points-engine, recipient-ingest, package-extract, announcement-sender, campaign-scheduler, report-pull, send-worker, tracking-worker |
-| Not yet (4b-2, with the deploy workflow) | approval, campaign-reader, email-sender, report-event, tracking |
+| Yes, for the routes in Terraform (4b-3) | approval, email-sender, tracking: their Terraform routes and campaign-scheduler call `live`. deploy-lambda.yml publishes a version and moves `live` on each deploy. |
+| Not yet | The routes still made by hand call the bare function, so a rollback doesn't reach them: GET /track/{token}, approval's original routes, and campaign-reader's and report-event's routes. They follow once those routes are imported into Terraform. Until then, roll those back by reverting and deploying. |
 | No | announcement-feedback: SES feedback arrives through an SNS subscription that would have to be recreated to call an alias. Roll it back by reverting and applying. |
 
 A version holds code **and** settings (environment, memory, timeout), so a
