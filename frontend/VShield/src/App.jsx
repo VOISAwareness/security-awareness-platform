@@ -41,6 +41,7 @@ const Announcements = lazy(pageCode['/announcements']);
 const AnnouncementRequestAndApprovals = lazy(() => import('./Pages/Announcement/AnnouncementRequestsApprovals/AnnouncementRequestsApprovals'));
 const AnnouncementsDetailsAndSettings = lazy(() => import('./Pages/Announcement/RollOutAnnouncement/AnnouncementTemplateDetails/AnnouncementsDetailsAndSettings'));
 const AnnouncementsTemplateEmail = lazy(() => import('./Pages/Announcement/RollOutAnnouncement/AnnouncementTemplateEmail/AnnouncementTemplateEmail'));
+const AnnouncementsAttachTrainingPath = lazy(() => import('./Pages/Announcement/RollOutAnnouncement/AnnouncementTemplateTraining/AnnouncementsAttachTrainingPath'));
 const AnnouncementsReviewPublish = lazy(() => import('./Pages/Announcement/RollOutAnnouncement/AnnouncementTemplateReview/AnnouncementsReviewPublish'));
 const AnnouncementTemplateDetails = lazy(() => import('./Pages/Announcement/CreateAnnouncement/AnnouncementTemplateDetails/AnnouncementTemplateDetails'));
 
@@ -193,6 +194,7 @@ function App() {
             <Route path="/announcements/history" element={<AnnouncementHistory />} />
             <Route path="/announcements/details" element={<AnnouncementsDetailsAndSettings />} />
             <Route path="/announcements/email" element={<AnnouncementsTemplateEmail />} />
+            <Route path="/announcements/training" element={<AnnouncementsAttachTrainingPath />} />
             <Route path="/announcements/review" element={<AnnouncementsReviewPublish />} />
             <Route path="/new-announcement" element={<AnnouncementTemplateDetails />} />
             <Route path="/new-announcement/:step" element={<AnnouncementTemplateDetails />} />

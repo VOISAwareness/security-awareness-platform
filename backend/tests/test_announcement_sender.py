@@ -114,6 +114,7 @@ def test_a_list_is_sent_once_each_and_only_inside_the_allowed_domains(mod, aws):
 
 def test_the_name_is_filled_in_and_there_is_a_text_part(mod, aws):
     assert mod.render("Hello {{USER_NAME}}", "Ana") == "Hello Ana"
+    assert mod.render('<span class="vshield-fx">@UserName</span>', "Ana", html=True) == '<span class="vshield-fx">Ana</span>'
     assert mod.plain_text("<p>Hello <b>Ana</b></p><p>Bye &amp; thanks</p>") == "Hello Ana\nBye & thanks"
 
 
@@ -238,6 +239,55 @@ def test_each_email_has_its_own_ive_read_this_button(mod, aws, monkeypatch):
         assert f'href="{url}"' in html and html.index(url) < html.index("</body>")  # inside the body
         assert "read this" in html and text.endswith(f"I've read this: {url}") and text.count("read this") == 1
     assert len(sent) == 2  # the outside-domain address was never sent
+
+
+def test_the_bodys_own_on_click_links_become_each_persons_address(mod, aws, monkeypatch):
+    monkeypatch.setattr(mod, "API_BASE_URL", "https://api.x.example")
+    sent = []
+    real = mod.ses_client.send_email
+    monkeypatch.setattr(mod.ses_client, "send_email", lambda **kw: (sent.append(kw), real(**kw))[1])
+    body = ('<div class="vshield-page"><a href="{{ackLink}}?then=path&amp;path=TP-7">Start</a>'
+            '<a href="{{ ackLink }}?then=myspace">My Space</a><a href="{{ackLink}}">Got it</a></div>')
+    rollout(aws, announcementEmailBody=body, endAt="2026-12-31T17:00:00Z")
+    mod.lambda_handler({"announcementId": "ANR-001"}, ctx())
+    by = {r["recipientEmail"]: r for r in rows(aws)}
+    for kw in sent:
+        row = by[kw["Destination"]["ToAddresses"][0]]
+        html = kw["Message"]["Body"]["Html"]["Data"]
+        url = f"https://api.x.example/ack/{row['trackingToken']}"
+        assert f'href="{url}?then=path&amp;path=TP-7"' in html
+        assert f'href="{url}?then=myspace"' in html and f'href="{url}"' in html
+        assert "ackLink" not in html and "<table" not in html  # no fixed button: it has its own
+        assert row["acknowledged"] == "Not Yet" and row["ackClosesAt"] == "2026-12-31T17:00:00Z"
+        assert row["ackPaths"] == ["TP-7"]
+    assert len(sent) == 2
+
+
+def test_the_rollouts_attached_training_goes_on_each_row(mod, aws, monkeypatch):
+    monkeypatch.setattr(mod, "API_BASE_URL", "https://api.x.example")
+    body = '<a href="{{ackLink}}?then=path">I acknowledge</a>'
+    rollout(aws, announcementEmailBody=body, training="Yes", mandatory="Yes", trainingPathAttached="TP-00001",
+            trainingExpireType="DATE", trainingExpireDate="12/31/2026", trainingExpiresAt="2026-12-31T23:59:59Z")
+    mod.lambda_handler({"announcementId": "ANR-001"}, ctx())
+    for row in rows(aws):
+        assert row["ackPaths"] == ["TP-00001"] and row["ackTrainingPath"] == "TP-00001"
+        assert row["ackTrainingMandatory"] is True and row["ackTrainingExpiresAt"] == "2026-12-31T23:59:59Z"
+        assert "ackTrainingDays" not in row
+
+
+def test_training_fields_for_a_row(mod):
+    assert mod.training_of({"training": "No", "trainingPathAttached": "TP-1"}) == {}
+    assert mod.training_of({"training": "Yes", "trainingPathAttached": "TP-1", "mandatory": "No",
+                            "trainingExpireType": "DAYS", "trainingExpireDate": 3}) == {
+        "ackTrainingPath": "TP-1", "ackTrainingMandatory": False, "ackTrainingDays": 3}
+
+
+def test_the_paths_a_body_may_assign(mod):
+    assert mod.ack_paths('<a href="{{ackLink}}?then=package&path=TP%2D1">a</a>'
+                         '<a href="{{ackLink}}?then=path&amp;path=TP-2">b</a>'
+                         '<a href="{{ackLink}}?then=path&amp;path=TP-2">c</a><a href="/x?path=NOT">d</a>') == ["TP-1", "TP-2"]
+    assert mod.ack_paths("<p>none</p>") == []
+    assert mod.with_ack_links('<a href="{{ackLink}}">x</a>', "") == '<a href="#">x</a>'
 
 
 def test_no_button_without_an_https_api_address(mod, monkeypatch):

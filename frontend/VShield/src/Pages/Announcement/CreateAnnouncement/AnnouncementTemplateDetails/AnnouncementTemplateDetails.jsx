@@ -1,15 +1,14 @@
 import { useState, useEffect } from "react";
+import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
+import { ANNOUNCEMENT_TEMPLATES } from "../../announcementMaterials";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import AnnouncementReviewPublishDashboard from "../AnnouncementReviewPublishDashboard/AnnouncementReviewPublishDashboard";
 import {
-  announcementTemplatesLive,
   publishTemplate,
   updateTemplate,
   useAnnouncementData,
+  useNextAnnouncementId,
 } from "../../../../services/announcements";
-// Templates and user lists from the backend (services/announcements.js),
-// kept in objects shaped like the sample files they replace.
-const announcamentScenariosJsonData = announcementTemplatesLive;
 import AnnouncementEmailDetailsTab from "../AnnouncementEmailDetailsTab/AnnouncementEmailDetailsTab";
 import { createPortal } from "react-dom";
 import {
@@ -23,6 +22,7 @@ import Toast from "../../../../GlobalComponents/Toast";
 import { Check, CheckCircle2 } from "lucide-react";
 import { ANNOUNCEMENT_STEPS } from "../AnnouncementConstants";
 import { PAGE_SCALE } from "../../../../shared/SharedStyles";
+import { announcementProblem } from "../../../../services/announcementActions";
 
 // ============================================================
 // SCALE / DESIGN VARIABLES
@@ -88,37 +88,16 @@ const FormInput = ({
 // ============================================================
 // REUSABLE SELECT
 // ============================================================
-const FormSelect = ({ label, value, onChange, options = [] }) => {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none">
-        {label}{" "}
-        <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
-      </label>
-      <div className="w-full bg-transparent text-[10.5px] font-medium outline-none cursor-pointer appearance-none">
-        <select
-          value={value}
-          onChange={onChange}
-          className="
-          w-full h-7 px-2.5 mb-2 rounded-xl flex items-center shadow-2xs relative bg-white text-slate-900
-          dark:bg-[#15161A]
-          dark:border-white/10
-          dark:text-white
-          dark:focus:border-[#F8B2C0]
-        "
-        >
-          <option value="">Select</option>
-
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
-  );
-};
+// The app's dropdown (GlobalComponents/DropdownSelect), under its label.
+const FormSelect = ({ label, value, onChange, options = [] }) => (
+  <div className="flex flex-col gap-0.5">
+    <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none">
+      {label}{" "}
+      <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
+    </label>
+    <DropdownSelect value={value} onChange={onChange} options={options} ariaLabel={label} className="mb-2" />
+  </div>
+);
 
 // ============================================================
 // REUSABLE TEXTAREA
@@ -190,18 +169,20 @@ const TemplateTabs = ({ activeTab, onTabChange }) => {
       {ANNOUNCEMENT_STEPS.map((step) => {
         const isCurrent = activeTab === step.id;
         const isCompleted = activeTab > step.id;
+        // Only from Review & Publish can a step be clicked to go back to it;
+        // before that, BACK and NEXT move between steps (NEXT checks each).
+        const onReview = activeTab === ANNOUNCEMENT_STEPS.length - 1;
+        const canGoBack = onReview && isCompleted;
 
         return (
           <button
             key={step.id}
             type="button"
-            disabled={!isCurrent}
+            disabled={!isCurrent && !canGoBack}
+            aria-label={canGoBack ? `Go to step ${step.id + 1}: ${step.titleLine1} ${step.titleLine2}` : undefined}
+            title={canGoBack ? `Go back to ${step.titleLine2}` : undefined}
             onClick={() => {
-              // Prevent changing tabs by clicking
-              // Navigation is controlled only by BACK and NEXT
-              if (isCurrent) {
-                onTabChange(step.id);
-              }
+              if (canGoBack) onTabChange(step.id);
             }}
             className={`
               flex-1
@@ -224,7 +205,7 @@ const TemplateTabs = ({ activeTab, onTabChange }) => {
                     cursor-default
                   `
                   : `
-                    cursor-not-allowed
+                    ${canGoBack ? "cursor-pointer hover:opacity-90" : "cursor-not-allowed"}
                     ${
                       isCompleted
                         ? "bg-black dark:bg-white text-[#8ED973] dark:text-[#74D054]"
@@ -289,7 +270,7 @@ const withTemplate = (blank, template) =>
       )
     : blank;
 
-const ScenarioDetailsTab = ({ formData, setFormData, setErrorMsg, editing = false }) => {
+const ScenarioDetailsTab = ({ formData, setFormData, setErrorMsg, nextTemplateId = "" }) => {
   const { isDark } = useUserType?.() || { isDark: false };
   const [customTargetAudience, setCustomTargetAudience] = useState(false);
   const [customAnnouncementType, setCustomAnnouncementType] = useState(false);
@@ -408,14 +389,14 @@ const ScenarioDetailsTab = ({ formData, setFormData, setErrorMsg, editing = fals
                 gap-1.5
               "
             >
+              {/* Read-only: the server numbers a template (ANC-001) when
+                  it is saved; until then this shows the next free one. */}
               <FormInput
                 label="Template ID"
-                value={formData.announcementScenarioId}
-                onChange={(e) =>
-                  updateField("announcementScenarioId", e.target.value)
-                }
-                placeholder="ANC-XXX"
-                disabled={editing}
+                value={formData.announcementScenarioId || nextTemplateId}
+                onChange={() => {}}
+                placeholder="Assigned when saved"
+                disabled
               />
 
               <FormInput
@@ -629,6 +610,8 @@ const ScenarioDetailsTab = ({ formData, setFormData, setErrorMsg, editing = fals
 const AnnouncementTemplateDetails = () => {
   // Templates and user lists from the backend (services/announcements.js).
   useAnnouncementData();
+  // The id a new template will be saved under (ANC-001), shown read-only.
+  const nextTemplateId = useNextAnnouncementId("TEMPLATE");
   const { isDark } = useUserType?.() || {
     isDark: false,
   };
@@ -691,10 +674,9 @@ const AnnouncementTemplateDetails = () => {
     announcementSenderEmailId: "",
     announcementSenderName: "",
     announcementEmailSubject: "",
-    announcementEmailBody:
-      announcamentScenariosJsonData?.announcement?.find(
-        (scenario) => scenario.announcementScenarioId === "ANC-001",
-      )?.announcementEmailBody || "",
+    // A new template starts from the first comms template (its button has no
+    // On-Click yet: the author sets one before going on).
+    announcementEmailBody: ANNOUNCEMENT_TEMPLATES[0].html,
 
     // --------------------------------------------------------
     // Outcome Details
@@ -719,10 +701,7 @@ const AnnouncementTemplateDetails = () => {
         return;
       }
 
-      if (!formData.announcementScenarioId.trim()) {
-        setErrorMsg("Please specify a Scenario Id");
-        return;
-      }
+      // No Template ID check: the server numbers the template (ANC-001).
 
       if (!formData.announcementDescription.trim()) {
         setErrorMsg("Please enter a Scenario Description");
@@ -756,6 +735,16 @@ const AnnouncementTemplateDetails = () => {
 
       if (!formData.announcementEmailBody?.trim()) {
         setErrorMsg("Please specify an Email Body");
+        return;
+      }
+    }
+
+    // The email needs an acknowledgement On-Click (with its training path
+    // where it assigns one), here and again before it is saved.
+    if (activeTab >= 1) {
+      const problem = announcementProblem(formData.announcementEmailBody);
+      if (problem) {
+        setErrorMsg(problem);
         return;
       }
     }
@@ -1015,7 +1004,7 @@ const AnnouncementTemplateDetails = () => {
             {/* Scenario Details */}
             {activeTab === 0 && (
               <ScenarioDetailsTab
-                editing={Boolean(editId)}
+                nextTemplateId={nextTemplateId}
                 formData={formData}
                 setFormData={setFormData}
                 goNext={goNext}

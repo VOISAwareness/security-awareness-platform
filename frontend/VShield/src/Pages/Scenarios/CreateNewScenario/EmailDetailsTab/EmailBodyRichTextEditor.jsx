@@ -28,6 +28,7 @@ import {
   Bold,
   BringToFront,
   Check,
+  BadgeCheck,
   ChevronDown,
   Code,
   Copy,
@@ -130,6 +131,23 @@ import {
 } from "../../../../services/pictures";
 import scenariosJsonData from "../../ScenariosData.json";
 import {
+  ackLink,
+  ackPointsIn,
+  ANNOUNCEMENT_ACTIONS,
+  announcementAction,
+  cleanAckPoints,
+  DEFAULT_ACK_POINTS,
+  isAnnouncementAction,
+  MAX_ACK_POINTS,
+  parseAckLink,
+} from "../../../../services/announcementActions";
+import {
+  ANNOUNCEMENT_ELEMENTS,
+  ANNOUNCEMENT_FX,
+  ANNOUNCEMENT_TEMPLATES,
+  announcementElementHtml,
+} from "../../../Announcement/announcementMaterials";
+import {
   BROWSER_PAGE_ID,
   ACTION_WORDS,
   BROWSER_PAGE_LINK,
@@ -183,6 +201,10 @@ const FX_PARAMETERS = [
   ...PERSONAL_FX,
   { label: "@PhishLink", desc: "The landing page link", link: true },
 ];
+
+// An announcement's fx: only the name (announcement-sender fills @UserName;
+// nothing else is known about the person when it is sent), and no phish link.
+const ANNOUNCEMENT_FX_PARAMETERS = ANNOUNCEMENT_FX;
 
 const PRESET_COLORS = [
   "#E60000",
@@ -617,13 +639,17 @@ const EMPTY_HTML_VALUES = ["", "<br>", "<div><br></div>", "<p><br></p>"];
 // The On-Click action a link already carries: the browser page, the
 // compromise (on page 2), or the landing page.
 const linkAction = (href) => {
+  const ack = parseAckLink(href);
+  if (ack) return ack.action; // an announcement's acknowledgement On-Click
   const link = String(href || "");
   if (/next=browser/i.test(link)) return "page";
   if (/\{\{\s*compromiseLink\s*\}\}/i.test(link)) return "training";
   return "landing";
 };
 
-const CLOSED_ACTION_MODAL = { open: false, element: null, actionType: "landing" };
+// `stage` (announcements): "action" picks the On-Click; "points" then asks
+// what the acknowledgement is worth (a second Save), for the actions that carry points.
+const CLOSED_ACTION_MODAL = { open: false, element: null, actionType: "landing", points: 0, stage: "action" };
 
 // Marks canvas items copied to the clipboard, so a paste puts back the items.
 const ITEM_COPY_MARK = "data-vshield-copy";
@@ -808,7 +834,14 @@ const EmailBodyRichTextEditor = ({
   disabled = false,
   minHeight = 300,
   className = "",
+  // "simulation" (a scenario's phishing email, the default) or
+  // "announcement": an email with no browser page, whose On-Click registers
+  // the acknowledgement (services/announcementActions.js), with
+  // announcement templates and elements in place of the phishing ones.
+  mode = "simulation",
 }) => {
+  const isAnnouncement = mode === "announcement";
+  const fxParameters = isAnnouncement ? ANNOUNCEMENT_FX_PARAMETERS : FX_PARAMETERS;
   const editorRef = useRef(null);
   const workspaceRef = useRef(null);
   const imageInputRef = useRef(null);
@@ -818,6 +851,49 @@ const EmailBodyRichTextEditor = ({
   const [rawHtmlMode, setRawHtmlMode] = useState(false);
   const [rawHtmlCode, setRawHtmlCode] = useState(value || "");
   const [isExpanded, setIsExpanded] = useState(false);
+
+  // Collapsed, the announcement editor's ribbon keeps to its first row: the
+  // tools that wrap onto a second row are hidden (not clipped, which would
+  // cut off the first row's drop-down menus) until the editor is expanded,
+  // where every tool shows. Measured again when the ribbon's width changes.
+  const toolsRowRef = useRef(null);
+  const toolsWidthRef = useRef(0);
+  const fitCollapsedTools = useCallback(() => {
+    const box = toolsRowRef.current;
+    if (!box) return;
+    const kids = [...box.children];
+    kids.forEach((k) => {
+      if (k.dataset.collapsedHidden) {
+        k.style.display = k.dataset.collapsedHidden === "-" ? "" : k.dataset.collapsedHidden;
+        delete k.dataset.collapsedHidden;
+      }
+    });
+    if (isExpanded || mode !== "announcement" || !kids.length) return;
+    const firstTop = kids[0].offsetTop;
+    kids.forEach((k) => {
+      if (k.offsetTop > firstTop + 2) {
+        k.dataset.collapsedHidden = k.style.display || "-";
+        k.style.display = "none";
+      }
+    });
+  }, [isExpanded, mode]);
+  useLayoutEffect(() => {
+    fitCollapsedTools();
+  });
+  useEffect(() => {
+    const box = toolsRowRef.current;
+    if (!box || typeof ResizeObserver === "undefined") return undefined;
+    const watch = new ResizeObserver(() => {
+      // only a change of width moves tools between rows (hiding them
+      // changes the height, which must not set this off again)
+      const width = box.clientWidth;
+      if (width === toolsWidthRef.current) return;
+      toolsWidthRef.current = width;
+      fitCollapsedTools();
+    });
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [fitCollapsedTools]);
   const [toast, setToast] = useState(null);
   const [showFxMenu, setShowFxMenu] = useState(false);
   const [showShapeMenu, setShowShapeMenu] = useState(false);
@@ -1574,6 +1650,9 @@ const EmailBodyRichTextEditor = ({
 
   // Safe template resolution with automatic snippet computation
   const emailBodyTemplates = useMemo(() => {
+    if (isAnnouncement) {
+      return ANNOUNCEMENT_TEMPLATES.map((t) => ({ ...t, snippet: getBodySnippet(t.html) }));
+    }
     const list = [];
     const rawList = scenariosJsonData?.scenarios || scenariosJsonData?.default?.scenarios || [];
     if (Array.isArray(rawList)) {
@@ -1602,7 +1681,7 @@ const EmailBodyRichTextEditor = ({
     });
 
     return list;
-  }, []);
+  }, [isAnnouncement]);
 
   // The browser page's own templates: sign-in and 2FA screens.
   const browserPageTemplates = useMemo(
@@ -2038,7 +2117,12 @@ const EmailBodyRichTextEditor = ({
     const page = pageOf(editorRef.current);
     if (!page || !layerItems(page).length) {
       replaceCurrentPage(laidOut);
-      showToast(`Applied "${option.name}". Double-click a panel to select its parts.`, "success");
+      showToast(
+        isAnnouncement
+          ? `Applied "${option.name}". Its button has no On Click yet: select the button and set one.`
+          : `Applied "${option.name}". Double-click a panel to select its parts.`,
+        "success",
+      );
       return;
     }
     // Something is on the page already: the template is added on top of it,
@@ -2070,7 +2154,9 @@ const EmailBodyRichTextEditor = ({
     synchroniseEditorValue();
     selectItems(added);
     showToast(
-      `Added "${option.name}" on top of the page. Drag it into place; Ctrl+G groups it, Ctrl+[ sends it back.`,
+      `Added "${option.name}" on top of the page. Drag it into place; Ctrl+G groups it, Ctrl+[ sends it back.${
+        isAnnouncement ? " Its button has no On Click yet." : ""
+      }`,
       "success",
     );
   };
@@ -2290,9 +2376,36 @@ const EmailBodyRichTextEditor = ({
       );
       return;
     }
+    const marker = `vshield-link-${Date.now()}`;
+    if (isAnnouncement) {
+      const ackAction = announcementAction(action) || announcementAction("ack");
+      document.execCommand("createLink", false, marker);
+      let made = null;
+      editor.querySelectorAll(`a[href="${marker}"]`).forEach((a) => {
+        a.setAttribute("href", ackLink(ackAction.id));
+        a.setAttribute("data-action", ackAction.id);
+        if (!a.style.color) a.style.color = "#0563C1";
+        if (!a.style.textDecoration) a.style.textDecoration = "underline";
+        made = made || a;
+      });
+      synchroniseEditorValue();
+      if (ackAction.points && made) {
+        // The acknowledgement's points are set in the On-Click window.
+        setActionConfigModal({
+          open: true,
+          element: made,
+          actionType: ackAction.id,
+          points: currentAckPoints(),
+          stage: "points",
+        });
+        showToast("Link made. Now set the points the acknowledgement is worth.", "info");
+      } else {
+        showToast(`Link made: ${ackAction.label}.`, "success");
+      }
+      return;
+    }
     const onBrowser = currentPageIdRef.current === BROWSER_PAGE_ID;
     const chosen = onBrowser ? "training" : action === "page" && !supportsBrowserPage ? "landing" : action;
-    const marker = `vshield-link-${Date.now()}`;
     document.execCommand("createLink", false, marker);
     editor.querySelectorAll(`a[href="${marker}"]`).forEach((a) => {
       a.setAttribute("href", actionLink(chosen));
@@ -2562,6 +2675,16 @@ const EmailBodyRichTextEditor = ({
     if (disabled || rawHtmlMode) return;
 
     const elemId = `elem-${Date.now()}`;
+    if (isAnnouncement) {
+      insertCanvasItem(announcementElementHtml(elementId, elemId));
+      showToast(
+        elementId === "ack-button"
+          ? "Button added. Double-click to edit its text, then set its On Click."
+          : "Element inserted. Double-click to edit its text.",
+        "success",
+      );
+      return;
+    }
     let elemHtml = "";
 
     switch (elementId) {
@@ -3801,6 +3924,20 @@ const EmailBodyRichTextEditor = ({
     if (!activeElement?.element) return;
     const onBrowser = currentPageIdRef.current === BROWSER_PAGE_ID;
     const el = activeElement.element;
+    if (isAnnouncement) {
+      const href = (el.tagName === "A" ? el : el.querySelector("a"))?.getAttribute("href");
+      const parsed = parseAckLink(href);
+      const fromAttr = el.getAttribute("data-action");
+      const own = el.getAttribute("data-ack-points");
+      setActionConfigModal({
+        open: true,
+        element: el,
+        actionType: parsed?.action || (isAnnouncementAction(fromAttr) ? fromAttr : "ack"),
+        points: own != null ? cleanAckPoints(own) : currentAckPoints(),
+        stage: "action",
+      });
+      return;
+    }
     const current =
       el.getAttribute("data-action") ||
       linkAction((el.tagName === "A" ? el : el.querySelector("a"))?.getAttribute("href"));
@@ -3830,6 +3967,8 @@ const EmailBodyRichTextEditor = ({
     targetEl.removeAttribute("data-action");
     targetEl.removeAttribute("data-url");
     targetEl.removeAttribute("data-target-page");
+    targetEl.removeAttribute("data-path-id");
+    targetEl.removeAttribute("data-ack-points");
     targetEl.onclick = null;
     [targetEl, ...targetEl.querySelectorAll("a")].forEach((a) => {
       if (a.tagName === "A") {
@@ -3840,9 +3979,75 @@ const EmailBodyRichTextEditor = ({
     });
   };
 
+  // The points the email's acknowledgement is worth so far (data-ack-points
+  // on its On-Click elements), the starting value for a new one.
+  // The announcement's points so far, or the default (+30) when none are set.
+  const currentAckPoints = () =>
+    ackPointsIn(pageEl()?.innerHTML || editorRef.current?.innerHTML || "") ?? DEFAULT_ACK_POINTS;
+
+  // An announcement's On-Click: one of the three acknowledgement actions, as
+  // the link the sender makes the person's own. "Attach Training Path" has
+  // no path here: the roll-out's next step chooses it. The points are one
+  // value for the announcement (an acknowledgement scores once), so every
+  // On-Click that carries them is kept at the same number.
+  const saveAnnouncementAction = (targetEl) => {
+    const action = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+    const url = ackLink(action.id);
+    const points = cleanAckPoints(actionConfigModal.points);
+    targetEl.setAttribute("data-action", action.id);
+    targetEl.setAttribute("data-url", url);
+    targetEl.removeAttribute("data-path-id");
+    if (action.points) {
+      targetEl.setAttribute("data-ack-points", String(points));
+      (pageEl() || editorRef.current)?.querySelectorAll("[data-ack-points]").forEach((other) => {
+        other.setAttribute("data-ack-points", String(points));
+      });
+    } else {
+      targetEl.removeAttribute("data-ack-points");
+    }
+    targetEl.removeAttribute("data-target-page");
+    targetEl.onclick = null;
+    let anchors = targetEl.tagName === "A" ? [targetEl] : [...targetEl.querySelectorAll("a")];
+    if (!anchors.length) {
+      // A shape, image or text box: its content goes inside a link.
+      const link = document.createElement("a");
+      link.setAttribute("style", "color:inherit;text-decoration:none;");
+      while (targetEl.firstChild) link.appendChild(targetEl.firstChild);
+      targetEl.appendChild(link);
+      anchors = [link];
+    }
+    anchors.forEach((a) => {
+      a.setAttribute("href", url);
+      a.setAttribute("data-action", action.id);
+    });
+    setActionConfigModal(CLOSED_ACTION_MODAL);
+    synchroniseEditorValue();
+    showToast(`On Click saved: ${action.label}.`, "success");
+  };
+
+  const clearAnnouncementAction = () => {
+    const targetEl = actionConfigModal.element || activeElement?.element;
+    if (!targetEl) return;
+    clearElementAction(targetEl);
+    setActionConfigModal(CLOSED_ACTION_MODAL);
+    synchroniseEditorValue();
+    showToast("On Click cleared. This element no longer registers anything.", "info");
+  };
+
   const saveActionConfig = () => {
     const targetEl = actionConfigModal.element || activeElement?.element;
     if (!targetEl) return;
+    if (isAnnouncement) {
+      // First Save: the action. One that carries points asks for them next
+      // (the second Save); the others are saved now.
+      const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+      if (chosen.points && actionConfigModal.stage !== "points") {
+        setActionConfigModal((prev) => ({ ...prev, actionType: chosen.id, stage: "points" }));
+        return;
+      }
+      saveAnnouncementAction(targetEl);
+      return;
+    }
     const onBrowser = currentPageIdRef.current === BROWSER_PAGE_ID;
 
     // Browser page: the author chose "No action" or "Mark compromised".
@@ -4154,7 +4359,9 @@ const EmailBodyRichTextEditor = ({
             <span className="px-2 py-0.5 font-mono-tech text-[7.5px] font-bold uppercase text-slate-400">
               Selected words open...
             </span>
-            {(currentPageId === BROWSER_PAGE_ID
+            {(isAnnouncement
+              ? ANNOUNCEMENT_ACTIONS.map((a) => [a.id, a.label, a.desc])
+              : currentPageId === BROWSER_PAGE_ID
               ? [["training", "Mark compromised", "Records a compromise, then shows the landing page"]]
               : hasBrowserPage
                 ? // A browser page exists, so an email link must open it.
@@ -4412,7 +4619,7 @@ const EmailBodyRichTextEditor = ({
             setShowCanvasBgMenu(false);
           }}
           className={subtleToolbarBtnClass}
-          title="Insert Pre-Built Phishing Banner & Lure Blocks"
+          title={isAnnouncement ? "Insert ready-made announcement blocks" : "Insert Pre-Built Phishing Banner & Lure Blocks"}
         >
           <ShieldAlert className="h-3 w-3 text-amber-400" />
           <span>Elements</span>
@@ -4420,9 +4627,9 @@ const EmailBodyRichTextEditor = ({
         {showElementsMenu && (
           <div className="absolute left-0 top-full z-[9999] mt-1 flex w-60 flex-col gap-0.5 rounded-xl border border-white/20 bg-[#1A1C23] p-1 text-left shadow-2xl vshield-canvas-scroll max-h-64 overflow-y-auto">
             <span className="px-2 py-0.5 font-mono-tech text-[7.5px] font-bold uppercase text-slate-400">
-              Phishing Lure Components
+              {isAnnouncement ? "Announcement Components" : "Phishing Lure Components"}
             </span>
-            {PHISHING_ELEMENTS.map((el) => (
+            {(isAnnouncement ? ANNOUNCEMENT_ELEMENTS : PHISHING_ELEMENTS).map((el) => (
               <button
                 key={el.id}
                 type="button"
@@ -4705,7 +4912,7 @@ const EmailBodyRichTextEditor = ({
             <span className="px-2 py-0.5 font-mono-tech text-[7.5px] font-bold uppercase text-slate-400">
               Dynamic Placeholders
             </span>
-            {FX_PARAMETERS.map((fx) => (
+            {fxParameters.map((fx) => (
               <button
                 key={fx.label}
                 type="button"
@@ -4856,11 +5063,14 @@ const EmailBodyRichTextEditor = ({
     training: "Mark compromised",
     landing: "Landing page (Oops)",
     page: "Open browser page",
+    ...Object.fromEntries(ANNOUNCEMENT_ACTIONS.map((a) => [a.id, a.label])),
   };
   const configuredActionItems = () => {
     const page = pageEl();
     if (!page) return [];
-    const wanted = pageKind() === "browser" ? ["training"] : ["landing", "page"];
+    const wanted = isAnnouncement
+      ? ANNOUNCEMENT_ACTIONS.map((a) => a.id)
+      : pageKind() === "browser" ? ["training"] : ["landing", "page"];
     const all = [...page.querySelectorAll("[data-action]")].filter((el) =>
       wanted.includes(el.getAttribute("data-action")),
     );
@@ -4910,7 +5120,9 @@ const EmailBodyRichTextEditor = ({
               <p className="px-1 py-2 text-[9.5px] leading-snug text-slate-400">
                 {onBrowser
                   ? "No On-Click set yet. Select the submit button (Next, Submit, Confirm...) and set its On-Click to \"Mark compromised\"."
-                  : "No On-Click set yet. Select the phishing button or a link and set its On-Click action."}
+                  : isAnnouncement
+                    ? "No On-Click set yet. Select a button (e.g. \"I acknowledge\") and set its On-Click so people can register their acknowledgement."
+                    : "No On-Click set yet. Select the phishing button or a link and set its On-Click action."}
               </p>
             ) : (
               items.map((el, index) => {
@@ -4981,7 +5193,7 @@ const EmailBodyRichTextEditor = ({
           the right sit on the first row, level with the tools beside them.
           In HTML view the formatting tools do nothing, so they are hidden
           and only a label is shown in their place. */}
-      <div className="flex min-w-0 flex-1 flex-wrap content-start items-center gap-[3px]">
+      <div ref={toolsRowRef} className="flex min-w-0 flex-1 flex-wrap content-start items-center gap-[3px]">
         {rawHtmlMode ? (
           <span className="flex h-6 items-center gap-1 px-1 text-[8.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <Code className="h-3 w-3" />
@@ -6087,7 +6299,8 @@ const EmailBodyRichTextEditor = ({
                 type="button"
                 onClick={openActionModal}
                 className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-white text-[9px] font-bold cursor-pointer ${
-                  ["training", "landing", "page"].includes(el.getAttribute("data-action"))
+                  ["training", "landing", "page"].includes(el.getAttribute("data-action")) ||
+                  isAnnouncementAction(el.getAttribute("data-action"))
                     ? "bg-emerald-600 hover:bg-emerald-700"
                     : "bg-blue-600 hover:bg-blue-700"
                 }`}
@@ -6118,6 +6331,133 @@ const EmailBodyRichTextEditor = ({
     );
   };
 
+  // The acknowledgement's points, in the Gamification Engine's card: the
+  // coloured pill, the current points and the [- | +] stepper. Asked after the
+  // On-Click is saved (its second Save), for this announcement only.
+  const renderAckPointsCard = () => {
+    const points = cleanAckPoints(actionConfigModal.points);
+    const setPoints = (value) => setActionConfigModal((prev) => ({ ...prev, points: value }));
+    const step = (delta) => setPoints(cleanAckPoints(cleanAckPoints(actionConfigModal.points) + delta));
+    return (
+      <div className="flex flex-col pt-1" data-testid="ack-points-card">
+        <div className="flex items-stretch w-full min-h-[86px]">
+          <div
+            className="w-[42%] rounded-lg p-2.5 mb-2 mr-2.5 flex flex-col justify-start flex-shrink-0 shadow-2xs"
+            style={{ backgroundColor: "#dbeafe" }}
+          >
+            <h5 className="text-[12px] font-bold uppercase tracking-tight text-black leading-tight">Acknowledged</h5>
+            <p className="text-[8.5px] text-black/85 leading-snug mt-1">
+              Given once, when a person registers their acknowledgement of this announcement
+            </p>
+          </div>
+          <div className="flex-1 rounded-t-lg p-2.5 flex flex-col justify-between bg-[#202127]">
+            <div className="flex items-start justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-tight leading-tight">
+                Current
+                <br />
+                Points
+              </span>
+              <span
+                className="w-7 h-7 rounded-full flex items-center justify-center text-black"
+                style={{ backgroundColor: "#dbeafe" }}
+              >
+                <BadgeCheck className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="text-[24px] font-bold leading-none">{points > 0 ? `+${points}` : points}</div>
+          </div>
+        </div>
+        <div className="w-full p-2.5 rounded-lg -mt-px flex items-center justify-center bg-[#202127]">
+          <div className="w-full max-w-[220px] px-2.5 py-1 rounded-lg border border-white/10 bg-[#292B35] flex items-center justify-between">
+            <input
+              type="number"
+              min={0}
+              max={MAX_ACK_POINTS}
+              aria-label="Acknowledgement points"
+              value={actionConfigModal.points ?? ""}
+              onChange={(e) => setPoints(e.target.value)}
+              onBlur={() => setPoints(cleanAckPoints(actionConfigModal.points))}
+              className="bg-transparent font-bold text-[13px] text-center w-20 outline-none"
+            />
+            <div className="px-2 py-0.5 rounded-md flex items-center gap-2 font-bold text-[11px] select-none bg-white/10 text-slate-200">
+              <button
+                type="button"
+                onClick={() => step(-5)}
+                className="hover:text-red-500 cursor-pointer px-0.5 leading-none"
+                title="Decrease 5 pts"
+              >
+                –
+              </button>
+              <span className="opacity-30">|</span>
+              <button
+                type="button"
+                onClick={() => step(5)}
+                className="hover:text-green-500 cursor-pointer px-0.5 leading-none"
+                title="Increase 5 pts"
+              >
+                +
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // An announcement's three On-Click options; the points for the two that
+  // carry them. The training path is chosen in the roll-out's next step.
+  const renderAnnouncementActionOptions = () => {
+    const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+    return (
+      <div className="flex flex-col gap-2 text-xs">
+        <p className="text-[10px] text-slate-400">
+          Every option registers the person&apos;s acknowledgement first. Then:
+        </p>
+        {ANNOUNCEMENT_ACTIONS.map((a) => (
+          <label
+            key={a.id}
+            className={`flex items-start gap-2 cursor-pointer p-2.5 rounded-lg border ${
+              chosen.id === a.id ? "border-emerald-400/40 bg-emerald-500/10" : "border-white/10 hover:bg-white/5"
+            }`}
+          >
+            <input
+              type="radio"
+              name="elemAction"
+              checked={chosen.id === a.id}
+              onChange={() => setActionConfigModal((prev) => ({ ...prev, actionType: a.id }))}
+              className="mt-0.5 text-red-600"
+            />
+            <div>
+              <span className="font-bold block">{a.label}</span>
+              <span className="text-[10px] text-slate-400">{a.desc}</span>
+            </div>
+          </label>
+        ))}
+        {chosen.training && (
+          <p className="text-[10px] leading-snug text-amber-200/90 px-0.5">
+            When you roll this out, step 3 &quot;Attach Training Path&quot; asks for the path, whether it is
+            Mandatory, and when it expires.
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  // The On-Click's second step (announcements): what the acknowledgement is
+  // worth, asked after the action is saved, for the actions that carry points.
+  const renderAckPointsStep = () => {
+    const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+    return (
+      <div className="flex flex-col gap-2 text-xs">
+        <p className="text-[10px] text-slate-400">
+          <span className="font-bold text-emerald-300">{chosen.label}</span>. Now set the points a person
+          earns when they acknowledge this announcement. One value for the whole announcement.
+        </p>
+        {renderAckPointsCard()}
+      </div>
+    );
+  };
+
   // Universal On-Click Action Modal
   const renderActionModal = () => {
     if (!actionConfigModal.open || typeof document === "undefined") return null;
@@ -6145,7 +6485,9 @@ const EmailBodyRichTextEditor = ({
             </button>
           </div>
 
-          {currentPageId === BROWSER_PAGE_ID ? (
+          {isAnnouncement ? (
+            actionConfigModal.stage === "points" ? renderAckPointsStep() : renderAnnouncementActionOptions()
+          ) : currentPageId === BROWSER_PAGE_ID ? (
             <div className="flex flex-col gap-2 text-xs">
               <p className="text-[10px] text-slate-400">
                 Choose what this button does when the employee clicks it. Only the real submit
@@ -6245,6 +6587,24 @@ const EmailBodyRichTextEditor = ({
           )}
 
           <div className="mt-2 flex justify-end gap-2 border-t border-white/10 pt-3">
+            {isAnnouncement && actionConfigModal.stage === "points" && (
+              <button
+                type="button"
+                onClick={() => setActionConfigModal((prev) => ({ ...prev, stage: "action" }))}
+                className="mr-auto rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/5 cursor-pointer"
+              >
+                Back
+              </button>
+            )}
+            {isAnnouncement && actionConfigModal.stage !== "points" && (
+              <button
+                type="button"
+                onClick={clearAnnouncementAction}
+                className="mr-auto rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-white/5 cursor-pointer"
+              >
+                Remove On Click
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setActionConfigModal(CLOSED_ACTION_MODAL)}
@@ -6257,7 +6617,7 @@ const EmailBodyRichTextEditor = ({
               onClick={saveActionConfig}
               className="rounded-lg bg-[#E60000] px-4 py-1.5 text-xs font-bold text-white hover:bg-red-700 cursor-pointer"
             >
-              Save On Click Action
+              {isAnnouncement && actionConfigModal.stage === "points" ? "Save Points" : "Save On Click Action"}
             </button>
           </div>
         </div>

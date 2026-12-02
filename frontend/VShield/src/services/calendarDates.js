@@ -114,6 +114,14 @@ export function formatDateTimeLabel(value) {
   return `${weekday}, ${v.day} ${MONTH_SHORT[v.month]} ${v.year} · ${hour}:${pad(v.minutes)} ${meridiem} ${zoneLabel(zonedTimeToUtc(v))}`;
 }
 
+/** "2026-12-31" (a date-only value) -> "Thu, 31 Dec 2026"; '' when it isn't one. */
+export function formatDateLabel(value) {
+  const v = parseDateTimeValue(/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? `${value}T00:00` : '');
+  if (!v) return '';
+  const weekday = WEEKDAY_SHORT[new Date(v.year, v.month, v.day).getDay()];
+  return `${weekday}, ${v.day} ${MONTH_SHORT[v.month]} ${v.year}`;
+}
+
 /** Is `end` strictly after `start`? Either missing: true (nothing to compare). */
 export function isAfter(end, start) {
   const e = parseDateTimeValue(end);

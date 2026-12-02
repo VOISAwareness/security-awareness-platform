@@ -70,6 +70,8 @@ export function legacyAllocation(a, now = Date.now()) {
     campaignId: a.campaignId || '',
     campaignTitle: a.campaignTitle || '',
     source: a.source || '',
+    // Assigned by an announcement whose training is Mandatory (the label on My Training).
+    mandatory: a.mandatory === true,
     // A package path: the package to play and where the learner left it.
     isZipPath: Boolean(a.isZipPath),
     package: a.package || null,

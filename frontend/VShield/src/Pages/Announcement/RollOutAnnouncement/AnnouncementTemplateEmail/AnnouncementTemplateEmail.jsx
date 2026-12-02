@@ -1,25 +1,10 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { createPortal } from "react-dom";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import {
   Check,
   ChevronDown,
   RotateCw,
-  Bold,
-  Italic,
-  Underline,
-  Strikethrough,
-  RemoveFormatting,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
-  Image as ImageIcon,
-  Link as LinkIcon,
-  Code,
-  Palette,
-  Maximize2,
-  Minimize2,
   Search,
 } from "lucide-react";
 import { api } from "../../../../services/api";
@@ -31,6 +16,12 @@ const AnnouncamentScenariosJsonData = announcementTemplatesLive;
 import { usePeopleSearch } from "../../../../services/people";
 import PeopleSearchFooter from "../../../../GlobalComponents/PeopleSearchFooter";
 import Toast from "../../../../GlobalComponents/Toast";
+import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
+import AnchoredPanel from "../../../../GlobalComponents/AnchoredPanel";
+import { ANNOUNCEMENT_FX } from "../../announcementMaterials";
+import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
+import { announcementProblem, rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
+import { NO_TRAINING, rolloutSteps } from "../../../../services/announcementTraining";
 import { PAGE_SCALE } from '../../../../shared/SharedStyles';
 
 // =========================================================================
@@ -87,71 +78,11 @@ const VODAFONE_FONT_STYLE = `
  }
 `;
 
-const CAMPAIGN_STEPS = [
-  {
-    id: "details",
-    step: 1,
-    titleLine1: "Details &",
-    titleLine2: "Settings",
-    path: "/announcements/details",
-  },
-  {
-    id: "email",
-    step: 2,
-    titleLine1: "Announcement Email",
-    titleLine2: "Campaign",
-    path: "/announcements/email",
-  },
-  {
-    id: "review",
-    step: 3,
-    titleLine1: "Review &",
-    titleLine2: "Publish",
-    path: "/announcements/review",
-  },
-];
-
 const CURRENT_STEP_NUMBER = 2; // Step 2: Campaign Email
 
 // Essential Dynamic Email Variables
-const FX_PARAMETERS = [
-  { label: "@UserName", code: "{{userName}}", desc: "Target user full name" },
-  {
-    label: "@UserEmailID",
-    code: "{{email}}",
-    desc: "Target user email address",
-  },
-  {
-    label: "@UserDepartment",
-    code: "{{department}}",
-    desc: "Target user department",
-  },
-  {
-    label: "@UserCountry",
-    code: "{{country}}",
-    desc: "Target user work location",
-  },
-  {
-    label: "@PhishLink",
-    code: "{{phishLink}}",
-    desc: "Simulation trackable landing link",
-  },
-  {
-    label: "@ManagerName",
-    code: "{{managerName}}",
-    desc: "Target direct reporting manager",
-  },
-  {
-    label: "@EmployeeID",
-    code: "{{employeeId}}",
-    desc: "Corporate employee badge number",
-  },
-  {
-    label: "@CurrentDate",
-    code: "{{currentDate}}",
-    desc: "Simulation execution timestamp",
-  },
-];
+// The subject's fx: those announcement-sender fills in (see ANNOUNCEMENT_FX).
+const FX_PARAMETERS = ANNOUNCEMENT_FX;
 
 const AnnouncementsCampaignEmail = () => {
   // Templates and user lists from the backend (services/announcements.js).
@@ -303,66 +234,27 @@ const AnnouncementsCampaignEmail = () => {
     return isStartFresh ? "" : matchedScenario?.announcementEmailBody || "";
   })();
 
-  const [rawHtmlMode, setRawHtmlMode] = useState(false);
-  const [rawHtmlCode, setRawHtmlCode] = useState(initialContent);
-  const [isEditorExpanded, setIsEditorExpanded] = useState(false);
+  // The chosen template's email, as it was edited in the template, ready for
+  // last-minute changes on the same canvas the template was designed on.
+  const [announcementEmailBody, setAnnouncementEmailBody] = useState(initialContent);
   const [showSubjectFxMenu, setShowSubjectFxMenu] = useState(false);
-  const [showEditorFxMenu, setShowEditorFxMenu] = useState(false);
 
-  const activeHtmlRef = useRef(initialContent);
-  const editorCanvasRef = useRef(null);
-  const imageInputRef = useRef(null);
   const subjectInputRef = useRef(null);
-  const savedSelectionRef = useRef(null);
-
-  const editorFxRef = useRef(null);
   const subjectFxRef = useRef(null);
   const userListDropdownRef = useRef(null);
   const singleUserDropdownRef = useRef(null);
 
-  // Restore canvas HTML cleanly between visual mode and expand/unexpand toggles
-  useLayoutEffect(() => {
-    if (!rawHtmlMode && editorCanvasRef.current) {
-      editorCanvasRef.current.innerHTML = activeHtmlRef.current || "";
-    }
-  }, [rawHtmlMode, isEditorExpanded]);
-
   // Click outside listeners to close menus
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (editorFxRef.current && !editorFxRef.current.contains(e.target)) {
-        setShowEditorFxMenu(false);
-      }
       if (subjectFxRef.current && !subjectFxRef.current.contains(e.target)) {
         setShowSubjectFxMenu(false);
       }
-      if (
-        userListDropdownRef.current &&
-        !userListDropdownRef.current.contains(e.target)
-      ) {
-        setIsDropdownOpen(false);
-      }
-      if (
-        singleUserDropdownRef.current &&
-        !singleUserDropdownRef.current.contains(e.target)
-      ) {
-        setIsSingleUserDropdownOpen(false);
-      }
+      // The recipient dropdowns' panels (AnchoredPanel) close themselves.
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  // Lock Body Overflow when expanded fullscreen
-  useEffect(() => {
-    if (isEditorExpanded) {
-      const prevBodyOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-      return () => {
-        document.body.style.overflow = prevBodyOverflow;
-      };
-    }
-  }, [isEditorExpanded]);
 
   // User list state: ALWAYS empty selection initially with "Select from dropdown"
   const [selectedListId, setSelectedListId] = useState("");
@@ -398,99 +290,6 @@ const AnnouncementsCampaignEmail = () => {
     }
   };
 
-  // Selection preservation using cloneRange so blur does not destroy range
-  const saveSelection = () => {
-    if (window.getSelection) {
-      const sel = window.getSelection();
-      if (sel.getRangeAt && sel.rangeCount > 0) {
-        savedSelectionRef.current = sel.getRangeAt(0).cloneRange();
-      }
-    }
-  };
-
-  const restoreSelection = () => {
-    if (savedSelectionRef.current && window.getSelection) {
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(savedSelectionRef.current.cloneRange());
-    }
-  };
-
-  // Execute formatting command with guaranteed selection restore
-  const runCommand = (command, value = null) => {
-    if (rawHtmlMode) return;
-    if (editorCanvasRef.current) {
-      editorCanvasRef.current.focus();
-      restoreSelection();
-      document.execCommand(command, false, value);
-      activeHtmlRef.current = editorCanvasRef.current.innerHTML;
-      setRawHtmlCode(activeHtmlRef.current);
-      persistChanges({ announcementEmailBody: activeHtmlRef.current });
-      saveSelection();
-    }
-  };
-
-  // Format Block with focus restoration
-  const handleFormatBlock = (blockTag) => {
-    if (editorCanvasRef.current) {
-      editorCanvasRef.current.focus();
-      restoreSelection();
-      document.execCommand("formatBlock", false, blockTag);
-      activeHtmlRef.current = editorCanvasRef.current.innerHTML;
-      setRawHtmlCode(activeHtmlRef.current);
-      persistChanges({ announcementEmailBody: activeHtmlRef.current });
-      saveSelection();
-    }
-  };
-
-  // Font Family with focus restoration
-  const handleFontFamily = (fontName) => {
-    if (editorCanvasRef.current) {
-      editorCanvasRef.current.focus();
-      restoreSelection();
-      document.execCommand("fontName", false, fontName);
-      activeHtmlRef.current = editorCanvasRef.current.innerHTML;
-      setRawHtmlCode(activeHtmlRef.current);
-      persistChanges({ announcementEmailBody: activeHtmlRef.current });
-      saveSelection();
-    }
-  };
-
-  // Font Size with focus restoration
-  const handleFontSize = (sizeVal) => {
-    if (editorCanvasRef.current) {
-      editorCanvasRef.current.focus();
-      restoreSelection();
-      document.execCommand("fontSize", false, sizeVal);
-      activeHtmlRef.current = editorCanvasRef.current.innerHTML;
-      setRawHtmlCode(activeHtmlRef.current);
-      persistChanges({ announcementEmailBody: activeHtmlRef.current });
-      saveSelection();
-    }
-  };
-
-  // Insert fx parameter into Rich Editor at exact caret position
-  const insertFxToEditor = (param) => {
-    setShowEditorFxMenu(false);
-    if (rawHtmlMode) {
-      setRawHtmlCode((prev) => prev + param.code);
-      activeHtmlRef.current += param.code;
-      persistChanges({ announcementEmailBody: activeHtmlRef.current });
-      return;
-    }
-
-    if (editorCanvasRef.current) {
-      editorCanvasRef.current.focus();
-      restoreSelection();
-      const spanHtml = `<span style="background-color: rgba(230,0,0,0.12); color: #E60000; font-weight: bold; padding: 1px 5px; border-radius: 4px; font-family: monospace;">${param.label}</span>&nbsp;`;
-      document.execCommand("insertHTML", false, spanHtml);
-      activeHtmlRef.current = editorCanvasRef.current.innerHTML;
-      setRawHtmlCode(activeHtmlRef.current);
-      persistChanges({ announcementEmailBody: activeHtmlRef.current });
-      saveSelection();
-    }
-  };
-
   // Insert fx parameter into Email Subject at caret position
   const insertFxToSubject = (param) => {
     setShowSubjectFxMenu(false);
@@ -517,37 +316,6 @@ const AnnouncementsCampaignEmail = () => {
         return updated;
       });
     }
-  };
-
-  // Toggle HTML Code view
-  const handleToggleCodeMode = () => {
-    if (!rawHtmlMode) {
-      const currentHtml = editorCanvasRef.current
-        ? editorCanvasRef.current.innerHTML
-        : activeHtmlRef.current;
-      activeHtmlRef.current = currentHtml;
-      setRawHtmlCode(currentHtml);
-      setRawHtmlMode(true);
-    } else {
-      activeHtmlRef.current = rawHtmlCode;
-      setRawHtmlMode(false);
-      persistChanges({ announcementEmailBody: rawHtmlCode });
-    }
-  };
-
-  // Image Upload
-  const handleImageUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result;
-      if (typeof base64 === "string") {
-        const imgHtml = `<img src="${base64}" alt="Email Graphic" style="max-width: 100%; height: auto; border-radius: 6px; margin: 8px auto; display: block;" />`;
-        runCommand("insertHTML", imgHtml);
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   // Switching user list automatically resets the loaded state
@@ -589,19 +357,6 @@ const AnnouncementsCampaignEmail = () => {
     }
   };
 
-  // Toggle expand mode safely keeping track of edits
-  const handleToggleExpand = () => {
-    if (!rawHtmlMode && editorCanvasRef.current) {
-      activeHtmlRef.current = editorCanvasRef.current.innerHTML;
-      setRawHtmlCode(activeHtmlRef.current);
-      persistChanges({ announcementEmailBody: activeHtmlRef.current });
-    } else if (rawHtmlMode) {
-      activeHtmlRef.current = rawHtmlCode;
-      persistChanges({ announcementEmailBody: rawHtmlCode });
-    }
-    setIsEditorExpanded((prev) => !prev);
-  };
-
   const handleProceed = () => {
     if (!announcementSenderEmailId.trim()) {
       setErrorMsg("Please specify a Sender Email ID");
@@ -615,8 +370,16 @@ const AnnouncementsCampaignEmail = () => {
       setErrorMsg("Please select and load a Recipient List to proceed");
       return;
     }
+    const problem = announcementProblem(announcementEmailBody);
+    if (problem) {
+      setErrorMsg(problem);
+      return;
+    }
 
-    const finalHtml = rawHtmlMode ? rawHtmlCode : activeHtmlRef.current;
+    const finalHtml = announcementEmailBody;
+    // The On-Click sets the acknowledgement's points, and whether step 3
+    // attaches a training path; without one the roll-out has no training.
+    const needsTraining = wantsTrainingPath(finalHtml);
     persistChanges({
       announcementSenderEmailId: announcementSenderEmailId.trim(),
       announcementSenderName: announcementSenderName.trim(),
@@ -627,13 +390,15 @@ const AnnouncementsCampaignEmail = () => {
       isListLoaded,
       loadedData,
       selectedSingleUserEmail: selectedSingleUser?.UserEMailID,
+      announcementAcknowledged: rolloutAckPoints(finalHtml, draft.announcementAcknowledged),
+      ...(needsTraining ? {} : NO_TRAINING),
     });
 
-    navigate("/announcements/review");
+    navigate(needsTraining ? "/announcements/training" : "/announcements/review");
   };
 
   const handleGoBack = () => {
-    const finalHtml = rawHtmlMode ? rawHtmlCode : activeHtmlRef.current;
+    const finalHtml = announcementEmailBody;
     persistChanges({
       announcementSenderEmailId: announcementSenderEmailId.trim(),
       announcementSenderName: announcementSenderName.trim(),
@@ -648,11 +413,8 @@ const AnnouncementsCampaignEmail = () => {
     navigate("/announcements/details");
   };
 
-  const stepsList = CAMPAIGN_STEPS || [
-    { id: "details", step: 1, titleLine1: "Details &", titleLine2: "Settings" },
-    { id: "email", step: 2, titleLine1: "Campaign", titleLine2: "Email" },
-    { id: "review", step: 3, titleLine1: "Review &", titleLine2: "Publish" },
-  ];
+  // Step 3 (Attach Training Path) appears as soon as an On-Click asks for it.
+  const stepsList = rolloutSteps(wantsTrainingPath(announcementEmailBody));
 
   // 1. Department Breakdown (from the loaded list's members)
   const activeData = loadedData || currentSelectedList;
@@ -708,336 +470,6 @@ const AnnouncementsCampaignEmail = () => {
   // a time, A to Z by name, and only while it is open.
   const peopleSearch = usePeopleSearch(singleUserSearch, { enabled: isSingleUserDropdownOpen });
   const filteredMasterUsers = peopleSearch.people;
-
-  // =========================================================================
-  // 🌟 RICH TEXT EDITOR COMPONENT (SEAMLESS CORNERS & RELIABLE FORMATTING)
-  // =========================================================================
-  const renderEditorWorkspace = (expanded = false) => (
-    <div
-      className={`w-full rounded-2xl border border-[#202127] bg-[#202127] dark:bg-white shadow-xs flex flex-col relative z-20 ${
-        expanded ? "h-[calc(100vh-80px)]" : "h-[220px]"
-      }`}
-    >
-      {/* 🌟 Single-Line Dark Header Toolbar (Seamless with Container) */}
-      <div className="w-full h-8 px-2 flex items-center justify-between text-white select-none bg-[#202127] dark:bg-white border-b border-white/10 rounded-t-xl relative z-30 flex-nowrap">
-        <div className="flex items-center gap-1 text-xs flex-nowrap">
-          {/* Format Block */}
-          <select
-            onMouseDown={() => saveSelection()}
-            onChange={(e) => handleFormatBlock(e.target.value)}
-            className="px-1 py-0.5 rounded bg-[#181A20] dark:bg-white text-white dark:text-black border-white/20 dark:border-black/20 text-[9px] font-bold border outline-none cursor-pointer"
-            title="Block Format"
-            defaultValue="<p>"
-          >
-            <option value="<p>">Paragraph</option>
-            <option value="<h1>">Heading 1</option>
-            <option value="<h2>">Heading 2</option>
-            <option value="<h3>">Heading 3</option>
-            <option value="<blockquote>">Quote</option>
-          </select>
-
-          {/* Font Family */}
-          <select
-            onMouseDown={() => saveSelection()}
-            onChange={(e) => handleFontFamily(e.target.value)}
-            className="px-1 py-0.5 rounded bg-[#181A20] dark:bg-white text-white dark:text-black border-white/20 dark:border-black/20 text-[9px] font-bold border outline-none cursor-pointer"
-            title="Font Family"
-            defaultValue="'Segoe UI', Arial, sans-serif"
-          >
-            <option value="'Segoe UI', Arial, sans-serif">Segoe UI</option>
-            <option value="'Vodafone ExB', 'Montserrat', Arial, sans-serif">
-              Vodafone ExB
-            </option>
-            <option value="'Inter', sans-serif">Inter</option>
-            <option value="'JetBrains Mono', monospace">Mono Tech</option>
-          </select>
-
-          {/* Font Size */}
-          <select
-            onMouseDown={() => saveSelection()}
-            onChange={(e) => handleFontSize(e.target.value)}
-            className="px-1 py-0.5 rounded bg-[#181A20] dark:bg-white text-white dark:text-black border-white/20 dark:border-black/20 text-[9px] font-bold border outline-none cursor-pointer"
-            title="Font Size"
-            defaultValue="3"
-          >
-            <option value="2">12px</option>
-            <option value="3">14px</option>
-            <option value="4">18px</option>
-            <option value="5">24px</option>
-          </select>
-
-          {/* Formatting Buttons */}
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              runCommand("bold");
-            }}
-            className="p-0.5 rounded hover:bg-white/10 cursor-pointer bg-[#181A20] dark:bg-white text-white dark:text-black"
-            title="Bold"
-          >
-            <Bold className="w-3 h-3 stroke-[2.5]" />
-          </button>
-
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              runCommand("italic");
-            }}
-            className="p-0.5 rounded hover:bg-white/10 cursor-pointer bg-[#181A20] dark:bg-white text-white dark:text-black"
-            title="Italic"
-          >
-            <Italic className="w-3 h-3 stroke-[2.5]" />
-          </button>
-
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              runCommand("underline");
-            }}
-            className="p-0.5 rounded hover:bg-white/10 cursor-pointer bg-[#181A20] dark:bg-white text-white dark:text-black"
-            title="Underline"
-          >
-            <Underline className="w-3 h-3 stroke-[2.5]" />
-          </button>
-
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              runCommand("strikeThrough");
-            }}
-            className="p-0.5 rounded hover:bg-white/10 cursor-pointer bg-[#181A20] dark:bg-white text-white dark:text-black"
-            title="Strikethrough"
-          >
-            <Strikethrough className="w-3 h-3" />
-          </button>
-
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              runCommand("removeFormat");
-            }}
-            className="p-0.5 rounded hover:bg-white/10 cursor-pointer bg-[#181A20] dark:bg-white text-white dark:text-black text-slate-400 hover:text-white dark:hover:text-black"
-            title="Clear Formatting"
-          >
-            <RemoveFormatting className="w-3 h-3" />
-          </button>
-          <span className="text-white/25 dark:text-black/25 mx-0.5">|</span>
-
-          {/* Alignment */}
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              runCommand("justifyLeft");
-            }}
-            className="p-0.5 rounded hover:bg-white/10 cursor-pointer bg-[#181A20] dark:bg-white text-white dark:text-black"
-            title="Align Left"
-          >
-            <AlignLeft className="w-3 h-3" />
-          </button>
-
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              runCommand("justifyCenter");
-            }}
-            className="p-0.5 rounded hover:bg-white/10 cursor-pointer bg-[#181A20] dark:bg-white text-white dark:text-black"
-            title="Align Center"
-          >
-            <AlignCenter className="w-3 h-3" />
-          </button>
-
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              runCommand("justifyRight");
-            }}
-            className="p-0.5 rounded hover:bg-white/10 cursor-pointer bg-[#181A20] dark:bg-white text-white dark:text-black"
-            title="Align Right"
-          >
-            <AlignRight className="w-3 h-3" />
-          </button>
-
-          {/* Text Color */}
-          <label
-            className="flex items-center gap-0.5 cursor-pointer p-0.5 rounded hover:bg-white/10 relative"
-            title="Text Color"
-          >
-            <Palette className="w-3 h-3 text-[#E60000]" />
-            <input
-              type="color"
-              onChange={(e) => runCommand("foreColor", e.target.value)}
-              className="w-3 h-3 rounded cursor-pointer opacity-0 absolute inset-0"
-            />
-          </label>
-
-          <span className="text-white/25 dark:text-black/25 mx-0.5">|</span>
-
-          {/* Image & Link */}
-          <input
-            type="file"
-            ref={imageInputRef}
-            accept="image/png, image/jpeg, image/jpg, image/svg+xml"
-            onChange={handleImageUpload}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => imageInputRef.current?.click()}
-            className="p-0.5 rounded hover:bg-white/10 text-blue-400 cursor-pointer"
-            title="Upload Image"
-          >
-            <ImageIcon className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              const url = prompt("Enter Destination URL:", "{{phishLink}}");
-              if (url) runCommand("createLink", url);
-            }}
-            className="p-0.5 rounded hover:bg-white/10 text-emerald-400 cursor-pointer"
-            title="Insert Link"
-          >
-            <LinkIcon className="w-3 h-3" />
-          </button>
-
-          {/* 🌟 Rich Editor "fx" Dropdown */}
-          <div ref={editorFxRef} className="relative z-50">
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                saveSelection();
-              }}
-              onClick={() => setShowEditorFxMenu(!showEditorFxMenu)}
-              className="px-1.5 py-0 rounded-2xl bg-white dark:bg-black hover:brightness-110 text-black dark:text-white font-mono-tech text-[9px] font-bold shadow-xs flex items-center gap-0.5 cursor-pointer"
-              title="Insert Dynamic Placeholder"
-            >
-              <span>fx</span>
-              <ChevronDown className="w-2.5 h-2.5" />
-            </button>
-
-            {showEditorFxMenu && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: "100%",
-                  left: 0,
-                  zIndex: 9999,
-                }}
-                className="mt-1 w-52 max-h-48 overflow-y-auto rounded-xl bg-[#1A1C23] border border-white/20 p-1 shadow-2xl flex flex-col gap-0.5 text-left"
-              >
-                <span className="text-[7.5px] font-mono-tech uppercase text-slate-400 px-2 py-0.5 font-bold">
-                  Dynamic Placeholders
-                </span>
-                {FX_PARAMETERS.map((fx) => (
-                  <button
-                    key={fx.label}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertFxToEditor(fx)}
-                    className="p-1 px-2 rounded-lg hover:bg-white/10 text-left flex items-center justify-between cursor-pointer transition-colors"
-                  >
-                    <span className="text-[9px] font-mono-tech font-bold text-[#FF8595]">
-                      {fx.label}
-                    </span>
-                    <span className="text-[8px] text-slate-400 truncate max-w-[80px]">
-                      {fx.desc}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right side: HTML Code Toggle & Expand */}
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <button
-            type="button"
-            onClick={handleToggleCodeMode}
-            className={`px-1.5 py-0.5 rounded border text-[8.5px] font-bold flex items-center gap-0.5 cursor-pointer ${
-              rawHtmlMode
-                ? "bg-[#E60000] text-white border-[#E60000]"
-                : "bg-[#181A20] text-white border-white/20 hover:bg-white/10"
-            }`}
-            title="Toggle HTML Source Code"
-          >
-            <Code className="w-2.5 h-2.5" />
-            {rawHtmlMode ? "Visual" : "HTML"}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleExpand}
-            className="hover:text-[#E60000] text-white dark:text-black cursor-pointer transition-colors p-0.5 rounded hover:bg-white/10"
-            title={expanded ? "Minimize Screen" : "Expand Full Screen"}
-          >
-            {expanded ? (
-              <Minimize2 className="w-3 h-3" />
-            ) : (
-              <Maximize2 className="w-3 h-3" />
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Canvas Area: Clean bottom radius without outer edge bleed */}
-      <div
-        className={`min-w-[480px] max-w-full flex-1 ml-1 p-2 mb-1 bg-white dark:bg-[#15161A] rounded-b-xl border-t border-slate-200 dark:border-white/10 overflow-hidden transition-all duration-200 ${
-          isEditorExpanded
-            ? "w-[1230px] min-w-[1230px] h-[500px] min-h-[400px] max-h-none resize-none"
-            : "w-[648px] min-w-[400px] h-[180px] min-h-[180px] max-h-[125px] resize-x"
-        }`}
-        style={!isEditorExpanded ? { resize: "horizontal" } : undefined}
-      >
-        <div className="w-full h-full overflow-y-auto">
-          {rawHtmlMode ? (
-            <textarea
-              value={rawHtmlCode}
-              onChange={(e) => {
-                setRawHtmlCode(e.target.value);
-                activeHtmlRef.current = e.target.value;
-                persistChanges({ announcementEmailBody: e.target.value });
-              }}
-              className="w-full h-full p-2.5 font-mono-tech text-[10.5px] bg-[#0F172A] text-emerald-400 outline-none resize-none leading-relaxed rounded-lg"
-              placeholder="Design Canvas"
-            />
-          ) : (
-            <div
-              ref={editorCanvasRef}
-              contentEditable
-              suppressContentEditableWarning
-              data-placeholder="Design Canvas"
-              onKeyUp={saveSelection}
-              onMouseUp={saveSelection}
-              onSelect={saveSelection}
-              onInput={() => {
-                saveSelection();
-                if (editorCanvasRef.current) {
-                  activeHtmlRef.current = editorCanvasRef.current.innerHTML;
-                  setRawHtmlCode(activeHtmlRef.current);
-                  persistChanges({
-                    announcementEmailBody: activeHtmlRef.current,
-                  });
-                }
-              }}
-              className="w-full h-full outline-none cursor-text text-slate-900 dark:text-slate-100 p-1 leading-normal text-xs rich-editor-canvas"
-            />
-          )}
-        </div>
-      </div>
-    </div>
-  );
 
   return (
     <>
@@ -1183,16 +615,16 @@ const AnnouncementsCampaignEmail = () => {
                     <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none">
                       Sender Email ID
                     </label>
-                    <div
-                      className={`w-full h-7 px-2.5 mb-2 rounded-xl flex items-center shadow-2xs relative ${
-                        isDark
-                          ? "bg-[#15161A] text-white"
-                          : "bg-white text-slate-900"
-                      }`}
-                    >
-                      <select
-                        value={announcementSenderEmailId}
-                        onChange={(e) => {
+                    <DropdownSelect
+                      value={announcementSenderEmailId}
+                      ariaLabel="Sender Email ID"
+                      searchable
+                      searchPlaceholder="Search Email IDs..."
+                      sortable
+                      placeholder="Select from dropdown"
+                      options={availableSenderEmails.map((email) => ({ value: email, label: email }))}
+                      className="mb-2"
+                      onChange={(e) => {
                           const chosen = e.target.value;
                           setAnnouncementSenderEmailId(chosen);
                           setErrorMsg("");
@@ -1217,35 +649,7 @@ const AnnouncementsCampaignEmail = () => {
                             });
                           }
                         }}
-                        className="w-full bg-transparent text-[10.5px] font-medium outline-none cursor-pointer pr-4 appearance-none"
-                      >
-                        <option
-                          value=""
-                          disabled
-                          className={
-                            isDark
-                              ? "bg-[#15161A] text-slate-400"
-                              : "bg-white text-slate-400"
-                          }
-                        >
-                          Select from dropdown
-                        </option>
-                        {availableSenderEmails.map((email) => (
-                          <option
-                            key={email}
-                            value={email}
-                            className={
-                              isDark
-                                ? "bg-[#15161A] text-white"
-                                : "bg-white text-slate-900"
-                            }
-                          >
-                            {email}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 pointer-events-none" />
-                    </div>
+                    />
                   </div>
 
                   {/* Sender Name Field */}
@@ -1284,34 +688,40 @@ const AnnouncementsCampaignEmail = () => {
                   {/* Email Subject with right-aligned "fx" mini dropdown */}
                   <div className="flex flex-col gap-0.5">
                     <label className="text-[12.5px] -mt-1 font-bold text-slate-900 dark:text-white self-start text-left">
-                      Email Subject
+                      Email Subject{" "}
+                      <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                     </label>
+                    {/* As Create Scenario's: 3 lines show, a longer subject
+                        scrolls; no taller, so the canvas below keeps its room. */}
                     <div
-                      className={`w-full h-12 px-2.5 mt-1 rounded-xl flex items-center justify-between shadow-2xs relative ${
+                      className={`w-full h-[60px] flex-shrink-0 pl-2.5 pr-1 py-1.5 mt-1 rounded-xl flex items-start shadow-2xs relative ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"
                       }`}
                     >
-                      <input
+                      <textarea
                         ref={subjectInputRef}
-                        type="text"
+                        rows={3}
                         value={announcementEmailSubject}
                         onChange={(e) => {
-                          setAnnouncementEmailSubject(e.target.value);
+                          // A subject is one line: Enter and pasted line breaks become spaces.
+                          const subject = e.target.value.replace(/[\r\n]+/g, " ");
+                          setAnnouncementEmailSubject(subject);
                           setErrorMsg("");
-                          persistChanges({
-                            announcementEmailSubject: e.target.value,
-                          });
+                          persistChanges({ announcementEmailSubject: subject });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.preventDefault();
                         }}
                         placeholder="Type Here"
-                        className="w-full bg-transparent text-[10.5px] font-medium outline-none placeholder-slate-400 pr-2 justify-self-start text-left"
+                        className="vshield-canvas-scroll w-full h-full min-h-[3lh] resize-none overflow-y-auto bg-transparent text-[10.5px] leading-[15px] font-medium text-left align-top outline-none placeholder-slate-400 pr-14"
                       />
 
                       {/* Mini Dropdown for Email Subject "fx" */}
                       <div
                         ref={subjectFxRef}
-                        className="relative flex-shrink-0 z-50"
+                        className="absolute right-3 top-1.5 z-50"
                       >
                         <button
                           type="button"
@@ -1367,7 +777,21 @@ const AnnouncementsCampaignEmail = () => {
                       Email Body
                     </label>
 
-                    {renderEditorWorkspace(false)}
+                    <EmailBodyRichTextEditor
+                      value={announcementEmailBody}
+                      onChange={(html) => {
+                        setAnnouncementEmailBody(html);
+                        persistChanges({ announcementEmailBody: html });
+                      }}
+                      placeholder="Type your email body here..."
+                      minHeight={200}
+                      mode="announcement"
+                      previewMeta={{
+                        senderName: announcementSenderName,
+                        senderEmail: announcementSenderEmailId,
+                        subject: announcementEmailSubject,
+                      }}
+                    />
                   </div>
                 </div>
               </div>
@@ -1428,7 +852,7 @@ const AnnouncementsCampaignEmail = () => {
                   </div>
 
                   {/* Dropdown 1: User Lists Dropdown with "Select from dropdown" Placeholder (Empty in all cases initially) */}
-                  <div ref={userListDropdownRef} className="relative z-50">
+                  <div ref={userListDropdownRef} className="relative">
                     <div
                       onClick={() => {
                         setIsDropdownOpen(!isDropdownOpen);
@@ -1448,16 +872,11 @@ const AnnouncementsCampaignEmail = () => {
                       <ChevronDown className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
                     </div>
 
-                    {isDropdownOpen && (
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: "100%",
-                          left: 0,
-                          right: 0,
-                          zIndex: 9999,
-                        }}
-                        className={`mt-1 max-h-96 overflow-y-auto rounded-2xl p-1.5 shadow-2xl border flex flex-col gap-1 ${
+                    <AnchoredPanel
+                        anchorRef={userListDropdownRef}
+                        open={isDropdownOpen}
+                        onClose={() => setIsDropdownOpen(false)}
+                        className={`max-h-96 overflow-y-auto rounded-2xl p-1.5 shadow-2xl border flex flex-col gap-1 ${
                           isDark
                             ? "bg-[#181A20] border-white/15 text-white"
                             : "bg-white border-slate-200 text-slate-900"
@@ -1508,8 +927,7 @@ const AnnouncementsCampaignEmail = () => {
                             </div>
                           );
                         })}
-                      </div>
-                    )}
+                    </AnchoredPanel>
                   </div>
 
                   {/* OR Divider */}
@@ -1520,7 +938,7 @@ const AnnouncementsCampaignEmail = () => {
                   </div>
 
                   {/* Dropdown 2: Single Master User Email Dropdown */}
-                  <div ref={singleUserDropdownRef} className="relative z-40">
+                  <div ref={singleUserDropdownRef} className="relative">
                     <div
                       onClick={() => {
                         setIsSingleUserDropdownOpen(!isSingleUserDropdownOpen);
@@ -1540,16 +958,11 @@ const AnnouncementsCampaignEmail = () => {
                       <ChevronDown className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
                     </div>
 
-                    {isSingleUserDropdownOpen && (
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: "100%",
-                          left: 0,
-                          right: 0,
-                          zIndex: 9999,
-                        }}
-                        className={`mt-1 max-h-96 overflow-y-auto rounded-2xl p-2 shadow-2xl border flex flex-col gap-1.5 ${
+                    <AnchoredPanel
+                        anchorRef={singleUserDropdownRef}
+                        open={isSingleUserDropdownOpen}
+                        onClose={() => setIsSingleUserDropdownOpen(false)}
+                        className={`max-h-96 overflow-y-auto rounded-2xl p-2 shadow-2xl border flex flex-col gap-1.5 ${
                           isDark
                             ? "bg-[#181A20] border-white/15 text-white"
                             : "bg-white border-slate-200 text-slate-900"
@@ -1627,8 +1040,7 @@ const AnnouncementsCampaignEmail = () => {
                           })}
                           <PeopleSearchFooter search={peopleSearch} isDark={isDark} />
                         </div>
-                      </div>
-                    )}
+                    </AnchoredPanel>
                   </div>
                 </div>
 
@@ -1827,26 +1239,6 @@ const AnnouncementsCampaignEmail = () => {
           />
         )}
 
-        {/* Fullscreen Modal Portal for Expanded Rich Editor */}
-        {isEditorExpanded &&
-          typeof document !== "undefined" &&
-          createPortal(
-            <div className="fixed inset-0 z-[2147483647] bg-white dark:bg-black backdrop-blur-sm p-4 flex flex-col justify-between">
-              <div className="w-full flex-1 flex flex-col overflow-hidden">
-                {renderEditorWorkspace(true)}
-              </div>
-              <div className="flex justify-end pt-3">
-                <button
-                  type="button"
-                  onClick={handleToggleExpand}
-                  className="px-6 py-2 rounded-xl bg-[#E60000] hover:bg-red-700 text-white font-voda font-bold text-[9px] uppercase cursor-pointer shadow-lg"
-                >
-                  Done Editing
-                </button>
-              </div>
-            </div>,
-            document.body,
-          )}
       </div>
     </>
   );

@@ -237,6 +237,15 @@ def draw_id(prefix, existing):
     raise RuntimeError(f"could not draw an id for {prefix}")
 
 
+def peek_id(prefix, existing):
+    """The id draw_id would give next, without drawing it (for showing it on
+    a screen; someone else may still take it first). `existing` as draw_id's."""
+    row = table("settings").get_item(Key={"settingId": f"{COUNTER_PREFIX}{prefix}"}).get("Item")
+    if row:
+        return f"{prefix}-{int(row['n']) + 1:03d}"
+    return next_sequence_id(existing(), "id", prefix)
+
+
 def ids_of(name, attr):
     """[{"id": ...}] of a table's ids, for starting a counter."""
     return [{"id": r.get(attr)} for r in scan_all(name, ProjectionExpression="#k", ExpressionAttributeNames={"#k": attr})]
@@ -2940,7 +2949,8 @@ def my_training(route, event, context):
 # Field names are the screens' own (announcementScenarioName, ...); a
 # template's announcementScenarioId is its id. `actor` and `role` are
 # client-asserted, as elsewhere, until sign-in exists.
-#   GET    /announcements?kind=TEMPLATE|ROLLOUT
+#   GET    /announcements?kind=TEMPLATE|ROLLOUT  (+ nextIds: the id the
+#          next of each kind will get, for showing on the wizards)
 #   POST   /announcements {kind, actor, submit?: "approve"|"request", ...fields}
 #   PUT    /announcements/{id} {actor, ...fields}
 #   DELETE /announcements/{id}?actor=&role=  (its creator, an Admin or a
@@ -2964,11 +2974,18 @@ ANNOUNCEMENT_ROUTES = frozenset({
     "GET /announcements/{id}/outcome",
 })
 ANNOUNCEMENT_KINDS = {"TEMPLATE": "ANC", "ROLLOUT": "ANR"}
+
+
+def next_announcement_ids(rows):
+    """{"TEMPLATE": "ANC-007", "ROLLOUT": "ANR-003"}: what each kind's next
+    create will be numbered (peek_id), for the wizards to show read-only."""
+    every = [{"id": r.get("announcementId")} for r in rows]
+    return {kind: peek_id(prefix, lambda: every) for kind, prefix in ANNOUNCEMENT_KINDS.items()}
 ANNOUNCEMENT_SERVER_OWNED = frozenset({
     "announcementId", "kind", "status", "createdAt", "createdBy", "updatedAt",
     "approvedBy", "approvedAt", "rejectedBy", "rejectedAt", "decisionComments",
     "actor", "submit", "role", "expiresAt", "cancelledBy", "cancelledAt", "cancelReason",
-    "startAt", "endAt",
+    "startAt", "endAt", "trainingExpiresAt",
 })
 MAX_ANNOUNCEMENT_BYTES = 380 * 1024
 MAX_ANNOUNCEMENT_NAME = 200
@@ -3067,10 +3084,16 @@ def announcement_outcome(row, now):
     this" (acknowledgedAt) and, when it links a training path, who has
     completed that path. Each answer is "yes", "no" or
     "unknown": acknowledged is unknown until it was sent to them, trained is
-    unknown when the roll-out links no training.
+    unknown when the roll-out links no training. Acknowledged also has "not
+    yet": sent, not acknowledged, and the roll-out hasn't ended (it can still
+    become yes); once it has ended, an unacknowledged one is "no".
     """
+    end = rollout_times(row)[1]
+    now_s = instant(now)
+    ended = end is not None and now_s is not None and now_s > end
     people = query_all("recipients", KeyConditionExpression=Key("campaignId").eq(row["announcementId"]))
-    path = str(row.get("trainingPathId") or row.get("announcementTrainingPathId") or "").strip()
+    path = str(row.get("trainingPathAttached") or row.get("trainingPathId")
+               or row.get("announcementTrainingPathId") or "").strip()
     done = set()
     if path:
         done = {str(a.get("owner", "")).lower() for a in query_all(
@@ -3089,7 +3112,8 @@ def announcement_outcome(row, now):
             "delivered": "yes" if p.get("deliveredAt") and not bounced else "no" if bounced else "unknown",
             "complained": "yes" if p.get("complainedAt") else "no",
             "failureReason": reason,
-            "acknowledged": "yes" if p.get("acknowledgedAt") else "no" if sent else "unknown",
+            "acknowledged": ("yes" if p.get("acknowledgedAt") else ("no" if ended else "not yet") if sent
+                             else "unknown"),
             "acknowledgedAt": p.get("acknowledgedAt"),
             "trained": ("yes" if email.lower() in done else "no") if path else "unknown",
         })
@@ -3108,8 +3132,99 @@ def announcement_outcome(row, now):
         "totals": {"recipients": len(rows), "sent": count("sent"), "failed": count("sent", "no"),
                    "delivered": count("delivered"), "bounced": sum(1 for p in people if p.get("bouncedAt")),
                    "complained": count("complained"),
-                   "acknowledged": count("acknowledged"), "trained": count("trained") if path else None},
+                   "acknowledged": count("acknowledged"), "acknowledgedNotYet": count("acknowledged", "not yet"),
+                   "acknowledgedNo": count("acknowledged", "no"),
+                   "trained": count("trained") if path else None},
     }
+
+
+# A roll-out's training (the wizard's "Attach Training Path" step, when its
+# email's On-Click is "Register Acknowledgement & Attach Training Path"):
+#   training              "Yes" | "No"
+#   mandatory             "Yes" | "No" | "NA" (NA: no training)
+#   trainingPathAttached  the TrainingPathID, "" without training
+#   trainingExpireType    "DATE" | "DAYS" | ""
+#   trainingExpireDate    "mm/dd/yyyy" (DATE) | whole days after acknowledging (DAYS) | ""
+#   trainingExpiresAt     server-owned: the end of that DATE (UK), UTC ISO
+# and what acknowledging is worth to the points engine (announcementAcknowledged).
+MAX_ACK_POINTS = 1000
+MAX_TRAINING_DAYS = 365
+NO_TRAINING = {"training": "No", "mandatory": "NA", "trainingPathAttached": "", "trainingPathName": "",
+               "trainingExpireType": "", "trainingExpireDate": ""}
+
+
+def whole_number(value):
+    """An int from a whole number (or its text), else None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | decimal.Decimal) and value == int(value):
+        return int(value)
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and re.fullmatch(r"\s*-?\d+\s*", value):
+        return int(value)
+    return None
+
+
+def rollout_schedule_problem(item):
+    """Why a roll-out's times won't do, or None. It needs a start and an end
+    after it: acknowledgements count only until the end (tracking's
+    ackClosesAt), so there is no roll-out without one."""
+    start, end = instant(item.get("startAt")), instant(item.get("endAt"))
+    if start is None:
+        return "announcementStartTime is required"
+    if end is None:
+        return "announcementEndTime is required: acknowledgements are taken until then"
+    if end <= start:
+        return "announcementEndTime must be after announcementStartTime"
+    return None
+
+
+def rollout_training(item):
+    """
+    A roll-out's training and points columns checked and tidied in place:
+    (item, None), or (None, why). Without training they all read as none (NA);
+    with it, the path must exist and Mandatory and the expiry must be set.
+    """
+    points = item.get("announcementAcknowledged")
+    if points not in (None, ""):
+        n = whole_number(points)
+        if n is None or not 0 <= n <= MAX_ACK_POINTS:
+            return None, f"announcementAcknowledged must be a whole number from 0 to {MAX_ACK_POINTS}"
+        item["announcementAcknowledged"] = n
+    if item.get("training") != "Yes":
+        item.update(NO_TRAINING)
+        item.pop("trainingExpiresAt", None)
+        return item, None
+    path_id = str(item.get("trainingPathAttached") or "").strip()
+    if not path_id:
+        return None, "trainingPathAttached is required when training is Yes"
+    path = get_one("training-paths", {"TrainingPathID": path_id})
+    if not path:
+        return None, "No training path with that id"
+    if item.get("mandatory") not in ("Yes", "No"):
+        return None, 'mandatory must be "Yes" or "No" when training is Yes'
+    kind = item.get("trainingExpireType")
+    item.pop("trainingExpiresAt", None)
+    if kind == "DATE":
+        text = str(item.get("trainingExpireDate") or "").strip()
+        try:
+            day = datetime.strptime(text, "%m/%d/%Y")
+        except ValueError:
+            return None, "trainingExpireDate must be a date as mm/dd/yyyy"
+        item["trainingExpireDate"] = day.strftime("%m/%d/%Y")
+        # the whole of that day, UK time
+        item["trainingExpiresAt"] = iso_at(uk_instant(day.strftime("%Y-%m-%dT23:59:59")))
+    elif kind == "DAYS":
+        n = whole_number(item.get("trainingExpireDate"))
+        if n is None or not 1 <= n <= MAX_TRAINING_DAYS:
+            return None, f"trainingExpireDate must be from 1 to {MAX_TRAINING_DAYS} days"
+        item["trainingExpireDate"] = n
+    else:
+        return None, 'trainingExpireType must be "DATE" or "DAYS" when training is Yes'
+    item["trainingPathAttached"] = path_id
+    item["trainingPathName"] = path.get("TrainingPathName", "")
+    return item, None
 
 
 def announcement_fields(body):
@@ -3134,11 +3249,12 @@ def announcements(route, event, params, context):
     if route == "GET /announcements":
         kind = query.get("kind")
         now_s = time.time()
-        rows = [r for r in scan_all("announcements") if not rollout_expired(r, now_s)]
+        every = scan_all("announcements")
+        rows = [r for r in every if not rollout_expired(r, now_s)]
         if kind:
             rows = [r for r in rows if r.get("kind") == kind]
         rows.sort(key=lambda r: str(r.get("createdAt", "")), reverse=True)
-        return ok(rows, count=len(rows))
+        return ok(rows, count=len(rows), nextIds=next_announcement_ids(every))
 
     try:
         body = parse_body(event)
@@ -3170,6 +3286,9 @@ def announcements(route, event, params, context):
             item.update(approvedBy=actor, approvedAt=now)
         if kind == "ROLLOUT":
             with_instants(item)
+            problem = rollout_schedule_problem(item) or rollout_training(item)[1]
+            if problem:
+                return err(400, problem)
         if (expires := rollout_expiry(item)) is not None:
             item["expiresAt"] = expires
         prefix = ANNOUNCEMENT_KINDS[kind]
@@ -3213,6 +3332,9 @@ def announcements(route, event, params, context):
             merged["status"] = "PENDING_APPROVAL"  # changed and sent again
         if merged.get("kind") == "ROLLOUT":
             with_instants(merged)  # its times may have changed
+            problem = rollout_schedule_problem(merged) or rollout_training(merged)[1]
+            if problem:
+                return err(400, problem)
         if (expires := rollout_expiry(merged)) is not None:
             merged["expiresAt"] = expires
         tbl.put_item(Item=to_dynamo(merged))
