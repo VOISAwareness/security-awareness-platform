@@ -199,3 +199,23 @@ variable "send_chunk_size" {
   type        = number
   default     = 50
 }
+
+variable "table_deletion_protection" {
+  description = <<-EOT
+    DynamoDB deletion protection on every table: a table can't be deleted (by
+    anyone, from the console, the CLI or a Terraform destroy) until this is
+    turned off first. Free. Turn it off only to delete an environment on purpose.
+  EOT
+  type        = bool
+  default     = true
+}
+
+variable "table_backups" {
+  description = <<-EOT
+    Point-in-time recovery on every table: restore any table to any second of
+    the last 35 days, into a new table. Costs about $0.20 per GB-month of table
+    data, so off in the free rehearsal account and on in production.
+  EOT
+  type        = bool
+  default     = false
+}

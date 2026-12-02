@@ -1,11 +1,19 @@
-# Existing POC tables (imported). All PAY_PER_REQUEST, AWS-owned-key SSE,
-# PITR disabled, no deletion protection — matching live state as of import.
+# Existing POC tables (imported). All PAY_PER_REQUEST, AWS-owned-key SSE.
+# Every table in this project (here, tables.tf, schema_tables.tf,
+# insights_summaries.tf) has deletion protection (var.table_deletion_protection)
+# and point-in-time backups when var.table_backups is on (production).
 # recipients and events have TTL on expiresAt for announcement rows (below).
 
 resource "aws_dynamodb_table" "campaigns" {
   name         = "${var.name_prefix}-campaigns"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "campaignId"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "campaignId"
@@ -43,6 +51,12 @@ resource "aws_dynamodb_table" "recipients" {
   # table in place; reads by a Lambda trigger are free.
   stream_enabled   = true
   stream_view_type = "NEW_IMAGE"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "campaignId"
@@ -122,6 +136,12 @@ resource "aws_dynamodb_table" "events" {
   # stream on changes the table in place; reads by a Lambda trigger are free.
   stream_enabled   = true
   stream_view_type = "NEW_IMAGE"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "campaignId"
