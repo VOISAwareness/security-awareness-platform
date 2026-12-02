@@ -1,0 +1,48 @@
+# The free rehearsal account (798299234472, ap-south-1).
+#
+# Every value here equals the variable's default in variables.tf, so a plan
+# with or without this file is the same. It is written out to set side by
+# side with prod.tfvars: the same keys, the values each account needs.
+# Use:  terraform plan -var-file=environments/free.tfvars
+# Never put personal addresses or secrets here (git); see README.md.
+
+environment        = "poc"
+name_prefix        = "security-awareness-poc"
+aws_region         = "ap-south-1"
+assets_bucket_name = "security-awareness-poc-satyajit-2026"
+owner_tag          = "Satyajit"
+
+# Who may call the API from a browser
+cors_allowed_origins   = ["http://localhost:5173", "http://localhost:5174"]
+upload_allowed_origins = ["https://*.app.github.dev"]
+
+# Email: the SES sandbox, 1 email a second to verified addresses only
+ses_max_send_rate            = 1
+send_workers                 = 2
+send_chunk_size              = 50
+announcement_sending_enabled = false
+announcement_max_per_second  = 1
+
+# Speed: keep-warm pings, no provisioned concurrency (10 concurrent Lambdas here)
+keep_warm_enabled           = true
+api_provisioned_concurrency = {}
+insights_builder_memory_mb  = 1536
+
+# Insights rebuilds
+insights_full_rebuild_schedule      = "rate(3 hours)"
+insights_campaigns_refresh_schedule = "rate(15 minutes)"
+
+# Alarms (10 free; thresholds for 10 concurrent Lambdas)
+alarm_email                  = ""
+alarm_api_5xx_per_5min       = 5
+alarm_api_p95_latency_ms     = 1000
+alarm_lambda_errors_per_5min = 5
+alarm_lambda_concurrency     = 8
+
+# Data
+table_deletion_protection = true
+table_backups             = false
+
+# Reported emails from SharePoint: off until the SharePoint team's settings arrive
+report_pull_enabled  = false
+report_pull_schedule = "rate(3 hours)"
