@@ -18,6 +18,12 @@ resource "aws_dynamodb_table" "users" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "UserID"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "UserID"
     type = "S"
@@ -58,6 +64,12 @@ resource "aws_dynamodb_table" "sender_identities" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "id"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "id"
     type = "S"
@@ -80,6 +92,12 @@ resource "aws_dynamodb_table" "scenarios" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "scenarioId"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "scenarioId"
     type = "S"
@@ -91,6 +109,12 @@ resource "aws_dynamodb_table" "landing_pages" {
   name         = "${var.name_prefix}-landing-pages"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "LandingPageID"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "LandingPageID"
@@ -105,6 +129,12 @@ resource "aws_dynamodb_table" "user_lists" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "userListId"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "userListId"
     type = "S"
@@ -117,6 +147,12 @@ resource "aws_dynamodb_table" "user_list_members" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "userListId"
   range_key    = "email"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "userListId"
@@ -134,6 +170,12 @@ resource "aws_dynamodb_table" "gamification_rules" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "EventOperation"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "EventOperation"
     type = "S"
@@ -148,6 +190,13 @@ resource "aws_dynamodb_table" "training_paths" {
   name         = "${var.name_prefix}-training-paths"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "TrainingPathID"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "TrainingPathID"
     type = "S"
@@ -158,6 +207,13 @@ resource "aws_dynamodb_table" "training_videos" {
   name         = "${var.name_prefix}-training-videos"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "TrainingVideoID"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "TrainingVideoID"
     type = "S"
@@ -168,6 +224,13 @@ resource "aws_dynamodb_table" "training_quizzes" {
   name         = "${var.name_prefix}-training-quizzes"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "TrainingQuizID"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "TrainingQuizID"
     type = "S"
@@ -178,6 +241,13 @@ resource "aws_dynamodb_table" "training_certificates" {
   name         = "${var.name_prefix}-training-certificates"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "TrainingCertificateID"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "TrainingCertificateID"
     type = "S"
@@ -200,6 +270,12 @@ resource "aws_dynamodb_table" "training_packages" {
   write_capacity = 1
   hash_key       = "PackageID"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "PackageID"
     type = "S"
@@ -212,6 +288,12 @@ resource "aws_dynamodb_table" "campaigns_catalog" {
   name         = "${var.name_prefix}-campaigns-catalog"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "campaignId"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "campaignId"
@@ -248,6 +330,12 @@ resource "aws_dynamodb_table" "scenario_drafts" {
   hash_key       = "owner"
   range_key      = "draftId"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "owner"
     type = "S"
@@ -275,6 +363,12 @@ resource "aws_dynamodb_table" "points_ledger" {
   write_capacity = 5
   hash_key       = "owner"
   range_key      = "entryId"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "owner"
@@ -323,6 +417,12 @@ resource "aws_dynamodb_table" "settings" {
   write_capacity = 1
   hash_key       = "settingId"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "settingId"
     type = "S"
@@ -347,6 +447,12 @@ resource "aws_dynamodb_table" "notification_reads" {
   read_capacity  = 2
   write_capacity = 1
   hash_key       = "owner"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "owner"

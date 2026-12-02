@@ -19,6 +19,12 @@ resource "aws_dynamodb_table" "insights_summaries" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "k" # campaignId#recipientId, or "#backfill"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "k"
     type = "S"

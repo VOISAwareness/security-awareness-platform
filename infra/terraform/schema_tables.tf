@@ -12,6 +12,12 @@ resource "aws_dynamodb_table" "training_assignments" {
   hash_key     = "owner"
   range_key    = "assignmentId"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "owner"
     type = "S"
@@ -45,6 +51,12 @@ resource "aws_dynamodb_table" "announcements" {
   name         = "${var.name_prefix}-announcements"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "announcementId"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "announcementId"
@@ -85,6 +97,12 @@ resource "aws_dynamodb_table" "stats_daily" {
   hash_key     = "scope"
   range_key    = "day"
 
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
+
   attribute {
     name = "scope"
     type = "S"
@@ -103,6 +121,12 @@ resource "aws_dynamodb_table" "people_snapshots" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "snapshotDay"
   range_key    = "owner"
+
+  deletion_protection_enabled = var.table_deletion_protection
+
+  point_in_time_recovery {
+    enabled = var.table_backups
+  }
 
   attribute {
     name = "snapshotDay"
