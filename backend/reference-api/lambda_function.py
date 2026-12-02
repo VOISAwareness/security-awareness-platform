@@ -3668,6 +3668,8 @@ GET_BY_ID = {
     "GET /users/{id}": ("users", "UserID"),
     "GET /scenarios/{id}": ("scenarios", "scenarioId"),
     "GET /landing-pages/{id}": ("landing-pages", "LandingPageID"),
+    # a recipient list's row: its status while it is ingested (recipient-ingest)
+    "GET /user-lists/{id}": ("user-lists", "userListId"),
 }
 
 
@@ -4258,7 +4260,10 @@ def handle(event, context):
                 {"data": {"listId": list_id, "s3Key": s3_key, "uploadUrl": upload_url}},
             )
 
-        # --- trigger ingest after the browser has PUT the file to S3 ---
+        # --- start the ingest once the browser has PUT the file to S3 ---
+        # recipient-ingest takes the list in pieces, without this request
+        # waiting (a large list takes minutes); the screen reads
+        # GET /user-lists/{id} until its status is READY or FAILED.
         if route == "POST /user-lists/{id}/ingest":
             if not INGEST_FUNCTION:
                 return err(500, "Ingest function is not configured")
@@ -4268,14 +4273,22 @@ def handle(event, context):
             key, bucket = lst.get("s3Key"), lst.get("s3Bucket")
             if not key or not bucket:
                 return err(400, "List has no uploaded file yet")
-            payload = {"Records": [{"s3": {"bucket": {"name": bucket}, "object": {"key": key}}}]}
+            run = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+            updated = table("user-lists").update_item(
+                Key={"userListId": params["id"]},
+                UpdateExpression="SET #s = :p, ingestRun = :run, processedRows = :z REMOVE #e",
+                ExpressionAttributeNames={"#s": "status", "#e": "error"},
+                ExpressionAttributeValues={":p": "PROCESSING", ":run": run, ":z": 0},
+                ReturnValues="ALL_NEW",
+            )["Attributes"]
+            job = {"listId": params["id"], "bucket": bucket, "key": key, "run": run, "phase": "write", "start": 0}
             lambda_client.invoke(
                 FunctionName=INGEST_FUNCTION,
-                InvocationType="RequestResponse",
-                Payload=json.dumps(payload).encode("utf-8"),
+                InvocationType="Event",
+                Payload=json.dumps({"ingest": job}).encode("utf-8"),
             )
-            updated = get_one("user-lists", {"userListId": params["id"]})
-            return ok(updated)
+            log(context, "ingest started", listId=params["id"])
+            return respond(202, {"data": updated})
 
         if route == "PUT /user-lists/{id}":
             body = parse_body(event)
@@ -4289,14 +4302,18 @@ def handle(event, context):
         if route == "DELETE /user-lists/{id}":
             list_id = params["id"]
             existing = get_one("user-lists", {"userListId": list_id})
-            # Remove the cached member rows.
+            # Remove the cached member rows: every page of them (a large list
+            # has more than one query page).
             members_tbl = table("user-list-members")
-            resp = members_tbl.query(
-                KeyConditionExpression=Key("userListId").eq(list_id)
-            )
+            kwargs = {"KeyConditionExpression": Key("userListId").eq(list_id), "ProjectionExpression": "email"}
             with members_tbl.batch_writer() as batch:
-                for m in resp.get("Items", []):
-                    batch.delete_item(Key={"userListId": list_id, "email": m["email"]})
+                while True:
+                    resp = members_tbl.query(**kwargs)
+                    for m in resp.get("Items", []):
+                        batch.delete_item(Key={"userListId": list_id, "email": m["email"]})
+                    if not resp.get("LastEvaluatedKey"):
+                        break
+                    kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
             # Remove EVERY uploaded file for this list (re-uploads leave earlier
             # versions behind), so no recipient PII is orphaned in S3.
             bucket = (existing or {}).get("s3Bucket") or UPLOAD_BUCKET

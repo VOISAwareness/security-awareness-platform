@@ -1,10 +1,25 @@
 """
-recipient-ingest: S3-triggered ingestion of uploaded recipient lists.
+recipient-ingest: turns an uploaded recipient list (a CSV in S3, columns User
+Name, Email ID, Department, Location as the bulk-upload template has them)
+into the list's member rows (user-list-members) and marks the list READY.
 
-Fires on ObjectCreated under uploads/recipients/<listId>/<file>.csv. Parses the
-CSV (columns: User Name, Email ID, Department, Location — matching the frontend
-bulk-upload template), writes a parsed member cache to DynamoDB, and updates the
-list metadata to READY. The raw file remains in S3 as the send source + audit.
+Started by reference-api (POST /user-lists/{id}/ingest) without waiting, so
+a list of any size is taken in pieces:
+
+- write: the rows from `start` on, in batches, until the run nears its time
+  limit; then it starts itself again from where it stopped (a new run, the
+  same upload). Rows are written whole, so a repeated piece changes nothing.
+- finish: reads the list's member rows back, deletes the ones a previous
+  upload left that this one no longer has (a re-upload replaces the list),
+  and counts the rest: totalUsers and the department breakdown are the
+  people really on the list (each address once).
+
+Each upload has its own `ingestRun`; the list row carries it, and its status
+goes UPLOADING -> PROCESSING -> READY (or FAILED, with the reason), with
+`processedRows` as it goes, so the screen can wait for it. A piece started
+for an older upload (the list was uploaded again meanwhile) stops at once.
+Addresses are kept in lower case, so the same person is one member however
+the file spells them. Nothing is logged but counts and ids.
 """
 import csv
 import io
@@ -14,13 +29,23 @@ from datetime import UTC, datetime
 from urllib.parse import unquote_plus
 
 import boto3
+from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 
 TABLE_PREFIX = os.environ["TABLE_PREFIX"]
 dynamodb = boto3.resource("dynamodb")
 s3 = boto3.client("s3")
+lambda_client = boto3.client("lambda")
 
 lists_table = dynamodb.Table(f"{TABLE_PREFIX}-user-lists")
 members_table = dynamodb.Table(f"{TABLE_PREFIX}-user-list-members")
+
+# Start the next piece when less than this much time is left in a run.
+RESERVE_MS = int(os.environ.get("INGEST_RESERVE_MS", "15000"))
+# Rows written between checks of the time left (about 20 batch writes).
+CHECK_EVERY = 500
+# An upload of more rows than this is refused (FAILED), not half taken.
+MAX_ROWS = int(os.environ.get("INGEST_MAX_ROWS", "250000"))
 
 # Accept the frontend header names (and a few tolerant aliases).
 HEADER_ALIASES = {
@@ -31,6 +56,10 @@ HEADER_ALIASES = {
     "department": "department",
     "location": "location",
 }
+
+
+def log(context, message, **fields):
+    print(json.dumps({"message": message, "requestId": getattr(context, "aws_request_id", None), **fields}))
 
 
 def _norm_row(raw):
@@ -50,66 +79,159 @@ def _list_id_from_key(key):
     return parts[2] if len(parts) >= 4 and parts[0] == "uploads" else None
 
 
+def member_of(list_id, run, sr_no, raw):
+    """One CSV row as its member row, or None for a row without an address."""
+    row = _norm_row(raw)
+    email = row.get("email", "").lower()
+    if "@" not in email:
+        return None
+    return {
+        "userListId": list_id,
+        "email": email,
+        "srNo": sr_no,
+        "userName": row.get("userName", ""),
+        "department": row.get("department", ""),
+        "location": row.get("location", ""),
+        "ingestRun": run,
+    }
+
+
+def time_left(context):
+    getter = getattr(context, "get_remaining_time_in_millis", None)
+    return getter() if getter else 10**9
+
+
+def set_list(list_id, run, **fields):
+    """Update the list row for this upload only (a newer upload owns it otherwise).
+    False when the list has moved on to another upload."""
+    names = {f"#{k}": k for k in fields}
+    values = {f":{k}": v for k, v in fields.items()}
+    try:
+        lists_table.update_item(
+            Key={"userListId": list_id},
+            UpdateExpression="SET " + ", ".join(f"#{k} = :{k}" for k in fields),
+            ConditionExpression="ingestRun = :run",
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues={**values, ":run": run},
+        )
+        return True
+    except ClientError as e:
+        if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+            return False
+        raise
+
+
+def start_next(job, context):
+    """The next piece of this upload, in a new run (not waited for)."""
+    lambda_client.invoke(
+        FunctionName=getattr(context, "function_name", None) or os.environ["AWS_LAMBDA_FUNCTION_NAME"],
+        InvocationType="Event",
+        Payload=json.dumps({"ingest": job}).encode(),
+    )
+    log(context, "ingest continues", listId=job["listId"], phase=job["phase"], start=job.get("start"))
+
+
+def write_rows(job, context):
+    """Write the CSV's rows from job['start'] on. True when all are written."""
+    body = s3.get_object(Bucket=job["bucket"], Key=job["key"])["Body"].read().decode("utf-8-sig")
+    rows = csv.DictReader(io.StringIO(body))
+    start, skipped, n = job.get("start", 0), job.get("skipped", 0), 0
+    with members_table.batch_writer(overwrite_by_pkeys=["userListId", "email"]) as batch:
+        for idx, raw in enumerate(rows):
+            if idx >= MAX_ROWS:
+                set_list(job["listId"], job["run"], status="FAILED",
+                         error=f"The list has more than {MAX_ROWS:,} rows; split it into smaller lists.")
+                return None
+            if idx < start:
+                continue
+            item = member_of(job["listId"], job["run"], idx + 1, raw)
+            if item is None:
+                skipped += 1
+            else:
+                batch.put_item(Item=item)
+            n += 1
+            if n % CHECK_EVERY == 0 and time_left(context) < RESERVE_MS:
+                job.update(start=idx + 1, skipped=skipped)
+                break
+        else:
+            job.update(start=start + n, skipped=skipped)
+            return True
+    if not set_list(job["listId"], job["run"], processedRows=job["start"]):
+        return None  # uploaded again meanwhile: that upload takes over
+    start_next(job, context)
+    return False
+
+
+def finish(job, context):
+    """Delete members an earlier upload left, count the rest, mark READY.
+    True when done; False when it went on in a new run."""
+    total, depts = job.get("total", 0), dict(job.get("depts", {}))
+    kwargs = {"KeyConditionExpression": Key("userListId").eq(job["listId"]),
+              "ProjectionExpression": "email, department, ingestRun"}
+    if job.get("after"):
+        kwargs["ExclusiveStartKey"] = job["after"]
+    while True:
+        page = members_table.query(**kwargs)
+        with members_table.batch_writer() as batch:
+            for m in page.get("Items", []):
+                if m.get("ingestRun") != job["run"]:
+                    batch.delete_item(Key={"userListId": job["listId"], "email": m["email"]})
+                    continue
+                total += 1
+                dept = m.get("department") or "Unspecified"
+                depts[dept] = depts.get(dept, 0) + 1
+        if not page.get("LastEvaluatedKey"):
+            break
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+        if time_left(context) < RESERVE_MS:
+            job.update(phase="finish", after=page["LastEvaluatedKey"], total=total, depts=depts)
+            start_next(job, context)
+            return False
+    breakdown = [{"dept": d, "count": c} for d, c in sorted(depts.items())]
+    set_list(job["listId"], job["run"], status="READY", totalUsers=total, departmentBreakdown=breakdown,
+             processedRows=job.get("start", 0), skippedRows=job.get("skipped", 0),
+             updatedAt=datetime.now(UTC).isoformat())
+    log(context, "ingested recipient list", listId=job["listId"], members=total,
+        rows=job.get("start", 0), skipped=job.get("skipped", 0))
+    return True
+
+
+def run_job(job, context):
+    lst = lists_table.get_item(Key={"userListId": job["listId"]}).get("Item")
+    if not lst or lst.get("ingestRun") != job["run"]:
+        log(context, "ingest superseded", listId=job["listId"])
+        return {"done": False, "superseded": True}
+    try:
+        if job["phase"] == "write":
+            written = write_rows(job, context)
+            if not written:
+                return {"done": False}
+            job.update(phase="finish")
+        return {"done": finish(job, context)}
+    except Exception as e:
+        set_list(job["listId"], job["run"], status="FAILED", error="The list could not be read. Check it is a CSV with an Email ID column.")
+        log(context, "ingest failed", listId=job["listId"], error=type(e).__name__)
+        raise
+
+
 def lambda_handler(event, context):
-    for record in event.get("Records", []):
+    # a piece of an upload: from reference-api, or the previous piece
+    if isinstance(event, dict) and "ingest" in event:
+        return run_job(event["ingest"], context)
+    # an S3-shaped event (older callers): start an upload of that file
+    for record in (event or {}).get("Records", []):
         bucket = record["s3"]["bucket"]["name"]
         key = unquote_plus(record["s3"]["object"]["key"])
         list_id = _list_id_from_key(key)
         if not list_id:
-            print(json.dumps({"message": "Skipping unrecognised key", "key": key}))
+            log(context, "Skipping unrecognised key")
             continue
-
-        body = s3.get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8-sig")
-        reader = csv.DictReader(io.StringIO(body))
-
-        count = 0
-        dept_counts = {}
-        with members_table.batch_writer() as batch:
-            for idx, raw in enumerate(reader):
-                row = _norm_row(raw)
-                if not row.get("email"):
-                    continue
-                item = {
-                    "userListId": list_id,
-                    "email": row["email"],
-                    "srNo": idx + 1,
-                    "userName": row.get("userName", ""),
-                    "department": row.get("department", ""),
-                    "location": row.get("location", ""),
-                }
-                batch.put_item(Item=item)
-                count += 1
-                dept = item["department"] or "Unspecified"
-                dept_counts[dept] = dept_counts.get(dept, 0) + 1
-
-        breakdown = [{"dept": d, "count": c} for d, c in sorted(dept_counts.items())]
-        now = datetime.now(UTC).isoformat()
+        run = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
         lists_table.update_item(
             Key={"userListId": list_id},
-            UpdateExpression=(
-                "SET #s = :ready, totalUsers = :n, departmentBreakdown = :b, "
-                "s3Key = :k, s3Bucket = :bkt, updatedAt = :t"
-            ),
-            ExpressionAttributeNames={"#s": "status"},
-            ExpressionAttributeValues={
-                ":ready": "READY",
-                ":n": count,
-                ":b": breakdown,
-                ":k": key,
-                ":bkt": bucket,
-                ":t": now,
-            },
+            UpdateExpression="SET #s = :p, ingestRun = :run, processedRows = :z, s3Key = :k, s3Bucket = :b REMOVE #e",
+            ExpressionAttributeNames={"#s": "status", "#e": "error"},
+            ExpressionAttributeValues={":p": "PROCESSING", ":run": run, ":z": 0, ":k": key, ":b": bucket},
         )
-        print(
-            json.dumps(
-                {
-                    "message": "Ingested recipient list",
-                    "listId": list_id,
-                    "members": count,
-                    "key": key,
-                    "requestId": context.aws_request_id,
-                }
-            )
-        )
-
+        run_job({"listId": list_id, "bucket": bucket, "key": key, "run": run, "phase": "write", "start": 0}, context)
     return {"statusCode": 200}

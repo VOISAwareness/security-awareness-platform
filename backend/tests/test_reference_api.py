@@ -963,3 +963,79 @@ def test_a_typed_id_ahead_of_the_counter_is_skipped_never_overwritten(mod, monke
     status, body = _landing(mod, monkeypatch, fake, "POST /landing-pages", {"LandingPageName": "B"}, counters=counters)
     assert status == 201 and body["data"]["LandingPageID"] == "LP-004"
     assert fake.rows["LP-003"]["LandingPageName"] == "Typed by hand"
+
+
+# --- recipient lists: the ingest starts without waiting -----------------------------
+
+def _user_lists_world(mod, monkeypatch, members=0):
+    """moto tables for user-lists and its members; a fake Lambda client."""
+    import boto3
+    from moto import mock_aws
+
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
+        monkeypatch.setenv(name, "testing")
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    m = mock_aws()
+    m.start()
+    db = boto3.resource("dynamodb", region_name="ap-south-1")
+    lists = db.create_table(TableName=f"{mod.TABLE_PREFIX}-user-lists", BillingMode="PAY_PER_REQUEST",
+                            KeySchema=[{"AttributeName": "userListId", "KeyType": "HASH"}],
+                            AttributeDefinitions=[{"AttributeName": "userListId", "AttributeType": "S"}])
+    mem = db.create_table(TableName=f"{mod.TABLE_PREFIX}-user-list-members", BillingMode="PAY_PER_REQUEST",
+                          KeySchema=[{"AttributeName": "userListId", "KeyType": "HASH"}, {"AttributeName": "email", "KeyType": "RANGE"}],
+                          AttributeDefinitions=[{"AttributeName": "userListId", "AttributeType": "S"}, {"AttributeName": "email", "AttributeType": "S"}])
+    with mem.batch_writer() as b:
+        for i in range(members):
+            b.put_item(Item={"userListId": "ul-1", "email": f"p{i:05d}@x.example", "pad": "x" * 400})
+    invoked = []
+
+    class FakeLambda:
+        def invoke(self, **kw):
+            invoked.append(kw)
+            return {"StatusCode": 202}
+    monkeypatch.setattr(mod, "dynamodb", db)
+    monkeypatch.setattr(mod, "lambda_client", FakeLambda())
+    monkeypatch.setattr(mod, "INGEST_FUNCTION", "t-recipient-ingest")
+    monkeypatch.setattr(mod, "UPLOAD_BUCKET", None)
+    return m, lists, mem, invoked
+
+
+def _list_call(mod, route, list_id):
+    import json
+    from types import SimpleNamespace
+
+    resp = mod.lambda_handler({"routeKey": route, "pathParameters": {"id": list_id}}, SimpleNamespace(aws_request_id="t"))
+    return resp["statusCode"], json.loads(resp["body"]) if resp.get("body") else None
+
+
+def test_the_ingest_starts_without_waiting_and_the_list_can_be_read(mod, monkeypatch):
+    import json
+
+    m, lists, _, invoked = _user_lists_world(mod, monkeypatch)
+    try:
+        lists.put_item(Item={"userListId": "ul-1", "status": "UPLOADING", "s3Key": "uploads/recipients/ul-1/a.csv", "s3Bucket": "assets"})
+        status, body = _list_call(mod, "POST /user-lists/{id}/ingest", "ul-1")
+        assert status == 202 and body["data"]["status"] == "PROCESSING"
+        [call] = invoked
+        assert call["InvocationType"] == "Event"  # not waited for
+        job = json.loads(call["Payload"])["ingest"]
+        assert job == {"listId": "ul-1", "bucket": "assets", "key": "uploads/recipients/ul-1/a.csv",
+                       "run": body["data"]["ingestRun"], "phase": "write", "start": 0}
+        status, got = _list_call(mod, "GET /user-lists/{id}", "ul-1")
+        assert status == 200 and got["data"]["status"] == "PROCESSING"
+        assert _list_call(mod, "GET /user-lists/{id}", "ul-none")[0] == 404
+    finally:
+        m.stop()
+
+
+def test_deleting_a_large_list_removes_every_member(mod, monkeypatch):
+    from boto3.dynamodb.conditions import Key
+
+    m, lists, mem, _ = _user_lists_world(mod, monkeypatch, members=3000)  # ~1.3 MB: more than one query page
+    try:
+        lists.put_item(Item={"userListId": "ul-1", "status": "READY"})
+        assert "LastEvaluatedKey" in mem.query(KeyConditionExpression=Key("userListId").eq("ul-1"))
+        assert _list_call(mod, "DELETE /user-lists/{id}", "ul-1")[0] == 204
+        assert mem.query(KeyConditionExpression=Key("userListId").eq("ul-1"))["Items"] == []
+    finally:
+        m.stop()
