@@ -106,6 +106,26 @@ def test_a_second_press_is_a_second_click(world, monkeypatch):
     assert len(assignments(world)) == 1  # training once
 
 
+def test_a_press_redelivered_after_a_later_one_still_counts_once(world, monkeypatch):
+    # The queue hands press A out again after press B was applied: the row
+    # must recognise A, not just the last press it counted (found by the
+    # load test, loadtest/local).
+    monkeypatch.setattr(world.mod, "TRACKING_QUEUE_URL", "https://sqs.example/q")
+    world.mod.lambda_handler(PRESS, CTX)
+    world.mod.lambda_handler(PRESS, CTX)
+    a, b = ({"messageId": f"m-{i}", "body": json.dumps(m)} for i, m in enumerate(world.sent))
+    for record in (a, b, a, b):
+        world.mod.worker_handler({"Records": [record]}, CTX)
+    assert int(row(world)["clickCount"]) == 2 and len(events(world)) == 2
+    world.mod.lambda_handler(COMPROMISE, CTX)
+    c = {"messageId": "m-c", "body": json.dumps(world.sent[-1])}
+    world.mod.lambda_handler(COMPROMISE, CTX)
+    d = {"messageId": "m-d", "body": json.dumps(world.sent[-1])}
+    for record in (c, d, c):
+        world.mod.worker_handler({"Records": [record]}, CTX)
+    assert int(row(world)["compromiseCount"]) == 2
+
+
 def test_a_compromise_goes_through_the_queue_and_nothing_typed_travels(world, monkeypatch):
     monkeypatch.setattr(world.mod, "TRACKING_QUEUE_URL", "https://sqs.example/q")
     world.mod.lambda_handler(COMPROMISE, CTX)
