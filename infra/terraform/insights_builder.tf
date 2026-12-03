@@ -14,6 +14,9 @@
 #   has finished (insights_summaries.tf).
 # - A failed build leaves the last snapshot in place; the account-wide
 #   lambda-errors alarm (monitoring.tf) reports it.
+# - Beside the board it saves the Big Picture's default views (the
+#   organisation over 30, 60 and 90 days, at the Gamification rules' points),
+#   so the first view of the Big Picture never waits for them.
 # - The snapshot sits in the private assets bucket under its own prefix.
 #   CloudFront may read only the training-content/, public-media/ and
 #   cover-catalogue/ prefixes (scorm_cdn.tf's bucket policy), never this one. The board in it holds a one-way hash of each

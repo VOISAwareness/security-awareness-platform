@@ -1,6 +1,7 @@
 import { withScheduleInstants } from './calendarDates.js';
 import { currentRole } from './identity.js';
 import { afterWrite, cachedGet, readUrl } from './queryCache.js';
+import { collectMembers, membersQuery } from './listMembers.js';
 
 // Central API client for the VShield backend (AWS HTTP API).
 // Base URL comes from VITE_API_BASE_URL; falls back to the POC endpoint so the
@@ -251,7 +252,17 @@ export const api = {
   },
   userLists: {
     list: () => request('/user-lists'),
-    members: (id) => request(`/user-lists/${encodeURIComponent(id)}/members`),
+    // A list's members, page after page (services/listMembers.js): all of
+    // them, or the first `max` (enough for rates beside a big list).
+    members: (id, { max } = {}) =>
+      collectMembers(
+        (page) => request(`/user-lists/${encodeURIComponent(id)}/members?${membersQuery(page)}`, { envelope: true }),
+        max,
+      ),
+    // One page: { data, next } (pass `next` back as `after` for the next one),
+    // optionally searched by address or name (`q`).
+    membersPage: (id, { size, after, q } = {}) =>
+      request(`/user-lists/${encodeURIComponent(id)}/members?${membersQuery({ size, after, q })}`, { envelope: true }),
     update: (id, patch) =>
       request(`/user-lists/${encodeURIComponent(id)}`, { method: 'PUT', body: patch }),
     remove: (id) =>
