@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  buildCaptureCertificateHtml,
+  buildPdfFromJpegBytes,
   buildPrintableCertificateHtml,
+  computePdfPageDimensions,
   formatCertificateDate,
   resolveCertificateHtml,
   resolveCertificateUserName,
@@ -74,4 +77,52 @@ test('formatCertificateDate and resolveCertificateUserName return consistent def
   assert.match(formatted, /^\d{2}-[A-Za-z]{3,4}-2026$/);
   assert.equal(resolveCertificateUserName({ UserName: 'Priya S' }), 'Priya S');
   assert.equal(resolveCertificateUserName(null), 'Abhay H S');
+});
+
+test('computePdfPageDimensions always returns horizontal dimensions matching aspect ratio', () => {
+  assert.deepEqual(computePdfPageDimensions(842, 595), { widthPt: 841.89, heightPt: 595.28 });
+  assert.deepEqual(computePdfPageDimensions(800, 500), { widthPt: 841.89, heightPt: 526.18 });
+  assert.deepEqual(computePdfPageDimensions(500, 800), { widthPt: 841.89, heightPt: 595.28 });
+});
+
+test('buildCaptureCertificateHtml locks body to exact card dimensions with zero outer padding', () => {
+  const doc =
+    '<!DOCTYPE html><html><head><style>body{background:#0f172a;}.cert-card{width:842px;height:595px;border-radius:16px;}</style></head><body><div class="cert-card">Cert</div></body></html>';
+  const capture = buildCaptureCertificateHtml(doc, 'Honors-TC-1');
+  assert.ok(capture.includes('width: 842px !important;'));
+  assert.ok(capture.includes('height: 595px !important;'));
+  assert.ok(capture.includes('border-radius: 0 !important;'));
+  assert.ok(capture.includes('box-shadow: none !important;'));
+
+  const imgOnly =
+    '<!DOCTYPE html><html><head><style>body{background:#0f172a;}</style></head><body><img src="https://example.com/cert.png" /></body></html>';
+  const captureImg = buildCaptureCertificateHtml(imgOnly, 'Img-Cert');
+  assert.ok(captureImg.includes('body > img'));
+  assert.ok(captureImg.includes('object-fit: contain !important;'));
+});
+
+test('buildPdfFromJpegBytes produces a valid single-page horizontal PDF with accurate xref offsets', () => {
+  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+  const pdf = buildPdfFromJpegBytes(fakeJpeg, 2526, 1785, 841.89, 595.28);
+  const text = Buffer.from(pdf).toString('latin1');
+
+  assert.ok(text.startsWith('%PDF-1.4\n'));
+  assert.ok(text.includes('/MediaBox [0 0 841.89 595.28]'));
+  assert.ok(text.includes('/Width 2526 /Height 1785'));
+  assert.ok(text.includes('/Filter /DCTDecode /Length 8'));
+  assert.ok(text.includes('841.89 0 0 595.28 0 0 cm\n/Im0 Do'));
+  assert.ok(text.endsWith('%%EOF\n'));
+
+  // Verify xref table points to the exact byte offset of each object 1..5
+  const startXrefMatch = text.match(/startxref\n(\d+)\n%%EOF/);
+  assert.ok(startXrefMatch);
+  const xrefPos = Number(startXrefMatch[1]);
+  assert.equal(text.slice(xrefPos, xrefPos + 4), 'xref');
+
+  const xrefLines = text.slice(xrefPos).split('\n');
+  for (let objNum = 1; objNum <= 5; objNum += 1) {
+    const entry = xrefLines[2 + objNum];
+    const offset = Number(entry.slice(0, 10));
+    assert.equal(text.slice(offset, offset + `${objNum} 0 obj`.length), `${objNum} 0 obj`);
+  }
 });
