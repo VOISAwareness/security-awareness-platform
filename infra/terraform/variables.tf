@@ -219,3 +219,36 @@ variable "table_backups" {
   type        = bool
   default     = false
 }
+
+variable "assets_bucket_name" {
+  description = "The private S3 bucket for templates, uploads, training content, snapshots and audit copies (S3 names are global, so each account has its own)."
+  type        = string
+  default     = "security-awareness-poc-satyajit-2026"
+}
+
+variable "owner_tag" {
+  description = "The Owner tag on every resource: who to ask about it."
+  type        = string
+  default     = "Satyajit"
+}
+
+variable "keep_warm_enabled" {
+  description = "Ping the API Lambdas every 5 minutes so a started copy is always there (keep_warm.tf). Free; production uses provisioned concurrency instead."
+  type        = bool
+  default     = true
+}
+
+variable "api_provisioned_concurrency" {
+  description = <<-EOT
+    Started copies to keep of each API Lambda's live alias, e.g.
+    { "reference-api" = 4, "campaigns-api" = 2, "insights-api" = 1 }. Keys are
+    reference-api, campaigns-api and insights-api. Billed by the hour
+    (provisioned_concurrency.tf); empty in the free account.
+  EOT
+  type        = map(number)
+  default     = {}
+  validation {
+    condition     = alltrue([for k in keys(var.api_provisioned_concurrency) : contains(["reference-api", "campaigns-api", "insights-api"], k)])
+    error_message = "api_provisioned_concurrency keys must be reference-api, campaigns-api or insights-api."
+  }
+}

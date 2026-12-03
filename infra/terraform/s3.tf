@@ -1,7 +1,7 @@
 # Existing POC bucket (imported): holds the shared email template today, and
 # the Terraform remote state under terraform/state/.
 resource "aws_s3_bucket" "assets" {
-  bucket = "${var.name_prefix}-satyajit-2026"
+  bucket = var.assets_bucket_name
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "assets" {

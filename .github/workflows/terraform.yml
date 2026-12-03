@@ -7,6 +7,12 @@ name: Terraform
 # An apply that would destroy anything stops unless "allow_destroy" is ticked
 # (AGENTS.md §2: confirm 0 to destroy). The role it runs as is defined in
 # infra/terraform/github_actions_terraform.tf.
+#
+# Which account: the repository variable TF_ENVIRONMENT picks the settings,
+# infra/terraform/environments/<env>.tfvars and <env>.backend.hcl ("free"
+# when unset, this account). In Vodafone's repository set TF_ENVIRONMENT=prod,
+# AWS_TERRAFORM_ROLE_ARN and AWS_REGION (Settings -> Secrets and variables ->
+# Actions -> Variables); see infra/terraform/environments/README.md.
 
 on:
   workflow_dispatch:
@@ -42,6 +48,7 @@ jobs:
     env:
       TF_IN_AUTOMATION: "1"
       TF_INPUT: "0"
+      TF_ENVIRONMENT: ${{ vars.TF_ENVIRONMENT || 'free' }}
 
     steps:
       - name: Only from main
@@ -58,8 +65,8 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: arn:aws:iam::798299234472:role/GitHubActionsTerraformRole
-          aws-region: ap-south-1
+          role-to-assume: ${{ vars.AWS_TERRAFORM_ROLE_ARN || 'arn:aws:iam::798299234472:role/GitHubActionsTerraformRole' }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
@@ -67,8 +74,22 @@ jobs:
           terraform_version: 1.11.4
           terraform_wrapper: false
 
+      - name: Settings for this account
+        run: |
+          for f in "environments/$TF_ENVIRONMENT.tfvars" "environments/$TF_ENVIRONMENT.backend.hcl"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::$f not found: TF_ENVIRONMENT must name a settings file in infra/terraform/environments."
+              exit 1
+            fi
+            if grep -n 'CHANGE-ME' "$f" | grep -v '^[0-9]*:\s*#'; then
+              echo "::error::$f still has CHANGE-ME values (above): fill them in before planning."
+              exit 1
+            fi
+          done
+          echo "Environment: $TF_ENVIRONMENT"
+
       - name: Terraform init
-        run: terraform init -input=false -no-color
+        run: terraform init -input=false -no-color -backend-config="environments/$TF_ENVIRONMENT.backend.hcl"
 
       - name: Terraform validate
         run: terraform validate -no-color
@@ -76,7 +97,7 @@ jobs:
       - name: Terraform plan
         id: plan
         run: |
-          terraform plan -input=false -no-color -out=tfplan | tee plan.txt
+          terraform plan -input=false -no-color -var-file="environments/$TF_ENVIRONMENT.tfvars" -out=tfplan | tee plan.txt
           terraform show -json tfplan > plan.json
 
           adds=$(jq '[.resource_changes[]? | select(.change.actions | index("create"))] | length' plan.json)
@@ -85,7 +106,7 @@ jobs:
           echo "destroys=$destroys" >> "$GITHUB_OUTPUT"
 
           {
-            echo "## Plan: $adds to add, $changes to change, $destroys to destroy"
+            echo "## Plan ($TF_ENVIRONMENT): $adds to add, $changes to change, $destroys to destroy"
             echo
             echo '```'
             grep -vE 'Refreshing state|Reading\.\.\.|Read complete' plan.txt
