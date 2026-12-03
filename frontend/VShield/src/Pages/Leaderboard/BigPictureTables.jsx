@@ -19,26 +19,35 @@ import { useFitRows } from './useFitRows';
 // match, not just the page. A department opens, from anywhere on its row
 // but its checkbox, to its people (admins). What they show (and what is
 // selected) is what the one Export menu offers to download.
+//
 
 const num = (n) => Math.round(n).toLocaleString('en-US');
 const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${num(Math.abs(n))}`;
 const pc = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`);
 const pts = (n) => (n < 0 ? `−${num(-n)}` : num(n));
-const small = { fontSize: 9.5, fontWeight: 600, color: 'var(--muted)' };
-const head = { ...small, fontSize: 8.5, fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase' };
+
+// Text styles
+const SMALL = 'text-[9.5px] font-semibold text-[color:var(--muted)]';
+const SMALL_LG = 'text-[10.5px] font-semibold text-[color:var(--muted)]'; // `small` at 10.5px
+const HEAD_BASE = 'text-[8.5px] font-extrabold uppercase tracking-[0.05em]'; // column headings, colour added where used
+const HEAD = `${HEAD_BASE} text-[color:var(--muted)]`;
+const HEAD_WIDE = 'text-[8.5px] font-extrabold uppercase tracking-[0.1em] text-[color:var(--muted)]'; // "Department" label
 
 // The lists' rows are cards, as on the Leaderboard, a little apart; every
-// column reads from its left.
+// column reads from its left. ROW_GAP 6 = `gap-1.5`.
 const ROW_GAP = 6;
-const card = (picked) => ({ boxSizing: 'border-box', borderRadius: 12, border: `1px solid ${picked ? 'var(--bp-accent)' : 'var(--row-hair)'}`, background: picked ? 'var(--bp-soft)' : 'var(--row)' });
+const card = (picked) => `box-border rounded-xl border ${picked ? 'border-[color:var(--bp-accent)] bg-[color:var(--bp-soft)]' : 'border-[color:var(--row-hair)] bg-[color:var(--row)]'}`;
 const wash = (hex, a) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 };
 
-const control = (isDark) => ({ height: 30, borderRadius: 9, border: '1px solid var(--hair)', background: 'var(--rail)', color: 'var(--text)', fontSize: 10.5, fontWeight: 700, padding: '0 8px', outline: 'none', colorScheme: isDark ? 'dark' : 'light', minWidth: 0 });
+// Search boxes and selects. `pad` is the side padding; `weight` the font weight.
+const control = (isDark, pad = 'px-2', weight = 'font-bold') => `h-[30px] min-w-0 rounded-[9px] border border-[color:var(--hair)] bg-[color:var(--rail)] ${pad} text-[10.5px] ${weight} text-[color:var(--text)] outline-none ${isDark ? '[color-scheme:dark]' : '[color-scheme:light]'}`;
+const SEARCH_INPUT = (isDark) => `${control(isDark, 'pl-7 pr-2', 'font-semibold')} box-border w-full`;
+const SEARCH_ICON = 'absolute left-[9px] top-1/2 -translate-y-1/2 text-[color:var(--muted)]';
 
-const action = (primary = false) => ({ height: 28, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '0 11px', borderRadius: 9, border: primary ? 'none' : '1px solid var(--hair)', background: primary ? 'var(--ink)' : 'var(--base)', color: primary ? 'var(--ink-on)' : 'var(--text)', fontSize: 10, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' });
+const action = (primary = false) => `inline-flex h-[28px] cursor-pointer items-center gap-[5px] whitespace-nowrap rounded-[9px] px-[11px] text-[10px] font-extrabold ${primary ? 'border-0 bg-[color:var(--ink)] text-[color:var(--ink-on)]' : 'border border-[color:var(--hair)] bg-[color:var(--base)] text-[color:var(--text)]'}`;
 
 // A tip that slides in when a list opens, says how it works, and goes by
 // itself after a few seconds (Toast holds while hovered and closes via ×),
@@ -65,7 +74,7 @@ function Tip({ id, title, sub }) {
 // many, Select all and Clear (and `tools`). Exporting stays with the one
 // Export button at the top, which counts the selection. The bar slides
 // away when the selection is cleared.
-const onInk = { height: 28, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '0 11px', borderRadius: 9, border: '1px solid color-mix(in srgb, var(--ink-on) 28%, transparent)', background: 'transparent', color: 'inherit', fontSize: 10, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' };
+const ON_INK = 'inline-flex h-[28px] cursor-pointer items-center gap-[5px] whitespace-nowrap rounded-[9px] border border-[color-mix(in_srgb,var(--ink-on)_28%,transparent)] bg-transparent px-[11px] text-[10px] font-extrabold text-inherit';
 function SelectionBar({ n, total, noun, allIn, onAll, onClear, tools = null }) {
   const reduce = useReducedMotion();
   const word = n === 1 ? noun[0] : noun[1];
@@ -80,13 +89,13 @@ function SelectionBar({ n, total, noun, allIn, onAll, onClear, tools = null }) {
           animate={{ opacity: 1, y: 0, x: '-50%' }}
           exit={reduce ? { opacity: 0, x: '-50%' } : { opacity: 0, y: 18, x: '-50%' }}
           transition={{ duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }}
-          style={{ position: 'absolute', left: '50%', bottom: 50, zIndex: 6, display: 'flex', alignItems: 'center', gap: 6, padding: '6px 6px 6px 12px', borderRadius: 14, background: 'var(--ink)', color: 'var(--ink-on)', boxShadow: '0 14px 32px rgba(15,23,42,0.28)', whiteSpace: 'nowrap' }}
+          className="absolute bottom-[50px] left-1/2 z-[6] flex items-center gap-1.5 whitespace-nowrap rounded-[14px] bg-[color:var(--ink)] py-1.5 pl-3 pr-1.5 text-[color:var(--ink-on)] shadow-[0_14px_32px_rgba(15,23,42,0.28)]"
         >
-          <span data-bp-picked style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginRight: 4, fontSize: 10.5, fontWeight: 800 }}>
+          <span data-bp-picked className="mr-1 inline-flex items-center gap-1.5 text-[10.5px] font-extrabold">
             <CheckCircle2 size={14} strokeWidth={2.6} aria-hidden />{count(n)} {word} selected
           </span>
-          {!allIn && <button type="button" data-bp-select-all onClick={onAll} style={onInk}>Select all {count(total)}</button>}
-          <button type="button" data-bp-clear onClick={onClear} style={onInk}>Clear</button>
+          {!allIn && <button type="button" data-bp-select-all onClick={onAll} className={ON_INK}>Select all {count(total)}</button>}
+          <button type="button" data-bp-clear onClick={onClear} className={ON_INK}>Clear</button>
           {tools}
         </motion.div>
       )}
@@ -96,24 +105,24 @@ function SelectionBar({ n, total, noun, allIn, onAll, onClear, tools = null }) {
 
 // "1–12 of 30,000"  ‹ 1 2 3 … 2,500 ›, always one height (buttons or not),
 // so two pagers side by side line up.
+const pagerCell = (on) => `h-[26px] min-w-[26px] cursor-pointer rounded-lg px-1.5 text-[10px] font-extrabold tabular-nums ${on ? 'border-0 bg-[color:var(--ink)] text-[color:var(--ink-on)]' : 'border border-[color:var(--hair)] bg-transparent text-[color:var(--text)]'}`;
 export function Pager({ page, pages, total, size, onPage, what = 'people' }) {
   const from = total ? page * size + 1 : 0;
   const to = Math.min(total, (page + 1) * size);
   const near = [...new Set([0, page - 1, page, page + 1, pages - 1])].filter((p) => p >= 0 && p < pages).sort((a, b) => a - b);
-  const cell = (on) => ({ minWidth: 26, height: 26, padding: '0 6px', borderRadius: 8, border: on ? 'none' : '1px solid var(--hair)', background: on ? 'var(--ink)' : 'transparent', color: on ? 'var(--ink-on)' : 'var(--text)', fontSize: 10, fontWeight: 800, cursor: 'pointer', fontVariantNumeric: 'tabular-nums' });
   return (
-    <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 10, borderTop: '1px solid var(--hair)' }}>
-      <span style={{ ...small, lineHeight: '26px' }}><strong style={{ color: 'var(--text)' }}>{num(from)}–{num(to)}</strong> of {num(total)} {total !== 1 ? what : what === 'people' ? 'person' : what.replace(/s$/, '')}</span>
+    <div className="flex shrink-0 items-center justify-between gap-[10px] border-t border-[color:var(--hair)] pt-[10px]">
+      <span className={`${SMALL} leading-[26px]`}><strong className="text-[color:var(--text)]">{num(from)}–{num(to)}</strong> of {num(total)} {total !== 1 ? what : what === 'people' ? 'person' : what.replace(/s$/, '')}</span>
       {pages > 1 && (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <button type="button" aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)} style={{ ...cell(false), opacity: page === 0 ? 0.4 : 1 }}><ChevronLeft size={12} strokeWidth={2.8} /></button>
+        <span className="flex items-center gap-1">
+          <button type="button" aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)} className={`${pagerCell(false)} ${page === 0 ? 'opacity-40' : 'opacity-100'}`}><ChevronLeft size={12} strokeWidth={2.8} /></button>
           {near.map((p, i) => (
-            <span key={p} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              {i > 0 && p - near[i - 1] > 1 && <span style={small}>…</span>}
-              <button type="button" aria-label={`Page ${p + 1}`} aria-current={p === page ? 'page' : undefined} onClick={() => onPage(p)} style={cell(p === page)}>{num(p + 1)}</button>
+            <span key={p} className="flex items-center gap-1">
+              {i > 0 && p - near[i - 1] > 1 && <span className={SMALL}>…</span>}
+              <button type="button" aria-label={`Page ${p + 1}`} aria-current={p === page ? 'page' : undefined} onClick={() => onPage(p)} className={pagerCell(p === page)}>{num(p + 1)}</button>
             </span>
           ))}
-          <button type="button" aria-label="Next page" disabled={page >= pages - 1} onClick={() => onPage(page + 1)} style={{ ...cell(false), opacity: page >= pages - 1 ? 0.4 : 1 }}><ChevronRight size={12} strokeWidth={2.8} /></button>
+          <button type="button" aria-label="Next page" disabled={page >= pages - 1} onClick={() => onPage(page + 1)} className={`${pagerCell(false)} ${page >= pages - 1 ? 'opacity-40' : 'opacity-100'}`}><ChevronRight size={12} strokeWidth={2.8} /></button>
         </span>
       )}
     </div>
@@ -121,44 +130,59 @@ export function Pager({ page, pages, total, size, onPage, what = 'people' }) {
 }
 
 // A column heading that sorts its column; again, the other way.
+const SORT_ALIGN = {
+  left: 'justify-start text-left',
+  center: 'justify-center text-center',
+  right: 'justify-end text-right',
+};
 function SortHead({ label, k, sort, onSort, align = 'left' }) {
-  const justify = { left: 'flex-start', center: 'center', right: 'flex-end' }[align];
   const on = sort.key === k;
   const Icon = sort.dir === 'asc' ? ArrowUp : ArrowDown;
   return (
-    <button type="button" onClick={() => onSort(k)} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} style={{ display: 'flex', alignItems: 'center', justifyContent: justify, gap: 3, width: '100%', padding: 0, border: 'none', background: 'none', cursor: 'pointer', textAlign: align, ...head, color: on ? 'var(--text)' : 'var(--muted)', lineHeight: 1.2 }}>
+    <button
+      type="button"
+      onClick={() => onSort(k)}
+      aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      className={`flex w-full cursor-pointer items-center gap-[3px] border-0 bg-transparent p-0 leading-[1.2] ${SORT_ALIGN[align]} ${HEAD_BASE} ${on ? 'text-[color:var(--text)]' : 'text-[color:var(--muted)]'}`}
+    >
       {label}
-      {on && <Icon size={10} strokeWidth={3} aria-hidden style={{ flexShrink: 0 }} />}
+      {on && <Icon size={10} strokeWidth={3} aria-hidden className="shrink-0" />}
     </button>
   );
 }
 
 
 // A soft chip with a dot in its colour: what stands out, or a chance.
-// `width` gives every chip in a column the same size; what it says sits in
-// its middle. Its tint lies on the page's own surface, so it reads the same
-// on a selected (tinted) card.
-export function Chip({ color, children, width, title }) {
+// `width` (a number, from other lists) or `className` (e.g. `w-[128px]`) gives
+// every chip in a column the same size; what it says sits in its middle. Its
+// tint lies on the page's own surface, so it reads the same on a selected
+// (tinted) card.
+// CALLER-DRIVEN: `color` is handed in at run time (the page's `ink` colours),
+// so the tint and the dot's colour are set inline; `width` too, when given.
+export function Chip({ color, children, width, title, className = '' }) {
   return (
-    <span title={title} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, width, maxWidth: '100%', minWidth: 0, height: 22, padding: '0 9px', boxSizing: 'border-box', borderRadius: 999, background: `linear-gradient(${wash(color, 0.13)}, ${wash(color, 0.13)}), var(--base)`, fontSize: 10, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', cursor: title ? 'help' : undefined }}>
-      <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: color }} />
-      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{children}</span>
+    <span
+      title={title}
+      className={`box-border inline-flex h-[22px] min-w-0 max-w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-[9px] text-[10px] font-bold text-[color:var(--text)] ${title ? 'cursor-help' : ''} ${className}`}
+      style={{ background: `linear-gradient(${wash(color, 0.13)}, ${wash(color, 0.13)}), var(--base)`, width }}
+    >
+      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: color }} />
+      <span className="min-w-0 overflow-hidden text-ellipsis">{children}</span>
     </span>
   );
 }
 
 // What stands out about a person (standsOut in bigPictureViews.js, as the
-// export says it), on a chip as wide as the longest name, with what it
-// means on hover.
-const FLAG_W = 128;
+// export says it), on a chip as wide as the longest name (FLAG_W 128px),
+// with what it means on hover.
 function Flag({ x, ink }) {
   const s = standsOut(x);
-  return s ? <Chip color={s.bad ? ink.bad : ink.good} width={FLAG_W} title={s.hint}>{s.text}</Chip> : <span style={small}>—</span>;
+  return s ? <Chip color={s.bad ? ink.bad : ink.good} className="w-[128px]" title={s.hint}>{s.text}</Chip> : <span className={SMALL}>—</span>;
 }
 
 // A rank on a plate, as on the Leaderboard.
 function RankPlate({ n }) {
-  return <span className="vs-rank" style={{ minWidth: 32, height: 24, padding: '0 7px', boxSizing: 'border-box', borderRadius: 8, display: 'inline-grid', placeItems: 'center', fontSize: 11, fontWeight: 800, lineHeight: 1, background: 'var(--plate)', color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{num(n)}</span>;
+  return <span className="vs-rank box-border inline-grid h-6 min-w-[32px] place-items-center rounded-lg bg-[color:var(--plate)] px-[7px] text-[11px] font-extrabold leading-none tabular-nums text-[color:var(--text)]">{num(n)}</span>;
 }
 
 // One person: rank, badge (its level's name on hover), name, points, change,
@@ -169,10 +193,14 @@ function RankPlate({ n }) {
 // what stands out in the middle of their columns. With `onPick`, the card
 // itself picks the person for export (click, Enter or Space): no tick, the
 // card shows it.
+// CALLER-DRIVEN: `rowH` (a number) and `cols` (a grid-template-columns string)
+// are passed in by each list, so they are the one inline style on the row.
 export function PersonRow({ x, ink, cols, rowH = 44, first = false, picked = false, note = null, noRank = false, flat = false, dept = true, center = false, onPick = null }) {
   const level = LEVEL_BY_ID[x.levelId];
-  const justify = center ? 'center' : 'flex-start';
-  const look = flat ? { borderTop: first ? 'none' : '1px solid var(--hair)', background: picked ? 'var(--bp-soft)' : 'transparent' } : card(picked);
+  const justify = center ? 'justify-center' : 'justify-start';
+  const look = flat
+    ? `${first ? '' : 'border-t border-[color:var(--hair)]'} ${picked ? 'bg-[color:var(--bp-soft)]' : 'bg-transparent'}`
+    : card(picked);
   const pick = onPick ? {
     tabIndex: 0,
     'aria-selected': picked,
@@ -180,29 +208,39 @@ export function PersonRow({ x, ink, cols, rowH = 44, first = false, picked = fal
     onClick: onPick,
     onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); } },
   } : null;
+  const hooks = flat ? '' : onPick ? 'lb-row bp-pick' : 'lb-row';
   return (
-    <div role="row" data-bp-person={x.key} {...pick} className={flat ? undefined : onPick ? 'lb-row bp-pick' : 'lb-row'} style={{ flexShrink: 0, height: rowH, display: 'grid', gridTemplateColumns: cols, alignItems: 'center', gap: 12, padding: '0 12px', ...look, cursor: onPick ? 'pointer' : undefined }}>
-      {!noRank && <span style={{ display: 'flex' }}><RankPlate n={x.rank} /></span>}
-      <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-        <span title={level ? rankName(level) : undefined} style={{ flexShrink: 0, display: 'grid', placeItems: 'center', width: 26 }}>{level && <LevelBadge level={level} size={26} tilt={false} decorative />}</span>
-        <span style={{ minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: 11, fontWeight: 800, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.name || x.key}</span>
-          {dept && <span style={{ display: 'block', marginTop: 1, ...small, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.dept}</span>}
+    <div
+      role="row"
+      data-bp-person={x.key}
+      {...pick}
+      className={`${hooks} grid shrink-0 items-center gap-3 px-3 ${look} ${onPick ? 'cursor-pointer' : ''}`}
+      style={{ height: rowH, gridTemplateColumns: cols }}
+    >
+      {!noRank && <span className="flex"><RankPlate n={x.rank} /></span>}
+      <span className="flex min-w-0 items-center gap-2.5">
+        <span title={level ? rankName(level) : undefined} className="grid w-[26px] shrink-0 place-items-center">{level && <LevelBadge level={level} size={26} tilt={false} decorative />}</span>
+        <span className="min-w-0">
+          <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-extrabold text-[color:var(--text)]">{x.name || x.key}</span>
+          {dept && <span className={`mt-px block overflow-hidden text-ellipsis whitespace-nowrap ${SMALL}`}>{x.dept}</span>}
         </span>
       </span>
-      <span style={{ display: 'flex', justifyContent: justify }}><PointsPlate pts={pts(x.points)} compact /></span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: justify, gap: 3, fontSize: 10.5, fontWeight: 800, color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>
-        {x.change ? <>{x.change > 0 ? <ArrowUpRight size={12} strokeWidth={3} color={ink.good} aria-hidden /> : <ArrowDownRight size={12} strokeWidth={3} color={ink.bad} aria-hidden />}{signed(x.change)}</> : <span style={small}>—</span>}
+      <span className={`flex ${justify}`}><PointsPlate pts={pts(x.points)} compact /></span>
+      <span className={`inline-flex items-center gap-[3px] text-[10.5px] font-extrabold tabular-nums text-[color:var(--text)] ${justify}`}>
+        {x.change ? <>{x.change > 0 ? <ArrowUpRight size={12} strokeWidth={3} color={ink.good} aria-hidden /> : <ArrowDownRight size={12} strokeWidth={3} color={ink.bad} aria-hidden />}{signed(x.change)}</> : <span className={SMALL}>—</span>}
       </span>
-      <span style={{ display: 'flex', justifyContent: justify, minWidth: 0 }}>{note ?? <Flag x={x} ink={ink} />}</span>
+      <span className={`flex min-w-0 ${justify}`}>{note ?? <Flag x={x} ink={ink} />}</span>
     </div>
   );
 }
 
 // rank and the person on the left, taking the room; points, change and
 // what stands out at set widths against the right edge, each in the middle
-// of its column under its name (as inside a finding)
+// of its column under its name (as inside a finding).
+// PEOPLE_COLS goes to PersonRow's `cols`; PEOPLE_GRID is the same columns as a
+// class, for the heading rows.
 const PEOPLE_COLS = '56px minmax(0,1fr) 88px 72px 140px';
+const PEOPLE_GRID = 'grid-cols-[56px_minmax(0,1fr)_88px_72px_140px]';
 const ROW_H = 46;
 
 // how long typing rests before a search is sent to the server
@@ -217,6 +255,9 @@ function useRested(value, ms = SEARCH_REST_MS) {
   }, [value, ms]);
   return rested;
 }
+
+// A table body that fades while loading
+const tableFade = (loading) => `[transition:opacity_.15s_ease] ${loading ? 'opacity-60' : 'opacity-100'}`;
 
 /**
  * Everyone, one by one, read from the server a page at a time (`source`,
@@ -253,28 +294,28 @@ export function PeopleTable({ r, source, view, onView, selected, onSelected, onT
     onSelected(next);
   };
   return (
-    <div data-bp-people style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div data-bp-people className="relative flex min-h-0 flex-1 flex-col gap-3">
       <Tip id="people" title="Click people to select them for export" sub="With none selected, Export takes everyone shown." />
-      <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-        <label style={{ position: 'relative', width: 200 }}>
+      <div className="flex shrink-0 items-center gap-2">
+        <label className="relative w-[200px]">
           <span className="sr-only">Search people</span>
-          <Search size={13} strokeWidth={2.4} aria-hidden style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
-          <input type="search" value={view.q} onChange={(e) => change({ q: e.target.value })} placeholder="Find a person" style={{ ...control(isDark), width: '100%', boxSizing: 'border-box', paddingLeft: 28, fontWeight: 600 }} />
+          <Search size={13} strokeWidth={2.4} aria-hidden className={SEARCH_ICON} />
+          <input type="search" value={view.q} onChange={(e) => change({ q: e.target.value })} placeholder="Find a person" className={SEARCH_INPUT(isDark)} />
         </label>
-        <select aria-label="Show" value={view.show} onChange={(e) => change({ show: e.target.value })} style={{ ...control(isDark), width: 210 }}>
+        <select aria-label="Show" value={view.show} onChange={(e) => change({ show: e.target.value })} className={`${control(isDark)} w-[210px]`}>
           {PEOPLE_FILTERS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
         </select>
-        <select aria-label="Department" value={view.dept} onChange={(e) => change({ dept: e.target.value })} style={{ ...control(isDark), width: 170 }}>
+        <select aria-label="Department" value={view.dept} onChange={(e) => change({ dept: e.target.value })} className={`${control(isDark)} w-[170px]`}>
           <option value="all">All departments</option>
           {depts.map((d) => <option key={d} value={d}>{d}</option>)}
         </select>
-        <select aria-label="Level" value={view.level} onChange={(e) => change({ level: e.target.value })} style={{ ...control(isDark), width: 150 }}>
+        <select aria-label="Level" value={view.level} onChange={(e) => change({ level: e.target.value })} className={`${control(isDark)} w-[150px]`}>
           <option value="all">All levels</option>
           {GROUPS.map((g) => <option key={g.id} value={g.id}>{g.brief}</option>)}
         </select>
         {/* a campaign type asked for from Insights ("See the people"): a chip, cleared with its ✕ */}
         {view.lure && (
-          <button type="button" data-bp-lure onClick={() => change({ lure: null })} aria-label={`Clicked a ${view.lure}: show everyone again`} style={{ ...control(isDark), display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 10px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+          <button type="button" data-bp-lure onClick={() => change({ lure: null })} aria-label={`Clicked a ${view.lure}: show everyone again`} className={`${control(isDark, 'px-[10px]')} inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap`}>
             Clicked a {view.lure}
             <X size={12} strokeWidth={2.6} aria-hidden />
           </button>
@@ -290,20 +331,20 @@ export function PeopleTable({ r, source, view, onView, selected, onSelected, onT
         onClear={() => onSelected(new Map())}
       />
 
-      <div role="table" aria-label="People" aria-rowcount={total} aria-busy={status === 'loading'} data-bp-people-status={status} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', opacity: status === 'loading' ? 0.6 : 1, transition: 'opacity .15s ease' }}>
-        <div role="row" style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: PEOPLE_COLS, alignItems: 'center', gap: 12, padding: '0 13px 8px' }}>
+      <div role="table" aria-label="People" aria-rowcount={total} aria-busy={status === 'loading'} data-bp-people-status={status} className={`flex min-h-0 flex-1 flex-col ${tableFade(status === 'loading')}`}>
+        <div role="row" className={`grid shrink-0 items-center gap-3 px-[13px] pb-2 ${PEOPLE_GRID}`}>
           <SortHead label="Rank" k="rank" sort={view.sort} onSort={onSort} />
-          <span style={head}>Person</span>
+          <span className={HEAD}>Person</span>
           <SortHead label="Points" k="points" sort={view.sort} onSort={onSort} align="center" />
           <SortHead label="Change" k="change" sort={view.sort} onSort={onSort} align="center" />
-          <span style={{ ...head, textAlign: 'center' }}>Stands out</span>
+          <span className={`${HEAD} text-center`}>Stands out</span>
         </div>
-        <div ref={box} style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: ROW_GAP }}>
-          {status === 'failed' && <div role="alert" style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>The people could not be loaded. Try again in a minute.</div>}
+        <div ref={box} className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+          {status === 'failed' && <div role="alert" className={`${SMALL_LG} px-3 py-[18px]`}>The people could not be loaded. Try again in a minute.</div>}
           {!shown.length && status === 'ready' && (
-            <div data-bp-none style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>
+            <div data-bp-none className={`${SMALL_LG} px-3 py-[18px]`}>
               {view.lure ? `No one${view.dept && view.dept !== 'all' ? ` in ${view.dept}` : ''} clicked a ${view.lure} in this period.` : 'No one matches.'}
-              {view.lure && <> <button type="button" onClick={() => change({ lure: null })} style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', fontWeight: 800, color: 'var(--text)', textDecoration: 'underline', textUnderlineOffset: 2, cursor: 'pointer' }}>Show {view.dept && view.dept !== 'all' ? `everyone in ${view.dept}` : 'everyone'}</button></>}
+              {view.lure && <> <button type="button" onClick={() => change({ lure: null })} className="cursor-pointer border-0 bg-transparent p-0 font-extrabold text-[color:var(--text)] underline underline-offset-2">Show {view.dept && view.dept !== 'all' ? `everyone in ${view.dept}` : 'everyone'}</button></>}
             </div>
           )}
           {shown.map((x) => (
@@ -325,7 +366,10 @@ const DEPT_FIELDS = [
   ['reportRate', 'Reported', (d) => pc(d.reportRate)],
   ['clickRate', 'Clicked', (d) => pc(d.clickRate)],
 ];
-const D_ROW_H = 44;
+const D_ROW_H = 44; // = `h-[44px]` on the row below
+// Columns: the name, six figures, and (admins, who can open a department) an arrow
+const DEPT_GRID = 'grid-cols-[minmax(0,1.7fr)_repeat(6,minmax(62px,0.6fr))]';
+const DEPT_GRID_OPEN = 'grid-cols-[minmax(0,1.7fr)_repeat(6,minmax(62px,0.6fr))_16px]';
 
 /**
  * Department by department. `view` holds { sort, q, page }; `selected` is a
@@ -342,7 +386,7 @@ export function DepartmentTable({ r, view, onView, selected, onSelected, onOpen,
   // into selecting, for export, until Done. Without opening, clicks select.
   const [selecting, setSelecting] = useState(selected.size > 0);
   const picking = !onOpen || selecting;
-  const cols = `minmax(0,1.7fr) repeat(6, minmax(62px,0.6fr))${onOpen ? ' 16px' : ''}`;
+  const grid = onOpen ? DEPT_GRID_OPEN : DEPT_GRID;
   const change = (patch) => onView({ ...view, page: 0, ...patch });
   const sortBy = (key) => change({ sort: { key, dir: view.sort.key === key && view.sort.dir === 'asc' ? 'desc' : 'asc' } });
   const allPicked = rows.length > 0 && rows.every((d) => selected.has(d.name));
@@ -353,20 +397,20 @@ export function DepartmentTable({ r, view, onView, selected, onSelected, onOpen,
   };
   const done = () => { setSelecting(false); onSelected(new Set()); };
   const modeButton = onOpen && (selecting
-    ? <button type="button" data-bp-select-done onClick={done} style={{ ...action(true), marginLeft: 'auto' }}>Done</button>
-    : <button type="button" data-bp-select-mode onClick={() => setSelecting(true)} style={{ ...action(), marginLeft: 'auto' }}><ListChecks size={13} strokeWidth={2.4} aria-hidden />Select departments</button>);
+    ? <button type="button" data-bp-select-done onClick={done} className={`${action(true)} ml-auto`}>Done</button>
+    : <button type="button" data-bp-select-mode onClick={() => setSelecting(true)} className={`${action()} ml-auto`}><ListChecks size={13} strokeWidth={2.4} aria-hidden />Select departments</button>);
   return (
-    <div data-bp-departments data-bp-selecting={picking ? 'true' : undefined} style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div data-bp-departments data-bp-selecting={picking ? 'true' : undefined} className="relative flex min-h-0 flex-1 flex-col gap-3">
       {!onOpen && <Tip id="departments-pick" title="Click departments to select them for export" sub="With none selected, Export takes every department shown." />}
       {onOpen && !selecting && <Tip id="departments" title="Click a department to see its people" sub="To export several, use Select departments, then click the ones you want." />}
       {onOpen && selecting && <Tip id="departments-select" title="Click departments to select them" sub="Then take them from Export at the top. Done when you're finished." />}
-      <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-        <label style={{ position: 'relative', width: 200 }}>
+      <div className="flex shrink-0 items-center gap-2">
+        <label className="relative w-[200px]">
           <span className="sr-only">Search departments</span>
-          <Search size={13} strokeWidth={2.4} aria-hidden style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
-          <input type="search" value={view.q} onChange={(e) => change({ q: e.target.value })} placeholder="Find a department" style={{ ...control(isDark), width: '100%', boxSizing: 'border-box', paddingLeft: 28, fontWeight: 600 }} />
+          <Search size={13} strokeWidth={2.4} aria-hidden className={SEARCH_ICON} />
+          <input type="search" value={view.q} onChange={(e) => change({ q: e.target.value })} placeholder="Find a department" className={SEARCH_INPUT(isDark)} />
         </label>
-        <span style={small}>Least ground gained per person first</span>
+        <span className={SMALL}>Least ground gained per person first</span>
         {modeButton}
       </div>
       <SelectionBar
@@ -377,14 +421,14 @@ export function DepartmentTable({ r, view, onView, selected, onSelected, onOpen,
         onAll={() => onSelected(new Set([...selected, ...rows.map((d) => d.name)]))}
         onClear={() => onSelected(new Set())}
       />
-      <div role="table" aria-label="Departments" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div role="row" style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: cols, alignItems: 'center', gap: 12, padding: '0 13px 8px' }}>
+      <div role="table" aria-label="Departments" className="flex min-h-0 flex-1 flex-col">
+        <div role="row" className={`grid shrink-0 items-center gap-3 px-[13px] pb-2 ${grid}`}>
           <SortHead label="Department" k="name" sort={view.sort} onSort={sortBy} />
           {DEPT_FIELDS.map(([k, label]) => <SortHead key={k} label={label} k={k} sort={view.sort} onSort={sortBy} />)}
           {onOpen && <span />}
         </div>
-        <div ref={box} style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: ROW_GAP }}>
-          {!rows.length && <div style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>No department matches.</div>}
+        <div ref={box} className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+          {!rows.length && <div className={`${SMALL_LG} px-3 py-[18px]`}>No department matches.</div>}
           {shown.map((d) => {
             const on = selected.has(d.name);
             const select = picking ? {
@@ -395,14 +439,14 @@ export function DepartmentTable({ r, view, onView, selected, onSelected, onOpen,
               onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(d.name); } },
             } : { onClick: () => onOpen(d.name), title: `See the people in ${d.name}` };
             return (
-              <div key={d.name} role="row" data-bp-dept={d.name} {...select} className={picking ? 'lb-row bp-pick' : 'lb-row'} style={{ flexShrink: 0, height: D_ROW_H, display: 'grid', gridTemplateColumns: cols, alignItems: 'center', gap: 12, padding: '0 12px', ...card(on), cursor: 'pointer' }}>
+              <div key={d.name} role="row" data-bp-dept={d.name} {...select} className={`${picking ? 'lb-row bp-pick' : 'lb-row'} grid h-[44px] shrink-0 cursor-pointer items-center gap-3 px-3 ${grid} ${card(on)}`}>
                 {picking
-                  ? <span style={{ fontSize: 11, fontWeight: 800, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</span>
-                  : <button type="button" data-bp-dept-open={d.name} onClick={(e) => { e.stopPropagation(); onOpen(d.name); }} aria-label={`See the people in ${d.name}`} style={{ minWidth: 0, padding: 0, border: 'none', background: 'none', color: 'var(--text)', textAlign: 'left', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' }}>{d.name}</button>}
+                  ? <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-extrabold">{d.name}</span>
+                  : <button type="button" data-bp-dept-open={d.name} onClick={(e) => { e.stopPropagation(); onOpen(d.name); }} aria-label={`See the people in ${d.name}`} className="min-w-0 cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap border-0 bg-transparent p-0 text-left text-[11px] font-extrabold text-[color:var(--text)]">{d.name}</button>}
                 {DEPT_FIELDS.map(([k, , show]) => (
-                  <span key={k} style={{ fontSize: 10.5, fontWeight: k === 'people' || k === 'perPerson' ? 800 : 600, fontVariantNumeric: 'tabular-nums' }}>{show(d)}</span>
+                  <span key={k} className={`text-[10.5px] tabular-nums ${k === 'people' || k === 'perPerson' ? 'font-extrabold' : 'font-semibold'}`}>{show(d)}</span>
                 ))}
-                {onOpen && (picking ? <span /> : <ChevronRight size={14} strokeWidth={2.4} aria-hidden style={{ justifySelf: 'end', color: 'var(--muted)' }} />)}
+                {onOpen && (picking ? <span /> : <ChevronRight size={14} strokeWidth={2.4} aria-hidden className="justify-self-end text-[color:var(--muted)]" />)}
               </div>
             );
           })}
@@ -413,6 +457,7 @@ export function DepartmentTable({ r, view, onView, selected, onSelected, onOpen,
   );
 }
 
+const DEPT_PEOPLE_GRID = PEOPLE_GRID;
 const DEPT_PEOPLE_COLS = PEOPLE_COLS;
 // what the department's row said, kept in its header
 const DEPT_STATS = [
@@ -443,42 +488,42 @@ export function DepartmentPeople({ r, source, name, view, onView, onBack, isDark
     return () => window.removeEventListener('keydown', onKey);
   }, [onBack]);
   return (
-    <div data-bp-dept-people={name} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ flexShrink: 0, height: 56, display: 'flex', alignItems: 'center', gap: 12, padding: '0 6px 0 10px', borderRadius: 14, background: 'var(--plate)' }}>
-        <button ref={backRef} type="button" data-bp-back onClick={onBack} aria-label="Back to the departments" title="Back to the departments (Esc)" className="bp-row" style={{ flexShrink: 0, width: 34, height: 34, display: 'grid', placeItems: 'center', borderRadius: 10, border: '1px solid var(--row-hair)', background: 'var(--base)', color: 'var(--text)', cursor: 'pointer' }}>
+    <div data-bp-dept-people={name} className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex h-14 shrink-0 items-center gap-3 rounded-[14px] bg-[color:var(--plate)] py-0 pl-[10px] pr-1.5">
+        <button ref={backRef} type="button" data-bp-back onClick={onBack} aria-label="Back to the departments" title="Back to the departments (Esc)" className="bp-row grid h-[34px] w-[34px] shrink-0 cursor-pointer place-items-center rounded-[10px] border border-[color:var(--row-hair)] bg-[color:var(--base)] text-[color:var(--text)]">
           <ChevronLeft size={16} strokeWidth={2.6} aria-hidden />
         </button>
-        <span aria-hidden style={{ flexShrink: 0, width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 9, background: 'var(--bp-soft)', color: 'var(--bp-ink)' }}><Building2 size={15} strokeWidth={2.4} /></span>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ ...head, letterSpacing: '0.1em' }}>Department</div>
-          <div style={{ marginTop: 2, fontSize: 13.5, fontWeight: 800, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</div>
+        <span aria-hidden className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[9px] bg-[color:var(--bp-soft)] text-[color:var(--bp-ink)]"><Building2 size={15} strokeWidth={2.4} /></span>
+        <div className="min-w-0">
+          <div className={HEAD_WIDE}>Department</div>
+          <div className="mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap text-[13.5px] font-extrabold text-[color:var(--text)]">{name}</div>
         </div>
         {d && (
-          <dl style={{ marginLeft: 'auto', marginTop: 0, marginBottom: 0, flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+          <dl className="mb-0 ml-auto mt-0 flex shrink-0 items-center">
             {DEPT_STATS.map(([label, show], i) => (
-              <div key={label} data-bp-dept-stat={label} style={{ minWidth: 76, padding: '0 16px', borderLeft: i ? '1px solid var(--row-hair)' : 'none' }}>
-                <dt style={head}>{label}</dt>
-                <dd className="vs-rank" style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 800, lineHeight: 1, color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{show(d)}</dd>
+              <div key={label} data-bp-dept-stat={label} className={`min-w-[76px] px-4 ${i ? 'border-l border-[color:var(--row-hair)]' : ''}`}>
+                <dt className={HEAD}>{label}</dt>
+                <dd className="vs-rank mx-0 mb-0 mt-1 text-[14px] font-extrabold leading-none tabular-nums text-[color:var(--text)]">{show(d)}</dd>
               </div>
             ))}
           </dl>
         )}
       </div>
-      <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-        <label style={{ position: 'relative', width: 200 }}>
+      <div className="flex shrink-0 items-center gap-2">
+        <label className="relative w-[200px]">
           <span className="sr-only">Find a person in {name}</span>
-          <Search size={13} strokeWidth={2.4} aria-hidden style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
-          <input type="search" value={view.q} onChange={(e) => onView({ ...view, q: e.target.value, page: 0 })} placeholder="Find a person" style={{ ...control(isDark), width: '100%', boxSizing: 'border-box', paddingLeft: 28, fontWeight: 600 }} />
+          <Search size={13} strokeWidth={2.4} aria-hidden className={SEARCH_ICON} />
+          <input type="search" value={view.q} onChange={(e) => onView({ ...view, q: e.target.value, page: 0 })} placeholder="Find a person" className={SEARCH_INPUT(isDark)} />
         </label>
-        <span style={small}>Fewest points first</span>
+        <span className={SMALL}>Fewest points first</span>
       </div>
-      <div role="table" aria-label={`People in ${name}`} aria-rowcount={total} aria-busy={status === 'loading'} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', opacity: status === 'loading' ? 0.6 : 1, transition: 'opacity .15s ease' }}>
-        <div role="row" style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: DEPT_PEOPLE_COLS, alignItems: 'center', gap: 12, padding: '0 13px 8px', ...head }}>
-          <span>Rank</span><span>Person</span><span style={{ textAlign: 'center' }}>Points</span><span style={{ textAlign: 'center' }}>Change</span><span style={{ textAlign: 'center' }}>Stands out</span>
+      <div role="table" aria-label={`People in ${name}`} aria-rowcount={total} aria-busy={status === 'loading'} className={`flex min-h-0 flex-1 flex-col ${tableFade(status === 'loading')}`}>
+        <div role="row" className={`grid shrink-0 items-center gap-3 px-[13px] pb-2 ${DEPT_PEOPLE_GRID} ${HEAD}`}>
+          <span>Rank</span><span>Person</span><span className="text-center">Points</span><span className="text-center">Change</span><span className="text-center">Stands out</span>
         </div>
-        <div ref={box} style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: ROW_GAP }}>
-          {status === 'failed' && <div role="alert" style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>The people could not be loaded. Try again in a minute.</div>}
-          {!shown.length && status === 'ready' && <div style={{ ...small, fontSize: 10.5, padding: '18px 12px' }}>No one matches.</div>}
+        <div ref={box} className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+          {status === 'failed' && <div role="alert" className={`${SMALL_LG} px-3 py-[18px]`}>The people could not be loaded. Try again in a minute.</div>}
+          {!shown.length && status === 'ready' && <div className={`${SMALL_LG} px-3 py-[18px]`}>No one matches.</div>}
           {shown.map((x) => <PersonRow key={x.key} x={x} ink={ink} cols={DEPT_PEOPLE_COLS} rowH={ROW_H} center dept={false} />)}
         </div>
         <Pager page={page} pages={pages} total={total} size={size} onPage={(p) => onView({ ...view, page: p })} />
