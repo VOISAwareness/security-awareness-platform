@@ -66,6 +66,7 @@ def mod(company):
     os.environ.setdefault("TABLE_PREFIX", "t")
     os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
     m = load("insights_api", BACKEND / "insights-api" / "lambda_function.py")
+    m.cloudwatch = FakeCloudWatch()  # the saved-snapshot data points, kept here
     m.users_table = FakeTable(company["users"])
     m.campaigns_table = FakeTable(company["campaigns"] + [
         {"campaignId": "CAMP-TEST", "status": "SENT", "isTestCampaign": True, "campaignTitle": "Test send"}])
@@ -76,7 +77,6 @@ def mod(company):
     m.paths_table = FakeTable([{"TrainingPathID": "TP-00001", "TrainingPathName": "Anti-Phishing Path"}])
     m.ledger_table = FakeTable(company["points-ledger"])
     m.summaries_table = FakeTable([], key="k")  # no backfill yet: builds read recipients
-    m.cloudwatch = FakeCloudWatch()  # the saved-snapshot data points, kept here
     return m
 
 
@@ -372,6 +372,30 @@ def test_a_warm_ping_reads_nothing(mod, bucket):
     _, _, reads, gets = bucket
     assert mod.lambda_handler({"warm": True}, None) == {"warm": True}
     assert reads == [] and gets == []
+
+
+# --- the stale-snapshot alarm's data points --------------------------------------------
+
+def test_each_saved_snapshot_is_reported_to_cloudwatch(mod, bucket, monkeypatch):
+    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
+    mod.build_handler({"build": "full"}, None)
+    [(namespace, [point])] = mod.cloudwatch.points  # one build, one data point
+    assert namespace == "VShield" and point["MetricName"] == "InsightsSnapshotSaved" and point["Value"] == 1
+    assert point["Dimensions"] == [{"Name": "Project", "Value": mod.TABLE_PREFIX}]
+
+
+def test_a_failed_report_never_fails_the_build(mod, bucket, monkeypatch, caplog):
+    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
+    mod.cloudwatch.fail = True
+    assert mod.build_handler({"build": "full"}, None)["built"] is True
+    assert "not reported to CloudWatch" in caplog.text
+
+
+def test_nothing_is_reported_without_a_bucket(mod, monkeypatch):
+    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
+    monkeypatch.setattr(mod, "SNAPSHOT_BUCKET", None)
+    mod.build_and_save(None)
+    assert mod.cloudwatch.points == []
 
 
 def test_board_lists_recipients_who_are_not_users(mod):
@@ -733,27 +757,3 @@ def test_share_and_count_read_as_the_page_writes_them(mod):
     assert [mod.fmt_share(n, 1000) for n in (0, 3, 38, 420)] == ["0%", "<1%", "3.8%", "42%"]
     assert [mod.fmt_count(n) for n in (940, 4213, 12400, 30000)] == ["940", "4,213", "12.4k", "30k"]
     assert [mod.fmt_signed(n) for n in (12, -1234, 0)] == ["+12", "−1,234", "0"]
-
-
-# --- the stale-snapshot alarm's data points --------------------------------------------
-
-def test_each_saved_snapshot_is_reported_to_cloudwatch(mod, bucket, monkeypatch):
-    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
-    mod.build_handler({"build": "full"}, None)
-    [(namespace, [point])] = mod.cloudwatch.points  # one build, one data point
-    assert namespace == "VShield" and point["MetricName"] == "InsightsSnapshotSaved" and point["Value"] == 1
-    assert point["Dimensions"] == [{"Name": "Project", "Value": mod.TABLE_PREFIX}]
-
-
-def test_a_failed_report_never_fails_the_build(mod, bucket, monkeypatch, caplog):
-    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
-    mod.cloudwatch.fail = True
-    assert mod.build_handler({"build": "full"}, None)["built"] is True
-    assert "not reported to CloudWatch" in caplog.text
-
-
-def test_nothing_is_reported_without_a_bucket(mod, monkeypatch):
-    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
-    monkeypatch.setattr(mod, "SNAPSHOT_BUCKET", None)
-    mod.build_and_save(None)
-    assert mod.cloudwatch.points == []
