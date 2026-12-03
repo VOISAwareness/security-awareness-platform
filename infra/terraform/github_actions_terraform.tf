@@ -12,7 +12,9 @@
 # - the bucket, the tables and the API itself can never be deleted by it.
 
 locals {
-  github_repository = "VOISAwareness/security-awareness-platform"
+  github_repository = var.github_repository
+  github_owner      = split("/", var.github_repository)[0]
+  github_repo_name  = split("/", var.github_repository)[1]
   account_id        = data.aws_caller_identity.current.account_id
   region            = data.aws_region.current.region
   project_roles     = "arn:aws:iam::${local.account_id}:role/${var.name_prefix}-*"
@@ -34,7 +36,7 @@ resource "aws_iam_role" "github_terraform" {
     Version = "2012-10-17"
     Statement = [{
       Effect = "Allow"
-      # The GitHub OIDC provider already exists (it backs the Lambda deploy role).
+      # GitHub's sign-in to AWS: made by hand here, by github_oidc.tf in a new account.
       Principal = {
         Federated = "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com"
       }
@@ -45,7 +47,7 @@ resource "aws_iam_role" "github_terraform" {
           "token.actions.githubusercontent.com:sub" = [
             "repo:${local.github_repository}:ref:refs/heads/main",
             # The same claim when the org's OIDC subject carries owner/repo IDs.
-            "repo:VOISAwareness@*/security-awareness-platform@*:ref:refs/heads/main",
+            "repo:${local.github_owner}@*/${local.github_repo_name}@*:ref:refs/heads/main",
           ]
         }
       }
@@ -312,8 +314,16 @@ resource "aws_iam_role_policy" "github_terraform" {
         # it (github_actions_lambda_deploy.tf). Its policy is changed from a terminal.
         Sid      = "ReadLambdaDeployRole"
         Effect   = "Allow"
-        Action   = ["iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies"]
+        Action   = ["iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListRoleTags"]
         Resource = "arn:aws:iam::${local.account_id}:role/GitHubActionsLambdaDeployRole"
+      },
+      {
+        # Read GitHub's sign-in, which a new account keeps in Terraform
+        # (github_oidc.tf); changed only from a terminal.
+        Sid      = "ReadGitHubSignIn"
+        Effect   = "Allow"
+        Action   = ["iam:GetOpenIDConnectProvider", "iam:ListOpenIDConnectProviderTags"]
+        Resource = "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com"
       },
       {
         Sid      = "Api"

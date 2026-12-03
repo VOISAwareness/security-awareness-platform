@@ -52,8 +52,10 @@ locals {
         SEND_QUEUE_URL  = aws_sqs_queue.send_chunks.url
         SEND_CHUNK_SIZE = tostring(var.send_chunk_size)
         # Kept as they are in AWS (ignore_changes below), never in git.
-        SES_SENDER_EMAIL    = "set-in-aws"
-        SES_RECIPIENT_EMAIL = "set-in-aws"
+        # A new account starts with these (team addresses, from its tfvars);
+        # after that Terraform leaves them as set in AWS.
+        SES_SENDER_EMAIL    = var.email_sender_from
+        SES_RECIPIENT_EMAIL = var.email_sender_smoke_recipient
       }
     }
     report-event = {
@@ -121,14 +123,15 @@ resource "aws_lambda_function" "legacy" {
   }
 }
 
-# One-time adoption of the five hand-made functions. Only the NAMES drive it:
+# Adoption of the five hand-made functions (free account only: adopt_existing;
+# a new account creates them, with this repository's code). Only the NAMES drive it:
 # an import's for_each must be fully known at plan time, and the values in
 # local.legacy_lambdas can include things that do not exist until apply (the
 # tracking queue's URL), which made `terraform plan` fail with "Invalid
 # for_each argument". Once every environment has imported these functions this
 # block can be deleted (a fresh account creates them instead of importing).
 import {
-  for_each = toset(keys(local.legacy_lambdas))
+  for_each = var.adopt_existing ? toset(keys(local.legacy_lambdas)) : toset([])
   to       = aws_lambda_function.legacy[each.key]
   id       = "${var.name_prefix}-${each.key}"
 }
