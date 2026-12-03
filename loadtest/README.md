@@ -5,7 +5,7 @@ Two layers, as planned in the scale work:
 | Layer | Proves | Where |
 | --- | --- | --- |
 | **6a: concurrency proof** (this folder, `local/`) | Nothing is lost and nothing is counted twice when many copies of the code run at once | This machine or CI, against DynamoDB Local. No AWS. |
-| **6b: throughput run** (later) | Latency and error rates at real request rates | An AWS account with enough Lambda concurrency. The free account allows 10 at once, so the 500 requests a second target is proven in Vodafone's account. |
+| **6b: AWS run** (`cloud/`) | Latency, errors and throttling through the real API Gateway, Lambda and queue; every press still counted once | A deployed account. The free account allows 10 Lambdas at once (about 30-50 requests a second); the 500 requests a second target is proven in Vodafone's account. |
 
 ## 6a: the concurrency proof
 
@@ -74,3 +74,60 @@ run at the same moment.
   production latency.
 - API Gateway and the Lambda runtime are not in the loop: the handlers are
   called with API Gateway's event shape directly.
+
+## 6b: the AWS run
+
+`cloud/cloud_run.py` sends real requests to a deployed API. It uses throwaway
+test data that **sends no email**, then checks the results and deletes the
+data again.
+
+| Step | What it does |
+| --- | --- |
+| `seed` | Writes a test campaign and an announcement's people, all marked as load-test data (details below) |
+| `run` | Sends requests at a capped rate for a set time, mixed like a campaign day. 40% open the phishing link (lure page), 30% press its button, 10% submit the browser page, 20% acknowledge an announcement. It prints the median, 95th and 99th percentile latency, and the status codes, per request type |
+| `verify` | Waits for the tracking queue to drain, then checks that every press answered 200 was counted exactly once (events, each person's counts, `clickedAt`, acknowledgements) and that opening the link recorded nothing |
+| `cleanup` | Deletes everything `seed` and `run` made, including Insights' copies. Safe to run again |
+| `all` | The four in order. `cleanup` runs even if something fails |
+
+How the test data stays harmless:
+- The campaign is marked as a test (`isTestCampaign`), so it scores no
+  points, assigns no training, and is left out of Insights.
+- The announcement's people have no roll-out row, so they score nothing and
+  nothing appears on the Announcements screen.
+- Every id starts with `LOADTEST-`, and every address ends `@loadtest.invalid`,
+  a reserved domain that can never receive email. Cleanup only ever deletes
+  ids that contain `LOADTEST`.
+- email-sender is never called.
+- The test campaign shows in the campaign list, labelled "LOAD TEST
+  (temporary)", for the few minutes of the run.
+
+### Run it (free account)
+
+```sh
+aws sso login --sso-session vshield-sso
+export AWS_PROFILE=vshield AWS_REGION=ap-south-1
+python3 loadtest/cloud/cloud_run.py all \
+  --api https://1ldu4adn0l.execute-api.ap-south-1.amazonaws.com \
+  --rate 30 --seconds 120 --people 200
+```
+
+The first call prints the AWS account and stops. Add `--yes` once it's the
+right one.
+
+Each run's ids are kept in `cloud/.runs/<run>.json` (ignored by git). If a run
+is interrupted, finish the cleanup with
+`python3 loadtest/cloud/cloud_run.py cleanup --run <run> --yes`.
+
+Sizing:
+- **Free account:** keep `--rate` at 50 or below. Above that, the
+  10-Lambda limit answers 429/503, and `verify` notes it.
+- **Production:** raise `--rate` toward 500 a second, with `--threads`
+  around rate × 0.3, once its Lambda limit is 1,000 or more. Use
+  `--prefix vshield-prod` (or that account's `name_prefix`) and its API URL.
+
+Watch the CloudWatch dashboard (phase 0c) during a run: Lambda concurrency,
+throttles, API latency and the tracking queue's age.
+
+The script was tested end to end against the real tracking code and
+DynamoDB Local behind a local stand-in API: the rate held at 40 a second,
+every check passed, and cleanup left no rows.
