@@ -47,7 +47,7 @@ export default function SiteFooter({ active = null, className = "" }) {
     <footer
       // the oversized name below is sized to the footer's own width (cqw)
       style={{ containerType: "inline-size" }}
-      className={`site-footer relative isolate overflow-hidden rounded-[28px] select-none transition-colors duration-500
+      className={`site-footer font-sans relative isolate overflow-hidden rounded-[28px] select-none transition-colors duration-500
         bg-[#08080a] text-white
         dark:bg-[#f7f7f9] dark:text-slate-900 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.06)] ${className}`}
     >
@@ -62,11 +62,11 @@ export default function SiteFooter({ active = null, className = "" }) {
       <div className="px-6 pt-8 sm:px-12 sm:pt-12 lg:px-16 lg:pt-14">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
           <div>
-            <div className="flex items-center gap-2.5 mb-4 site-footer-display text-[13px] tracking-[0.2em] uppercase text-white/85 dark:text-slate-900">
+            <div className="flex items-center gap-2.5 mb-4 font-sans font-black text-[13px] tracking-[0.2em] uppercase text-white/85 dark:text-slate-900">
               <ShieldMark />
               VOIS Shield
             </div>
-            <p className="m-0 site-footer-display whitespace-nowrap text-[44px] sm:text-[64px] lg:text-[76px] leading-none tracking-[-0.035em]">
+            <p className="m-0 font-sans font-black whitespace-nowrap text-[44px] sm:text-[64px] lg:text-[76px] leading-none tracking-tighter">
               Think <span style={GRADIENT_TEXT}>twice.</span>
             </p>
           </div>
