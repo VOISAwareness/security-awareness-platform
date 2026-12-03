@@ -20,10 +20,10 @@ import SiteFooter from "../../GlobalComponents/SiteFooter";
 // 🎛️ CONTROLLERS: Quick adjust variables for Size, Spacing, Speed & Globe Colors
 // =========================================================================
 const VarDepthCarouselAnimationSpeed = 500; // Transition speed in ms
-const VarCardWidth = 290; // Card width in px
-const VarCardHeight = 360; // Card height in px
-const VarCardSpread = 65; // Symmetrical lateral spread in px
-const VarCardDepth = 140; // 3D Z-depth between cards in px
+const VarCardWidth = 330; // Card width in px
+const VarCardHeight = 410; // Card height in px
+const VarCardSpread = 74; // Symmetrical lateral spread in px
+const VarCardDepth = 160; // 3D Z-depth between cards in px
 const VarShowCarouselControls = false; // Removed arrow buttons
 const VarShowCarouselIndicators = true; // Show bottom dots
 
@@ -437,7 +437,7 @@ const NextGenCyberGlobe = ({ isDark }) => {
 
   return (
     <div
-      className="relative w-full max-w-[390px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
+      className="relative w-full max-w-[460px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
@@ -554,7 +554,7 @@ const LandingPagePart2 = () => {
               </h2>
             </div>
 
-            <div className="w-full h-[390px] relative overflow-hidden rounded-xl bg-slate-100/70 dark:bg-black/50 border border-slate-200/80 dark:border-white/5 p-1 transition-colors duration-500">
+            <div className="w-full h-[450px] relative overflow-hidden rounded-xl bg-slate-100/70 dark:bg-black/50 border border-slate-200/80 dark:border-white/5 p-1 transition-colors duration-500">
               <DepthCarousel
                 items={carouselItems}
                 cardWidth={VarCardWidth}
