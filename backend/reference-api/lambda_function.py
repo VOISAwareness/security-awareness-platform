@@ -3882,7 +3882,7 @@ MEDIA_BASE_URL = os.environ.get("MEDIA_BASE_URL", "").rstrip("/")
 
 # --- the ready-made cover catalogue (docs/database.md 1.27) ----------------
 #
-# 50 stock covers plus index.json under cover-catalogue/, curated and uploaded
+# 55 stock covers plus index.json under cover-catalogue/, curated and uploaded
 # by a maintainer (backend/seed-data/seed_cover_catalogue.py), never by the
 # app. CloudFront serves the images at /covers/<CoverImageID>.png
 # (infra/terraform/scorm_cdn.tf), so the picker loads them straight from the
@@ -3897,8 +3897,11 @@ COVER_BASE_URL = os.environ.get("COVER_BASE_URL", "").rstrip("/")
 COVER_ID_RE = re.compile(r"CovImg-[0-9]{3}")
 
 # The catalogue changes only when a maintainer reseeds it, so a warm copy
-# keeps it and answers without reading S3 again.
+# keeps it and answers without reading S3 again, for COVER_CATALOGUE_TTL
+# seconds: a reseed shows within that, without a redeploy.
+COVER_CATALOGUE_TTL = 600
 _cover_catalogue = None
+_cover_catalogue_at = 0.0
 
 
 def cover_entry(row):
@@ -3921,11 +3924,11 @@ def cover_entry(row):
 
 def cover_images(context):
     """GET /cover-images: the cover catalogue, each entry carrying its URL."""
-    global _cover_catalogue
+    global _cover_catalogue, _cover_catalogue_at
     if not UPLOAD_BUCKET or not COVER_BASE_URL:
         return err(503, "The cover catalogue is not configured yet")
 
-    if _cover_catalogue is None:
+    if _cover_catalogue is None or time.time() - _cover_catalogue_at > COVER_CATALOGUE_TTL:
         try:
             raw = s3_client.get_object(Bucket=UPLOAD_BUCKET, Key=COVER_INDEX_KEY)["Body"].read()
             rows = json.loads(raw)
@@ -3943,7 +3946,7 @@ def cover_images(context):
         rows = rows if isinstance(rows, list) else []
         entries = [e for e in (cover_entry(r) for r in rows) if e]
         log(context, "Cover catalogue loaded", kept=len(entries), rows=len(rows))
-        _cover_catalogue = entries
+        _cover_catalogue, _cover_catalogue_at = entries, time.time()
 
     return ok(_cover_catalogue, count=len(_cover_catalogue))
 

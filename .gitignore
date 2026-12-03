@@ -31,3 +31,7 @@ v_export*.js
 # SCORM / HTML5 packages are uploaded through the Training screen (stored in
 # S3), never committed: keep local test zips here
 /frontend/VShield/src/assets/Training(LMS)/uploads/zips/
+
+# Cover images are seeded to S3 with seed_cover_catalogue.py --images-dir,
+# never committed: keep the local source PNGs here
+/frontend/VShield/src/CoverImages/

@@ -11,10 +11,10 @@
 # - email-sender's sender and recipient addresses stay out of git: Terraform
 #   leaves those two settings as they are in AWS. Its sandbox safety is
 #   unchanged: it sends only to SES_RECIPIENT_EMAIL, a verified identity.
-# - The shared role stays as it is for now (not managed here).
+# - They share one role, lambda_role.tf (adopted in the free account).
 
 locals {
-  legacy_lambda_role = "arn:aws:iam::${local.account_id}:role/${var.name_prefix}-lambda-role"
+  legacy_lambda_role = aws_iam_role.legacy_lambda.arn # lambda_role.tf
 
   legacy_lambdas = {
     approval = {

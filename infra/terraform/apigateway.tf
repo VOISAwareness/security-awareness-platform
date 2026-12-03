@@ -1,6 +1,6 @@
-# Existing HTTP API (imported). Only the CORS configuration is being corrected:
-# it previously allowed only https://editor.swagger.io, which blocked the
-# frontend. Routes and integrations remain managed outside TF for now.
+# The HTTP API (adopted in the free account, created in a new one). Its stage
+# is api_stage.tf; every route and integration is declared in Terraform (the
+# five first made by hand: api_original_routes.tf).
 resource "aws_apigatewayv2_api" "main" {
   name          = "${var.name_prefix}-api"
   protocol_type = "HTTP"
