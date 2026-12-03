@@ -38,6 +38,12 @@ def table(mod, monkeypatch):
             AttributeDefinitions=[{"AttributeName": "announcementId", "AttributeType": "S"}],
             BillingMode="PAY_PER_REQUEST",
         )
+        db.create_table(
+            TableName=f"{mod.TABLE_PREFIX}-settings",
+            KeySchema=[{"AttributeName": "settingId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "settingId", "AttributeType": "S"}],
+            BillingMode="PAY_PER_REQUEST",
+        )  # the id counters (draw_id)
         monkeypatch.setattr(mod, "dynamodb", db)
         yield tbl
 
@@ -48,6 +54,9 @@ def call(mod, route, body=None, row_id=None, query=None):
     resp = mod.lambda_handler(event, SimpleNamespace(aws_request_id="test"))
     return resp["statusCode"], json.loads(resp["body"])
 
+
+# Every roll-out has a start and an end (acknowledgements count until then).
+TIMES = {"announcementStartTime": "2999-01-01T09:00", "announcementEndTime": "2999-01-08T17:00"}
 
 TEMPLATE = {"kind": "TEMPLATE", "actor": ANA, "announcementScenarioName": "Password policy",
             "announcementEmailSubject": "New rules", "announcementEmailBody": "<p>Hi</p>"}
@@ -65,8 +74,19 @@ def test_a_template_is_numbered_listed_and_its_id_is_its_scenario_id(mod, table)
     assert call(mod, "GET /announcements", query={"kind": "ROLLOUT"})[1]["count"] == 0
 
 
+def test_the_list_says_the_next_ids_without_drawing_them(mod, table):
+    table.put_item(Item={"announcementId": "ANC-004", "kind": "TEMPLATE", "status": "ACTIVE"})
+    # no counter yet: past the highest id there is
+    assert call(mod, "GET /announcements")[1]["nextIds"] == {"TEMPLATE": "ANC-005", "ROLLOUT": "ANR-001"}
+    assert call(mod, "POST /announcements", TEMPLATE)[1]["data"]["announcementId"] == "ANC-005"
+    # then from the counter, and looking twice takes nothing
+    assert call(mod, "GET /announcements")[1]["nextIds"]["TEMPLATE"] == "ANC-006"
+    assert call(mod, "GET /announcements")[1]["nextIds"]["TEMPLATE"] == "ANC-006"
+    assert call(mod, "POST /announcements", TEMPLATE)[1]["data"]["announcementId"] == "ANC-006"
+
+
 def test_a_rollout_is_published_or_sent_for_approval(mod, table):
-    rollout = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Q4 reminder", "selectedListId": "UL-1"}
+    rollout = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Q4 reminder", "selectedListId": "UL-1", **TIMES}
     assert call(mod, "POST /announcements", rollout)[0] == 400  # publish or request?
     status, body = call(mod, "POST /announcements", {**rollout, "submit": "approve"})
     assert status == 201 and body["data"]["announcementId"] == "ANR-001"
@@ -76,7 +96,8 @@ def test_a_rollout_is_published_or_sent_for_approval(mod, table):
 
 
 def test_approval_rules(mod, table):
-    body = call(mod, "POST /announcements", {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "R", "submit": "request"})[1]
+    body = call(mod, "POST /announcements", {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "R", "submit": "request",
+                                             **TIMES, "announcementStartTime": "2026-01-01T09:00"})[1]  # started
     rid = body["data"]["announcementId"]
     assert call(mod, "POST /announcements/{id}/decision", {"actor": ANA, "role": "Admin", "decision": "approve"}, rid)[0] == 403  # own
     assert call(mod, "POST /announcements/{id}/decision", {"actor": BEN, "decision": "reject"}, rid)[0] == 400  # no reason
@@ -94,7 +115,7 @@ def test_approval_rules(mod, table):
 
 
 def test_admins_approve_too_and_no_one_else(mod, table):
-    req = {"kind": "ROLLOUT", "announcementCampaignTitle": "R", "submit": "request"}
+    req = {"kind": "ROLLOUT", "announcementCampaignTitle": "R", "submit": "request", **TIMES}
     rid = call(mod, "POST /announcements", {**req, "actor": ANA})[1]["data"]["announcementId"]
     for role in (None, "Campaign Creator", "Regular User"):
         status, body = call(mod, "POST /announcements/{id}/decision", {"actor": BEN, "role": role, "decision": "approve"}, rid)
@@ -159,12 +180,25 @@ def test_wall_clock_times_are_uk_time_and_the_server_keeps_the_instants(mod, tab
             "startAt": "1999-01-01T00:00:00Z"}  # not the client's to set
     row = call(mod, "POST /announcements", body)[1]["data"]
     assert row["startAt"] == "2998-07-01T08:00:00Z" and row["endAt"] == "2998-07-02T16:30:00Z"
-    row = call(mod, "PUT /announcements/{id}", {"actor": ANA, "announcementStartTime": "2998-12-01T09:00"},
+    row = call(mod, "PUT /announcements/{id}", {"actor": ANA, "announcementStartTime": "2998-12-01T09:00",
+                                                "announcementEndTime": "2998-12-02T09:00"},
                row["announcementId"])[1]["data"]
     assert row["startAt"] == "2998-12-01T09:00:00Z"  # GMT in December
-    # ends when sent (no end): it ends at its start
-    row = call(mod, "POST /announcements", {**body, "announcementEndTime": ""})[1]["data"]
-    assert row["endAt"] is None and mod.rollout_times(row) == (mod.instant(row["startAt"]),) * 2
+    # a row saved before every roll-out had an end ends at its start
+    old = {"announcementStartTime": "2998-07-01T09:00", "startAt": "2998-07-01T08:00:00Z", "endAt": None}
+    assert mod.rollout_times(old) == (mod.instant(old["startAt"]),) * 2
+
+
+def test_a_rollout_needs_an_end_after_its_start(mod, table):
+    body = {"kind": "ROLLOUT", "actor": ANA, "submit": "request", "announcementCampaignTitle": "R", **TIMES}
+    assert call(mod, "POST /announcements", body)[0] == 201
+    for change in ({"announcementEndTime": ""}, {"announcementStartTime": ""},
+                   {"announcementEndTime": TIMES["announcementStartTime"]},
+                   {"announcementEndTime": "2998-12-31T09:00"}):
+        status, out = call(mod, "POST /announcements", {**body, **change})
+        assert status == 400 and "announcement" in out["error"]["message"], change
+    rid = call(mod, "POST /announcements", body)[1]["data"]["announcementId"]
+    assert call(mod, "PUT /announcements/{id}", {"actor": ANA, "announcementEndTime": ""}, rid)[0] == 400
 
 
 def test_what_is_refused(mod, table):
@@ -186,13 +220,13 @@ def test_admins_and_campaign_managers_delete_any_announcement_but_never_a_sent_o
     rid = call(mod, "POST /announcements", TEMPLATE)[1]["data"]["announcementId"]
     assert call(mod, "DELETE /announcements/{id}", query={"actor": BEN, "role": "Admin"}, row_id=rid)[0] == 204
     # a roll-out waiting for approval, or approved to start later, has not gone out
-    later = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Later", "announcementStartTime": "2999-01-01T09:00"}
+    later = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Later", **TIMES}
     rid = call(mod, "POST /announcements", {**later, "submit": "request"})[1]["data"]["announcementId"]
     assert call(mod, "DELETE /announcements/{id}", query={"actor": BEN, "role": "Admin"}, row_id=rid)[0] == 204
     rid = call(mod, "POST /announcements", {**later, "submit": "approve"})[1]["data"]["announcementId"]
     assert call(mod, "DELETE /announcements/{id}", query={"actor": BEN, "role": "Campaign Manager"}, row_id=rid)[0] == 204
     # started, sending or sent: nobody deletes it, not even its creator or an Admin
-    sent = {**later, "announcementStartTime": "2026-01-01T09:00"}
+    sent = {**later, "announcementStartTime": "2026-01-01T09:00"}  # ends 2999
     rid = call(mod, "POST /announcements", {**sent, "submit": "approve"})[1]["data"]["announcementId"]
     status, body = call(mod, "DELETE /announcements/{id}", query={"actor": BEN, "role": "Admin"}, row_id=rid)
     assert status == 409 and "sent" in body["error"]["message"]
@@ -259,7 +293,8 @@ def test_the_outcome_says_who_it_reached_read_it_and_finished_its_training(mod, 
                                  "KeySchema": [{"AttributeName": "TrainingPathID", "KeyType": "HASH"},
                                                {"AttributeName": "assignedAt", "KeyType": "RANGE"}]}])
     table.put_item(Item={"announcementId": "ANR-010", "kind": "ROLLOUT", "status": "SENT", "createdBy": ANA,
-                         "announcementCampaignTitle": "VPN change", "selectedListName": "Finance", "trainingPathId": "TP-1"})
+                         "announcementCampaignTitle": "VPN change", "selectedListName": "Finance", "trainingPathId": "TP-1",
+                         "endAt": "2026-11-21T17:00:00Z"})
     rows = [("R1", "ana@x.example", "SENT", "2026-11-20T10:00:00Z"), ("R2", "ben@x.example", "SENT", None),
             ("R3", "cy@x.example", "FAILED", None)]
     for rid, email, sent, ack in rows:
@@ -284,7 +319,7 @@ def test_the_outcome_says_who_it_reached_read_it_and_finished_its_training(mod, 
     out = body["data"]
     assert out["title"] == "VPN change" and out["listName"] == "Finance" and out["refreshedAt"]
     assert out["totals"] == {"recipients": 4, "sent": 2, "failed": 2, "delivered": 1, "bounced": 1, "complained": 1,
-                             "acknowledged": 1, "trained": 1}
+                             "acknowledged": 1, "acknowledgedNotYet": 0, "acknowledgedNo": 1, "trained": 1}
     by = {r["email"]: r for r in out["rows"]}
     assert (by["ana@x.example"]["sent"], by["ana@x.example"]["acknowledged"], by["ana@x.example"]["trained"]) == ("yes", "yes", "yes")
     assert (by["ben@x.example"]["acknowledged"], by["ben@x.example"]["trained"]) == ("no", "no")
@@ -294,6 +329,12 @@ def test_the_outcome_says_who_it_reached_read_it_and_finished_its_training(mod, 
     assert (by["ana@x.example"]["delivered"], by["ana@x.example"]["complained"]) == ("yes", "yes")
     assert by["ben@x.example"]["delivered"] == "unknown"
     assert all("trackingToken" not in r for r in out["rows"])  # tokens never leave the server
+    # before the roll-out ends an unanswered one is "not yet" (it can still be yes)
+    table.update_item(Key={"announcementId": "ANR-010"}, UpdateExpression="SET endAt = :e",
+                      ExpressionAttributeValues={":e": "2999-01-01T00:00:00Z"})
+    out = get({"actor": BEN, "role": "Campaign Manager"})[1]["data"]
+    assert {r["email"]: r["acknowledged"] for r in out["rows"]}["ben@x.example"] == "not yet"
+    assert (out["totals"]["acknowledgedNotYet"], out["totals"]["acknowledgedNo"]) == (1, 0)
     # its creator sees it too; with no training linked, trained is unknown
     table.update_item(Key={"announcementId": "ANR-010"}, UpdateExpression="REMOVE trainingPathId")
     out = get({"actor": ANA})[1]["data"]
@@ -301,3 +342,66 @@ def test_the_outcome_says_who_it_reached_read_it_and_finished_its_training(mod, 
     # a template has no outcome
     tid = call(mod, "POST /announcements", TEMPLATE)[1]["data"]["announcementId"]
     assert call(mod, "GET /announcements/{id}/outcome", query={"actor": ANA}, row_id=tid)[0] == 409
+
+
+def _paths_table(mod):
+    db = mod.dynamodb
+    tbl = db.create_table(
+        TableName=f"{mod.TABLE_PREFIX}-training-paths", BillingMode="PAY_PER_REQUEST",
+        KeySchema=[{"AttributeName": "TrainingPathID", "KeyType": "HASH"}],
+        AttributeDefinitions=[{"AttributeName": "TrainingPathID", "AttributeType": "S"}])
+    tbl.put_item(Item={"TrainingPathID": "TP-00001", "TrainingPathName": "Phishing 101"})
+    return tbl
+
+
+ROLLOUT = {"kind": "ROLLOUT", "actor": ANA, "announcementCampaignTitle": "Policy", "submit": "request", **TIMES}
+
+
+def test_a_rollout_without_training_reads_no_and_na(mod, table):
+    status, body = call(mod, "POST /announcements", {**ROLLOUT, "trainingPathAttached": "TP-9", "announcementAcknowledged": "15"})
+    assert status == 201
+    row = body["data"]
+    assert (row["training"], row["mandatory"], row["trainingPathAttached"], row["trainingExpireDate"]) == ("No", "NA", "", "")
+    assert row["announcementAcknowledged"] == 15
+    assert call(mod, "POST /announcements", {**ROLLOUT, "announcementAcknowledged": -1})[0] == 400
+    assert call(mod, "POST /announcements", {**ROLLOUT, "announcementAcknowledged": "lots"})[0] == 400
+
+
+def test_a_rollout_attaches_a_path_mandatory_or_not_with_its_expiry(mod, table):
+    _paths_table(mod)
+    training = {**ROLLOUT, "training": "Yes", "mandatory": "Yes", "trainingPathAttached": "TP-00001",
+                "trainingExpireType": "DATE", "trainingExpireDate": "12/31/2026", "trainingExpiresAt": "1999-01-01T00:00:00Z"}
+    status, body = call(mod, "POST /announcements", training)
+    assert status == 201
+    row = body["data"]
+    assert (row["training"], row["mandatory"], row["trainingPathAttached"], row["trainingPathName"]) == (
+        "Yes", "Yes", "TP-00001", "Phishing 101")
+    # the end of that day, UK time (GMT in December), worked out by the server
+    assert (row["trainingExpireDate"], row["trainingExpiresAt"]) == ("12/31/2026", "2026-12-31T23:59:59Z")
+
+    status, body = call(mod, "POST /announcements", {**training, "mandatory": "No", "trainingExpireType": "DAYS", "trainingExpireDate": "4"})
+    assert status == 201
+    assert (body["data"]["mandatory"], body["data"]["trainingExpireDate"]) == ("No", 4)
+    assert "trainingExpiresAt" not in body["data"]
+
+    bad = [
+        {"trainingPathAttached": ""},
+        {"trainingPathAttached": "TP-404"},
+        {"mandatory": "NA"},
+        {"trainingExpireType": ""},
+        {"trainingExpireDate": "31/12/2026"},
+        {"trainingExpireType": "DAYS", "trainingExpireDate": 0},
+        {"trainingExpireType": "DAYS", "trainingExpireDate": 2.5},
+    ]
+    for change in bad:
+        assert call(mod, "POST /announcements", {**training, **change})[0] == 400, change
+
+
+def test_a_changed_rollout_is_checked_again(mod, table):
+    _paths_table(mod)
+    rid = call(mod, "POST /announcements", ROLLOUT)[1]["data"]["announcementId"]
+    change = {"actor": ANA, "training": "Yes", "mandatory": "No", "trainingPathAttached": "TP-00001",
+              "trainingExpireType": "DAYS", "trainingExpireDate": 3}
+    status, body = call(mod, "PUT /announcements/{id}", change, rid)
+    assert status == 200 and body["data"]["trainingPathAttached"] == "TP-00001"
+    assert call(mod, "PUT /announcements/{id}", {**change, "trainingExpireDate": 999}, rid)[0] == 400

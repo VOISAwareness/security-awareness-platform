@@ -41,15 +41,15 @@ resource "aws_iam_role_policy" "insights_api" {
       # the builder's pass over the tables (and a request's, while no
       # snapshot has been saved yet)
       {
-      Effect = "Allow"
-      Action = ["dynamodb:Scan"]
-      Resource = [
-        aws_dynamodb_table.campaigns.arn,
-        aws_dynamodb_table.recipients.arn,
-        aws_dynamodb_table.training_assignments.arn,
-        aws_dynamodb_table.training_paths.arn,
-        aws_dynamodb_table.users.arn,
-      ]
+        Effect = "Allow"
+        Action = ["dynamodb:Scan"]
+        Resource = [
+          aws_dynamodb_table.campaigns.arn,
+          aws_dynamodb_table.recipients.arn,
+          aws_dynamodb_table.training_assignments.arn,
+          aws_dynamodb_table.training_paths.arn,
+          aws_dynamodb_table.users.arn,
+        ]
       },
       # GET /insights/board: everyone's points today, from the ledger's TOTAL
       # rows only (the sparse board index), never a scan of the ledger.
@@ -70,6 +70,13 @@ resource "aws_iam_role_policy" "insights_api" {
         Effect   = "Allow"
         Action   = ["dynamodb:Scan", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:BatchWriteItem"]
         Resource = [aws_dynamodb_table.insights_summaries.arn]
+      },
+      # the default Big Picture views use the points the Gamification rules
+      # give (a few rows, read once per build)
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:Scan"]
+        Resource = [aws_dynamodb_table.gamification_rules.arn]
       },
       # the 15-minute refresh: a live campaign's own recipient rows
       {
@@ -113,6 +120,7 @@ resource "aws_lambda_function" "insights_api" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.insights_api.output_path
   source_code_hash = data.archive_file.insights_api.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
 
   # Serving the snapshot takes milliseconds; 28 s (HTTP APIs wait up to 30)
   # is for the one request that builds it when none has been saved yet.
@@ -141,12 +149,13 @@ resource "aws_lambda_permission" "insights_api" {
 resource "aws_apigatewayv2_integration" "insights_api" {
   api_id                 = aws_apigatewayv2_api.main.id
   integration_type       = "AWS_PROXY"
-  integration_uri        = aws_lambda_function.insights_api.invoke_arn
+  integration_uri        = aws_lambda_alias.live["insights-api"].invoke_arn # the live alias (lambda_aliases.tf)
   payload_format_version = "2.0"
+  depends_on             = [aws_lambda_permission.api_live["insights-api"]]
 }
 
 resource "aws_apigatewayv2_route" "insights" {
-  for_each  = toset(["GET /insights", "GET /insights/board"])
+  for_each  = toset(["GET /insights", "GET /insights/people", "GET /insights/campaigns", "GET /insights/picture", "GET /insights/picture/people", "GET /insights/board"])
   api_id    = aws_apigatewayv2_api.main.id
   route_key = each.value
   target    = "integrations/${aws_apigatewayv2_integration.insights_api.id}"

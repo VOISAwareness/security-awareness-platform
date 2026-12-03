@@ -70,6 +70,7 @@ resource "aws_lambda_function" "package_extract" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.package_extract.output_path
   source_code_hash = data.archive_file.package_extract.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
 
   # A 250 MB zip (the API's cap) of a few thousand files unpacks in about a
   # minute; memory buys network and CPU. The zip is downloaded to /tmp first.

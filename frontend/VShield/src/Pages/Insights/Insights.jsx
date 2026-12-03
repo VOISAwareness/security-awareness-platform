@@ -542,11 +542,10 @@ function InsightsView({ data }) {
         <PeopleList
           title={who.title}
           where={who.where}
-          rows={table.rows}
+          role={user?.role}
           picked={who.picked}
           fixed={who.fixed}
           notes={who.notes}
-          types={types}
           isDark={isDark}
           reduce={reduce}
           onBigPicture={canSeePeople ? (picked) => seePeople({ dept: picked.department.length === 1 ? picked.department[0] : null, lure: who.lure }) : undefined}

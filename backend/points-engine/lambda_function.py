@@ -9,6 +9,11 @@ in one transaction:
   owner = <email>, entryId = "E#<campaignId>#<rule>"   the entry
   owner = <email>, entryId = "TOTAL"                   the running total
 
+An announcement's acknowledgement (ACKNOWLEDGED, from the tracking Lambda)
+is scored the same way, but what it is worth is the roll-out's own
+announcementAcknowledged (set in the email's On-Click), not a rule; a test
+announcement scores nothing.
+
 The entry is written only if it isn't there yet, so each action counts once
 per campaign: clicking the same simulated link five times loses the points
 once, and a retried batch never counts twice. Test campaigns score nothing,
@@ -56,7 +61,9 @@ EVENT_RULES = {
     "REPORT": "Reported",
     "TRAINED": "Trained",
     "EVALUATED": "Evaluated",
+    "ACKNOWLEDGED": "Acknowledged",
 }
+ACKNOWLEDGED = "Acknowledged"  # worth what its roll-out says, not a rule
 
 RULES_TTL_SECONDS = 300
 _rules = {"at": 0.0, "points": {}}
@@ -82,6 +89,20 @@ def is_test_campaign(campaign):
     if isinstance(value, str):
         return value.strip().lower() == "true"
     return value is True
+
+
+def rollout_as_campaign(row):
+    """An announcement roll-out in the shape scoring reads: its title, its
+    test tick, and what acknowledging it is worth (0 when unset or junk)."""
+    try:
+        points = int(Decimal(str(row.get("announcementAcknowledged"))))
+    except (ArithmeticError, ValueError):
+        points = 0
+    return {
+        "campaignTitle": row.get("announcementCampaignTitle") or row.get("announcementScenarioName") or "",
+        "isTestCampaign": row.get("isAnnouncementTestCampaign"),
+        "ackPoints": points,
+    }
 
 
 def campaign_name(campaign):
@@ -164,11 +185,28 @@ def score(image, context, campaigns):
     if not campaign_id or not recipient_id:
         raise Skip("event without campaign or recipient")
 
-    if campaign_id not in campaigns:
-        campaigns[campaign_id] = (
-            dynamodb.Table(f"{TABLE_PREFIX}-campaigns").get_item(Key={"campaignId": campaign_id}).get("Item")
-        )
-    campaign = campaigns[campaign_id]
+    if rule == ACKNOWLEDGED:
+        key = f"announcement#{campaign_id}"
+        if key not in campaigns:
+            try:
+                row = dynamodb.Table(f"{TABLE_PREFIX}-announcements").get_item(
+                    Key={"announcementId": campaign_id}).get("Item")
+            except ClientError as e:
+                # Not allowed to read roll-outs (the role's grant not applied
+                # yet): skip it rather than hold the stream up with retries.
+                if e.response.get("Error", {}).get("Code") != "AccessDeniedException":
+                    raise
+                raise Skip("may not read the roll-out") from None
+            campaigns[key] = rollout_as_campaign(row) if row else None
+        campaign = campaigns[key]
+        if campaign is None:
+            raise Skip("no roll-out for the acknowledgement")
+    else:
+        if campaign_id not in campaigns:
+            campaigns[campaign_id] = (
+                dynamodb.Table(f"{TABLE_PREFIX}-campaigns").get_item(Key={"campaignId": campaign_id}).get("Item")
+            )
+        campaign = campaigns[campaign_id]
     if is_test_campaign(campaign):
         raise Skip("test campaign")
 
@@ -181,9 +219,12 @@ def score(image, context, campaigns):
     if not email:
         raise Skip("no recipient email")
 
-    delta = rule_points().get(rule)
-    if delta is None:
-        delta = rule_points(force=True).get(rule)
+    if rule == ACKNOWLEDGED:
+        delta = campaign["ackPoints"]
+    else:
+        delta = rule_points().get(rule)
+        if delta is None:
+            delta = rule_points(force=True).get(rule)
     if not delta:
         raise Skip("action worth 0 points")
 

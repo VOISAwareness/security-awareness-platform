@@ -1,5 +1,7 @@
 import { withScheduleInstants } from './calendarDates.js';
+import { currentRole } from './identity.js';
 import { afterWrite, cachedGet, readUrl } from './queryCache.js';
+import { collectMembers, membersQuery } from './listMembers.js';
 
 // Central API client for the VShield backend (AWS HTTP API).
 // Base URL comes from VITE_API_BASE_URL; falls back to the POC endpoint so the
@@ -111,6 +113,27 @@ const withAppBase = (fields) => {
   const origin = appOrigin();
   return origin && fields && typeof fields === 'object' ? { ...fields, appBaseUrl: origin } : fields;
 };
+
+/** GET /training/report's path: the filters and page, and the signed-in role (the server checks it). */
+export function trainingReportPath({ q = '', dept = 'All', status = 'All', page = 0, size = 10, role = currentRole() } = {}) {
+  return `/training/report?q=${encodeURIComponent(q)}&dept=${encodeURIComponent(dept)}&status=${encodeURIComponent(status)}&page=${page}&size=${size}&role=${encodeURIComponent(role)}`;
+}
+
+// How often, and for how long, an upload checks its list (recipient-ingest).
+const LIST_CHECK_MS = 2000;
+const LIST_WAIT_MS = 20 * 60 * 1000;
+
+/** Wait for a list to be READY (its row), or throw when it FAILED or takes too long. */
+export async function waitForList(id, { onProgress, read = (x) => api.userLists.get(x), pause = (ms) => new Promise((r) => { setTimeout(r, ms); }), every = LIST_CHECK_MS, limit = LIST_WAIT_MS } = {}) {
+  for (let waited = 0; waited <= limit; waited += every) {
+    const list = await read(id);
+    if (list?.status === 'READY') return list;
+    if (list?.status === 'FAILED') throw new Error(list.error || 'The list could not be processed.');
+    onProgress?.(list);
+    await pause(every);
+  }
+  throw new Error('The list is still being processed; check the User DLs page in a few minutes.');
+}
 
 export const api = {
   senderIdentities: {
@@ -229,15 +252,31 @@ export const api = {
   },
   userLists: {
     list: () => request('/user-lists'),
-    members: (id) => request(`/user-lists/${encodeURIComponent(id)}/members`),
+    // A list's members, page after page (services/listMembers.js): all of
+    // them, or the first `max` (enough for rates beside a big list).
+    members: (id, { max } = {}) =>
+      collectMembers(
+        (page) => request(`/user-lists/${encodeURIComponent(id)}/members?${membersQuery(page)}`, { envelope: true }),
+        max,
+      ),
+    // One page: { data, next } (pass `next` back as `after` for the next one),
+    // optionally searched by address or name (`q`).
+    membersPage: (id, { size, after, q } = {}) =>
+      request(`/user-lists/${encodeURIComponent(id)}/members?${membersQuery({ size, after, q })}`, { envelope: true }),
     update: (id, patch) =>
       request(`/user-lists/${encodeURIComponent(id)}`, { method: 'PUT', body: patch }),
     remove: (id) =>
       request(`/user-lists/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
-    // Option A upload: presign -> PUT the file straight to S3 -> trigger ingest.
-    // `listId` is optional; passing it replaces an existing list in place.
-    async upload({ name, description, file, listId }) {
+    // One list's row, read afresh: its status while recipient-ingest takes it.
+    get: (id) => request(`/user-lists/${encodeURIComponent(id)}`, { fresh: true }),
+
+    // Option A upload: presign -> PUT the file straight to S3 -> start the
+    // ingest, then wait until the list is READY (a large list takes minutes,
+    // in pieces on the server). `listId` is optional; passing it replaces an
+    // existing list in place. `onProgress(list)` hears each check while it
+    // waits; a FAILED list throws its reason.
+    async upload({ name, description, file, listId, onProgress, wait = waitForList }) {
       const presign = await request('/user-lists/bulk-upload', {
         method: 'POST',
         body: { name, description, fileName: file.name, listId },
@@ -248,9 +287,11 @@ export const api = {
         body: file,
       });
       if (!put.ok) throw new Error(`Upload to storage failed (${put.status})`);
-      return request(`/user-lists/${encodeURIComponent(presign.listId)}/ingest`, {
+      const started = await request(`/user-lists/${encodeURIComponent(presign.listId)}/ingest`, {
         method: 'POST',
       });
+      if (started?.status === 'READY') return started; // an older API that waited
+      return wait(presign.listId, { onProgress });
     },
   },
   gamificationRules: {
@@ -270,6 +311,27 @@ export const api = {
     get: (role) => request(`/insights?role=${encodeURIComponent(role || '')}`),
     // The Leaderboard's campaign boards and Big Picture (services/leaderboardData.js).
     board: (role, viewer) => request(`/insights/board?role=${encodeURIComponent(role || '')}&viewer=${encodeURIComponent(viewer || '')}`),
+    // My Campaigns: every sent campaign, and one campaign's board ranked on
+    // the server (podium, one page, the viewer's row and the one above).
+    // `pts` the live rules [Reported, Clicked, Compromised]; `dept` the viewer's.
+    campaigns: (role, viewer, { campaign = '', page = 0, size = 7, pts = [], dept = '' } = {}) => request(
+      `/insights/campaigns?role=${encodeURIComponent(role || '')}&viewer=${encodeURIComponent(viewer || '')}&campaign=${encodeURIComponent(campaign || '')}&page=${page}&size=${size}&pts=${pts.join(',')}&dept=${encodeURIComponent(dept || '')}`,
+    ),
+    // The Big Picture worked out on the server (no people in it), for the
+    // organisation over `days` or one `campaign`, by the live rules `pts`.
+    picture: (role, { campaign = '', days = 30, pts = [] } = {}) => request(
+      `/insights/picture?role=${encodeURIComponent(role || '')}&campaign=${encodeURIComponent(campaign || '')}&days=${days}&pts=${pts.join(',')}`,
+    ),
+    // One page of the Big Picture's people (admins): the People list's
+    // `view` ({ show, dept, level, lure, q, sort }), or a `finding`'s people.
+    picturePeople: (role, { campaign = '', days = 30, pts = [], view = {}, finding = '', page = 0, size = 8 } = {}) => request(
+      `/insights/picture/people?role=${encodeURIComponent(role || '')}&campaign=${encodeURIComponent(campaign || '')}&days=${days}&pts=${pts.join(',')}&view=${encodeURIComponent(JSON.stringify(view))}&finding=${encodeURIComponent(finding || '')}&page=${page}&size=${size}`,
+    ),
+    // One page of the people behind a figure: `f` the list's filters
+    // (services/insightsPeople.js peopleFor's), `q` a name or department.
+    people: (role, { f = {}, q = '', page = 0, size = 8 } = {}) => request(
+      `/insights/people?role=${encodeURIComponent(role || '')}&f=${encodeURIComponent(JSON.stringify(f))}&q=${encodeURIComponent(q)}&page=${page}&size=${size}`,
+    ),
   },
   // Insights' targets as an admin set them (reference-api, settings table).
   // `version` is the one read, so a change made since is refused (409);
@@ -286,9 +348,11 @@ export const api = {
     levels: () => request('/levels'),
     // The whole global board, ranked. `role` lets an Admin see levels below
     // zero; like `viewer`, it is not a security boundary until sign-in exists.
-    leaderboard: (viewer, role) =>
+    // with { page, size }: one page of the board, ranked on the server
+    // (podium, the page, the viewer's row and the one above, departments)
+    leaderboard: (viewer, role, { page = 0, size } = {}) =>
       request(
-        `/leaderboard?viewer=${encodeURIComponent(viewer || '')}${role ? `&role=${encodeURIComponent(role)}` : ''}`,
+        `/leaderboard?viewer=${encodeURIComponent(viewer || '')}${role ? `&role=${encodeURIComponent(role)}` : ''}${size ? `&page=${page}&size=${size}` : ''}`,
       ),
   },
   // The Training screen's content. `kind` is paths | videos | quizzes |
@@ -364,14 +428,18 @@ export const api = {
     // summary); the answer carries `result` ({passed, score}).
     package: (viewer, TrainingPathID, report) =>
       fetchWithResult('/my-training/package', { viewer, TrainingPathID, ...report }),
-    // Everyone's (the Training report); `path` narrows to one programme.
-    assignments: (path) =>
-      request(`/training/assignments${path ? `?path=${encodeURIComponent(path)}` : ''}`),
+    // The Training report, worked out on the server: KPIs and departments over
+    // everyone, and one page of the records the filters leave.
+    report: (query = {}) => request(trainingReportPath(query)),
   },
   // Announcements: TEMPLATE rows (the gallery) and ROLLOUT rows (one sending
   // of a template). `actor` is client-asserted, as elsewhere.
   announcements: {
     list: (kind) => request(`/announcements${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`),
+    // The id the next template (ANC-001) and roll-out (ANR-001) will get:
+    // { TEMPLATE, ROLLOUT }. Its own query string, so it is never the list's cache.
+    nextIds: () =>
+      request('/announcements?kind=ROLLOUT&nextIds=1', { envelope: true, fresh: true }).then((p) => p?.nextIds || {}),
     // A roll-out also says how it is submitted: submit 'approve' (publish) or 'request'.
     create: (fields) => request('/announcements', { method: 'POST', body: fields }),
     update: (id, fields) =>

@@ -14,6 +14,9 @@
 #   has finished (insights_summaries.tf).
 # - A failed build leaves the last snapshot in place; the account-wide
 #   lambda-errors alarm (monitoring.tf) reports it.
+# - Beside the board it saves the Big Picture's default views (the
+#   organisation over 30, 60 and 90 days, at the Gamification rules' points),
+#   so the first view of the Big Picture never waits for them.
 # - The snapshot sits in the private assets bucket under its own prefix.
 #   CloudFront may read only the training-content/, public-media/ and
 #   cover-catalogue/ prefixes (scorm_cdn.tf's bucket policy), never this one. The board in it holds a one-way hash of each
@@ -35,6 +38,7 @@ resource "aws_lambda_function" "insights_builder" {
   handler          = "lambda_function.build_handler"
   filename         = data.archive_file.insights_api.output_path
   source_code_hash = data.archive_file.insights_api.output_base64sha256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
 
   # A Lambda's limit. Today's data builds in a few seconds; at 100k people a
   # full pass is minutes, which is what phase 1b-2's compact totals remove.
@@ -61,8 +65,10 @@ resource "aws_cloudwatch_event_rule" "insights_builder" {
 resource "aws_cloudwatch_event_target" "insights_builder" {
   for_each = local.insights_builds
   rule     = aws_cloudwatch_event_rule.insights_builder[each.key].name
-  arn      = aws_lambda_function.insights_builder.arn
-  input    = jsonencode({ build = each.key })
+  arn      = aws_lambda_alias.live["insights-builder"].arn
+  # the alias may be invoked by these rules first (lambda_aliases.tf)
+  depends_on = [aws_lambda_permission.insights_builder_live]
+  input      = jsonencode({ build = each.key })
   # EventBridge hands the run to Lambda once (Lambda itself retries a failed
   # build up to twice); a run more than 15 minutes late is dropped, as the
   # next scheduled one replaces it.
@@ -79,4 +85,42 @@ resource "aws_lambda_permission" "insights_builder_events" {
   function_name = aws_lambda_function.insights_builder.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.insights_builder[each.key].arn
+}
+
+# --- the stale-snapshot alarm ---------------------------------------------------
+#
+# Each saved snapshot sends one data point (InsightsSnapshotSaved, namespace
+# VShield). With none for var.insights_stale_after_hours, Insights, the
+# Leaderboard and the Big Picture are showing old figures: builds failing,
+# the schedule off, or the builder unable to save. No data at all counts as
+# stale too. One custom metric (inside CloudWatch's free 10).
+
+resource "aws_iam_role_policy" "insights_snapshot_metric" {
+  name = "insights-snapshot-saved-metric"
+  role = aws_iam_role.insights_api.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "cloudwatch:PutMetricData"
+      Resource  = "*" # PutMetricData takes no resource; the namespace condition narrows it
+      Condition = { StringEquals = { "cloudwatch:namespace" = "VShield" } }
+    }]
+  })
+}
+
+resource "aws_cloudwatch_metric_alarm" "insights_snapshot_stale" {
+  alarm_name          = "${var.name_prefix}-insights-snapshot-stale"
+  alarm_description   = "No Insights snapshot saved for ${var.insights_stale_after_hours} hours: Insights, the Leaderboard and the Big Picture show old figures. Check the insights-builder's logs and its schedule (insights_builder.tf)."
+  namespace           = "VShield"
+  metric_name         = "InsightsSnapshotSaved"
+  dimensions          = { Project = var.name_prefix }
+  statistic           = "Sum"
+  period              = min(var.insights_stale_after_hours * 3600, 86400)
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "breaching" # no data point at all is the stale case
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
 }

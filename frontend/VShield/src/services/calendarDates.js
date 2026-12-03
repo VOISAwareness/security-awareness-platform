@@ -114,9 +114,11 @@ export function formatDateTimeLabel(value) {
   return `${weekday}, ${v.day} ${MONTH_SHORT[v.month]} ${v.year} · ${hour}:${pad(v.minutes)} ${meridiem} ${zoneLabel(zonedTimeToUtc(v))}`;
 }
 
-/** "Mon, 12 Oct 2026" (date only, no time) — '' for an empty or unreadable value. */
+/** "2026-12-31" or "2026-10-12T23:59" -> "Mon, 12 Oct 2026"; '' when empty or invalid. */
 export function formatDateLabel(value) {
-  const v = parseDateTimeValue(toWallClockValue(value));
+  const s = String(value || '').trim();
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00` : toWallClockValue(s);
+  const v = parseDateTimeValue(normalized);
   if (!v) return '';
   const weekday = WEEKDAY_SHORT[new Date(v.year, v.month, v.day).getDay()];
   return `${weekday}, ${v.day} ${MONTH_SHORT[v.month]} ${v.year}`;
@@ -134,6 +136,10 @@ export function isAfter(end, start) {
 export function toWallClockValue(value) {
   const s = String(value || '').trim();
   if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const dateOnly = parseDateTimeValue(`${s}T00:00`);
+    return dateOnly ? toDateTimeValue(dateOnly) : '';
+  }
   // Zoned ISO strings (e.g. "...Z" or "...+00:00") must be converted to UK time first.
   if (/(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(s)) {
     const d = toDate(s);

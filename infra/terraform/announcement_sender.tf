@@ -76,9 +76,10 @@ resource "aws_iam_role_policy" "announcement_sender_resume" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow"
-      Action   = "lambda:InvokeFunction"
-      Resource = aws_lambda_function.announcement_sender.arn
+      Effect = "Allow"
+      Action = "lambda:InvokeFunction"
+      # itself, as invoked: the live alias, or the bare function for a run started by hand
+      Resource = [aws_lambda_function.announcement_sender.arn, "${aws_lambda_function.announcement_sender.arn}:live"]
     }]
   })
 }
@@ -91,7 +92,8 @@ resource "aws_lambda_function" "announcement_sender" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.announcement_sender.output_path
   source_code_hash = data.archive_file.announcement_sender.output_base64sha256
-  timeout          = 900 # a long list carries on in a new run before this
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
+  timeout          = 900  # a long list carries on in a new run before this
   memory_size      = 256
 
   environment {

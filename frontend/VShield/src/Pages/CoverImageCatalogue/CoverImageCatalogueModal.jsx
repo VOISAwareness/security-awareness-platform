@@ -191,7 +191,7 @@ export default function CoverImageCatalogueModal({
                 return (
                   <div
                     key={cover.id}
-                    className={`rounded-lg border bg-white dark:bg-[#202127] overflow-hidden transition-all hover:shadow-md ${
+                    className={`flex flex-col rounded-lg border bg-white dark:bg-[#202127] overflow-hidden transition-all hover:shadow-md ${
                       isChosen
                         ? 'border-slate-900 dark:border-white'
                         : 'border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20'
@@ -206,7 +206,7 @@ export default function CoverImageCatalogueModal({
                       />
                     </div>
 
-                    <div className="p-3">
+                    <div className="p-3 flex flex-col flex-1">
                       <h3
                         className="text-[10px] font-voda font-bold uppercase dark:text-white truncate"
                         title={cover.title}
@@ -227,14 +227,16 @@ export default function CoverImageCatalogueModal({
                         </div>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => onSelect?.(cover)}
-                        className="w-full mt-3 h-[30px] rounded-md bg-[#06080D] dark:bg-white text-white dark:text-black text-[8px] font-bold uppercase flex items-center justify-center gap-1 hover:opacity-90 transition-all"
-                      >
-                        <Check className="w-3 h-3" />
-                        {isChosen ? 'Selected' : 'Select'}
-                      </button>
+                      <div className="mt-auto pt-3">
+                        <button
+                          type="button"
+                          onClick={() => onSelect?.(cover)}
+                          className="w-full h-[30px] rounded-md bg-[#06080D] dark:bg-white text-white dark:text-black text-[8px] font-bold uppercase flex items-center justify-center gap-1 hover:opacity-90 transition-all"
+                        >
+                          <Check className="w-3 h-3" />
+                          {isChosen ? 'Selected' : 'Select'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

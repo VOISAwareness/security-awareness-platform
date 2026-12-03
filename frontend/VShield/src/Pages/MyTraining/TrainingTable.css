@@ -612,3 +612,23 @@
     min-width: 680px;
   }
 }
+
+/* An announcement's Mandatory training (no label for the rest) */
+.training-mandatory-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.dark .training-mandatory-tag {
+  background: rgba(230, 0, 0, 0.18);
+  color: #fca5a5;
+}

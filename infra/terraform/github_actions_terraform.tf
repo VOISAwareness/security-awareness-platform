@@ -12,7 +12,9 @@
 # - the bucket, the tables and the API itself can never be deleted by it.
 
 locals {
-  github_repository = "VOISAwareness/security-awareness-platform"
+  github_repository = var.github_repository
+  github_owner      = split("/", var.github_repository)[0]
+  github_repo_name  = split("/", var.github_repository)[1]
   account_id        = data.aws_caller_identity.current.account_id
   region            = data.aws_region.current.region
   project_roles     = "arn:aws:iam::${local.account_id}:role/${var.name_prefix}-*"
@@ -34,7 +36,7 @@ resource "aws_iam_role" "github_terraform" {
     Version = "2012-10-17"
     Statement = [{
       Effect = "Allow"
-      # The GitHub OIDC provider already exists (it backs the Lambda deploy role).
+      # GitHub's sign-in to AWS: made by hand here, by github_oidc.tf in a new account.
       Principal = {
         Federated = "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com"
       }
@@ -45,7 +47,7 @@ resource "aws_iam_role" "github_terraform" {
           "token.actions.githubusercontent.com:sub" = [
             "repo:${local.github_repository}:ref:refs/heads/main",
             # The same claim when the org's OIDC subject carries owner/repo IDs.
-            "repo:VOISAwareness@*/security-awareness-platform@*:ref:refs/heads/main",
+            "repo:${local.github_owner}@*/${local.github_repo_name}@*:ref:refs/heads/main",
           ]
         }
       }
@@ -138,6 +140,17 @@ resource "aws_iam_role_policy" "github_terraform" {
           "lambda:RemovePermission",
           "lambda:TagResource",
           "lambda:UntagResource",
+          # versioned releases (phase 4b): each change is a numbered version and
+          # callers use the function's "live" alias, so a release is undone by
+          # pointing the alias back. Provisioned concurrency also sits on an alias
+          # (production settings, phase 5). The pattern covers every version and
+          # alias ARN (function:<name>:<qualifier>).
+          "lambda:PublishVersion",
+          "lambda:CreateAlias",
+          "lambda:UpdateAlias",
+          "lambda:DeleteAlias",
+          "lambda:PutProvisionedConcurrencyConfig",
+          "lambda:DeleteProvisionedConcurrencyConfig",
         ]
         Resource = local.project_functions
       },
@@ -199,6 +212,23 @@ resource "aws_iam_role_policy" "github_terraform" {
         Action    = "iam:PassRole"
         Resource  = local.project_roles
         Condition = { StringEquals = { "iam:PassedToService" = "lambda.amazonaws.com" } }
+      },
+      {
+        # The project's SQS queues (e.g. tracking's follow-up writes and their
+        # dead-letter queue), named ${var.name_prefix}-*; never anyone else's.
+        Sid    = "ProjectQueues"
+        Effect = "Allow"
+        Action = [
+          "sqs:CreateQueue",
+          "sqs:DeleteQueue",
+          "sqs:GetQueueAttributes",
+          "sqs:SetQueueAttributes",
+          "sqs:GetQueueUrl",
+          "sqs:ListQueueTags",
+          "sqs:TagQueue",
+          "sqs:UntagQueue",
+        ]
+        Resource = "arn:aws:sqs:${local.region}:${local.account_id}:${var.name_prefix}-*"
       },
       {
         # Schedules (EventBridge rules), e.g. every minute -> campaign-scheduler.
@@ -277,6 +307,23 @@ resource "aws_iam_role_policy" "github_terraform" {
         Effect   = "Allow"
         Action   = ["iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListRoleTags"]
         Resource = aws_iam_role.github_terraform.arn
+      },
+      {
+        # Read (never write) the hand-made role deploy-lambda.yml assumes, so a
+        # plan from the workflow can refresh the inline policy Terraform keeps on
+        # it (github_actions_lambda_deploy.tf). Its policy is changed from a terminal.
+        Sid      = "ReadLambdaDeployRole"
+        Effect   = "Allow"
+        Action   = ["iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListRoleTags"]
+        Resource = "arn:aws:iam::${local.account_id}:role/GitHubActionsLambdaDeployRole"
+      },
+      {
+        # Read GitHub's sign-in, which a new account keeps in Terraform
+        # (github_oidc.tf); changed only from a terminal.
+        Sid      = "ReadGitHubSignIn"
+        Effect   = "Allow"
+        Action   = ["iam:GetOpenIDConnectProvider", "iam:ListOpenIDConnectProviderTags"]
+        Resource = "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com"
       },
       {
         Sid      = "Api"

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import { ChevronDown } from "lucide-react";
+import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
 
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
+import { ANNOUNCEMENT_FX } from "../../announcementMaterials";
 import { announcementTemplatesLive, useAnnouncementData } from "../../../../services/announcements";
 import { api } from "../../../../services/api";
 import { noVerifiedSender, senderChoices } from "../../../../services/campaignSenders";
@@ -10,48 +12,8 @@ import { noVerifiedSender, senderChoices } from "../../../../services/campaignSe
 // kept in objects shaped like the sample files they replace.
 const announcamentScenariosJsonData = announcementTemplatesLive;
 
-const FX_PARAMETERS = [
-  {
-    label: "@UserName",
-    code: "{{userName}}",
-    desc: "Target user full name",
-  },
-  {
-    label: "@UserEmailID",
-    code: "{{email}}",
-    desc: "Target user email address",
-  },
-  {
-    label: "@UserDepartment",
-    code: "{{department}}",
-    desc: "Target user department",
-  },
-  {
-    label: "@UserCountry",
-    code: "{{country}}",
-    desc: "Target user work location",
-  },
-  {
-    label: "@PhishLink",
-    code: "{{phishLink}}",
-    desc: "Simulation trackable landing link",
-  },
-  {
-    label: "@ManagerName",
-    code: "{{managerName}}",
-    desc: "Target direct reporting manager",
-  },
-  {
-    label: "@EmployeeID",
-    code: "{{employeeId}}",
-    desc: "Corporate employee badge number",
-  },
-  {
-    label: "@CurrentDate",
-    code: "{{currentDate}}",
-    desc: "Simulation execution timestamp",
-  },
-];
+// The subject's fx: those announcement-sender fills in (see ANNOUNCEMENT_FX).
+const FX_PARAMETERS = ANNOUNCEMENT_FX;
 
 const FormInput = ({ label, value, onChange, placeholder = "Type here" }) => {
   return (
@@ -414,86 +376,32 @@ const AnnouncementEmailDetailsTab = ({
                   </span>
                 </label>
 
-                <div
-                  className="
-                    w-full
-                    h-7
-                    px-2.5
-                    mb-2
-                    rounded-xl
-                    flex
-                    items-center
-                    shadow-2xs
-                    relative
-                    bg-white
-                    text-slate-900
-                    dark:bg-[#15161A] dark:border-white/10 dark:text-white dark:focus:border-[#F8B2C0]
-                  "
-                >
-                  <select
-                    value={formData?.announcementSenderEmailId || ""}
-                    onChange={handleEmailIdChange}
-                    className="
-                      w-full
-                      bg-transparent
-                      text-[10.5px]
-                      font-medium
-                      outline-none
-                      cursor-pointer
-                      pr-4
-                      appearance-none
-                      
-                    "
-                  >
-                    <option
-                      value=""
-                      className={
-                        isDark
-                          ? "bg-[#15161A] text-slate-400"
-                          : "bg-white text-slate-400"
-                      }
-                    >
-                      Select Email
-                    </option>
-
-                    {senderRows === null && (
-                      <option value="__loading" disabled>
-                        Loading Email IDs…
-                      </option>
-                    )}
-                    {senderRows !== null && noVerifiedSender(senderOptions) && (
-                      <option value="__none" disabled>
-                        No verified Email IDs yet: add one on Email IDs &amp; Domains
-                      </option>
-                    )}
-                    {senderOptions.map((choice) => (
-                      <option
-                        key={choice.email}
-                        value={choice.email}
-                        disabled={!choice.selectable}
-                        data-sender-choice={choice.selectable ? "verified" : "unverified"}
-                        className={
-                          isDark
-                            ? "bg-[#15161A] text-white"
-                            : "bg-white text-slate-900"
-                        }
-                      >
-                        {choice.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <ChevronDown
-                    className="
-                      w-3.5
-                      h-3.5
-                      text-slate-400
-                      absolute
-                      right-2.5
-                      pointer-events-none
-                    "
-                  />
-                </div>
+                {/* The app's dropdown; an unverified address is listed but can't be chosen. */}
+                <DropdownSelect
+                  value={formData?.announcementSenderEmailId || ""}
+                  onChange={handleEmailIdChange}
+                  ariaLabel="Email ID"
+                  searchable
+                  searchPlaceholder="Search Email IDs..."
+                  sortable
+                  placeholder={senderRows === null ? "Loading Email IDs…" : "Select Email"}
+                  emptyText={
+                    senderRows === null
+                      ? "Loading Email IDs…"
+                      : "No verified Email IDs yet: add one on Email IDs & Domains"
+                  }
+                  options={[
+                    ...(senderRows !== null && senderOptions.length && noVerifiedSender(senderOptions)
+                      ? [{ value: "__none", label: "No verified Email IDs yet: add one on Email IDs & Domains", disabled: true }]
+                      : []),
+                    ...senderOptions.map((choice) => ({
+                      value: choice.email,
+                      label: choice.label,
+                      disabled: !choice.selectable,
+                    })),
+                  ]}
+                  className="mb-2"
+                />
               </div>
 
               {/* SENDER NAME */}
@@ -523,13 +431,14 @@ const AnnouncementEmailDetailsTab = ({
                 flex
                 flex-col
                 min-w-0
+                min-h-0
                 lg:border-l
                 lg:border-slate-200
                 dark:lg:border-white/10
                 lg:pl-6
               "
             >
-              <div className="flex flex-col gap-0.5">
+              <div className="flex flex-col gap-0.5 flex-1 min-h-0">
                 <label
                   className="
                     text-[12.5px]
@@ -546,15 +455,20 @@ const AnnouncementEmailDetailsTab = ({
                   </span>
                 </label>
 
+                {/* As Create Scenario's: 3+ lines show, a longer subject
+                    scrolls. It fills what the band leaves (no fixed height),
+                    so it never spills over and pushes the canvas down. */}
                 <div
                   className="
                     w-full
-                    h-12
-                    px-2.5
-                    mb-2
+                    flex-1
+                    min-h-[57px]
+                    pl-2.5
+                    pr-1
+                    py-1.5
                     rounded-xl
                     flex
-                    items-center
+                    items-start
                     shadow-2xs
                     relative
                     bg-white
@@ -562,25 +476,37 @@ const AnnouncementEmailDetailsTab = ({
                     dark:bg-[#15161A] dark:border-white/10 dark:text-white dark:focus:border-[#F8B2C0]
                   "
                 >
-                  <input
+                  <textarea
                     ref={subjectInputRef}
-                    type="text"
+                    rows={3}
                     value={announcementEmailSubject}
                     onChange={(event) =>
+                      // A subject is one line: Enter and pasted line breaks become spaces.
                       updateField(
                         "announcementEmailSubject",
-                        event.target.value,
+                        event.target.value.replace(/[\r\n]+/g, " "),
                       )
                     }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.preventDefault();
+                    }}
                     placeholder="Type here"
                     className="
+                      vshield-canvas-scroll
                       w-full
+                      h-full
+                      min-h-[3lh]
+                      resize-none
+                      overflow-y-auto
                       bg-transparent
                       text-[10.5px]
+                      leading-[15px]
                       font-medium
+                      text-left
+                      align-top
                       outline-none
                       placeholder-slate-400
-                      pr-12
+                      pr-14
                     "
                   />
 
@@ -590,9 +516,8 @@ const AnnouncementEmailDetailsTab = ({
                     ref={subjectFxRef}
                     className="
     absolute
-    right-2
-    top-1/2
-    -translate-y-1/2
+    right-3
+    top-1.5
     z-[99999]
   "
                     style={{
@@ -775,6 +700,12 @@ const AnnouncementEmailDetailsTab = ({
                 }}
                 placeholder="Type your email body here..."
                 minHeight={200}
+                mode="announcement"
+                previewMeta={{
+                  senderName: formData?.announcementSenderName,
+                  senderEmail: formData?.announcementSenderEmailId,
+                  subject: formData?.announcementEmailSubject,
+                }}
               />
             </div>
           </div>

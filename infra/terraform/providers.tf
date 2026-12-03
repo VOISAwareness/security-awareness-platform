@@ -8,7 +8,7 @@ provider "aws" {
       Project   = "security-awareness-platform"
       ManagedBy = "terraform"
       Env       = var.environment
-      Owner     = "Satyajit"
+      Owner     = var.owner_tag
     }
   }
 }

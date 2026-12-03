@@ -19,17 +19,22 @@
 # snapshot the insights-builder saves (insights_builder.tf), so one copy is
 # enough. About 35,000 extra 0.3 s runs a month: inside the free tier.
 
+#
+# With var.keep_warm_enabled off (production, where provisioned concurrency
+# keeps the API's copies started instead: provisioned_concurrency.tf) the
+# rule stays and has no targets.
+
 locals {
-  keep_warm = {
+  keep_warm = var.keep_warm_enabled ? {
     reference-api = aws_lambda_function.reference_api
     campaigns-api = aws_lambda_function.campaigns_api
     insights-api  = aws_lambda_function.insights_api
-  }
+  } : {}
   # the Lambdas kept at two started copies, and how long each ping holds one
-  keep_warm_second_copy = {
+  keep_warm_second_copy = var.keep_warm_enabled ? {
     reference-api = aws_lambda_function.reference_api
     campaigns-api = aws_lambda_function.campaigns_api
-  }
+  } : {}
   keep_warm_hold_ms = 300
 }
 
@@ -40,10 +45,11 @@ resource "aws_cloudwatch_event_rule" "keep_warm" {
 }
 
 resource "aws_cloudwatch_event_target" "keep_warm" {
-  for_each  = local.keep_warm
-  rule      = aws_cloudwatch_event_rule.keep_warm.name
-  target_id = each.key
-  arn       = each.value.arn
+  for_each   = local.keep_warm
+  rule       = aws_cloudwatch_event_rule.keep_warm.name
+  target_id  = each.key
+  arn        = aws_lambda_alias.live[each.key].arn # warm the copies the live alias runs
+  depends_on = [aws_lambda_permission.keep_warm_live]
   input = (contains(keys(local.keep_warm_second_copy), each.key)
     ? jsonencode({ warm = true, holdMs = local.keep_warm_hold_ms })
   : jsonencode({ warm = true }))
@@ -52,11 +58,12 @@ resource "aws_cloudwatch_event_target" "keep_warm" {
 # The second ping of a Lambda kept at two copies (the permissions below
 # already allow this rule to invoke it).
 resource "aws_cloudwatch_event_target" "keep_warm_second_copy" {
-  for_each  = local.keep_warm_second_copy
-  rule      = aws_cloudwatch_event_rule.keep_warm.name
-  target_id = "${each.key}-2"
-  arn       = each.value.arn
-  input     = jsonencode({ warm = true, holdMs = local.keep_warm_hold_ms })
+  for_each   = local.keep_warm_second_copy
+  rule       = aws_cloudwatch_event_rule.keep_warm.name
+  target_id  = "${each.key}-2"
+  arn        = aws_lambda_alias.live[each.key].arn # warm the copies the live alias runs
+  depends_on = [aws_lambda_permission.keep_warm_live]
+  input      = jsonencode({ warm = true, holdMs = local.keep_warm_hold_ms })
 }
 
 resource "aws_lambda_permission" "keep_warm" {

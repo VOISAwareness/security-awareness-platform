@@ -249,7 +249,12 @@ export default function MyTrainingTableData({
                         </span>
 
                         <div>
-                          <strong>{training.TrainingPathName}</strong>
+                          <strong>
+                            {training.TrainingPathName}
+                            {training.mandatory && (
+                              <span className="training-mandatory-tag">Mandatory</span>
+                            )}
+                          </strong>
                           <small>{training.TrainingPathID}</small>
                         </div>
                       </div>

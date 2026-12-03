@@ -480,6 +480,12 @@ def test_training_packages_round_trip_on_s3_and_dynamodb(mod, monkeypatch):
             AttributeDefinitions=[{"AttributeName": "PackageID", "AttributeType": "S"}],
             ProvisionedThroughput={"ReadCapacityUnits": 1, "WriteCapacityUnits": 1},
         )
+        db.create_table(
+            TableName=f"{mod.TABLE_PREFIX}-settings",
+            KeySchema=[{"AttributeName": "settingId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "settingId", "AttributeType": "S"}],
+            BillingMode="PAY_PER_REQUEST",
+        )  # the id counters (draw_id)
         monkeypatch.setattr(mod, "dynamodb", db)
         monkeypatch.setattr(mod, "s3_client", s3)
         monkeypatch.setattr(mod, "UPLOAD_BUCKET", "assets")
@@ -741,6 +747,12 @@ def test_saving_a_package_starts_its_unpacking_and_delete_removes_it(mod, monkey
             AttributeDefinitions=[{"AttributeName": "PackageID", "AttributeType": "S"}],
             BillingMode="PAY_PER_REQUEST",
         )
+        db.create_table(
+            TableName=f"{mod.TABLE_PREFIX}-settings",
+            KeySchema=[{"AttributeName": "settingId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "settingId", "AttributeType": "S"}],
+            BillingMode="PAY_PER_REQUEST",
+        )
         monkeypatch.setattr(mod, "dynamodb", db)
         monkeypatch.setattr(mod, "s3_client", s3)
         monkeypatch.setattr(mod, "lambda_client", FakeLambda())
@@ -857,11 +869,33 @@ class _FakeLandingPages:
         self.rows[Item["LandingPageID"]] = dict(Item)
 
 
-def _landing(mod, monkeypatch, fake, route, body, page_id=None):
+class _FakeCounters:
+    """The settings table as draw_id uses it: ADD on an existing counter, a
+    conditional put to start one."""
+    def __init__(self):
+        self.rows = {}
+
+    def update_item(self, Key, **kwargs):
+        from botocore.exceptions import ClientError
+        row = self.rows.get(Key["settingId"])
+        if row is None:
+            raise ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "UpdateItem")
+        row["n"] += 1
+        return {"Attributes": {"n": row["n"]}}
+
+    def put_item(self, Item, **kwargs):
+        from botocore.exceptions import ClientError
+        if Item["settingId"] in self.rows:
+            raise ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "PutItem")
+        self.rows[Item["settingId"]] = dict(Item)
+
+
+def _landing(mod, monkeypatch, fake, route, body, page_id=None, counters=None):
     import json
     from types import SimpleNamespace
 
-    monkeypatch.setattr(mod, "table", lambda name: fake)
+    counters = counters if counters is not None else _FakeCounters()
+    monkeypatch.setattr(mod, "table", lambda name: counters if name == "settings" else fake)
     event = {"routeKey": route, "body": json.dumps(body)}
     if page_id:
         event["pathParameters"] = {"id": page_id}
@@ -901,3 +935,163 @@ def test_landing_page_over_the_served_size_is_refused(mod, monkeypatch):
     assert status == 413 and "too large" in body["error"]["message"].lower()
     status, _ = _landing(mod, monkeypatch, fake, "PUT /landing-pages/{id}", {"LandingPageContent": big}, "LP-001")
     assert status == 413 and "LandingPageContent" not in fake.rows["LP-001"]
+
+
+def test_ids_come_from_a_counter_started_past_the_highest(mod, monkeypatch):
+    """The first create starts the counter from the table (one read); later
+    creates never read the table again, and two creates never draw the same."""
+    fake = _FakeLandingPages([{"LandingPageID": "LP-007"}, {"LandingPageID": "OLD-1"}])
+    counters = _FakeCounters()
+    reads = {"n": 0}
+    real_scan = fake.scan
+
+    def counted_scan(**kwargs):
+        reads["n"] += 1
+        return real_scan(**kwargs)
+    fake.scan = counted_scan
+    got = [_landing(mod, monkeypatch, fake, "POST /landing-pages", {"LandingPageName": f"P{i}"}, counters=counters)[1]["data"]["LandingPageID"]
+           for i in range(3)]
+    assert got == ["LP-008", "LP-009", "LP-010"] and reads["n"] == 1
+    assert counters.rows["counter#LP"]["n"] == 10
+
+
+def test_a_typed_id_ahead_of_the_counter_is_skipped_never_overwritten(mod, monkeypatch):
+    fake = _FakeLandingPages([{"LandingPageID": "LP-001"}])
+    counters = _FakeCounters()
+    _landing(mod, monkeypatch, fake, "POST /landing-pages", {"LandingPageName": "A"}, counters=counters)  # LP-002
+    fake.rows["LP-003"] = {"LandingPageID": "LP-003", "LandingPageName": "Typed by hand"}
+    status, body = _landing(mod, monkeypatch, fake, "POST /landing-pages", {"LandingPageName": "B"}, counters=counters)
+    assert status == 201 and body["data"]["LandingPageID"] == "LP-004"
+    assert fake.rows["LP-003"]["LandingPageName"] == "Typed by hand"
+
+
+# --- recipient lists: the ingest starts without waiting -----------------------------
+
+def _user_lists_world(mod, monkeypatch, members=0):
+    """moto tables for user-lists and its members; a fake Lambda client."""
+    import boto3
+    from moto import mock_aws
+
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
+        monkeypatch.setenv(name, "testing")
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    m = mock_aws()
+    m.start()
+    db = boto3.resource("dynamodb", region_name="ap-south-1")
+    lists = db.create_table(TableName=f"{mod.TABLE_PREFIX}-user-lists", BillingMode="PAY_PER_REQUEST",
+                            KeySchema=[{"AttributeName": "userListId", "KeyType": "HASH"}],
+                            AttributeDefinitions=[{"AttributeName": "userListId", "AttributeType": "S"}])
+    mem = db.create_table(TableName=f"{mod.TABLE_PREFIX}-user-list-members", BillingMode="PAY_PER_REQUEST",
+                          KeySchema=[{"AttributeName": "userListId", "KeyType": "HASH"}, {"AttributeName": "email", "KeyType": "RANGE"}],
+                          AttributeDefinitions=[{"AttributeName": "userListId", "AttributeType": "S"}, {"AttributeName": "email", "AttributeType": "S"}])
+    with mem.batch_writer() as b:
+        for i in range(members):
+            b.put_item(Item={"userListId": "ul-1", "email": f"p{i:05d}@x.example", "pad": "x" * 400})
+    invoked = []
+
+    class FakeLambda:
+        def invoke(self, **kw):
+            invoked.append(kw)
+            return {"StatusCode": 202}
+    monkeypatch.setattr(mod, "dynamodb", db)
+    monkeypatch.setattr(mod, "lambda_client", FakeLambda())
+    monkeypatch.setattr(mod, "INGEST_FUNCTION", "t-recipient-ingest")
+    monkeypatch.setattr(mod, "UPLOAD_BUCKET", None)
+    return m, lists, mem, invoked
+
+
+def _list_call(mod, route, list_id):
+    import json
+    from types import SimpleNamespace
+
+    resp = mod.lambda_handler({"routeKey": route, "pathParameters": {"id": list_id}}, SimpleNamespace(aws_request_id="t"))
+    return resp["statusCode"], json.loads(resp["body"]) if resp.get("body") else None
+
+
+def test_the_ingest_starts_without_waiting_and_the_list_can_be_read(mod, monkeypatch):
+    import json
+
+    m, lists, _, invoked = _user_lists_world(mod, monkeypatch)
+    try:
+        lists.put_item(Item={"userListId": "ul-1", "status": "UPLOADING", "s3Key": "uploads/recipients/ul-1/a.csv", "s3Bucket": "assets"})
+        status, body = _list_call(mod, "POST /user-lists/{id}/ingest", "ul-1")
+        assert status == 202 and body["data"]["status"] == "PROCESSING"
+        [call] = invoked
+        assert call["InvocationType"] == "Event"  # not waited for
+        job = json.loads(call["Payload"])["ingest"]
+        assert job == {"listId": "ul-1", "bucket": "assets", "key": "uploads/recipients/ul-1/a.csv",
+                       "run": body["data"]["ingestRun"], "phase": "write", "start": 0}
+        status, got = _list_call(mod, "GET /user-lists/{id}", "ul-1")
+        assert status == 200 and got["data"]["status"] == "PROCESSING"
+        assert _list_call(mod, "GET /user-lists/{id}", "ul-none")[0] == 404
+    finally:
+        m.stop()
+
+
+def test_deleting_a_large_list_removes_every_member(mod, monkeypatch):
+    from boto3.dynamodb.conditions import Key
+
+    m, lists, mem, _ = _user_lists_world(mod, monkeypatch, members=3000)  # ~1.3 MB: more than one query page
+    try:
+        lists.put_item(Item={"userListId": "ul-1", "status": "READY"})
+        assert "LastEvaluatedKey" in mem.query(KeyConditionExpression=Key("userListId").eq("ul-1"))
+        assert _list_call(mod, "DELETE /user-lists/{id}", "ul-1")[0] == 204
+        assert mem.query(KeyConditionExpression=Key("userListId").eq("ul-1"))["Items"] == []
+    finally:
+        m.stop()
+
+
+def _members_call(mod, list_id, **query):
+    import json
+    from types import SimpleNamespace
+
+    resp = mod.lambda_handler({"routeKey": "GET /user-lists/{id}/members", "pathParameters": {"id": list_id},
+                               "queryStringParameters": {k: str(v) for k, v in query.items()} or None},
+                              SimpleNamespace(aws_request_id="t"))
+    return json.loads(resp["body"])
+
+
+def test_a_large_lists_members_come_a_page_at_a_time(mod, monkeypatch):
+    m, _, _, _ = _user_lists_world(mod, monkeypatch, members=2500)  # over 1 MB: several DynamoDB pages
+    try:
+        seen, after, pages = [], None, 0
+        while True:
+            body = _members_call(mod, "ul-1", size=1000, **({"after": after} if after else {}))
+            seen += [r["email"] for r in body["data"]]
+            pages += 1
+            after = body["next"]
+            if not after:
+                break
+        assert pages == 3 and len(seen) == 2500 and seen == sorted(set(seen))  # each once, A to Z
+        small = _members_call(mod, "ul-1", size=7)
+        assert len(small["data"]) == 7 and small["next"] == "p00006@x.example"
+        assert _members_call(mod, "ul-1", size=5000)["count"] == 1000  # a page is at most 1,000
+    finally:
+        m.stop()
+
+
+def test_without_a_size_the_members_come_whole_up_to_a_limit(mod, monkeypatch):
+    m, _, _, _ = _user_lists_world(mod, monkeypatch, members=2500)
+    try:
+        body = _members_call(mod, "ul-1")  # the screens from before paging
+        assert body["count"] == 2500 and body["next"] is None  # all of them, past DynamoDB's 1 MB page
+        monkeypatch.setattr(mod, "MEMBERS_ALL_MAX", 2000)
+        body = _members_call(mod, "ul-1")
+        assert body["count"] == 2000 and body["next"] == "p01999@x.example"
+    finally:
+        m.stop()
+
+
+def test_members_can_be_searched_by_address_or_name(mod, monkeypatch):
+    m, _, mem, _ = _user_lists_world(mod, monkeypatch, members=1200)
+    try:
+        mem.put_item(Item={"userListId": "ul-1", "email": "zara.khan@x.example", "userName": "Zara Khan"})
+        assert [r["email"] for r in _members_call(mod, "ul-1", size=50, q="ZARA")["data"]] == ["zara.khan@x.example"]
+        assert [r["email"] for r in _members_call(mod, "ul-1", size=50, q="Khan")["data"]] == ["zara.khan@x.example"]
+        hits = _members_call(mod, "ul-1", size=5, q="p0011")
+        assert [r["email"] for r in hits["data"]] == [f"p0011{i}@x.example" for i in range(5)] and hits["next"]
+        monkeypatch.setattr(mod, "MEMBERS_SEARCH_BUDGET", 300)  # reads stop at the budget, with a way on
+        partial = _members_call(mod, "ul-1", size=50, q="zara")
+        assert partial["data"] == [] and partial["next"]
+    finally:
+        m.stop()

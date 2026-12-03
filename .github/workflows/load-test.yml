@@ -1,0 +1,41 @@
+name: Load test (local)
+
+# Phase 6a: the real tracking and sending code, many copies at once, against
+# DynamoDB Local, checking nothing is lost or counted twice
+# (loadtest/README.md). Runs no AWS: no credentials, nothing leaves the runner.
+on:
+  workflow_dispatch:
+    inputs:
+      people:
+        description: 'People per scenario'
+        default: '300'
+  pull_request:
+    paths:
+      - 'backend/tracking/**'
+      - 'backend/email-sender/**'
+      - 'loadtest/**'
+      - '.github/workflows/load-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local:2.6.1
+        ports:
+          - 8000:8000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: pip install boto3
+      - name: Run the harness
+        env:
+          PEOPLE: ${{ inputs.people || '300' }}
+        run: python3 loadtest/local/harness.py --endpoint http://localhost:8000 --people "$PEOPLE" --processes 8

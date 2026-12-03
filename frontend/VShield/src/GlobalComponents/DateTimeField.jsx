@@ -10,7 +10,6 @@ import {
   dateToValue,
   dayKey,
   defaultTimeFor,
-  // formatDateLabel was added so that the time can be omitted in selecting expiry date for training expire in create campaign
   formatDateLabel,
   formatDateTimeLabel,
   isBeforeDay,
@@ -37,17 +36,23 @@ const monthIndex = ({ year, month }) => year * 12 + month;
 // <body> because the wizard's panels clip overflow, and it takes on the page's
 // zoom so it matches the field it belongs to.
 // `disablePast` greys out days before today; `min` greys out days before it.
+// `dateOnly` picks a day and no time: the value (and `min`) is "YYYY-MM-DD",
+// as a native date input gives.
 const DateTimeField = ({
-  value,
+  dateOnly = false,
+  value: rawValue,
   onChange,
   isDark = false,
   placeholder = 'Select date & time',
   ariaLabel = 'Date and time',
-  min = '',
+  min: rawMin = '',
   disablePast = false,
-  dateOnly = false,
   className = '',
 }) => {
+  // A date-only value is read as that day at midnight.
+  const asFull = (v) => (dateOnly && /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? `${v}T00:00` : v || '');
+  const value = asFull(rawValue);
+  const min = asFull(rawMin);
   const fieldRef = useRef(null);
   const popoverRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -56,7 +61,7 @@ const DateTimeField = ({
   const [openedAt, setOpenedAt] = useState(null);
 
   const selected = parseDateTimeValue(value);
-  const label = dateOnly ? formatDateLabel(value) : formatDateTimeLabel(value);
+  const label = dateOnly ? formatDateLabel(rawValue) : formatDateTimeLabel(value);
 
   // The earliest day that can be picked, or null when any day can.
   const floorValue = (() => {
@@ -131,9 +136,12 @@ const DateTimeField = ({
   };
 
   const pickDay = (cell) => {
-    const time = dateOnly
-      ? { hours: 23, minutes: 59 }
-      : selected
+    if (dateOnly) {
+      onChange(dayKey(cell));
+      if (!cell.inMonth) setView({ year: cell.year, month: cell.month });
+      return;
+    }
+    const time = selected
       ? { hours: selected.hours, minutes: selected.minutes }
       : defaultTimeFor(cell, nowInAppZone());
     onChange(toDateTimeValue({ year: cell.year, month: cell.month, day: cell.day, ...time }));
@@ -147,6 +155,11 @@ const DateTimeField = ({
 
   const pickNow = () => {
     const now = nowInAppZone();
+    if (dateOnly) {
+      onChange(dayKey(dayOf(now)));
+      setView({ year: now.getFullYear(), month: now.getMonth() });
+      return;
+    }
     now.setSeconds(0, 0);
     onChange(dateToValue(now));
     setView({ year: now.getFullYear(), month: now.getMonth() });
@@ -314,13 +327,13 @@ const DateTimeField = ({
                 >
                   Clear
                 </button>
-                {!dateOnly && openedAt && !isBeforeDay(dayOf(openedAt), floorValue) && (
+                {openedAt && !isBeforeDay(dayOf(openedAt), floorValue) && (
                   <button
                     type="button"
                     onClick={pickNow}
                     className={`text-[11px] font-bold cursor-pointer ${isDark ? 'text-slate-200 hover:text-white' : 'text-slate-600 hover:text-black'}`}
                   >
-                    Now
+                    {dateOnly ? 'Today' : 'Now'}
                   </button>
                 )}
               </div>

@@ -9,6 +9,7 @@ the API-Gateway level, so responses carry no Access-Control headers themselves.
 """
 import decimal
 import json
+import math
 import os
 import re
 import time
@@ -197,6 +198,59 @@ def next_sequence_id(rows, key_attr, prefix):
     return f"{prefix}-{(max(nums) + 1) if nums else 1:03d}"
 
 
+# New ids (SC-, LP-, SP-, announcement prefixes) come from an atomic counter
+# in the settings table, one row per prefix (settingId "counter#<prefix>"),
+# so a create no longer reads the whole table to find the highest number and
+# two creates at once never draw the same one. The first time a prefix is
+# used, its counter starts from the highest id already in the table (one
+# read, ever). Every create still writes only when its id is free, so an id
+# someone typed by hand is never overwritten: the create draws the next one.
+COUNTER_PREFIX = "counter#"
+ID_ATTEMPTS = 5
+
+
+def draw_id(prefix, existing):
+    """The next PREFIX-00N id from the counter. `existing` is called (once,
+    the first time this prefix is drawn) for the rows whose ids it must start
+    past, as next_sequence_id reads them ([{"id": ...}])."""
+    tbl, key = table("settings"), {"settingId": f"{COUNTER_PREFIX}{prefix}"}
+    for _ in range(2):
+        try:
+            got = tbl.update_item(
+                Key=key, UpdateExpression="ADD #n :one", ConditionExpression="attribute_exists(settingId)",
+                ExpressionAttributeNames={"#n": "n"}, ExpressionAttributeValues={":one": 1},
+                ReturnValues="UPDATED_NEW",
+            )
+            return f"{prefix}-{int(got['Attributes']['n']):03d}"
+        except ClientError as e:
+            if not conditional_failed(e):
+                raise
+        # no counter yet: start it past the highest id there is (another
+        # create may have started it meanwhile: then theirs stands)
+        last = next_sequence_id(existing(), "id", prefix)
+        try:
+            tbl.put_item(Item={**key, "n": int(last.rsplit("-", 1)[1]) - 1, "createdAt": iso_now()},
+                         ConditionExpression="attribute_not_exists(settingId)")
+        except ClientError as e:
+            if not conditional_failed(e):
+                raise
+    raise RuntimeError(f"could not draw an id for {prefix}")
+
+
+def peek_id(prefix, existing):
+    """The id draw_id would give next, without drawing it (for showing it on
+    a screen; someone else may still take it first). `existing` as draw_id's."""
+    row = table("settings").get_item(Key={"settingId": f"{COUNTER_PREFIX}{prefix}"}).get("Item")
+    if row:
+        return f"{prefix}-{int(row['n']) + 1:03d}"
+    return next_sequence_id(existing(), "id", prefix)
+
+
+def ids_of(name, attr):
+    """[{"id": ...}] of a table's ids, for starting a counter."""
+    return [{"id": r.get(attr)} for r in scan_all(name, ProjectionExpression="#k", ExpressionAttributeNames={"#k": attr})]
+
+
 def safe_name(name):
     return re.sub(r"[^A-Za-z0-9._-]", "_", str(name))
 
@@ -322,6 +376,17 @@ def campaign_scenario_refs(campaign_rows):
     for row in campaign_rows:
         referenced |= {str(row[attr]) for attr in ("scenarioId", "ScenarioID") if row.get(attr)}
     return referenced
+
+
+def draw_scenario_id(rows, referenced_ids):
+    """The next SC-00N from the counter (draw_id), past every id a row or a
+    campaign has used; an id some campaign still names is never drawn."""
+    seed = lambda: [*({"id": r.get("scenarioId")} for r in rows), *({"id": x} for x in referenced_ids)]  # noqa: E731
+    for _ in range(ID_ATTEMPTS):
+        sid = draw_id("SC", seed)
+        if sid not in referenced_ids:
+            return sid
+    raise RuntimeError("could not draw a scenario id")
 
 
 def next_scenario_id(rows, referenced_ids):
@@ -1182,9 +1247,14 @@ def longest_report_run(entries):
 #
 # Every person's TOTAL row carries board = "GLOBAL", so the ledger's sparse
 # index board-points-index lists all totals already sorted by points. The
-# whole board (up to LEADERBOARD_MAX people) is read at most once a minute per
+# whole board (up to BOARD_READ_MAX people) is read at most once a minute per
 # Lambda instance; names and departments come from the users table (by
 # email), read at most every five minutes.
+#
+# GET /leaderboard?viewer=&role=&page=&size= (with `size`) answers one page,
+# as the Leaderboard reads it (leaderboard_page): the podium, one page of the
+# ranks after it, the viewer's row and the one above it, and the departments
+# ranked. Without `size` it answers the first LEADERBOARD_MAX rows, as before.
 #
 # Rank is the place in that order (points high to low, then email), so the
 # leaderboard and GET /standing always agree. A level below zero is shown only
@@ -1192,7 +1262,50 @@ def longest_report_run(entries):
 # this keeps honest users apart but is not a security boundary until sign-in
 # exists.
 
-LEADERBOARD_MAX = 5000
+LEADERBOARD_MAX = 5000  # rows in the unpaged answer
+BOARD_READ_MAX = 250_000  # totals read for ranks (every person at production size)
+BOARD_PAGE_MAX = 200
+
+# GET /user-lists/{id}/members: a page at a time (`size`, then `after` = the
+# `next` the previous page gave), A to Z by address, optionally searched
+# (`q`, in the address or the name). Without `size` (screens from before
+# paging): up to MEMBERS_ALL_MAX, with `next` when there are more.
+MEMBERS_PAGE_MAX = 1000
+MEMBERS_ALL_MAX = 5000
+# A search reads at most this many members per request, then answers with
+# what it found and a `next` to carry on from (a list's members are not
+# indexed by name).
+MEMBERS_SEARCH_BUDGET = 20000
+
+
+def members_page(list_id, size=None, after=None, q=None):
+    """(members, next): up to `size` of a list's members after `after`."""
+    try:
+        size = max(1, min(int(size), MEMBERS_PAGE_MAX)) if size not in (None, "") else MEMBERS_ALL_MAX
+    except (TypeError, ValueError):
+        size = MEMBERS_PAGE_MAX
+    needle = str(q or "").strip()
+    kwargs = {"KeyConditionExpression": Key("userListId").eq(list_id)}
+    if needle:
+        kwargs["FilterExpression"] = Attr("email").contains(needle.lower()) | Attr("userName").contains(needle)
+    if after:
+        kwargs["ExclusiveStartKey"] = {"userListId": list_id, "email": str(after)}
+    members, read = [], 0
+    while True:
+        page = table("user-list-members").query(Limit=min(1000, MEMBERS_SEARCH_BUDGET - read) if needle else 1000, **kwargs)
+        read += page.get("ScannedCount", 0)
+        for item in page.get("Items", []):
+            members.append(item)
+            if len(members) == size:
+                # more may follow: carry on after the last one handed out
+                more = page.get("LastEvaluatedKey") or item is not page["Items"][-1]
+                return members, (item["email"] if more else None)
+        last = page.get("LastEvaluatedKey")
+        if not last:
+            return members, None
+        if needle and read >= MEMBERS_SEARCH_BUDGET:
+            return members, last["email"]
+        kwargs["ExclusiveStartKey"] = last
 LEADERBOARD_TTL_SECONDS = 60
 PEOPLE_TTL_SECONDS = 300
 ADMIN_ROLES = frozenset({"Admin"})
@@ -1210,13 +1323,13 @@ def board_totals():
         "KeyConditionExpression": Key("board").eq("GLOBAL"),
         "ScanIndexForward": False,
     }
-    while len(totals) < LEADERBOARD_MAX:
+    while len(totals) < BOARD_READ_MAX:
         resp = table("points-ledger").query(**kwargs)
         totals.extend((str(i["owner"]), int(i.get("points", 0))) for i in resp.get("Items", []))
         if not resp.get("LastEvaluatedKey"):
             break
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
-    totals = sorted(totals[:LEADERBOARD_MAX], key=lambda t: (-t[1], t[0]))
+    totals = sorted(totals[:BOARD_READ_MAX], key=lambda t: (-t[1], t[0]))
     _board_cache.update(at=now, totals=totals)
     return totals
 
@@ -1408,7 +1521,7 @@ def leaderboard_view(totals, people, viewer, role=None):
     in the response at all."""
     admin = role in ADMIN_ROLES
     rows, you = [], None
-    for rank, (email, points) in enumerate(totals, start=1):
+    for rank, (email, points) in enumerate(totals[:LEADERBOARD_MAX], start=1):
         name, department = people.get(email) or (name_from_email(email), "")
         level = level_for(points)
         mine = email == viewer
@@ -1425,6 +1538,71 @@ def leaderboard_view(totals, people, viewer, role=None):
         if mine:
             you = {"rank": rank, "points": points, "levelId": level["id"]}
     return {"rows": rows, "total": len(rows), "you": you}
+
+
+def board_row(rank, email, points, people, viewer, admin):
+    """One leaderboard row (leaderboard_view's): a level below zero only for
+    its owner and admins; no email."""
+    name, department = people.get(email) or (name_from_email(email), "")
+    level = level_for(points)
+    mine = email == viewer
+    shown = level["level"] > 0 or mine or admin
+    return {"rank": rank, "name": name or name_from_email(email), "department": department,
+            "points": points if shown else None, "levelId": level["id"] if shown else None, "you": mine}
+
+
+def js_round(x):
+    """Math.round: halves go up (Python's round() goes to even)."""
+    return math.floor(x + 0.5)
+
+
+def board_departments(totals, people, viewer, admin):
+    """Departments ranked by average points per person, as the Leaderboard's
+    department board does (boardInsights): a total hidden from this viewer
+    (below zero) counts the person but not the points; the viewer's own row
+    counts for their own department. A level is below zero exactly when
+    the points are (points < 0)."""
+    viewer_dept = (people.get(viewer) or ("", ""))[1]
+    by = {}
+    for email, points in totals:
+        mine = email == viewer
+        dept = viewer_dept if mine and viewer_dept else (people.get(email) or ("", ""))[1]
+        d = by.get(dept)
+        if d is None:
+            d = by[dept] = [0, 0, 0]  # points shown, people shown, people
+        if points >= 0 or mine or admin:
+            d[0] += points
+            d[1] += 1
+        d[2] += 1
+    ranked = sorted(({"name": k, "avg": js_round(v[0] / v[1]) if v[1] else 0, "n": v[2]} for k, v in by.items()),
+                    key=lambda d: (-d["avg"], d["name"].lower(), d["name"]))
+    for n, d in enumerate(ranked):
+        d["rank"] = n + 1
+    return ranked
+
+
+def leaderboard_page(totals, people, viewer, role=None, page=0, size=7):
+    """One page of the global board: the podium, ranks 4.. a page at a time,
+    the viewer's row and the one above (for the points to overtake it), the
+    departments ranked. Only the rows sent are named."""
+    admin = role in ADMIN_ROLES
+    you_rank = next((i for i, (email, _) in enumerate(totals, start=1) if email == viewer), None)
+    row = lambda r: board_row(r, *totals[r - 1], people, viewer, admin)  # noqa: E731
+    rest = max(0, len(totals) - 3)
+    size = max(1, min(int(size), BOARD_PAGE_MAX))
+    pages = max(1, -(-rest // size))
+    page = max(0, min(int(page), pages - 1))
+    first = 4 + page * size
+    return {
+        "total": len(totals),
+        "podium": [row(r) for r in range(1, min(3, len(totals)) + 1)],
+        "rows": [row(r) for r in range(first, min(first + size - 1, len(totals)) + 1)],
+        "page": page, "pages": pages, "size": size,
+        "youRank": you_rank,
+        "you": row(you_rank) if you_rank else None,
+        "above": row(you_rank - 1) if you_rank and you_rank > 1 else None,
+        "depts": board_departments(totals, people, viewer, admin),
+    }
 
 
 def rank_of(totals, viewer):
@@ -1452,6 +1630,12 @@ def standing(route, event, context):
         return err(400, "viewer is required")
     try:
         if route == "GET /leaderboard":
+            if query.get("size"):
+                try:
+                    page, size = int(query.get("page") or 0), int(query["size"])
+                except ValueError:
+                    return err(400, "page and size must be numbers")
+                return ok(leaderboard_page(board_totals(), people_by_email(), viewer, query.get("role"), page, size))
             return ok(leaderboard_view(board_totals(), people_by_email(), viewer, query.get("role")))
         rows, kwargs = [], {"KeyConditionExpression": Key("owner").eq(viewer)}
         while True:
@@ -1812,10 +1996,10 @@ def training_packages(route, event, params, context):
             }
             if EXTRACT_FUNCTION:
                 item["ContentStatus"] = "PENDING"
-            # SP-00N, as the screen numbers them; two saves at once may pick
-            # the same number, so the write refuses a taken one and tries the next.
-            for _ in range(3):
-                item["PackageID"] = next_sequence_id(scan_all("training-packages"), "PackageID", "SP")
+            # SP-00N, as the screen numbers them, from the counter (draw_id);
+            # the write refuses a taken one and draws the next.
+            for _ in range(ID_ATTEMPTS):
+                item["PackageID"] = draw_id("SP", lambda: ids_of("training-packages", "PackageID"))
                 try:
                     tbl.put_item(Item=item, ConditionExpression="attribute_not_exists(PackageID)")
                     break
@@ -2238,7 +2422,14 @@ def training_content(route, event, params, context):
 #   POST /my-training/package  {viewer, TrainingPathID, status, completed,
 #                               passed, score, location, suspendData,
 #                               sessionSeconds, finished}
-#   GET  /training/assignments?path=    -> everyone's (the Training report)
+#   GET  /training/assignments?path=&role= -> one path's assignments (the roles that manage
+#                                         training; `path` is required: everyone's is the paged
+#                                         GET /training/report)
+#   GET  /training/report?q=&dept=&status=&page=&size=
+#                              -> the Training report worked out here: its
+#                                 KPIs and departments over everyone, and one
+#                                 page of the records the filters leave
+#                                 (training_report)
 # The quiz's answers never reach a learner (GET /training/quizzes leaves them
 # out unless an editor role asks). Each answer is checked here, and the first
 # one given for a question in an attempt is kept (attemptAnswers), so trying
@@ -2255,6 +2446,7 @@ MY_TRAINING_ROUTES = frozenset({
     "POST /my-training/quiz",
     "POST /my-training/package",
     "GET /training/assignments",
+    "GET /training/report",
 })
 # A package path (isZipPath, attachedZipID: a SCORM / HTML5 package in place of
 # videos and a quiz) reports through the player's SCORM run-time
@@ -2452,23 +2644,143 @@ def record_training_event(row, event_type, at):
             raise
 
 
+# --- the Training report, worked out here ----------------------------------------
+# The same rules as Pages/Training/TrainingReport (its stats, rawRecords,
+# departmentStats, departments and filters), so the page reads a page of
+# records, never everyone's assignments.
+
+# Who may read the Training report: the roles that have the Training area in the
+# app (frontend UserTypeContext 'training'). The role comes from the request,
+# as everywhere here, so this is as strong as the rest until real sign-in lands.
+TRAINING_REPORT_ROLES = frozenset({"Admin", "Campaign Creator", "Campaign Manager"})
+REPORT_TTL_SECONDS = 60
+REPORT_PAGE_MAX = 2000
+REPORT_STATUSES = ("Completed", "In Progress", "Not Started", "Overdue")
+_report_cache = {"at": 0.0, "records": None}
+_REPORT_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def day_text(iso):
+    """'02-Mar-2026' (myTraining.js dayText), or '' when there is none."""
+    try:
+        d = datetime.fromisoformat(str(iso or "").replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if d.tzinfo is not None:
+        d = d.astimezone(UTC)
+    return f"{d.day:02d}-{_REPORT_MONTHS[d.month - 1]}-{d.year}"
+
+
+def report_status(a):
+    """Completed (passed), In Progress (open), Overdue (finished, not passed)
+    or Not Started: myTraining.js legacyStatus read as the report reads it."""
+    status = a.get("status")
+    if status == "COMPLETED" and a.get("quizPassed"):
+        return "Completed"
+    if status == "IN_PROGRESS":
+        return "In Progress"
+    if status == "COMPLETED":
+        return "Overdue"
+    return "Not Started"
+
+
+def report_record(a, people):
+    email = str(a.get("owner") or "")
+    name = (people.get(email) or ("", ""))[0] or " ".join(
+        w[:1].upper() + w[1:] for w in email.lower().strip().split("@")[0].split("."))
+    status = report_status(a)
+    try:
+        score = float(a.get("quizScore") or 0)
+        score = 0 if math.isnan(score) else math.trunc(score)
+    except (TypeError, ValueError):
+        score = 0
+    # progress: passed 100; a failed quiz (finished, or open again after it) its score; open 50; else 0
+    failed = status == "Overdue" or (a.get("status") == "IN_PROGRESS" and a.get("quizPassed") is False)
+    pct = 100 if status == "Completed" else min(99, score) if failed else 50 if status == "In Progress" else 0
+    try:
+        attempts = int(a.get("attemptCount") or 0)
+    except (TypeError, ValueError):
+        attempts = 0
+    return {
+        "fullName": name, "email": email, "department": a.get("department") or "—",
+        "startDate": day_text(a.get("assignedAt")) or "—",
+        "completionDate": (day_text(a.get("completedAt")) or "—") if status == "Completed" else "—",
+        "completionPercentage": pct, "status": status, "enrollments": attempts or 1,
+    }
+
+
+def report_records():
+    """Every assignment as a report record, newest first; cached briefly."""
+    now = time.monotonic()
+    if _report_cache["records"] is not None and now - _report_cache["at"] < REPORT_TTL_SECONDS:
+        return _report_cache["records"]
+    rows = scan_all("training-assignments")
+    rows.sort(key=lambda r: str(r.get("assignedAt", "")), reverse=True)
+    people = people_by_email()
+    records = [report_record(a, people) for a in rows]
+    _report_cache.update(at=now, records=records)
+    return records
+
+
+def training_report(records, q="", dept="All", status="All", page=0, size=10):
+    counts = dict.fromkeys(REPORT_STATUSES, 0)
+    by_dept = {}
+    for r in records:
+        counts[r["status"]] += 1
+        d = by_dept.setdefault(r["department"] or "Unassigned", {"name": r["department"] or "Unassigned", "total": 0,
+                                                                  "completed": 0, "ongoing": 0, "overdue": 0, "notStarted": 0})
+        d["total"] += 1
+        d[{"Completed": "completed", "In Progress": "ongoing", "Overdue": "overdue"}.get(r["status"], "notStarted")] += 1
+    departments = sorted(({**d, "completionRate": math.floor(d["completed"] / d["total"] * 100 + 0.5) if d["total"] else 0}
+                          for d in by_dept.values() if d["name"] != "—"), key=lambda d: -d["total"])
+    query, dept = str(q or "").strip().lower(), str(dept or "All")
+    found = [r for r in records
+             if (not query or query in r["fullName"].lower() or query in r["department"].lower() or query in r["email"].lower())
+             and (dept == "All" or r["department"].lower() == dept.lower())
+             and (status not in REPORT_STATUSES or r["status"] == status)]
+    size = max(1, min(int(size), REPORT_PAGE_MAX))
+    pages = max(1, -(-len(found) // size))
+    page = max(0, min(int(page), pages - 1))
+    return {
+        "stats": {"total": len(records), "completed": counts["Completed"], "ongoing": counts["In Progress"],
+                  "notStarted": counts["Not Started"], "overdue": counts["Overdue"]},
+        "departmentStats": departments,
+        "departments": sorted({r["department"] for r in records if r["department"] and r["department"] != "—"}),
+        "learners": len(records),
+        "total": len(found), "page": page, "pages": pages, "size": size,
+        "records": found[page * size:(page + 1) * size],
+    }
+
+
 def my_training(route, event, context):
     query = event.get("queryStringParameters") or {}
+    if route == "GET /training/report":
+        if query.get("role") not in TRAINING_REPORT_ROLES:
+            return err(403, "The Training report is for the roles that manage training.")
+        try:
+            page, size = int(query.get("page") or 0), int(query.get("size") or 10)
+        except ValueError:
+            return err(400, "page and size must be numbers")
+        return ok(training_report(report_records(), query.get("q") or "", query.get("dept") or "All",
+                                  query.get("status") or "All", page, size))
     if route == "GET /training/assignments":
+        if query.get("role") not in TRAINING_REPORT_ROLES:
+            return err(403, "Assignments are for the roles that manage training.")
         path_id = query.get("path")
-        if path_id:
-            rows, kwargs = [], {"IndexName": "path-assignedAt-index",
-                                "KeyConditionExpression": Key("TrainingPathID").eq(path_id),
-                                "ScanIndexForward": False}
-            tbl = table("training-assignments")
-            while True:
-                resp = tbl.query(**kwargs)
-                rows.extend(resp.get("Items", []))
-                if not resp.get("LastEvaluatedKey"):
-                    break
-                kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
-        else:
-            rows = scan_all("training-assignments")
+        if not path_id:
+            # everyone's assignments in one answer went over Lambda's response limit
+            # and named every learner; the whole list is the paged GET /training/report
+            return err(400, "path is required: one training path's assignments")
+        rows, kwargs = [], {"IndexName": "path-assignedAt-index",
+                            "KeyConditionExpression": Key("TrainingPathID").eq(path_id),
+                            "ScanIndexForward": False}
+        tbl = table("training-assignments")
+        while True:
+            resp = tbl.query(**kwargs)
+            rows.extend(resp.get("Items", []))
+            if not resp.get("LastEvaluatedKey"):
+                break
+            kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
         people = people_by_email()
         rows = [{**r, "UserName": people.get(r.get("owner"), ("", ""))[0]} for r in enrich_assignments(rows)]
         rows.sort(key=lambda r: str(r.get("assignedAt", "")), reverse=True)
@@ -2678,7 +2990,8 @@ def my_training(route, event, context):
 # Field names are the screens' own (announcementScenarioName, ...); a
 # template's announcementScenarioId is its id. `actor` and `role` are
 # client-asserted, as elsewhere, until sign-in exists.
-#   GET    /announcements?kind=TEMPLATE|ROLLOUT
+#   GET    /announcements?kind=TEMPLATE|ROLLOUT  (+ nextIds: the id the
+#          next of each kind will get, for showing on the wizards)
 #   POST   /announcements {kind, actor, submit?: "approve"|"request", ...fields}
 #   PUT    /announcements/{id} {actor, ...fields}
 #   DELETE /announcements/{id}?actor=&role=  (its creator, an Admin or a
@@ -2702,11 +3015,18 @@ ANNOUNCEMENT_ROUTES = frozenset({
     "GET /announcements/{id}/outcome",
 })
 ANNOUNCEMENT_KINDS = {"TEMPLATE": "ANC", "ROLLOUT": "ANR"}
+
+
+def next_announcement_ids(rows):
+    """{"TEMPLATE": "ANC-007", "ROLLOUT": "ANR-003"}: what each kind's next
+    create will be numbered (peek_id), for the wizards to show read-only."""
+    every = [{"id": r.get("announcementId")} for r in rows]
+    return {kind: peek_id(prefix, lambda: every) for kind, prefix in ANNOUNCEMENT_KINDS.items()}
 ANNOUNCEMENT_SERVER_OWNED = frozenset({
     "announcementId", "kind", "status", "createdAt", "createdBy", "updatedAt",
     "approvedBy", "approvedAt", "rejectedBy", "rejectedAt", "decisionComments",
     "actor", "submit", "role", "expiresAt", "cancelledBy", "cancelledAt", "cancelReason",
-    "startAt", "endAt",
+    "startAt", "endAt", "trainingExpiresAt",
 })
 MAX_ANNOUNCEMENT_BYTES = 380 * 1024
 MAX_ANNOUNCEMENT_NAME = 200
@@ -2805,10 +3125,16 @@ def announcement_outcome(row, now):
     this" (acknowledgedAt) and, when it links a training path, who has
     completed that path. Each answer is "yes", "no" or
     "unknown": acknowledged is unknown until it was sent to them, trained is
-    unknown when the roll-out links no training.
+    unknown when the roll-out links no training. Acknowledged also has "not
+    yet": sent, not acknowledged, and the roll-out hasn't ended (it can still
+    become yes); once it has ended, an unacknowledged one is "no".
     """
+    end = rollout_times(row)[1]
+    now_s = instant(now)
+    ended = end is not None and now_s is not None and now_s > end
     people = query_all("recipients", KeyConditionExpression=Key("campaignId").eq(row["announcementId"]))
-    path = str(row.get("trainingPathId") or row.get("announcementTrainingPathId") or "").strip()
+    path = str(row.get("trainingPathAttached") or row.get("trainingPathId")
+               or row.get("announcementTrainingPathId") or "").strip()
     done = set()
     if path:
         done = {str(a.get("owner", "")).lower() for a in query_all(
@@ -2827,7 +3153,8 @@ def announcement_outcome(row, now):
             "delivered": "yes" if p.get("deliveredAt") and not bounced else "no" if bounced else "unknown",
             "complained": "yes" if p.get("complainedAt") else "no",
             "failureReason": reason,
-            "acknowledged": "yes" if p.get("acknowledgedAt") else "no" if sent else "unknown",
+            "acknowledged": ("yes" if p.get("acknowledgedAt") else ("no" if ended else "not yet") if sent
+                             else "unknown"),
             "acknowledgedAt": p.get("acknowledgedAt"),
             "trained": ("yes" if email.lower() in done else "no") if path else "unknown",
         })
@@ -2846,8 +3173,99 @@ def announcement_outcome(row, now):
         "totals": {"recipients": len(rows), "sent": count("sent"), "failed": count("sent", "no"),
                    "delivered": count("delivered"), "bounced": sum(1 for p in people if p.get("bouncedAt")),
                    "complained": count("complained"),
-                   "acknowledged": count("acknowledged"), "trained": count("trained") if path else None},
+                   "acknowledged": count("acknowledged"), "acknowledgedNotYet": count("acknowledged", "not yet"),
+                   "acknowledgedNo": count("acknowledged", "no"),
+                   "trained": count("trained") if path else None},
     }
+
+
+# A roll-out's training (the wizard's "Attach Training Path" step, when its
+# email's On-Click is "Register Acknowledgement & Attach Training Path"):
+#   training              "Yes" | "No"
+#   mandatory             "Yes" | "No" | "NA" (NA: no training)
+#   trainingPathAttached  the TrainingPathID, "" without training
+#   trainingExpireType    "DATE" | "DAYS" | ""
+#   trainingExpireDate    "mm/dd/yyyy" (DATE) | whole days after acknowledging (DAYS) | ""
+#   trainingExpiresAt     server-owned: the end of that DATE (UK), UTC ISO
+# and what acknowledging is worth to the points engine (announcementAcknowledged).
+MAX_ACK_POINTS = 1000
+MAX_TRAINING_DAYS = 365
+NO_TRAINING = {"training": "No", "mandatory": "NA", "trainingPathAttached": "", "trainingPathName": "",
+               "trainingExpireType": "", "trainingExpireDate": ""}
+
+
+def whole_number(value):
+    """An int from a whole number (or its text), else None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | decimal.Decimal) and value == int(value):
+        return int(value)
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and re.fullmatch(r"\s*-?\d+\s*", value):
+        return int(value)
+    return None
+
+
+def rollout_schedule_problem(item):
+    """Why a roll-out's times won't do, or None. It needs a start and an end
+    after it: acknowledgements count only until the end (tracking's
+    ackClosesAt), so there is no roll-out without one."""
+    start, end = instant(item.get("startAt")), instant(item.get("endAt"))
+    if start is None:
+        return "announcementStartTime is required"
+    if end is None:
+        return "announcementEndTime is required: acknowledgements are taken until then"
+    if end <= start:
+        return "announcementEndTime must be after announcementStartTime"
+    return None
+
+
+def rollout_training(item):
+    """
+    A roll-out's training and points columns checked and tidied in place:
+    (item, None), or (None, why). Without training they all read as none (NA);
+    with it, the path must exist and Mandatory and the expiry must be set.
+    """
+    points = item.get("announcementAcknowledged")
+    if points not in (None, ""):
+        n = whole_number(points)
+        if n is None or not 0 <= n <= MAX_ACK_POINTS:
+            return None, f"announcementAcknowledged must be a whole number from 0 to {MAX_ACK_POINTS}"
+        item["announcementAcknowledged"] = n
+    if item.get("training") != "Yes":
+        item.update(NO_TRAINING)
+        item.pop("trainingExpiresAt", None)
+        return item, None
+    path_id = str(item.get("trainingPathAttached") or "").strip()
+    if not path_id:
+        return None, "trainingPathAttached is required when training is Yes"
+    path = get_one("training-paths", {"TrainingPathID": path_id})
+    if not path:
+        return None, "No training path with that id"
+    if item.get("mandatory") not in ("Yes", "No"):
+        return None, 'mandatory must be "Yes" or "No" when training is Yes'
+    kind = item.get("trainingExpireType")
+    item.pop("trainingExpiresAt", None)
+    if kind == "DATE":
+        text = str(item.get("trainingExpireDate") or "").strip()
+        try:
+            day = datetime.strptime(text, "%m/%d/%Y")
+        except ValueError:
+            return None, "trainingExpireDate must be a date as mm/dd/yyyy"
+        item["trainingExpireDate"] = day.strftime("%m/%d/%Y")
+        # the whole of that day, UK time
+        item["trainingExpiresAt"] = iso_at(uk_instant(day.strftime("%Y-%m-%dT23:59:59")))
+    elif kind == "DAYS":
+        n = whole_number(item.get("trainingExpireDate"))
+        if n is None or not 1 <= n <= MAX_TRAINING_DAYS:
+            return None, f"trainingExpireDate must be from 1 to {MAX_TRAINING_DAYS} days"
+        item["trainingExpireDate"] = n
+    else:
+        return None, 'trainingExpireType must be "DATE" or "DAYS" when training is Yes'
+    item["trainingPathAttached"] = path_id
+    item["trainingPathName"] = path.get("TrainingPathName", "")
+    return item, None
 
 
 def announcement_fields(body):
@@ -2872,11 +3290,12 @@ def announcements(route, event, params, context):
     if route == "GET /announcements":
         kind = query.get("kind")
         now_s = time.time()
-        rows = [r for r in scan_all("announcements") if not rollout_expired(r, now_s)]
+        every = scan_all("announcements")
+        rows = [r for r in every if not rollout_expired(r, now_s)]
         if kind:
             rows = [r for r in rows if r.get("kind") == kind]
         rows.sort(key=lambda r: str(r.get("createdAt", "")), reverse=True)
-        return ok(rows, count=len(rows))
+        return ok(rows, count=len(rows), nextIds=next_announcement_ids(every))
 
     try:
         body = parse_body(event)
@@ -2908,12 +3327,14 @@ def announcements(route, event, params, context):
             item.update(approvedBy=actor, approvedAt=now)
         if kind == "ROLLOUT":
             with_instants(item)
+            problem = rollout_schedule_problem(item) or rollout_training(item)[1]
+            if problem:
+                return err(400, problem)
         if (expires := rollout_expiry(item)) is not None:
             item["expiresAt"] = expires
         prefix = ANNOUNCEMENT_KINDS[kind]
-        for _ in range(3):
-            taken = [r for r in scan_all("announcements") if str(r.get("announcementId", "")).startswith(prefix)]
-            item["announcementId"] = next_sequence_id(taken, "announcementId", prefix)
+        for _ in range(ID_ATTEMPTS):
+            item["announcementId"] = draw_id(prefix, lambda: ids_of("announcements", "announcementId"))
             if kind == "TEMPLATE":
                 item["announcementScenarioId"] = item["announcementId"]
             try:
@@ -2952,6 +3373,9 @@ def announcements(route, event, params, context):
             merged["status"] = "PENDING_APPROVAL"  # changed and sent again
         if merged.get("kind") == "ROLLOUT":
             with_instants(merged)  # its times may have changed
+            problem = rollout_schedule_problem(merged) or rollout_training(merged)[1]
+            if problem:
+                return err(400, problem)
         if (expires := rollout_expiry(merged)) is not None:
             merged["expiresAt"] = expires
         tbl.put_item(Item=to_dynamo(merged))
@@ -3412,6 +3836,8 @@ GET_BY_ID = {
     "GET /users/{id}": ("users", "UserID"),
     "GET /scenarios/{id}": ("scenarios", "scenarioId"),
     "GET /landing-pages/{id}": ("landing-pages", "LandingPageID"),
+    # a recipient list's row: its status while it is ingested (recipient-ingest)
+    "GET /user-lists/{id}": ("user-lists", "userListId"),
 }
 
 
@@ -3497,7 +3923,7 @@ MEDIA_BASE_URL = os.environ.get("MEDIA_BASE_URL", "").rstrip("/")
 
 # --- the ready-made cover catalogue (docs/database.md 1.27) ----------------
 #
-# 50 stock covers plus index.json under cover-catalogue/, curated and uploaded
+# 55 stock covers plus index.json under cover-catalogue/, curated and uploaded
 # by a maintainer (backend/seed-data/seed_cover_catalogue.py), never by the
 # app. CloudFront serves the images at /covers/<CoverImageID>.png
 # (infra/terraform/scorm_cdn.tf), so the picker loads them straight from the
@@ -3512,8 +3938,11 @@ COVER_BASE_URL = os.environ.get("COVER_BASE_URL", "").rstrip("/")
 COVER_ID_RE = re.compile(r"CovImg-[0-9]{3}")
 
 # The catalogue changes only when a maintainer reseeds it, so a warm copy
-# keeps it and answers without reading S3 again.
+# keeps it and answers without reading S3 again, for COVER_CATALOGUE_TTL
+# seconds: a reseed shows within that, without a redeploy.
+COVER_CATALOGUE_TTL = 600
 _cover_catalogue = None
+_cover_catalogue_at = 0.0
 
 
 def cover_entry(row):
@@ -3536,11 +3965,11 @@ def cover_entry(row):
 
 def cover_images(context):
     """GET /cover-images: the cover catalogue, each entry carrying its URL."""
-    global _cover_catalogue
+    global _cover_catalogue, _cover_catalogue_at
     if not UPLOAD_BUCKET or not COVER_BASE_URL:
         return err(503, "The cover catalogue is not configured yet")
 
-    if _cover_catalogue is None:
+    if _cover_catalogue is None or time.time() - _cover_catalogue_at > COVER_CATALOGUE_TTL:
         try:
             raw = s3_client.get_object(Bucket=UPLOAD_BUCKET, Key=COVER_INDEX_KEY)["Body"].read()
             rows = json.loads(raw)
@@ -3558,7 +3987,7 @@ def cover_images(context):
         rows = rows if isinstance(rows, list) else []
         entries = [e for e in (cover_entry(r) for r in rows) if e]
         log(context, "Cover catalogue loaded", kept=len(entries), rows=len(rows))
-        _cover_catalogue = entries
+        _cover_catalogue, _cover_catalogue_at = entries, time.time()
 
     return ok(_cover_catalogue, count=len(_cover_catalogue))
 
@@ -3697,11 +4126,9 @@ def handle(event, context):
             return ok(sign_cover(item) if name == "scenarios" else item)
 
         if route == "GET /user-lists/{id}/members":
-            resp = table("user-list-members").query(
-                KeyConditionExpression=Key("userListId").eq(params["id"])
-            )
-            members = resp.get("Items", [])
-            return ok(members, count=len(members))
+            query = event.get("queryStringParameters") or {}
+            items, after = members_page(params["id"], query.get("size"), query.get("after"), query.get("q"))
+            return ok(items, count=len(items), next=after)
 
         if route in SENDER_ROUTES:
             return sender_identities(route, event, params, context)
@@ -3753,11 +4180,9 @@ def handle(event, context):
             # Continue the LP-00N sequence the catalogue already uses. The
             # write is conditional so two people creating at once never
             # overwrite each other's page; a lost race takes the next number.
-            for _attempt in range(5):
+            for _attempt in range(ID_ATTEMPTS):
                 if not chosen_id:
-                    item["LandingPageID"] = next_sequence_id(
-                        scan_all("landing-pages"), "LandingPageID", "LP"
-                    )
+                    item["LandingPageID"] = draw_id("LP", lambda: ids_of("landing-pages", "LandingPageID"))
                 try:
                     table("landing-pages").put_item(
                         Item=item,
@@ -3800,22 +4225,25 @@ def handle(event, context):
             refusal = create_refusal(item, rows, referenced)
             if refusal:
                 return refusal
+            # ids the API names come from the counter (draw_scenario_id); one
+            # the author typed is theirs, and refused below if it is taken
+            api_named = bool(item.get("revisionOf")) or not item.get("scenarioId")
             if item.get("revisionOf"):
                 # A revision is a new row the API names itself: an id or date
                 # carried over from the row it was made from must not stick.
-                item["scenarioId"] = next_scenario_id(rows, referenced)
+                item["scenarioId"] = draw_scenario_id(rows, referenced)
                 item["CreatedOn"] = created_on
             elif item.get("copyOf"):
                 # A copy keeps the id its editor showed (checked above, and
                 # the write below refuses one that is taken); without one,
                 # the API names it. Never the copied row's date.
                 if not item.get("scenarioId"):
-                    item["scenarioId"] = next_scenario_id(rows, referenced)
+                    item["scenarioId"] = draw_scenario_id(rows, referenced)
                 item["CreatedOn"] = created_on
             elif not item.get("scenarioId"):
                 # The wizard's first step asks the author to type an id, so the
                 # SC-00N sequence is only a fallback for when one wasn't supplied.
-                item["scenarioId"] = next_scenario_id(rows, referenced)
+                item["scenarioId"] = draw_scenario_id(rows, referenced)
             item.setdefault("CreatedOn", created_on)
             for field in (
                 "description",
@@ -3829,20 +4257,24 @@ def handle(event, context):
             oversize = too_large(item)
             if oversize:
                 return size_error(oversize)
-            try:
-                table("scenarios").put_item(
-                    Item=item,
-                    ConditionExpression="attribute_not_exists(scenarioId)",
-                )
-            except ClientError as e:
-                # Caught here on purpose: the outer handler would flatten this
-                # into a generic 500 and the author would never learn the id is
-                # taken. Unlike landing-pages, the id is user-typed, so a plain
-                # put_item would silently overwrite someone else's scenario.
-                if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
-                    return err(409, f"Scenario {item['scenarioId']} already exists")
-                raise
-            return respond(201, {"data": item})
+            for _attempt in range(ID_ATTEMPTS):
+                try:
+                    table("scenarios").put_item(
+                        Item=item,
+                        ConditionExpression="attribute_not_exists(scenarioId)",
+                    )
+                    return respond(201, {"data": item})
+                except ClientError as e:
+                    # Caught here on purpose: the outer handler would flatten this
+                    # into a generic 500 and the author would never learn the id is
+                    # taken. A user-typed id is never overwritten; an id the API
+                    # named that turns out taken (typed by hand earlier) is drawn again.
+                    if not conditional_failed(e):
+                        raise
+                    if not api_named:
+                        return err(409, f"Scenario {item['scenarioId']} already exists")
+                    item["scenarioId"] = draw_scenario_id(rows, referenced)
+            return err(409, "Could not assign a scenario id; please try again")
 
         if route == "PUT /scenarios/{id}":
             body = parse_body(event)
@@ -3997,7 +4429,10 @@ def handle(event, context):
                 {"data": {"listId": list_id, "s3Key": s3_key, "uploadUrl": upload_url}},
             )
 
-        # --- trigger ingest after the browser has PUT the file to S3 ---
+        # --- start the ingest once the browser has PUT the file to S3 ---
+        # recipient-ingest takes the list in pieces, without this request
+        # waiting (a large list takes minutes); the screen reads
+        # GET /user-lists/{id} until its status is READY or FAILED.
         if route == "POST /user-lists/{id}/ingest":
             if not INGEST_FUNCTION:
                 return err(500, "Ingest function is not configured")
@@ -4007,14 +4442,22 @@ def handle(event, context):
             key, bucket = lst.get("s3Key"), lst.get("s3Bucket")
             if not key or not bucket:
                 return err(400, "List has no uploaded file yet")
-            payload = {"Records": [{"s3": {"bucket": {"name": bucket}, "object": {"key": key}}}]}
+            run = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+            updated = table("user-lists").update_item(
+                Key={"userListId": params["id"]},
+                UpdateExpression="SET #s = :p, ingestRun = :run, processedRows = :z REMOVE #e",
+                ExpressionAttributeNames={"#s": "status", "#e": "error"},
+                ExpressionAttributeValues={":p": "PROCESSING", ":run": run, ":z": 0},
+                ReturnValues="ALL_NEW",
+            )["Attributes"]
+            job = {"listId": params["id"], "bucket": bucket, "key": key, "run": run, "phase": "write", "start": 0}
             lambda_client.invoke(
                 FunctionName=INGEST_FUNCTION,
-                InvocationType="RequestResponse",
-                Payload=json.dumps(payload).encode("utf-8"),
+                InvocationType="Event",
+                Payload=json.dumps({"ingest": job}).encode("utf-8"),
             )
-            updated = get_one("user-lists", {"userListId": params["id"]})
-            return ok(updated)
+            log(context, "ingest started", listId=params["id"])
+            return respond(202, {"data": updated})
 
         if route == "PUT /user-lists/{id}":
             body = parse_body(event)
@@ -4028,14 +4471,18 @@ def handle(event, context):
         if route == "DELETE /user-lists/{id}":
             list_id = params["id"]
             existing = get_one("user-lists", {"userListId": list_id})
-            # Remove the cached member rows.
+            # Remove the cached member rows: every page of them (a large list
+            # has more than one query page).
             members_tbl = table("user-list-members")
-            resp = members_tbl.query(
-                KeyConditionExpression=Key("userListId").eq(list_id)
-            )
+            kwargs = {"KeyConditionExpression": Key("userListId").eq(list_id), "ProjectionExpression": "email"}
             with members_tbl.batch_writer() as batch:
-                for m in resp.get("Items", []):
-                    batch.delete_item(Key={"userListId": list_id, "email": m["email"]})
+                while True:
+                    resp = members_tbl.query(**kwargs)
+                    for m in resp.get("Items", []):
+                        batch.delete_item(Key={"userListId": list_id, "email": m["email"]})
+                    if not resp.get("LastEvaluatedKey"):
+                        break
+                    kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
             # Remove EVERY uploaded file for this list (re-uploads leave earlier
             # versions behind), so no recipient PII is orphaned in S3.
             bucket = (existing or {}).get("s3Bucket") or UPLOAD_BUCKET

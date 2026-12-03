@@ -23,16 +23,19 @@ import ReportsChart from '../../assets/LeaderboardAssets/ReportsChart.png';
 import { BigPictureSheet, BigPictureTeaser } from './BigPicture';
 import { CampaignList } from './CampaignList';
 import { PointsPlate } from './PointsPlate';
-import { campaignBoard, ongoing, pictureItems as itemsOf, useBoardData } from '../../services/leaderboardData';
-import { bigPicture } from '../../services/bigPicture';
+import { ongoing, rulePoints, useCampaignsView } from '../../services/leaderboardData';
+import { usePicture } from '../../services/bigPictureData';
 
 // =============================================================================
 // VOIS Shield — Leaderboard (design prototype)
 //
 // The global board comes from useGlobalBoard: the points ledger (GET
-// /leaderboard). The campaign boards and The Big Picture come from GET
-// /insights/board (services/leaderboardData.js): each campaign's recipients
-// ranked by the points it gave them, by the gamification rules. Shown by name.
+// /leaderboard), ranked on the server a page at a time. The campaign boards come from GET /insights/campaigns
+// (services/leaderboardData.js useCampaignsView): each campaign's recipients
+// ranked on the server by the points it gave them, by the gamification
+// rules, the podium and one page at a time. The Big Picture (and its teaser
+// on the Global view) reads GET /insights/picture: worked out on the server,
+// without the people, whose lists read a page at a time. Shown by name.
 //
 // Everyone's level badge leads their row, in the place of an avatar (like a
 // game's ranking: rank, this week's move, badge, the person, their points),
@@ -198,28 +201,39 @@ const FIRST_LIST_RANK = 4; // ranks 1–3 stand on the podium
 // it), in the same row shape as people so the podium and list can show either.
 // The viewer's own row (`youRank`) counts for their own department, whatever
 // the board says, so their department is always there to find.
+// A campaign board ranked on the server brings its departments already
+// ranked (`board.depts`, the same rule), as it brings only one page of people.
 function boardInsights(board, youDept, youRank) {
-  const all = [board.podium.first, board.podium.second, board.podium.third, ...board.rows].filter(Boolean);
-  const byDept = {};
-  all.forEach((r) => {
-    const dept = youDept && r.rank === youRank ? youDept : r.dept;
-    const d = byDept[dept] || (byDept[dept] = { pts: 0, np: 0, n: 0 });
-    if (!r.hidden) { // a live row below zero comes without points
-      d.pts += toNum(r.pts);
-      d.np += 1;
-    }
-    d.n += 1;
-  });
-  const ranked = Object.entries(byDept)
-    .map(([dept, d]) => ({ dept, avg: d.np ? Math.round(d.pts / d.np) : 0, n: d.n }))
-    .sort((a, b) => b.avg - a.avg || a.dept.localeCompare(b.dept))
+  let ranked;
+  let everyone;
+  if (board.depts) {
+    ranked = board.depts.map((d) => ({ dept: d.name, avg: d.avg, n: d.n }));
+    everyone = board.total;
+  } else {
+    const all = [board.podium.first, board.podium.second, board.podium.third, ...board.rows].filter(Boolean);
+    const byDept = {};
+    all.forEach((r) => {
+      const dept = youDept && r.rank === youRank ? youDept : r.dept;
+      const d = byDept[dept] || (byDept[dept] = { pts: 0, np: 0, n: 0 });
+      if (!r.hidden) { // a live row below zero comes without points
+        d.pts += toNum(r.pts);
+        d.np += 1;
+      }
+      d.n += 1;
+    });
+    ranked = Object.entries(byDept)
+      .map(([dept, d]) => ({ dept, avg: d.np ? Math.round(d.pts / d.np) : 0, n: d.n }))
+      .sort((a, b) => b.avg - a.avg || a.dept.localeCompare(b.dept));
+    everyone = all.length;
+  }
+  ranked = ranked
     .map((d, i) => ({
       rank: i + 1,
       name: d.dept,
       initials: DEPT_CODE[d.dept] || d.dept.slice(0, 3).toUpperCase(),
       dept: `${d.n.toLocaleString()} ${d.n === 1 ? 'person' : 'people'}`,
       pts: d.avg.toLocaleString(),
-      move: ((d.dept.length * 7 + d.n * 3 + all.length) % 7) - 3, // sample week-on-week movement
+      move: ((d.dept.length * 7 + d.n * 3 + everyone) % 7) - 3, // sample week-on-week movement
     }));
   return {
     deptPodium: ranked.length >= 3 ? { first: ranked[0], second: ranked[1], third: ranked[2] } : null,
@@ -712,9 +726,6 @@ const Leaderboard = () => {
   const reduce = useReducedMotion();
   const rules = useGamificationRules();
   const mine = useMyStanding(); // the viewer's points, rank and level
-  const globalBoard = useGlobalBoard(mine.email, user?.role);
-  // every sent campaign and what everyone did with it, for My Campaigns and The Big Picture
-  const { board: sent } = useBoardData(user?.role, mine.email, canCampaigns || canReports);
   const viewerRole = user?.role;
   const youDept = mine.department || user?.Department || '';
   const [badges, setBadges] = useState(null); // All badges: null, or { selected, subject }
@@ -734,7 +745,22 @@ const Leaderboard = () => {
   const [page, setPage] = useState(0);
   const [stage, setStage] = useState('people'); // podium shows 'people' or 'depts'
   const [rowsPerPage, setRowsPerPage] = useState(7);
+  // the global board, ranked on the server a page at a time (people; the
+  // departments come whole)
+  const globalBoard = useGlobalBoard(mine.email, user?.role, { page: view === 'global' && stage === 'people' ? page : 0, size: rowsPerPage });
   const boardShown = view !== 'reports';
+  // The Big Picture, worked out on the server: the organisation's (also the
+  // teaser on the Global view), and a campaign's while one is picked
+  const pts = rulePoints(rules.points);
+  const orgSource = { role: user?.role, campaign: '', days: pictureDays, pts };
+  const campaignSource = { role: user?.role, campaign: pictureOf === 'org' ? '' : pictureOf, days: 30, pts }; // a campaign has no period
+  const orgPicture = usePicture(orgSource, canReports && view !== 'campaign').r;
+  const campaignState = usePicture(campaignSource, canReports && view === 'reports' && pictureOf !== 'org');
+  // My Campaigns: the campaigns, and the chosen one's board, a page at a time
+  // (the page follows the people list; the departments come whole)
+  const camp = useCampaignsView(user?.role, mine.email, {
+    campaign: campaignId || '', page: stage === 'people' ? page : 0, size: rowsPerPage, pts: rulePoints(rules.points), dept: youDept,
+  }, canCampaigns && view === 'campaign').view;
   const listRef = useRef(null);
 
   // Fit the page size to the list's real height; re-run on any resize.
@@ -756,45 +782,38 @@ const Leaderboard = () => {
   const youInitials = youName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'YOU';
 
   // the campaigns still open, or (when none is) the latest ones
-  const open = useMemo(() => (sent ? ongoing(sent) : []), [sent]);
-  const railCampaigns = useMemo(() => (open.length ? open : (sent?.campaigns || []).slice(0, 12)).map((c) => ({ ...c, startedText: dayText(c.started) })), [open, sent]);
-  const allCampaigns = useMemo(() => (sent?.campaigns || []).map((c) => ({ ...c, startedText: dayText(c.started) })), [sent]);
+  const open = useMemo(() => (camp ? ongoing(camp) : []), [camp]);
+  const railCampaigns = useMemo(() => (open.length ? open : (camp?.campaigns || []).slice(0, 12)).map((c) => ({ ...c, startedText: dayText(c.started) })), [open, camp]);
+  const allCampaigns = useMemo(() => (orgPicture?.campaigns || camp?.campaigns || []).map((c) => ({ ...c, startedText: dayText(c.started) })), [orgPicture, camp]);
   const campaign = useMemo(() => railCampaigns.find((c) => c.id === campaignId) || railCampaigns[0] || null, [railCampaigns, campaignId]);
 
   // The Big Picture: every campaign's results, read over everyone for the
   // organisation, or over a campaign's own recipients, from what each person
   // did with each email.
-  const pictureItems = useMemo(() => (canReports && sent ? itemsOf(sent) : []), [canReports, sent]);
-  const orgPicture = useMemo(() => {
-    if (!canReports || !sent) return null;
-    return bigPicture(pictureItems, sent.people, { days: pictureDays, rules: rules.points, now: sent.asOf });
-  }, [canReports, sent, pictureItems, rules.points, pictureDays]);
   const pictureCampaign = allCampaigns.find((c) => c.id === pictureOf) || null;
-  const campaignPicture = useMemo(() => {
-    if (!pictureCampaign || view !== 'reports' || !sent) return null;
-    const people = sent.people.filter((p) => p.events.some((e) => e.campaign === pictureCampaign.id));
-    return bigPicture(pictureItems, people, { focus: pictureCampaign.id, rules: rules.points, now: sent.asOf });
-  }, [pictureCampaign, view, sent, pictureItems, rules.points]);
+  // the picked campaign's own picture, once it has come (not the last one's)
+  const campaignPicture = pictureCampaign && campaignState.r?.campaign === pictureCampaign.id ? campaignState.r : null;
 
   const scope = useMemo(() => {
     if (view === 'global') {
       return { board: globalBoard, youRank: globalBoard.youRank, counter: globalBoard.total.toLocaleString(), counterLabel: 'participants', title: 'Global Leaderboard', sub: 'Everyone ranked across every campaign · all time', live: false };
     }
-    if (!campaign || !sent) {
-      return { board: EMPTY_BOARD, youRank: null, counter: '0', counterLabel: 'recipients', title: sent ? 'No campaigns yet' : 'Loading campaigns…', sub: '', live: false };
+    if (!campaign || !camp?.board) {
+      return { board: EMPTY_BOARD, youRank: null, counter: '0', counterLabel: 'recipients', title: camp ? 'No campaigns yet' : 'Loading campaigns…', sub: '', live: false };
     }
-    const b = campaignBoard(sent, campaign.id, rules.points);
+    const b = camp.board;
     return {
       board: b, youRank: b.youRank,
       // the people the campaign was sent to, as the list on the left shows
       counter: (campaign.total ?? b.total).toLocaleString(), counterLabel: 'recipients', title: campaign.name,
       sub: `${campaign.type} · started ${campaign.startedText}`, live: open.some((c) => c.id === campaign.id),
     };
-  }, [view, campaign, globalBoard, sent, rules.points, open]);
+  }, [view, campaign, globalBoard, camp, open]);
 
   const youRow = useMemo(() => {
     const { podium: top, rows } = scope.board; // the viewer may be on the podium
-    const base = [top.first, top.second, top.third, ...rows].find((r) => r && r.rank === scope.youRank) || { rank: scope.youRank, pts: '—' };
+    // (a board ranked on the server sends the viewer's row, on whatever page)
+    const base = scope.board.you || [top.first, top.second, top.third, ...rows].find((r) => r && r.rank === scope.youRank) || { rank: scope.youRank, pts: '—' };
     // The week's movement is sample-only; a live board doesn't track it yet.
     return { ...base, name: youName, dept: youDept || base.dept, initials: youInitials, move: scope.board.sample === false ? base.move || 0 : 3, levelId: mine.level?.id || base.levelId };
   }, [scope, youName, youInitials, youDept, mine.level]);
@@ -814,9 +833,11 @@ const Leaderboard = () => {
   // Standing vs the person one place above — a small goal + progress bar.
   const standing = useMemo(() => {
     const { podium, rows } = scope.board;
-    const above = scope.youRank - 1 <= 3
-      ? [podium.first, podium.second, podium.third][scope.youRank - 2]
-      : rows[scope.youRank - 1 - FIRST_LIST_RANK];
+    const above = scope.board.depts // ranked on the server: the place above comes with it
+      ? scope.board.above
+      : scope.youRank - 1 <= 3
+        ? [podium.first, podium.second, podium.third][scope.youRank - 2]
+        : rows[scope.youRank - 1 - FIRST_LIST_RANK];
     // No goal when the person above is below zero and theirs isn't ours to see
     // (the gap would give their points away).
     const hiddenAbove = above && !visibleLevel(above.levelId, { viewerRole }) && (above.hidden || toNum(above.pts) < 0);
@@ -848,12 +869,14 @@ const Leaderboard = () => {
     ? { rows: insights.deptRows, total: insights.deptTotal, noun: 'departments', you: insights.youDept, youRank: insights.youDept ? insights.youDept.rank : 0, units: 'avg pts' }
     : { rows: scope.board.rows, total: scope.board.total, noun: scope.counterLabel, you: scope.youRank ? youRow : null, youRank: scope.youRank || 0, units: 'pts' };
 
-  // Pagination over ranks 4..N (1–3 are on the podium).
+  // Pagination over ranks 4..N (1–3 are on the podium). A campaign's people
+  // come a page at a time from the server; every other list is here whole.
+  const serverPaged = podium.id === 'people' && Boolean(scope.board.depts);
   const listRows = list.rows;
-  const pageCount = Math.max(1, Math.ceil(listRows.length / rowsPerPage));
+  const pageCount = serverPaged ? scope.board.pages : Math.max(1, Math.ceil(listRows.length / rowsPerPage));
   const safePage = Math.min(page, pageCount - 1);
   const pageStart = safePage * rowsPerPage;
-  const pageRows = listRows.slice(pageStart, pageStart + rowsPerPage);
+  const pageRows = serverPaged ? listRows : listRows.slice(pageStart, pageStart + rowsPerPage);
   const firstShown = pageRows.length ? pageRows[0].rank : 0;
   const lastShown = pageRows.length ? pageRows[pageRows.length - 1].rank : 0;
 
@@ -1018,6 +1041,7 @@ const Leaderboard = () => {
           {view === 'reports' && orgPicture && (
             <BigPictureSheet
               r={(pictureCampaign && campaignPicture) || orgPicture}
+              source={pictureCampaign && campaignPicture ? campaignSource : orgSource}
               campaign={pictureCampaign && campaignPicture ? pictureCampaign : null}
               isDark={isDark}
               canSeePeople={canSeePeople}

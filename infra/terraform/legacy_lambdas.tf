@@ -11,10 +11,10 @@
 # - email-sender's sender and recipient addresses stay out of git: Terraform
 #   leaves those two settings as they are in AWS. Its sandbox safety is
 #   unchanged: it sends only to SES_RECIPIENT_EMAIL, a verified identity.
-# - The shared role stays as it is for now (not managed here).
+# - They share one role, lambda_role.tf (adopted in the free account).
 
 locals {
-  legacy_lambda_role = "arn:aws:iam::${local.account_id}:role/${var.name_prefix}-lambda-role"
+  legacy_lambda_role = aws_iam_role.legacy_lambda.arn # lambda_role.tf
 
   legacy_lambdas = {
     approval = {
@@ -34,9 +34,10 @@ locals {
       }
     }
     email-sender = {
-      # One run sends a whole campaign until phase 3 splits sending into
-      # chunks: at 3 s it was cut off after ~3 emails. A retried run cannot
-      # send twice: the APPROVED -> SENDING lock stops it.
+      # With SEND_QUEUE_URL (send_queue.tf) a request only locks the campaign
+      # and a second run puts its audience on the queue in chunks (about 15 s
+      # for 100k people); send-worker emails them. 900 s stays for the inline
+      # path the code keeps when it has no queue.
       timeout = 900
       memory  = 256
       env = {
@@ -47,9 +48,14 @@ locals {
         SES_REGION              = var.aws_region
         TEMPLATE_BUCKET         = aws_s3_bucket.assets.id
         TEMPLATE_KEY            = "email-templates/security-awareness-v1.html"
+        # campaigns are sent in chunks through this queue (send_queue.tf)
+        SEND_QUEUE_URL  = aws_sqs_queue.send_chunks.url
+        SEND_CHUNK_SIZE = tostring(var.send_chunk_size)
         # Kept as they are in AWS (ignore_changes below), never in git.
-        SES_SENDER_EMAIL    = "set-in-aws"
-        SES_RECIPIENT_EMAIL = "set-in-aws"
+        # A new account starts with these (team addresses, from its tfvars);
+        # after that Terraform leaves them as set in AWS.
+        SES_SENDER_EMAIL    = var.email_sender_from
+        SES_RECIPIENT_EMAIL = var.email_sender_smoke_recipient
       }
     }
     report-event = {
@@ -70,6 +76,8 @@ locals {
         RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
         EVENTS_TABLE         = aws_dynamodb_table.events.name
         TRACKING_TOKEN_INDEX = "trackingToken-index"
+        # a button press's writes go onto this queue (tracking_queue.tf)
+        TRACKING_QUEUE_URL = aws_sqs_queue.tracking_followups.url
       }
     }
   }
@@ -92,8 +100,12 @@ resource "aws_lambda_function" "legacy" {
   architectures = ["x86_64"]
   handler       = "lambda_function.lambda_handler"
   filename      = data.archive_file.legacy[each.key].output_path
-  timeout       = each.value.timeout
-  memory_size   = each.value.memory
+  # A numbered version for each change Terraform makes to the settings (it
+  # snapshots the deployed code); deploy-lambda.yml publishes one for each code
+  # deploy. Both point the "live" alias at the newest (lambda_aliases.tf).
+  publish     = true
+  timeout     = each.value.timeout
+  memory_size = each.value.memory
 
   environment {
     variables = each.value.env
@@ -111,8 +123,15 @@ resource "aws_lambda_function" "legacy" {
   }
 }
 
+# Adoption of the five hand-made functions (free account only: adopt_existing;
+# a new account creates them, with this repository's code). Only the NAMES drive it:
+# an import's for_each must be fully known at plan time, and the values in
+# local.legacy_lambdas can include things that do not exist until apply (the
+# tracking queue's URL), which made `terraform plan` fail with "Invalid
+# for_each argument". Once every environment has imported these functions this
+# block can be deleted (a fresh account creates them instead of importing).
 import {
-  for_each = local.legacy_lambdas
+  for_each = var.adopt_existing ? toset(keys(local.legacy_lambdas)) : toset([])
   to       = aws_lambda_function.legacy[each.key]
   id       = "${var.name_prefix}-${each.key}"
 }

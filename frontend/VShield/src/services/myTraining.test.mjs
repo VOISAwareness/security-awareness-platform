@@ -20,9 +20,11 @@ test('legacyAllocation: an assignment in the screens\' shape', () => {
     trainingStatus: 'ongoing', evalutionStatus: 'in_progress', currentScore: '60%', attemptCount: 1,
     trainingPoints: '0', evaluationPoints: '0', trainingTotalPoints: '60', TrainingVideoID: 'TV-2',
     TrainingQuizID: 'TQ-1', TrainingCertificateID: '', campaignId: 'CMP-1', campaignTitle: 'Payroll', source: 'ASSIGNED',
-    isZipPath: false, package: null, packageProgress: null,
+    mandatory: false, isZipPath: false, package: null, packageProgress: null,
   });
   assert.equal(legacyAllocation({ dueAt: '2026-11-01T00:00:00Z' }, NOW).dueInDays, '0 days');
+  // an announcement's Mandatory training carries the label
+  assert.equal(legacyAllocation({ mandatory: true }, NOW).mandatory, true);
 });
 
 test('legacyStatus: the four states', () => {

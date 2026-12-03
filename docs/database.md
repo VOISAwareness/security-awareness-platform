@@ -516,7 +516,7 @@ and nothing deletes it. Whatever an author pastes in is public forever.
 
 ### 1.27 `cover-catalogue/<CoverImageID>.png` + `index.json`
 
-The 50 ready-made cover images users pick from when building a scenario, plus a
+The 55 ready-made cover images users pick from when building a scenario, plus a
 manifest listing them. The whole catalogue is fetched once and **searched in the
 browser** by tag, so no server-side query is needed and no DynamoDB table backs
 it.
@@ -540,12 +540,12 @@ it.
 ```
 
 **`cover-catalogue/<CoverImageID>.png`** — the image bytes, one object per entry
-(50 today). Curated and shipped by us; **no user uploads land here**, which is
+(55 today). Curated and shipped by us; **no user uploads land here**, which is
 what keeps it free of personal data.
 
 | Property | Value |
 |---|---|
-| Written by | a maintainer at release time, never by the app at runtime |
+| Written by | a maintainer at release time, never by the app at runtime: `backend/seed-data/seed_cover_catalogue.py --images-dir <folder of CovImg-NNN.png> --metadata <sheet> --write --invalidate` |
 | Read by | `GET /cover-images`, which returns `index.json` plus the CloudFront URL of each image |
 | Referenced by | `scenarios.CoverImageID` (§1.4) and `announcements.announcementCoverImageID` (§1.18) |
 | Exposure | **world-readable** through CloudFront `/covers/*`, added to the same function that already maps `/scorm/*` and `/media/*`. Permanent, cacheable URLs; no presigning. |

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
-import { Check, Edit2 } from "lucide-react";
+import { Check } from "lucide-react";
 import Toast from "../../../../GlobalComponents/Toast";
 import {
   announcementTemplatesLive,
@@ -12,6 +12,10 @@ import {
 const AnnouncamentScenariosJsonData = announcementTemplatesLive;
 import gamificationCardLogo from "../../../../assets/GamificationCardLogoStartNewCamapignScreen.png";
 import { PAGE_SCALE } from "../../../../shared/SharedStyles";
+import { rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
+import { rolloutSteps } from "../../../../services/announcementTraining";
+import DateTimeField from "../../../../GlobalComponents/DateTimeField";
+import { isAfter } from "../../../../services/calendarDates";
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
@@ -53,30 +57,6 @@ const VODAFONE_FONT_STYLE = `
   }
 `;
 
-const CAMPAIGN_STEPS = [
-  {
-    id: "details",
-    step: 1,
-    titleLine1: "Details &",
-    titleLine2: "Settings",
-    path: "/announcements/details",
-  },
-  {
-    id: "email",
-    step: 2,
-    titleLine1: "Announcement",
-    titleLine2: "Email Template",
-    path: "/announcements/email",
-  },
-  {
-    id: "review",
-    step: 3,
-    titleLine1: "Review &",
-    titleLine2: "Publish",
-    path: "/announcements/review",
-  },
-];
-
 const CURRENT_STEP_NUMBER = 1; // Step 1: Details & Settings
 
 const AnnouncementsDetailsAndSettings = () => {
@@ -84,8 +64,6 @@ const AnnouncementsDetailsAndSettings = () => {
   useAnnouncementData();
   const navigate = useNavigate();
   const userContext = useUserType?.() || {};
-  const [acknowledgedPoints, setAcknowledgedPoints] = useState(50);
-  const [isEditingPoints, setIsEditingPoints] = useState(false);
 
   // Theme check
   const [isDark, setIsDark] = useState(() => {
@@ -133,6 +111,23 @@ const AnnouncementsDetailsAndSettings = () => {
   // Base L-shape container color
   const lCardBg = isDark ? "#1C1E24" : "#F1F5F7";
 
+  // The email as it stands (the draft's, else the chosen template's): its
+  // On-Click sets the acknowledgement's points and whether a training path
+  // is attached (step 3). The points are set in the On-Click, not here.
+  const isStartFresh =
+    draft.announcementScenarioId === "start-fresh" ||
+    draft.announcementScenarioName === "Start Fresh" ||
+    Boolean(draft.isStartFresh);
+  const chosenTemplate = (AnnouncamentScenariosJsonData?.announcement || []).find(
+    (s) => s.announcementScenarioId === draft.announcementScenarioId,
+  );
+  const emailBody =
+    draft.announcementEmailBody ?? (isStartFresh ? "" : chosenTemplate?.announcementEmailBody || "");
+  const acknowledgedPoints = rolloutAckPoints(
+    emailBody,
+    draft.announcementAcknowledged ?? chosenTemplate?.announcementAcknowledged,
+  );
+
   // Prevent scenario names and descriptions from populating here (Start Fresh or Scenario Chosen -> Always empty by default)
   const allScenarioTitles = new Set(
     [
@@ -176,11 +171,6 @@ const AnnouncementsDetailsAndSettings = () => {
   const [isAnnouncementTestCampaign, setIsAnnouncementTestCampaign] = useState(
     Boolean(draft.isAnnouncementTestCampaign),
   );
-  const [autoEndPostSending, setAutoEndPostSending] = useState(
-    draft.autoEndPostSending !== undefined
-      ? Boolean(draft.autoEndPostSending)
-      : true,
-  );
   const [errorMsg, setErrorMsg] = useState("");
 
   // Gamification Card Flip State
@@ -202,7 +192,9 @@ const AnnouncementsDetailsAndSettings = () => {
     }
   };
 
-  // Strict Validation: Title, Description, Start Time, and End Time (or Auto End checkbox)
+  // Strict Validation: Title, Description, Start Time and End Time. Every
+  // roll-out has an end: acknowledgements count only until then (after it an
+  // unanswered one is No), so there is no "Auto End post sending".
   const handleProceed = () => {
     if (!announcementCampaignTitle.trim()) {
       setErrorMsg("Please specify a Announcement Title");
@@ -216,10 +208,12 @@ const AnnouncementsDetailsAndSettings = () => {
       setErrorMsg("Please select a Start Time for the Announcement");
       return;
     }
-    if (!announcementEndTime.trim() && !autoEndPostSending) {
-      setErrorMsg(
-        'Please specify an End Time or check "Auto End post sending out all emails"',
-      );
+    if (!announcementEndTime.trim()) {
+      setErrorMsg("Please select an End Time for the Announcement");
+      return;
+    }
+    if (!isAfter(announcementEndTime, announcementStartTime)) {
+      setErrorMsg("The End Time must be after the Start Time");
       return;
     }
 
@@ -230,7 +224,7 @@ const AnnouncementsDetailsAndSettings = () => {
       announcementStartTime,
       announcementEndTime,
       isAnnouncementTestCampaign,
-      autoEndPostSending,
+      autoEndPostSending: false,
       announcementAcknowledged: acknowledgedPoints,
     });
     navigate("/announcements/email");
@@ -243,21 +237,12 @@ const AnnouncementsDetailsAndSettings = () => {
       announcementStartTime,
       announcementEndTime,
       isAnnouncementTestCampaign,
-      autoEndPostSending,
+      autoEndPostSending: false,
     });
     navigate("/announcements");
   };
 
-  const stepsList = CAMPAIGN_STEPS || [
-    {
-      id: 1,
-      step: 1,
-      titleLine1: "Campaign Details",
-      titleLine2: "& Settings",
-    },
-    { id: 2, step: 2, titleLine1: "Select", titleLine2: "Email Template" },
-    { id: 3, step: 3, titleLine1: "Review &", titleLine2: "Launch" },
-  ];
+  const stepsList = rolloutSteps(wantsTrainingPath(emailBody));
 
   return (
     <>
@@ -568,45 +553,12 @@ const AnnouncementsDetailsAndSettings = () => {
                             Acknowledged:
                           </span>
 
-                          {isEditingPoints ? (
-                            <>
-                              <input
-                                type="number"
-                                value={acknowledgedPoints}
-                                onChange={(e) => {
-                                  setAcknowledgedPoints(e.target.value);
-
-                                  persistChanges({
-                                    announcementAcknowledged: e.target.value,
-                                  });
-                                }}
-                                className="w-[70px] px-2 py-1 rounded-full bg-white text-black text-[12px] font-bold text-center outline-none"
-                                autoFocus
-                              />
-
-                              <button
-                                type="button"
-                                onClick={() => setIsEditingPoints(false)}
-                                className="w-7 h-7 rounded-full bg-green-500 hover:bg-green-600 flex items-center justify-center cursor-pointer"
-                              >
-                                <Check className="w-3 h-3 text-white" />
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <span className="px-3 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-white text-[12px] font-bold">
-                                {acknowledgedPoints}
-                              </span>
-
-                              <button
-                                type="button"
-                                onClick={() => setIsEditingPoints(true)}
-                                className="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
-                              >
-                                <Edit2 className="w-3 h-3 text-white" />
-                              </button>
-                            </>
-                          )}
+                          <span
+                            className="px-3 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-white text-[12px] font-bold"
+                            title="Set in the email's On-Click (next step)"
+                          >
+                            {acknowledgedPoints}
+                          </span>
                         </div>
 
                         {/* Right: Controller Image */}
@@ -646,80 +598,48 @@ const AnnouncementsDetailsAndSettings = () => {
                           *
                         </span>
                       </label>
-                      <div
-                        className={`w-full h-9 px-4 mb-2 rounded-xl flex items-center justify-between shadow-2xs ${
-                          isDark
-                            ? "bg-[#15161A] text-white"
-                            : "bg-white text-slate-900"
-                        }`}
-                      >
-                        <input
-                          type="datetime-local"
-                          value={announcementStartTime}
-                          onChange={(e) => {
-                            setAnnouncementStartTime(e.target.value);
-                            setErrorMsg("");
-                            persistChanges({
-                              announcementStartTime: e.target.value,
-                            });
-                          }}
-                          placeholder="Enter Date Time"
-                          className="w-full bg-transparent text-[10.5px] font-normal outline-none cursor-pointer"
-                        />
-                      </div>
+                      <DateTimeField
+                        value={announcementStartTime}
+                        onChange={(next) => {
+                          setAnnouncementStartTime(next);
+                          setErrorMsg("");
+                          persistChanges({ announcementStartTime: next });
+                        }}
+                        disablePast
+                        isDark={isDark}
+                        ariaLabel="Start time"
+                        placeholder="Select start date & time"
+                        className="mb-2"
+                      />
                     </div>
 
                     {/* End Time Field */}
                     <div className="flex flex-col gap-1">
                       <label className="text-[12.5px] mb-2 font-bold text-slate-800 dark:text-slate-200">
                         End Time{" "}
-                        {!autoEndPostSending && (
-                          <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">
-                            *
-                          </span>
-                        )}
+                        <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">
+                          *
+                        </span>
                       </label>
-                      <div
-                        className={`w-full h-9 px-4 mb-2 rounded-xl flex items-center justify-between shadow-2xs ${
-                          isDark
-                            ? "bg-[#15161A] text-white"
-                            : "bg-white text-slate-900"
-                        }`}
-                      >
-                        <input
-                          type="datetime-local"
-                          value={announcementEndTime}
-                          onChange={(e) => {
-                            setAnnouncementEndTime(e.target.value);
-                            setErrorMsg("");
-                            persistChanges({
-                              announcementEndTime: e.target.value,
-                            });
-                          }}
-                          placeholder="Enter Date Time"
-                          className="w-full bg-transparent text-[10.5px] font-normal outline-none cursor-pointer"
-                        />
-                      </div>
+                      <DateTimeField
+                        value={announcementEndTime}
+                        onChange={(next) => {
+                          setAnnouncementEndTime(next);
+                          setErrorMsg("");
+                          persistChanges({ announcementEndTime: next });
+                        }}
+                        disablePast
+                        min={announcementStartTime}
+                        isDark={isDark}
+                        ariaLabel="End time"
+                        placeholder="Select end date & time"
+                        className="mb-2"
+                      />
                     </div>
-
-                    {/* Auto End Checkbox */}
-                    <div className="flex justify-end pt-0.5">
-                      <label className="flex items-center gap-2 cursor-pointer text-[11px] font-bold text-slate-900 dark:text-white select-none">
-                        <input
-                          type="checkbox"
-                          checked={autoEndPostSending}
-                          onChange={(e) => {
-                            setAutoEndPostSending(e.target.checked);
-                            setErrorMsg("");
-                            persistChanges({
-                              autoEndPostSending: e.target.checked,
-                            });
-                          }}
-                          className="w-4 h-4 rounded border-slate-400 accent-[#E60000] cursor-pointer"
-                        />
-                        <span>Auto End post sending out all emails</span>
-                      </label>
-                    </div>
+                    <p className="text-[9.5px] font-semibold text-slate-500 dark:text-slate-400 leading-snug">
+                      Acknowledgements count until the End Time. After it, anyone who hasn&apos;t
+                      acknowledged is marked No, and the button no longer records anything.
+                    </p>
                   </div>
 
                   {/* Buttons: Back (#000000) & Next (#8ED973) */}

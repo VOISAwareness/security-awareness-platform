@@ -25,12 +25,22 @@ resource "aws_lambda_permission" "tracking_tf_routes" {
 resource "aws_apigatewayv2_integration" "tracking" {
   api_id                 = aws_apigatewayv2_api.main.id
   integration_type       = "AWS_PROXY"
-  integration_uri        = aws_lambda_function.legacy["tracking"].invoke_arn
+  integration_uri        = aws_lambda_alias.legacy_live["tracking"].invoke_arn # the live alias (lambda_aliases.tf)
   payload_format_version = "2.0"
+  depends_on             = [aws_lambda_permission.tracking_live]
 }
 
 resource "aws_apigatewayv2_route" "tracking_compromise" {
   api_id    = aws_apigatewayv2_api.main.id
   route_key = "POST /track/{trackingToken}/compromise"
+  target    = "integrations/${aws_apigatewayv2_integration.tracking.id}"
+}
+
+# Phase 2a: opening a phishing link shows a lure page; its "View document"
+# button posts here, and only that counts as phished (mail scanners open
+# links, they don't press buttons). Covered by the POST /track/* permission above.
+resource "aws_apigatewayv2_route" "tracking_open" {
+  api_id    = aws_apigatewayv2_api.main.id
+  route_key = "POST /track/{trackingToken}/open"
   target    = "integrations/${aws_apigatewayv2_integration.tracking.id}"
 }

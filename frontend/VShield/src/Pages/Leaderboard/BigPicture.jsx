@@ -3,8 +3,9 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, Building2, CalendarDays, Chec
 
 import { breakdown, count, findings, share, story } from '../../services/bigPictureFindings';
 import { departmentsBook, findingBook, peopleBook, reportBook } from '../../services/bigPictureExport';
-import { departmentsShown, findingPeople, peopleFiltered, peopleShown, verdict } from '../../services/bigPictureViews';
+import { departmentsShown, peopleFiltered, verdict } from '../../services/bigPictureViews';
 import { downloadXlsx, xlsxName } from '../../services/xlsx';
+import { allPicturePeople } from '../../services/bigPictureData';
 import { progress } from '../../services/bigPictureTrend';
 import { FindingDetail } from './BigPictureDetail';
 import { DepartmentPeople, DepartmentTable, PeopleTable } from './BigPictureTables';
@@ -244,7 +245,7 @@ export function ExportMenu({ items, picked = 0 }) {
  * Departments) and the Export menu in its corner, and under them a strip
  * saying whether people are improving; below, the story in three parts.
  */
-export function BigPictureSheet({ r, campaign, isDark, canSeePeople, shell, onDays, opening = null }) {
+export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, shell, onDays, opening = null }) {
   const ink = isDark ? REPORT_INK.dark : REPORT_INK.light;
   const { CAP_W, CAP_H, L_GAP, L_R, FILLET, PASTEL_INK } = shell;
   const scopeKey = campaign ? campaign.id : 'org';
@@ -254,7 +255,7 @@ export function BigPictureSheet({ r, campaign, isDark, canSeePeople, shell, onDa
     detail: null, // the finding opened, by id
     detailView: { dept: null, q: '', page: 0, deptQ: '', deptPage: 0 },
     people: { show: 'all', dept: 'all', level: 'all', q: '', sort: { key: 'points', dir: 'asc' }, page: 0 },
-    picked: new Set(),
+    picked: new Map(), // the people ticked for export: key -> their row (they may be on other pages)
     depts: { sort: { key: 'perPerson', dir: 'asc' }, q: '', page: 0, open: null, openView: { q: '', page: 0 } },
     deptPicked: new Set(),
   });
@@ -268,6 +269,8 @@ export function BigPictureSheet({ r, campaign, isDark, canSeePeople, shell, onDa
   const state = kept.scope === scopeKey ? kept : fresh(); // a new scope starts afresh
   const { tab } = state;
   const set = (patch) => setState({ ...state, ...patch });
+  // how many people the People list shows with its filters (it reads them a page at a time)
+  const [peopleTotal, setPeopleTotal] = useState(null);
 
   const openDept = (name) => set({ depts: { ...state.depts, open: name, openView: { q: '', page: 0 } } });
   const closeDept = () => set({ depts: { ...state.depts, open: null } });
@@ -287,29 +290,35 @@ export function BigPictureSheet({ r, campaign, isDark, canSeePeople, shell, onDa
     : { '--bp-accent': '#0F766E', '--bp-soft': '#D5F5F0', '--bp-ink': '#0F766E' };
   const TABS = [
     { id: 'overview', label: 'Overview', Icon: LayoutGrid },
-    ...(canSeePeople ? [{ id: 'people', label: 'People', Icon: Users, count: r.people.length }] : []),
+    ...(canSeePeople ? [{ id: 'people', label: 'People', Icon: Users, count: r.peopleCount }] : []),
     { id: 'departments', label: 'Departments', Icon: Building2, count: r.departments.length },
   ];
 
   // The Export menu: what you are looking at (a finding, the people or
   // departments shown, or those ticked), then the full report, then a summary.
   const here = [];
+  // (the people in an export are read from the server, every page of them)
   if (tab === 'overview' && opened) {
     const b = breakdown(r, opened);
     // the department shown: the one picked, or a team finding's own team
     const narrowed = state.detailView.dept || opened.link?.dept || null;
-    const list = canSeePeople ? findingPeople(b, { ...state.detailView, dept: narrowed }) : null;
-    const howMany = list ? `${count(list.length)} ${list.length === 1 ? 'person' : 'people'}` : `${b.departments.length} depts`;
-    here.push({ id: 'finding', Icon: FileSpreadsheet, label: 'This finding', meta: narrowed ? `${narrowed} · ${howMany}` : howMany, run: () => downloadXlsx(file(opened.headline, narrowed), findingBook(opened, b, list, { scope: scopeTitle, chapter: CHAPTER_OF[opened.tone], dept: narrowed })) });
+    const inDept = narrowed ? b.departments.find((d) => d.name === narrowed) : null;
+    const n = narrowed ? (b.kind === 'count' ? inDept?.value : inDept?.size) ?? 0 : b.count;
+    const howMany = canSeePeople ? `${count(n)} ${n === 1 ? 'person' : 'people'}` : `${b.departments.length} depts`;
+    const query = { finding: opened.id, view: { dept: narrowed, q: state.detailView.q } };
+    here.push({ id: 'finding', Icon: FileSpreadsheet, label: 'This finding', meta: narrowed ? `${narrowed} · ${howMany}` : howMany, run: async () => downloadXlsx(file(opened.headline, narrowed), findingBook(opened, b, canSeePeople ? await allPicturePeople(source, query) : null, { scope: scopeTitle, chapter: CHAPTER_OF[opened.tone], dept: narrowed })) });
   }
   if (tab === 'people' && canSeePeople) {
     const ticked = state.picked.size > 0;
-    const list = ticked ? r.people.filter((x) => state.picked.has(x.key)) : peopleShown(r, state.people);
-    here.push({ id: ticked ? 'people-selected' : 'people-shown', Icon: Users, label: ticked ? 'Selected people' : peopleFiltered(state.people) ? 'People shown' : 'Everyone', meta: count(list.length), run: () => downloadXlsx(file(ticked ? 'selected people' : 'people'), peopleBook(list, { scope: scopeTitle, what: ticked ? 'Selected people' : peopleFiltered(state.people) ? 'People shown with your filters' : 'Everyone' })) });
+    const shown = peopleTotal ?? r.peopleCount;
+    const what = ticked ? 'Selected people' : peopleFiltered(state.people) ? 'People shown with your filters' : 'Everyone';
+    const listOf = async () => (ticked ? [...state.picked.values()] : allPicturePeople(source, { view: state.people }));
+    here.push({ id: ticked ? 'people-selected' : 'people-shown', Icon: Users, label: ticked ? 'Selected people' : peopleFiltered(state.people) ? 'People shown' : 'Everyone', meta: count(ticked ? state.picked.size : shown), run: async () => downloadXlsx(file(ticked ? 'selected people' : 'people'), peopleBook(await listOf(), { scope: scopeTitle, what })) });
   }
   if (deptOpen) {
-    const list = peopleShown(r, { show: 'all', dept: deptOpen, level: 'all', q: state.depts.openView.q, sort: { key: 'points', dir: 'asc' } });
-    here.push({ id: 'department-people', Icon: Users, label: 'This department', meta: `${deptOpen} · ${count(list.length)}`, run: () => downloadXlsx(file(deptOpen, 'people'), peopleBook(list, { scope: scopeTitle, what: state.depts.openView.q.trim() ? `People in ${deptOpen} matching your search` : `People in ${deptOpen}` })) });
+    const view = { show: 'all', dept: deptOpen, level: 'all', q: state.depts.openView.q, sort: { key: 'points', dir: 'asc' } };
+    const size = r.departments.find((d) => d.name === deptOpen)?.people ?? 0;
+    here.push({ id: 'department-people', Icon: Users, label: 'This department', meta: state.depts.openView.q.trim() ? deptOpen : `${deptOpen} · ${count(size)}`, run: async () => downloadXlsx(file(deptOpen, 'people'), peopleBook(await allPicturePeople(source, { view }), { scope: scopeTitle, what: state.depts.openView.q.trim() ? `People in ${deptOpen} matching your search` : `People in ${deptOpen}` })) });
   }
   if (tab === 'departments' && !deptOpen) {
     const ticked = state.deptPicked.size > 0;
@@ -318,7 +327,7 @@ export function BigPictureSheet({ r, campaign, isDark, canSeePeople, shell, onDa
   }
   const exportItems = [
     ...here,
-    { id: 'report', Icon: FileText, label: 'Full report', meta: 'Excel', run: () => downloadXlsx(file('report'), reportBook(r, { title: `The Big Picture · ${scopeTitle}`, scope: campaign ? `${campaign.name} · started ${campaign.started}` : `The organisation · last ${days} days`, withPeople: canSeePeople, campaign })) },
+    { id: 'report', Icon: FileText, label: 'Full report', meta: 'Excel', run: async () => downloadXlsx(file('report'), reportBook({ ...r, people: canSeePeople ? await allPicturePeople(source, { view: {} }) : [] }, { title: `The Big Picture · ${scopeTitle}`, scope: campaign ? `${campaign.name} · started ${campaign.started}` : `The organisation · last ${days} days`, withPeople: canSeePeople, campaign })) },
     { id: 'copy', Icon: Copy, label: 'Copy a summary', doneLabel: 'Copied', apart: true, run: () => navigator.clipboard?.writeText(summaryText(r, title, Boolean(campaign))).catch(() => {}) },
   ];
 
@@ -377,6 +386,7 @@ export function BigPictureSheet({ r, campaign, isDark, canSeePeople, shell, onDa
             key={`${scopeKey}-${opened.id}`}
             f={opened}
             r={r}
+            source={source}
             view={state.detailView}
             onView={(detailView) => set({ detailView })}
             canSeePeople={canSeePeople}
@@ -391,12 +401,13 @@ export function BigPictureSheet({ r, campaign, isDark, canSeePeople, shell, onDa
           </div>
         )}
         {tab === 'people' && canSeePeople && (
-          <PeopleTable r={r} view={state.people} onView={(people) => set({ people })} selected={state.picked} onSelected={(picked) => set({ picked })} isDark={isDark} ink={ink} />
+          <PeopleTable r={r} source={source} view={state.people} onView={(people) => set({ people })} selected={state.picked} onSelected={(picked) => set({ picked })} onTotal={setPeopleTotal} isDark={isDark} ink={ink} />
         )}
         {deptOpen && (
           <DepartmentPeople
             key={`${scopeKey}-${deptOpen}`}
             r={r}
+            source={source}
             name={deptOpen}
             view={state.depts.openView}
             onView={(openView) => set({ depts: { ...state.depts, openView } })}

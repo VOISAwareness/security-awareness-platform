@@ -12,6 +12,13 @@ permissions:
   id-token: write
   contents: read
 
+# One deploy at a time: a run publishes the version of whatever code is in
+# $LATEST and moves "live" to it, so two overlapping runs could interleave. A
+# later run waits for the earlier one (and only the newest waiting run is kept).
+concurrency:
+  group: deploy-lambda
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -36,8 +43,10 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: arn:aws:iam::798299234472:role/GitHubActionsLambdaDeployRole
-          aws-region: ap-south-1
+          # This account's values unless the repository variables say otherwise
+          # (Vodafone's repository: infra/terraform/environments/README.md).
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::798299234472:role/GitHubActionsLambdaDeployRole' }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
 
       - name: Verify AWS Identity
         run: |
@@ -51,42 +60,33 @@ jobs:
             python -m py_compile "$f"
           done
 
-      - name: Deploy Campaign Reader
+      # Each function: ship the code, then publish it as a numbered version and
+      # point the "live" alias at it. Callers use "live", so a bad release is
+      # undone by pointing it back (docs/runbooks/rollback.md). A function
+      # whose alias Terraform hasn't created yet gets its code only.
+      - name: Deploy, publish a version, move live
+        env:
+          # name_prefix in the account's settings (environments/<env>.tfvars)
+          NAME_PREFIX: ${{ vars.NAME_PREFIX || 'security-awareness-poc' }}
         run: |
-          cd backend/campaign-reader
-          zip -r lambda.zip lambda_function.py
-          aws lambda update-function-code \
-            --function-name security-awareness-poc-campaign-reader \
-            --zip-file fileb://lambda.zip
-
-      - name: Deploy Email Sender
-        run: |
-          cd backend/email-sender
-          zip -r lambda.zip lambda_function.py
-          aws lambda update-function-code \
-            --function-name security-awareness-poc-email-sender \
-            --zip-file fileb://lambda.zip
-
-      - name: Deploy Tracking
-        run: |
-          cd backend/tracking
-          zip -r lambda.zip lambda_function.py
-          aws lambda update-function-code \
-            --function-name security-awareness-poc-tracking \
-            --zip-file fileb://lambda.zip
-
-      - name: Deploy Report Event
-        run: |
-          cd backend/report-event
-          zip -r lambda.zip lambda_function.py
-          aws lambda update-function-code \
-            --function-name security-awareness-poc-report-event \
-            --zip-file fileb://lambda.zip
-
-      - name: Deploy Approval
-        run: |
-          cd backend/approval
-          zip -r lambda.zip lambda_function.py
-          aws lambda update-function-code \
-            --function-name security-awareness-poc-approval \
-            --zip-file fileb://lambda.zip
+          set -euo pipefail
+          for fn in campaign-reader email-sender tracking report-event approval; do
+            name="$NAME_PREFIX-$fn"
+            (cd "backend/$fn" && zip -q -r lambda.zip lambda_function.py)
+            aws lambda update-function-code --function-name "$name" \
+              --zip-file "fileb://backend/$fn/lambda.zip" --query LastUpdateStatus --output text
+            if alias=$(aws lambda get-alias --function-name "$name" --name live 2>&1); then
+              # the new code must be in place before it can be published
+              aws lambda wait function-updated-v2 --function-name "$name"
+              version=$(aws lambda publish-version --function-name "$name" \
+                --description "${GITHUB_SHA::12}" --query Version --output text)
+              aws lambda update-alias --function-name "$name" --name live \
+                --function-version "$version" --query FunctionVersion --output text
+              echo "$name: live -> version $version"
+            elif grep -q ResourceNotFoundException <<<"$alias"; then
+              echo "$name: no live alias yet (Terraform creates it); code deployed only"
+            else
+              echo "::error::$name: could not read its live alias: $alias"
+              exit 1
+            fi
+          done

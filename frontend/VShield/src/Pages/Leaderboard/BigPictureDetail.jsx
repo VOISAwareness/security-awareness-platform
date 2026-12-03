@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, Search } from 'lucide-react';
 
 import { breakdown, count } from '../../services/bigPictureFindings';
-import { findingPeople, health, recordOf } from '../../services/bigPictureViews';
+import { health, recordOf } from '../../services/bigPictureViews';
+import { usePicturePeople } from '../../services/bigPictureData';
 import { healthWord } from '../../services/glossary';
 import { Chip, Pager, PersonRow } from './BigPictureTables';
 import { useFitRows } from './useFitRows';
@@ -81,7 +82,7 @@ function Pane({ title, children, tools, label }) {
 }
 
 /** `view` is { dept, q, page, deptQ, deptPage }, kept by the sheet so Export knows it. */
-export function FindingDetail({ f, r, view, onView: setView, canSeePeople, isDark, ink, onBack }) {
+export function FindingDetail({ f, r, source, view, onView: setView, canSeePeople, isDark, ink, onBack }) {
   const reduce = useReducedMotion();
   const b = useMemo(() => breakdown(r, f), [r, f]);
   const team = f.link?.dept || null;
@@ -95,17 +96,22 @@ export function FindingDetail({ f, r, view, onView: setView, canSeePeople, isDar
 
   // the department whose people are shown: the one picked, or a team finding's own team
   const picked = view.dept || team;
-  const people = useMemo(() => findingPeople(b, { ...view, dept: picked }), [b, view, picked]);
+  // its people, read from the server a page at a time (admins only)
+  const [q, setQ] = useState(view.q);
+  useEffect(() => {
+    const t = setTimeout(() => setQ(view.q), 250); // the search goes once typing rests
+    return () => clearTimeout(t);
+  }, [view.q]);
   const [peopleBox, peopleSize] = useFitRows(ROW_H);
-  const pages = Math.max(1, Math.ceil(people.length / peopleSize));
+  const { status, data } = usePicturePeople(source, { finding: f.id, view: { dept: picked, q }, page: view.page || 0, size: peopleSize }, canSeePeople);
+  const { rows: shown, total, pages } = data;
   const page = Math.min(view.page, pages - 1);
-  const shown = people.slice(page * peopleSize, (page + 1) * peopleSize);
 
   const value = (d) => (b.kind === 'count' ? count(d.value) : b.kind === 'rate' ? pc(d.value) : signed(d.value));
   const dq = view.deptQ.trim().toLowerCase();
   const depts = dq ? b.departments.filter((d) => d.name.toLowerCase().includes(dq)) : b.departments;
   const pick = canSeePeople; // departments narrow the people (a team finding starts on its team)
-  const everyone = r.people.length;
+  const everyone = r.peopleCount;
   const overall = useMemo(() => recordOf(r.departments), [r.departments]); // the whole organisation or campaign
   const pinned = pick && !team && !dq; // "All departments" leads every page (not for a team's finding)
   const [deptBox, deptFit] = useFitRows(ROW_H);
@@ -150,9 +156,9 @@ export function FindingDetail({ f, r, view, onView: setView, canSeePeople, isDar
           <Heads cols={DEPT_COLS}><span>Department</span><span>{VALUE_HEAD[b.kind]}</span><span style={mid}>Health</span></Heads>
           <div ref={deptBox} style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
             {pinned && (
-              <button type="button" data-bp-detail-dept="" onClick={() => pickDept(null)} title={`${count(b.people.length)} of ${count(everyone)} people`} style={row(!view.dept, false, true)}>
+              <button type="button" data-bp-detail-dept="" onClick={() => pickDept(null)} title={`${count(b.count)} of ${count(everyone)} people`} style={row(!view.dept, false, true)}>
                 <span style={{ minWidth: 0, fontSize: 11, fontWeight: 800 }}>All departments</span>
-                <strong style={num11}>{count(b.people.length)}</strong>
+                <strong style={num11}>{count(b.count)}</strong>
                 <span style={{ display: 'flex', justifyContent: 'center' }}><Health of={overall} ink={ink} /></span>
               </button>
             )}
@@ -182,11 +188,12 @@ export function FindingDetail({ f, r, view, onView: setView, canSeePeople, isDar
           >
             <Heads cols={PEOPLE_COLS}><span>Person</span><span style={mid}>Points</span><span style={mid}>Change</span><span style={mid}>Stands out</span></Heads>
             <div ref={peopleBox} style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-              {!people.length && <div style={{ ...small, fontSize: 10.5, padding: '16px 14px' }}>No one matches.</div>}
+              {status === 'failed' && <div role="alert" style={{ ...small, fontSize: 10.5, padding: '16px 14px' }}>The people could not be loaded. Try again in a minute.</div>}
+              {!shown.length && status === 'ready' && <div style={{ ...small, fontSize: 10.5, padding: '16px 14px' }}>No one matches.</div>}
               {shown.map((x, i) => <PersonRow key={x.key} x={x} ink={ink} cols={PEOPLE_COLS} rowH={ROW_H} first={i === 0} flat noRank center dept={!picked} />)}
             </div>
             <div style={{ flexShrink: 0, padding: '0 12px 10px' }}>
-              <Pager page={page} pages={pages} total={people.length} size={peopleSize} onPage={(p) => setView({ ...view, page: p })} />
+              <Pager page={page} pages={pages} total={total} size={peopleSize} onPage={(p) => setView({ ...view, page: p })} />
             </div>
           </Pane>
         )}

@@ -624,6 +624,25 @@ class FakeTable:
         self.rows.pop(Key[self.key], None)
 
 
+class FakeCounters:
+    """The settings table as draw_id uses it: ADD on an existing counter, a
+    conditional put to start one."""
+    def __init__(self):
+        self.rows = {}
+
+    def update_item(self, Key, **kwargs):
+        row = self.rows.get(Key["settingId"])
+        if row is None:
+            raise ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "UpdateItem")
+        row["n"] += 1
+        return {"Attributes": {"n": row["n"]}}
+
+    def put_item(self, Item, **kwargs):
+        if Item["settingId"] in self.rows:
+            raise ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "PutItem")
+        self.rows[Item["settingId"]] = dict(Item)
+
+
 @pytest.fixture
 def world(mod, monkeypatch):
     tables = {
@@ -633,6 +652,7 @@ def world(mod, monkeypatch):
             + [{"campaignId": "c-draft", "status": "DRAFT", "scenarioId": "A1"}],
             key="campaignId",
         ),
+        "settings": FakeCounters(),
     }
     monkeypatch.setattr(mod, "table", lambda name: tables[name])
     monkeypatch.setattr(mod, "UPLOAD_BUCKET", None)
@@ -921,6 +941,7 @@ def sc_world(mod, monkeypatch):
             ],
             key="campaignId",
         ),
+        "settings": FakeCounters(),
     }
     monkeypatch.setattr(mod, "table", lambda name: tables[name])
     monkeypatch.setattr(mod, "UPLOAD_BUCKET", None)
@@ -1123,3 +1144,21 @@ def test_a_draft_cover_a_duplicate_still_shows_is_kept(mod, world, monkeypatch):
     assert cleaned == [], "D9 still shows it"
     status, _ = call(mod, "DELETE /scenarios/{id}", "D9", query={"actor": BOB})
     assert cleaned == ["uploads/scenario-covers/D9/"], "D9's own folder; A1's is left alone"
+
+
+def test_an_id_the_api_names_skips_one_typed_by_hand(mod, sc_world):
+    """Ids the API names come from the counter; one that someone has since
+    typed by hand is skipped (the next is drawn), never overwritten, and an
+    id a campaign still names is never drawn."""
+    _, first = call(mod, "POST /scenarios", body={"scenarioName": "one", "createdBy": ALICE, "revisionOf": "SC-001"})
+    assert first["data"]["scenarioId"] == "SC-003"
+    sc_world["scenarios"].rows["SC-004"] = sc("SC-004", BOB)  # typed by hand meanwhile
+    status, second = call(mod, "POST /scenarios", body={"scenarioName": "two", "createdBy": ALICE})  # no id typed
+    assert status == 201 and second["data"]["scenarioId"] == "SC-005"
+    assert sc_world["scenarios"].rows["SC-004"]["createdBy"] == BOB
+    assert sc_world["settings"].rows["counter#SC"]["n"] == 5
+
+
+def test_a_typed_id_that_is_taken_is_still_refused(mod, sc_world):
+    status, body = call(mod, "POST /scenarios", body={"scenarioName": "mine", "createdBy": ALICE, "scenarioId": "SC-001"})
+    assert status == 409

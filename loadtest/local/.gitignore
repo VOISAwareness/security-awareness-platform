@@ -1,0 +1,2 @@
+.dynamodb-local/
+__pycache__/

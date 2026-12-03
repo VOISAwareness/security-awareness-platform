@@ -44,6 +44,17 @@ class FakeTable:
         return {"Items": [r for r in self.rows if r.get("board") == "GLOBAL"]}
 
 
+class FakeCloudWatch:
+    def __init__(self):
+        self.points, self.fail = [], False
+
+    def put_metric_data(self, Namespace, MetricData):
+        if self.fail:
+            from botocore.exceptions import ClientError
+            raise ClientError({"Error": {"Code": "AccessDenied", "Message": "no"}}, "PutMetricData")
+        self.points.append((Namespace, MetricData))
+
+
 @pytest.fixture(scope="module")
 def company():
     seed = load("seed_company_for_insights", BACKEND / "seed-data" / "seed_company.py")
@@ -55,6 +66,7 @@ def mod(company):
     os.environ.setdefault("TABLE_PREFIX", "t")
     os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
     m = load("insights_api", BACKEND / "insights-api" / "lambda_function.py")
+    m.cloudwatch = FakeCloudWatch()  # the saved-snapshot data points, kept here
     m.users_table = FakeTable(company["users"])
     m.campaigns_table = FakeTable(company["campaigns"] + [
         {"campaignId": "CAMP-TEST", "status": "SENT", "isTestCampaign": True, "campaignTitle": "Test send"}])
@@ -65,6 +77,7 @@ def mod(company):
     m.paths_table = FakeTable([{"TrainingPathID": "TP-00001", "TrainingPathName": "Anti-Phishing Path"}])
     m.ledger_table = FakeTable(company["points-ledger"])
     m.summaries_table = FakeTable([], key="k")  # no backfill yet: builds read recipients
+    m.rules_table = FakeTable([])  # no Gamification rules: the default points
     return m
 
 
@@ -362,6 +375,30 @@ def test_a_warm_ping_reads_nothing(mod, bucket):
     assert reads == [] and gets == []
 
 
+# --- the stale-snapshot alarm's data points --------------------------------------------
+
+def test_each_saved_snapshot_is_reported_to_cloudwatch(mod, bucket, monkeypatch):
+    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
+    mod.build_handler({"build": "full"}, None)
+    [(namespace, [point])] = mod.cloudwatch.points  # one build, one data point
+    assert namespace == "VShield" and point["MetricName"] == "InsightsSnapshotSaved" and point["Value"] == 1
+    assert point["Dimensions"] == [{"Name": "Project", "Value": mod.TABLE_PREFIX}]
+
+
+def test_a_failed_report_never_fails_the_build(mod, bucket, monkeypatch, caplog):
+    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
+    mod.cloudwatch.fail = True
+    assert mod.build_handler({"build": "full"}, None)["built"] is True
+    assert "not reported to CloudWatch" in caplog.text
+
+
+def test_nothing_is_reported_without_a_bucket(mod, monkeypatch):
+    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
+    monkeypatch.setattr(mod, "SNAPSHOT_BUCKET", None)
+    mod.build_and_save(None)
+    assert mod.cloudwatch.points == []
+
+
 def test_board_lists_recipients_who_are_not_users(mod):
     """A campaign sent to an address that isn't in the users table still ranks it."""
     sent_at = dt.datetime(2026, 11, 23, 9, tzinfo=dt.UTC)
@@ -472,6 +509,8 @@ def test_the_15_minute_patch_matches_a_full_build(mod, bucket, company, monkeypa
     monkeypatch.setattr(mod, "recipient_rows", lambda: reads.append(1) or [])
     assert mod.refresh_campaigns(None, [campaign]) is True
     assert reads == []  # the patch never reads every recipient row
+    # the default Big Picture views are worked out again for the patched board
+    assert json.loads(saved(client, "picture"))["asOf"] == json.loads(saved(client, "board"))["asOf"]
     patched = comparable(mod, client)
     monkeypatch.undo()  # back to the full build's readers
     monkeypatch.setattr(mod, "recipients_table", FakeTable(recipients))
@@ -534,3 +573,256 @@ def test_backfill_names_a_missing_table_before_writing_anything():
                                 AttributeDefinitions=[{"AttributeName": "campaignId", "AttributeType": "S"}])
         assert backfill.missing(there, db.Table("not-yet")) == ["not-yet"]
         assert backfill.missing(there) == []
+
+
+# --- phase 1b-3: the people list a page at a time -----------------------------------
+
+def people_call(mod, f=None, q="", page=0, size=8, role="Admin"):
+    qs = {"role": role, "q": q, "page": str(page), "size": str(size)}
+    if f is not None:
+        qs["f"] = f if isinstance(f, str) else json.dumps(f)
+    return mod.lambda_handler({"routeKey": "GET /insights/people", "queryStringParameters": qs}, None)
+
+
+def test_the_snapshot_keeps_the_people_out_of_insights(mod, bucket):
+    client, _, _, _ = bucket
+    mod.build_handler({"build": "full"}, None)
+    summary = json.loads(saved(client, "insights"))["data"]["people"]
+    table = json.loads(saved(client, "people"))
+    assert "rows" not in summary and summary["total"] == len(table["rows"]) > 0
+    assert set(summary["departments"]) == {x["department"] for x in table["rows"]}
+    dept = next(iter(summary["departments"].values()))
+    assert set(dept) == {"byMonth", "drivers", "lures"} and len(dept["byMonth"]) == len(table["months"])
+    assert "@" not in saved(client, "people")
+
+
+def test_the_people_list_comes_a_page_at_a_time(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    res = people_call(mod)
+    assert res["statusCode"] == 200 and "@" not in res["body"]
+    first = json.loads(res["body"])["data"]
+    assert len(first["rows"]) == 8 and first["page"] == 0 and first["pages"] == -(-first["total"] // 8)
+    assert set(first["rows"][0]) == set(mod.PEOPLE_ROW_FIELDS)
+    assert set(first["counts"]) == {"department", "campaign", "level"}
+    clicks = [r["clicked"] for r in first["rows"]]
+    assert clicks == sorted(clicks, reverse=True)  # most clicks first
+    second = json.loads(people_call(mod, page=1)["body"])["data"]
+    assert not {r["id"] for r in first["rows"]} & {r["id"] for r in second["rows"]}
+    last = json.loads(people_call(mod, page=10_000)["body"])["data"]  # past the end: the last page
+    assert last["page"] == first["pages"] - 1
+    everyone = json.loads(people_call(mod, size=10_000)["body"])["data"]
+    assert everyone["size"] == mod.PEOPLE_PAGE_MAX and len(everyone["rows"]) == min(first["total"], mod.PEOPLE_PAGE_MAX)
+
+
+def test_the_people_list_filters_and_finds(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    all_rows = json.loads(people_call(mod, size=2000)["body"])["data"]
+    dept = all_rows["counts"]["department"][0]
+    narrowed = json.loads(people_call(mod, {"department": [dept["value"]]}, size=2000)["body"])["data"]
+    assert narrowed["total"] == dept["count"] and {r["department"] for r in narrowed["rows"]} == {dept["value"]}
+    # a filter's own counts ignore that filter, so its other values stay on offer
+    assert narrowed["counts"]["department"] == all_rows["counts"]["department"]
+    high = json.loads(people_call(mod, {"level": ["High", "Critical"], "did": "clicked"}, size=2000)["body"])["data"]
+    assert all(r["level"] in ("High", "Critical") and r["clicked"] > 0 for r in high["rows"])
+    name = all_rows["rows"][0]["name"]
+    found = json.loads(people_call(mod, q=name.upper())["body"])["data"]
+    assert any(r["name"] == name for r in found["rows"])
+
+
+def test_the_people_list_refuses_bad_filters_and_other_roles(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    assert people_call(mod, role="Regular User")["statusCode"] == 403
+    assert people_call(mod, role="Gamification Engine Manager")["statusCode"] == 403
+    assert people_call(mod, "not json")["statusCode"] == 400
+    assert people_call(mod, {"month": "2"})["statusCode"] == 400
+    assert people_call(mod, {"did": "typed"})["statusCode"] == 400
+    assert people_call(mod, {"step": "Halfway"})["statusCode"] == 400
+    assert people_call(mod, page="x")["statusCode"] == 400
+    assert people_call(mod, {"secret": 1})["statusCode"] == 200  # unknown keys are dropped
+
+
+# --- phase 1b-3b: My Campaigns ranked on the server ----------------------------------
+
+def campaigns_call(mod, role="Campaign Manager", **qs):
+    return mod.lambda_handler({"routeKey": "GET /insights/campaigns",
+                               "queryStringParameters": {"role": role, **{k: str(v) for k, v in qs.items()}}}, None)
+
+
+def test_my_campaigns_ranks_one_campaign_a_page_at_a_time(mod, bucket, company):
+    mod.build_handler({"build": "full"}, None)
+    viewer = company["users"][7]["UserEMailID"]
+    res = campaigns_call(mod, viewer=viewer, size=5)
+    assert res["statusCode"] == 200 and "@" not in res["body"]
+    view = json.loads(res["body"])["data"]
+    board, campaigns = view["board"], view["campaigns"]
+    assert campaigns and board["campaign"] == campaigns[0]["id"]  # nothing open: the latest
+    assert len(board["podium"]) == 3 and len(board["rows"]) == 5 and board["rows"][0]["rank"] == 4
+    ranked = board["podium"] + board["rows"]
+    assert [r["points"] for r in ranked] == sorted((r["points"] for r in ranked), reverse=True)
+    assert board["pages"] == -(-(board["total"] - 3) // 5)
+    # every recipient once, across the pages
+    keys = [r["key"] for r in board["podium"]]
+    for page in range(board["pages"]):
+        keys += [r["key"] for r in json.loads(campaigns_call(mod, viewer=viewer, size=5, page=page)["body"])["data"]["board"]["rows"]]
+    assert len(keys) == len(set(keys)) == board["total"]
+    # the viewer's own row and the one above it, on whatever page they are
+    if board["youRank"]:
+        assert board["you"]["you"] and board["you"]["rank"] == board["youRank"]
+        if board["youRank"] > 1:
+            assert board["above"]["rank"] == board["youRank"] - 1
+    assert sum(d["n"] for d in board["depts"]) == board["total"]
+
+
+def test_my_campaigns_takes_the_live_rules_and_a_chosen_campaign(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    campaigns = json.loads(campaigns_call(mod)["body"])["data"]["campaigns"]
+    other = campaigns[1]["id"]
+    view = json.loads(campaigns_call(mod, campaign=other, pts="1,0,0")["body"])["data"]
+    assert view["board"]["campaign"] == other
+    assert {r["points"] for r in view["board"]["podium"] + view["board"]["rows"]} <= {0, 1}
+    unknown = json.loads(campaigns_call(mod, campaign="CAMP-NOPE")["body"])["data"]
+    assert unknown["board"]["campaign"] == campaigns[0]["id"]
+
+
+def test_my_campaigns_refuses_bad_input_and_other_roles(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    assert campaigns_call(mod, role="Regular User")["statusCode"] == 403
+    assert campaigns_call(mod, pts="80,-30")["statusCode"] == 400
+    assert campaigns_call(mod, pts="a,b,c")["statusCode"] == 400
+    assert campaigns_call(mod, page="x")["statusCode"] == 400
+
+
+def test_department_averages_round_halves_up_as_the_page_did(mod):
+    assert [mod.js_round(x) for x in (2.5, -2.5, 0.5, -0.5, 1.49)] == [3, -2, 1, 0, 1]
+
+
+# --- phase 1b-3c: the Big Picture worked out on the server ---------------------------
+
+def picture_call(mod, path="", role="Admin", **qs):
+    return mod.lambda_handler({"routeKey": f"GET /insights/picture{path}",
+                               "queryStringParameters": {"role": role, **{k: str(v) for k, v in qs.items()}}}, None)
+
+
+def test_the_big_picture_comes_without_the_people(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    res = picture_call(mod, role="Campaign Manager", days=90)
+    assert res["statusCode"] == 200 and "@" not in res["body"]
+    r = json.loads(res["body"])["data"]
+    assert "people" not in r and "history" not in r
+    assert r["peopleCount"] > 0 and r["basis"]["days"] == 90 and r["campaign"] is None and r["campaigns"]
+    found = r["story"]["wrong"] + r["story"]["right"] + r["story"]["next"]
+    assert found and set(r["breakdowns"]) == {f["id"] for f in found}
+    assert set(r["progress"]) == {"word", "change", "from", "to", "earned", "lost"}
+    one = json.loads(picture_call(mod, campaign=r["campaigns"][0]["id"])["body"])["data"]
+    assert one["campaign"] == r["campaigns"][0]["id"] and one["basis"]["days"] is None
+    assert one["peopleCount"] <= r["peopleCount"]
+
+
+def test_the_big_picture_people_are_for_admins_a_page_at_a_time(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    assert picture_call(mod, "/people", role="Campaign Manager")["statusCode"] == 403
+    total = json.loads(picture_call(mod)["body"])["data"]["peopleCount"]
+    first = json.loads(picture_call(mod, "/people", size=10)["body"])["data"]
+    assert first["total"] == total and len(first["rows"]) == 10 and first["pages"] == -(-total // 10)
+    ranks = [x["rank"] for x in first["rows"]]
+    assert ranks == sorted(ranks, reverse=True)  # bottom of the board first
+    assert set(first["rows"][0]) == set(mod.PICTURE_PERSON_FIELDS) and all(x["email"] == "" for x in first["rows"])
+    below = json.loads(picture_call(mod, "/people", view=json.dumps({"show": "belowZero"}), size=2000)["body"])["data"]
+    assert all(x["belowZero"] for x in below["rows"])
+
+
+def test_a_findings_people_match_its_count(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    r = json.loads(picture_call(mod)["body"])["data"]
+    for f in r["story"]["wrong"] + r["story"]["right"] + r["story"]["next"]:
+        page = json.loads(picture_call(mod, "/people", finding=f["id"], size=2000)["body"])["data"]
+        assert page["total"] == r["breakdowns"][f["id"]]["count"]
+        for d in r["breakdowns"][f["id"]]["departments"][:2]:
+            in_dept = json.loads(picture_call(mod, "/people", finding=f["id"], view=json.dumps({"dept": d["name"]}), size=2000)["body"])["data"]
+            assert all(x["dept"] == d["name"] for x in in_dept["rows"])
+
+
+def test_the_big_picture_refuses_bad_input_and_keeps_what_it_worked_out(mod, bucket):
+    mod.build_handler({"build": "full"}, None)
+    assert picture_call(mod, role="Regular User")["statusCode"] == 403
+    assert picture_call(mod, days=0)["statusCode"] == 400
+    assert picture_call(mod, days="x")["statusCode"] == 400
+    assert picture_call(mod, pts="1,2")["statusCode"] == 400
+    assert picture_call(mod, "/people", view="not json")["statusCode"] == 400
+    assert picture_call(mod, "/people", view="[1]")["statusCode"] == 400
+    mod._pictures.clear()
+    picture_call(mod, days=60)
+    picture_call(mod, "/people", days=60, page=3)
+    assert len(mod._pictures) == 1  # the list's pages reuse the picture
+
+
+def test_share_and_count_read_as_the_page_writes_them(mod):
+    assert [mod.fmt_share(n, 1000) for n in (0, 3, 38, 420)] == ["0%", "<1%", "3.8%", "42%"]
+    assert [mod.fmt_count(n) for n in (940, 4213, 12400, 30000)] == ["940", "4,213", "12.4k", "30k"]
+    assert [mod.fmt_signed(n) for n in (12, -1234, 0)] == ["+12", "−1,234", "0"]
+
+
+# --- the default Big Picture views, worked out by the builder -------------------------
+
+def _no_work_out(mod, monkeypatch):
+    calls = []
+    real = mod.picture_for
+
+    def counted(*a, **kw):
+        calls.append(a[1:])
+        return real(*a, **kw)
+    monkeypatch.setattr(mod, "picture_for", counted)
+    return calls
+
+
+def test_the_builder_saves_the_default_views_beside_the_board(mod, bucket):
+    client, _, _, _ = bucket
+    mod.build_handler({"build": "full"}, None)
+    picture, board = json.loads(saved(client, "picture")), json.loads(saved(client, "board"))
+    assert picture["asOf"] == board["asOf"] and picture["points"] == list(mod.DEFAULT_POINTS)
+    assert sorted(picture["views"]) == ["30", "60", "90"]
+    assert "@" not in saved(client, "picture")  # no addresses, as the board
+    assert picture["views"]["90"]["basis"]["days"] == 90
+
+
+def test_a_default_view_is_served_as_saved_and_others_are_worked_out(mod, bucket, monkeypatch):
+    mod.build_handler({"build": "full"}, None)
+    calls = _no_work_out(mod, monkeypatch)
+    pts = ",".join(str(p) for p in mod.DEFAULT_POINTS)
+    served = json.loads(picture_call(mod, days=60, pts=pts)["body"])["data"]
+    assert calls == []  # nothing worked out on request
+    board = mod.board_snapshot(None)
+    worked_out = json.loads(json.dumps(mod.picture_summary(mod.big_picture(
+        board["campaigns"], mod.picture_people(board, None), days=60,
+        pts=dict(zip(mod.POINT_RULES, mod.DEFAULT_POINTS, strict=True)), now=board["asOf"])), cls=mod.DecimalEncoder))
+    assert {k: v for k, v in served.items() if k not in ("campaign", "campaigns", "asOf")} == worked_out
+    assert served["campaign"] is None and served["asOf"] == board["asOf"]
+    picture_call(mod, days=45)  # not a default period
+    picture_call(mod, days=30, pts="100,-30,-50")  # not the rules' points
+    picture_call(mod, campaign=board["campaigns"][0]["id"])  # a campaign
+    assert [c[:2] for c in calls] == [("", 45), ("", 30), (board["campaigns"][0]["id"], 30)]
+
+
+def test_the_default_views_use_the_gamification_rules_points(mod, bucket, monkeypatch):
+    monkeypatch.setattr(mod, "rules_table", FakeTable([{"EventOperation": "Clicked", "PointsAssigned": -40},
+                                                       {"EventOperation": "Other", "PointsAssigned": "junk"}]))
+    assert mod.current_points() == (80, -40, -50)  # missing rules take their defaults
+    mod.build_handler({"build": "full"}, None)
+    calls = _no_work_out(mod, monkeypatch)
+    picture_call(mod, days=30, pts="80,-40,-50")
+    assert calls == []
+    picture_call(mod, days=30, pts="80,-30,-50")
+    assert len(calls) == 1
+
+
+def test_a_saved_view_of_an_older_board_is_not_served(mod, bucket, monkeypatch):
+    client, _, _, _ = bucket
+    mod.build_handler({"build": "full"}, None)
+    picture = json.loads(saved(client, "picture"))
+    picture["asOf"] -= 1  # as if the board had been saved again without it
+    client.put_object(Bucket="snap", Key="insights-snapshots/picture.json", Body=json.dumps(picture).encode())
+    monkeypatch.setattr(mod, "_snapshots", {})
+    calls = _no_work_out(mod, monkeypatch)
+    pts = ",".join(str(p) for p in mod.DEFAULT_POINTS)
+    assert picture_call(mod, days=30, pts=pts)["statusCode"] == 200
+    assert len(calls) == 1  # worked out afresh, never an older board's picture

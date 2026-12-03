@@ -1,0 +1,107 @@
+# The shared role the five legacy functions run as (legacy_lambdas.tf). It
+# was made by hand in the free account; there Terraform adopts it as it is
+# (adopt_existing: imports below), and a new account creates the same.
+#
+# Its permissions are AWS's logging policy, the two policies first written by
+# hand (reproduced here word for word, so adopting them changes nothing), and
+# the ones Terraform added later in the files that needed them:
+# approval_routes.tf, email_sender_ses_status.tf, send_queue.tf,
+# tracking_landing_page.tf and tracking_queue.tf.
+
+resource "aws_iam_role" "legacy_lambda" {
+  name = "${var.name_prefix}-lambda-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "legacy_lambda_logs" {
+  role       = aws_iam_role.legacy_lambda.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+# email-sender reads a recipient list's members.
+resource "aws_iam_role_policy" "legacy_lambda_list_members" {
+  name = "LambdaSendMailPolicy"
+  role = aws_iam_role.legacy_lambda.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "EmailSenderReadRecipientMembers"
+      Effect   = "Allow"
+      Action   = ["dynamodb:Query", "dynamodb:GetItem"]
+      Resource = aws_dynamodb_table.user_list_members.arn
+    }]
+  })
+}
+
+# The original POC's access: the email template, campaigns, sending,
+# recipients (and the tracking-token index) and events.
+resource "aws_iam_role_policy" "legacy_lambda_app" {
+  name = "SecurityAwarenessPOCApplicationAccess"
+  role = aws_iam_role.legacy_lambda.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadFixedEmailTemplate"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = ["${aws_s3_bucket.assets.arn}/email-templates/security-awareness-v1.html"]
+      },
+      {
+        Sid      = "CampaignTableAccess"
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:Scan"]
+        Resource = [aws_dynamodb_table.campaigns.arn]
+      },
+      {
+        Sid      = "SendEmailThroughSES"
+        Effect   = "Allow"
+        Action   = ["ses:SendEmail"]
+        Resource = "*"
+      },
+      {
+        Sid      = "RecipientsTableAccess"
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"]
+        Resource = [aws_dynamodb_table.recipients.arn, "${aws_dynamodb_table.recipients.arn}/index/trackingToken-index"]
+      },
+      {
+        Sid      = "EventsTableAccess"
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"]
+        Resource = [aws_dynamodb_table.events.arn]
+      },
+    ]
+  })
+}
+
+import {
+  for_each = local.adopt
+  to       = aws_iam_role.legacy_lambda
+  id       = "${var.name_prefix}-lambda-role"
+}
+
+import {
+  for_each = local.adopt
+  to       = aws_iam_role_policy_attachment.legacy_lambda_logs
+  id       = "${var.name_prefix}-lambda-role/arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+import {
+  for_each = local.adopt
+  to       = aws_iam_role_policy.legacy_lambda_list_members
+  id       = "${var.name_prefix}-lambda-role:LambdaSendMailPolicy"
+}
+
+import {
+  for_each = local.adopt
+  to       = aws_iam_role_policy.legacy_lambda_app
+  id       = "${var.name_prefix}-lambda-role:SecurityAwarenessPOCApplicationAccess"
+}

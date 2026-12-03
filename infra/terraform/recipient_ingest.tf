@@ -1,5 +1,8 @@
-# recipient-ingest: S3-triggered Lambda that parses uploaded recipient CSVs into
-# the user-list-members cache and marks the list READY. Terraform-managed.
+# recipient-ingest: turns an uploaded recipient CSV into the list's
+# user-list-members rows and marks the list READY. reference-api starts it
+# without waiting (POST /user-lists/{id}/ingest); a large list is taken in
+# pieces, each run starting the next before its time is up, and a re-upload
+# replaces the list's members. Terraform-managed.
 
 data "archive_file" "recipient_ingest" {
   type        = "zip"
@@ -40,10 +43,20 @@ resource "aws_iam_role_policy" "recipient_ingest" {
       },
       {
         Effect = "Allow"
-        Action = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:BatchWriteItem"]
+        Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:DeleteItem", "dynamodb:BatchWriteItem"]
         Resource = [
           aws_dynamodb_table.user_lists.arn,
           aws_dynamodb_table.user_list_members.arn,
+        ]
+      },
+      {
+        # the next piece of a large list: itself, not waited for
+        Effect = "Allow"
+        Action = "lambda:InvokeFunction"
+        # as invoked: the live alias, or the bare function for a run started by hand
+        Resource = [
+          "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${var.name_prefix}-recipient-ingest",
+          "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${var.name_prefix}-recipient-ingest:live",
         ]
       },
     ]
@@ -58,8 +71,11 @@ resource "aws_lambda_function" "recipient_ingest" {
   handler          = "lambda_function.lambda_handler"
   filename         = data.archive_file.recipient_ingest.output_path
   source_code_hash = data.archive_file.recipient_ingest.output_base64sha256
-  timeout          = 60
-  memory_size      = 256
+  publish          = true # a numbered version per change; callers use the "live" alias (lambda_aliases.tf)
+  # Each run takes as many rows as it can and hands the rest to the next run
+  # 15 s before its limit; 300 s means a 100k-row list is a few runs.
+  timeout     = 300
+  memory_size = 512
 
   environment {
     variables = {

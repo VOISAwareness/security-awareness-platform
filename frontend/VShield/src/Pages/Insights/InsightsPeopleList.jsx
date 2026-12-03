@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { ArrowUpRight, Check, ChevronDown, Download, Search, X } from 'lucide-react';
 
-import { findPeople, peopleBook, peopleFor } from '../../services/insightsPeople';
+import { peopleBook } from '../../services/insightsPeople';
+import { allPeople, usePeoplePage } from '../../services/insightsData';
 import { Pager } from '../Leaderboard/BigPictureTables';
 import { downloadXlsx, xlsxName } from '../../services/xlsx';
 import { EASE, INK, num, small, themeVars, TYPE } from './insightsUi';
@@ -19,6 +20,10 @@ import { EASE, INK, num, small, themeVars, TYPE } from './insightsUi';
 // then emails, clicked, reported and gave details away in even columns.
 // Eight rows a page, numbered pages under them. "Open in the Big Picture"
 // shows the same people there; Export saves them to Excel.
+//
+// The people are read a page at a time from GET /insights/people, which
+// filters, finds and counts on the server (services/insightsData.js); the
+// browser never holds everyone.
 
 const PER_PAGE = 8;
 const ROW_H = 46;
@@ -79,34 +84,27 @@ function Filter({ f, value, counts, open, onOpen, onPick, onClear }) {
   );
 }
 
-const cell = (v, color) => <span role="cell" style={{ textAlign: 'center', fontSize: TYPE.figure, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: v ? color : 'var(--tick)' }}>{v}</span>;
+// how long typing rests before the search is sent
+const SEARCH_REST_MS = 250;
 
-// how many of `rows` hold each value of `key`; a campaign counts those
-// whose record for it passes `did`
-function countsOf(rows, key, did) {
-  const n = new Map();
-  const add = (v) => n.set(v, (n.get(v) || 0) + 1);
-  rows.forEach((x) => {
-    if (key !== 'campaign') { if (x[key]) add(x[key]); return; }
-    x.records.forEach((r) => { if (!did || (did === 'twice' ? true : r[did] > 0)) add(r.campaign); });
-  });
-  return [...n.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || String(a.value).localeCompare(String(b.value)));
-}
+const cell = (v, color) => <span role="cell" style={{ textAlign: 'center', fontSize: TYPE.figure, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: v ? color : 'var(--tick)' }}>{v}</span>;
 
 /**
  * The list. `title` is what was clicked; `where` the tab or department it
- * was clicked on; `rows` the people table (services/insightsPeople.js);
+ * was clicked on; `role` the viewer's (GET /insights/people checks it);
  * `picked` the department(s), campaign(s) and level(s) it opens with;
  * `fixed` what else holds ({ did, driver, step, programme, month }) and
  * `notes` how that reads; `onBigPicture(picked)` opens them in the Big
  * Picture, left out for people who may not see it.
  */
-export function PeopleList({ title, where, rows, picked: start = {}, fixed = {}, notes = [], types = {}, isDark, reduce, onBigPicture, onClose }) {
+export function PeopleList({ title, where, role, picked: start = {}, fixed = {}, notes = [], isDark, reduce, onBigPicture, onClose }) {
   const ink = isDark ? INK.dark : INK.light;
   const [picked, setPicked] = useState(() => ({ department: [], campaign: [], level: [], ...start }));
   const [open, setOpen] = useState(() => FILTERS.find((f) => start[f.key]?.length)?.key ?? 'department');
   const [q, setQ] = useState('');
+  const [sent, setSent] = useState('');
   const [at, setAt] = useState(0);
+  const [saving, setSaving] = useState(false);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
@@ -115,16 +113,30 @@ export function PeopleList({ title, where, rows, picked: start = {}, fixed = {},
     return () => window.removeEventListener('keydown', key);
   }, []);
 
-  // each filter's counts come from the people the other filters leave
-  const under = (skip) => peopleFor(rows, { ...fixed, ...Object.fromEntries(FILTERS.map((f) => [f.key, f.key === skip ? [] : picked[f.key]])) }, { types });
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, countsOf(under(f.key), f.key, fixed.did)])), [rows, picked, fixed, types]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = useMemo(() => findPeople(under(null), q), [rows, picked, fixed, types, q]); // eslint-disable-line react-hooks/exhaustive-deps
-  const n = Math.max(1, Math.ceil(list.length / PER_PAGE));
-  const page = Math.min(at, n - 1);
-  const shown = list.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
+  // the search goes once typing rests
+  useEffect(() => {
+    const t = setTimeout(() => { setSent(q.trim()); setAt(0); }, SEARCH_REST_MS);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  // the filters as the server reads them (each filter's counts come from
+  // the people the other filters leave, worked out there)
+  const f = { ...fixed, ...picked };
+  const { status, data } = usePeoplePage(role, { f, q: sent, page: at, size: PER_PAGE });
+  const { counts, rows: shown, total, pages: n, page } = data;
   const pick = (key, v) => { setPicked((p) => ({ ...p, [key]: p[key].includes(v) ? p[key].filter((x) => x !== v) : [...p[key], v] })); setAt(0); };
   const clear = (key) => { setPicked((p) => ({ ...p, [key]: [] })); setAt(0); };
-  const saveAs = () => downloadXlsx(xlsxName('insights', title, 'people'), peopleBook(list, { title: `${title} · ${where}` }));
+  const saveAs = async () => {
+    setSaving(true);
+    try {
+      const everyone = await allPeople(role, { f, q: sent });
+      downloadXlsx(xlsxName('insights', title, 'people'), peopleBook(everyone, { title: `${title} · ${where}` }));
+    } catch {
+      // the list's own status line says when the server cannot be reached
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const btn = { height: 32, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 14px', borderRadius: 10, fontSize: TYPE.body, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' };
 
@@ -144,7 +156,7 @@ export function PeopleList({ title, where, rows, picked: start = {}, fixed = {},
               <span data-ins-people-where style={{ display: 'block', ...small, fontSize: TYPE.body, marginTop: 2 }}>{[where, ...notes].join(' · ')}</span>
             </span>
             {onBigPicture && <button type="button" data-ins-people-bp onClick={() => onBigPicture(picked)} style={{ ...btn, border: '1px solid var(--card-edge)', background: 'var(--ghost)', color: 'var(--text)' }}>Open in the Big Picture <ArrowUpRight size={13} strokeWidth={2.6} aria-hidden /></button>}
-            <button type="button" data-ins-people-export onClick={saveAs} style={{ ...btn, border: 'none', background: 'var(--brand-fill)', color: '#FFFFFF' }}><Download size={13} strokeWidth={2.6} aria-hidden /> Export</button>
+            <button type="button" data-ins-people-export onClick={saveAs} disabled={saving} style={{ ...btn, border: 'none', background: 'var(--brand-fill)', color: '#FFFFFF', opacity: saving ? 0.7 : 1 }}><Download size={13} strokeWidth={2.6} aria-hidden /> {saving ? 'Exporting…' : 'Export'}</button>
             <button type="button" aria-label="Close" onClick={onClose} style={{ width: 32, height: 32, display: 'grid', placeItems: 'center', borderRadius: 999, border: 'none', background: 'var(--track)', color: 'var(--text)', cursor: 'pointer' }}><X size={15} strokeWidth={2.4} aria-hidden /></button>
           </div>
 
@@ -153,7 +165,7 @@ export function PeopleList({ title, where, rows, picked: start = {}, fixed = {},
             <input value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} placeholder="Find a person" aria-label="Find a person" style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: TYPE.strong, fontWeight: 500 }} />
           </label>
 
-          <div role="table" aria-label={`People · ${title}`} style={{ marginTop: 12 }}>
+          <div role="table" aria-label={`People · ${title}`} aria-busy={status === 'loading'} data-ins-people-status={status} style={{ marginTop: 12, opacity: status === 'loading' ? 0.6 : 1, transition: 'opacity .15s ease' }}>
             <div role="row" style={{ display: 'grid', gridTemplateColumns: COLS, padding: '0 16px 6px', fontSize: TYPE.label, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--muted)' }}>
               <span role="columnheader">Person</span>
               {['Emails', 'Clicked', 'Reported', 'Compromised'].map((h) => <span key={h} role="columnheader" style={{ textAlign: 'center' }}>{h}</span>)}
@@ -171,11 +183,12 @@ export function PeopleList({ title, where, rows, picked: start = {}, fixed = {},
                   {cell(x.gave, ink.severe)}
                 </div>
               ))}
-              {!shown.length && <p style={{ ...small, fontSize: TYPE.body, textAlign: 'center', margin: '40px 0' }}>No one matches these filters.</p>}
+              {!shown.length && status === 'ready' && <p style={{ ...small, fontSize: TYPE.body, textAlign: 'center', margin: '40px 0' }}>No one matches these filters.</p>}
+              {status === 'failed' && <p role="alert" style={{ ...small, fontSize: TYPE.body, textAlign: 'center', margin: '40px 0' }}>The people could not be loaded. Close the list and try again in a minute.</p>}
             </div>
           </div>
 
-          <div style={{ marginTop: 12 }}><Pager page={page} pages={n} total={list.length} size={PER_PAGE} onPage={setAt} /></div>
+          <div style={{ marginTop: 12 }}><Pager page={page} pages={n} total={total} size={PER_PAGE} onPage={setAt} /></div>
         </div>
       </motion.div>
     </div>,

@@ -136,6 +136,16 @@ def test_reads_s3_once_and_then_answers_from_memory(mod, s3):
     assert payload["count"] == 1
 
 
+def test_a_reseed_shows_once_the_warm_copy_expires(mod, s3, monkeypatch):
+    put_index(s3, [ROW])
+    assert call(mod)[1]["count"] == 1
+    put_index(s3, [ROW, {**ROW, "CoverImageID": "CovImg-055"}])
+    assert call(mod)[1]["count"] == 1  # still the warm copy
+    clock = mod.time.time() + mod.COVER_CATALOGUE_TTL + 1
+    monkeypatch.setattr(mod.time, "time", lambda: clock)
+    assert call(mod)[1]["count"] == 2
+
+
 def test_says_so_when_the_catalogue_has_not_been_seeded(mod, s3):
     status, payload, _ = call(mod)
     assert status == 503
