@@ -31,13 +31,16 @@ import { TONE_ART, TONE_TINT, VERDICT_ART } from './bigPictureArt';
 // separation on both themes; every arrow has its number beside it and every
 // tone its own clay icon and word, never colour alone.
 
-const eyebrow = { fontSize: 8.5, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)' };
-const small = { fontSize: 9.5, fontWeight: 600, color: 'var(--muted)' };
+// Small caps label (colour added where used) and the small grey line
+const EYEBROW = 'text-[8.5px] font-extrabold uppercase tracking-[0.1em] text-[color:var(--muted)]';
+const SMALL = 'text-[9.5px] font-semibold text-[color:var(--muted)]';
+const SMALL_LG = 'text-[10.5px] font-semibold text-[color:var(--muted)]'; // `small` at 10.5px
 
+// Verdict word and the colour of its clay tile (full class names, one per verdict)
 const VERDICT = {
-  improving: { word: 'Improving', tile: '#D0FBDF' },
-  steady: { word: 'Steady', tile: '#F3E7FD' },
-  slipping: { word: 'Declining', tile: '#FBD3D3' },
+  improving: { word: 'Improving', tile: 'bg-[#D0FBDF]' },
+  steady: { word: 'Steady', tile: 'bg-[#F3E7FD]' },
+  slipping: { word: 'Declining', tile: 'bg-[#FBD3D3]' },
 };
 const whole = (n) => Math.round(n).toLocaleString('en-US');
 const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${whole(Math.abs(n))}`;
@@ -60,25 +63,25 @@ function ProgressStrip({ r, campaign, ink, isDark }) {
     { id: 'lost', label: 'Hook Points', value: `−${whole(p.lost)}`, sub: 'pts each', Icon: ArrowDownRight, color: ink.bad, hint: 'Points lost per person to clicks and details given away' },
   ];
   return (
-    <div data-bp-progress={p.word} style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1.45fr) repeat(3, minmax(0,1fr))', alignItems: 'center', borderRadius: 14, background: 'var(--plate)' }}>
-      <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, padding: '0 16px 0 12px' }}>
-        <span aria-hidden style={{ flexShrink: 0, width: 44, height: 44, borderRadius: 12, display: 'grid', placeItems: 'center', background: tile }}>
+    <div data-bp-progress={p.word} className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))] items-center rounded-[14px] bg-[color:var(--plate)]">
+      <div className="flex min-w-0 items-center gap-3 py-0 pl-3 pr-4">
+        <span aria-hidden className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tile}`}>
           <img src={VERDICT_ART[p.word]} alt="" width={26} height={26} />
         </span>
-        <span style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', rowGap: 4 }}>
-          <span className="vs-rank" style={{ fontSize: 20, fontWeight: 500, letterSpacing: '-0.02em', lineHeight: 1.05, color: 'var(--text)', whiteSpace: 'nowrap' }}>{word}</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, height: 20, padding: '0 8px', borderRadius: 999, background: isDark ? 'rgba(255,255,255,0.08)' : '#FFFFFF', fontSize: 9.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-[10px] gap-y-1">
+          <span className="vs-rank whitespace-nowrap text-[20px] font-medium leading-[1.05] tracking-[-0.02em] text-[color:var(--text)]">{word}</span>
+          <span className={`inline-flex h-5 items-center gap-[3px] whitespace-nowrap rounded-full px-2 text-[9.5px] font-bold text-[color:var(--text)] ${isDark ? 'bg-white/[0.08]' : 'bg-white'}`}>
             <Arrow size={11} strokeWidth={3} color={arrow} aria-hidden />{signed(p.change)} pts each
           </span>
         </span>
       </div>
       {cells.map((c) => (
-        <div key={c.id} data-bp-progress-cell={c.id} title={c.hint} style={{ minWidth: 0, padding: '2px 16px', borderLeft: '1px solid var(--hair)' }}>
-          <div style={{ ...eyebrow, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.label}</div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 5, marginTop: 5, whiteSpace: 'nowrap' }}>
-            {c.Icon && <c.Icon size={12} strokeWidth={3} color={c.color} aria-hidden style={{ alignSelf: 'center' }} />}
-            <span className="vs-rank" style={{ fontSize: 18, fontWeight: 500, lineHeight: 1, letterSpacing: '-0.02em', color: 'var(--text)' }}>{c.value}</span>
-            <span style={{ ...small, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.sub}</span>
+        <div key={c.id} data-bp-progress-cell={c.id} title={c.hint} className="min-w-0 border-l border-[color:var(--hair)] px-4 py-0.5">
+          <div className={`${EYEBROW} overflow-hidden text-ellipsis whitespace-nowrap`}>{c.label}</div>
+          <div className="mt-[5px] flex items-baseline gap-[5px] whitespace-nowrap">
+            {c.Icon && <c.Icon size={12} strokeWidth={3} color={c.color} aria-hidden className="self-center" />}
+            <span className="vs-rank text-[18px] font-medium leading-none tracking-[-0.02em] text-[color:var(--text)]">{c.value}</span>
+            <span className={`${SMALL} overflow-hidden text-ellipsis`}>{c.sub}</span>
           </div>
         </div>
       ))}
@@ -100,16 +103,17 @@ function Item({ f, onOpen }) {
   const Tag = f.link ? 'button' : 'div';
   return (
     <Tag
-      {...(f.link ? { type: 'button', onClick: onOpen, className: 'bp-finding', 'aria-label': `${f.value} ${f.unit} ${f.headline}. ${f.sub}. See the detail` } : null)}
+      {...(f.link ? { type: 'button', onClick: onOpen, 'aria-label': `${f.value} ${f.unit} ${f.headline}. ${f.sub}. See the detail` } : null)}
       data-bp-finding={f.id}
-      style={{ position: 'relative', width: 'calc(100% + 24px)', boxSizing: 'border-box', minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, padding: '0 34px 0 12px', margin: '0 -12px', border: 'none', borderRadius: 12, background: 'none', color: 'var(--text)', textAlign: 'left', cursor: f.link ? 'pointer' : 'default' }}
+      className={`${f.link ? 'bp-finding cursor-pointer' : 'cursor-default'} relative -mx-3 box-border flex min-h-0 w-[calc(100%+24px)] flex-col justify-center gap-1.5 rounded-xl bg-transparent py-0 pl-3 pr-[34px] text-left text-[color:var(--text)]`}
     >
-      <span style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
-        <span className="vs-rank" style={{ fontSize: 26, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.02em', fontFamily: "'Outfit', sans-serif", }}>{f.value}</span>
-        {f.unit && <span style={{ ...small, fontWeight: 800 }}>{f.unit}</span>}
+      <span className="flex items-baseline gap-[5px]">
+        {/* `!` so this font beats the `.vs-rank` rule, as the old inline style did */}
+        <span className="vs-rank text-[26px] font-extrabold leading-none tracking-[-0.02em] ![font-family:Outfit,sans-serif]">{f.value}</span>
+        {f.unit && <span className={`${SMALL} !font-extrabold`}>{f.unit}</span>}
       </span>
-      <span style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.3 }}>{f.headline}</span>
-      {f.link && <ChevronRight className="bp-go" size={16} strokeWidth={2.4} aria-hidden style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />}
+      <span className="text-[12px] font-extrabold leading-[1.3]">{f.headline}</span>
+      {f.link && <ChevronRight className="bp-go absolute right-[10px] top-1/2 -translate-y-1/2 text-[color:var(--muted)]" size={16} strokeWidth={2.4} aria-hidden />}
     </Tag>
   );
 }
@@ -119,22 +123,23 @@ function Item({ f, onOpen }) {
 function Chapter({ c, items, when, isDark, onOpen }) {
   const t = (isDark ? TONE_TINT.dark : TONE_TINT.light)[c.tone];
   return (
-    <section aria-label={c.title} data-bp-chapter={c.id} style={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <header style={{ flexShrink: 0, height: 46, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 10, padding: '0 12px', borderRadius: 12, background: t.wash, border: `1px solid ${t.edge}` }}>
-        <img src={TONE_ART[c.tone]} alt="" width={24} height={24} style={{ flexShrink: 0 }} />
-        <span style={{ minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: 12, fontWeight: 800, letterSpacing: '-0.005em', color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.title}</span>
-          <span style={{ display: 'block', ...small, fontSize: 9.5, marginTop: 1 }}>{c.sub(when)}</span>
+    <section aria-label={c.title} data-bp-chapter={c.id} className="flex min-h-0 min-w-0 flex-col">
+      {/* DATA-DRIVEN: the header's wash and edge come from TONE_TINT (./bigPictureArt) */}
+      <header className="box-border flex h-[46px] shrink-0 items-center gap-[10px] rounded-xl border px-3 py-0" style={{ background: t.wash, borderColor: t.edge }}>
+        <img src={TONE_ART[c.tone]} alt="" width={24} height={24} className="shrink-0" />
+        <span className="min-w-0">
+          <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[12px] font-extrabold tracking-[-0.005em] text-[color:var(--text)]">{c.title}</span>
+          <span className={`${SMALL} mt-px block`}>{c.sub(when)}</span>
         </span>
       </header>
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '6px 4px 0' }}>
+      <div className="flex min-h-0 flex-1 flex-col px-1 pb-0 pt-1.5">
         {items.length
           ? items.map((f, i) => (
-            <div key={f.id} style={{ flex: '0 0 auto', height: '33.333%', minHeight: 0, display: 'flex', alignItems: 'stretch', borderTop: i ? '1px solid var(--hair)' : 'none' }}>
+            <div key={f.id} className={`flex h-[33.333%] min-h-0 flex-none items-stretch ${i ? 'border-t border-[color:var(--hair)]' : ''}`}>
               <Item f={f} onOpen={() => onOpen(f)} />
             </div>
           ))
-          : <p style={{ ...small, fontSize: 10.5, margin: '14px 0 0' }}>Nothing stands out here.</p>}
+          : <p className={`${SMALL_LG} mx-0 mb-0 mt-[14px]`}>Nothing stands out here.</p>}
       </div>
     </section>
   );
@@ -164,12 +169,21 @@ const PERIODS = [
 ];
 function PeriodPicker({ days, onDays }) {
   return (
-    <div role="radiogroup" aria-label="Period" data-bp-period style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 2, padding: 2, borderRadius: 10, background: 'var(--track)' }}>
-      <CalendarDays size={12} strokeWidth={2.4} aria-hidden style={{ margin: '0 4px 0 6px', color: 'var(--muted)' }} />
+    <div role="radiogroup" aria-label="Period" data-bp-period className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] bg-[color:var(--track)] p-0.5">
+      <CalendarDays size={12} strokeWidth={2.4} aria-hidden className="my-0 ml-1.5 mr-1 text-[color:var(--muted)]" />
       {PERIODS.map((p) => {
         const on = p.days === days;
         return (
-          <button key={p.days} type="button" role="radio" aria-checked={on} data-bp-days={p.days} title={`${p.title}: the last ${p.days} days`} onClick={() => onDays(p.days)} style={{ height: 26, padding: '0 10px', borderRadius: 8, border: 'none', cursor: on ? 'default' : 'pointer', fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap', background: on ? 'var(--base)' : 'transparent', color: on ? 'var(--text)' : 'var(--muted)', boxShadow: on ? '0 1px 3px rgba(15,23,42,0.12)' : 'none' }}>
+          <button
+            key={p.days}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            data-bp-days={p.days}
+            title={`${p.title}: the last ${p.days} days`}
+            onClick={() => onDays(p.days)}
+            className={`h-[26px] whitespace-nowrap rounded-lg border-0 px-[10px] text-[10.5px] font-extrabold ${on ? 'cursor-default bg-[color:var(--base)] text-[color:var(--text)] shadow-[0_1px_3px_rgba(15,23,42,0.12)]' : 'cursor-pointer bg-transparent text-[color:var(--muted)] shadow-none'}`}
+          >
             {p.days} days
           </button>
         );
@@ -206,14 +220,14 @@ export function ExportMenu({ items, picked = 0 }) {
     return () => clearTimeout(t);
   }, [done]);
   return (
-    <div ref={box} style={{ position: 'relative' }}>
-      <button type="button" data-bp-export onClick={() => (open ? close() : setOpen(true))} aria-haspopup="menu" aria-expanded={open} style={{ height: 28, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 10px 0 12px', borderRadius: 8, border: 'none', background: 'var(--ink)', color: 'var(--ink-on)', fontSize: 10.5, fontWeight: 800, cursor: 'pointer' }}>
+    <div ref={box} className="relative">
+      <button type="button" data-bp-export onClick={() => (open ? close() : setOpen(true))} aria-haspopup="menu" aria-expanded={open} className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-[color:var(--ink)] py-0 pl-3 pr-[10px] text-[10.5px] font-extrabold text-[color:var(--ink-on)]">
         <Download size={13} strokeWidth={2.6} aria-hidden /> Export
-        {picked > 0 && <span data-bp-export-count aria-label={`${picked} selected`} title={`${picked} selected: Export takes them`} style={{ minWidth: 18, height: 18, padding: '0 5px', boxSizing: 'border-box', display: 'inline-grid', placeItems: 'center', borderRadius: 999, background: 'var(--bp-accent)', color: 'var(--ink-on)', fontSize: 9.5, fontWeight: 900, fontVariantNumeric: 'tabular-nums' }}>{count(picked)}</span>}
-        <ChevronDown size={13} strokeWidth={2.6} aria-hidden style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s ease' }} />
+        {picked > 0 && <span data-bp-export-count aria-label={`${picked} selected`} title={`${picked} selected: Export takes them`} className="box-border inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[color:var(--bp-accent)] px-[5px] text-[9.5px] font-black tabular-nums text-[color:var(--ink-on)]">{count(picked)}</span>}
+        <ChevronDown size={13} strokeWidth={2.6} aria-hidden className={`[transition:transform_.15s_ease] ${open ? 'rotate-180' : 'rotate-0'}`} />
       </button>
       {open && (
-        <div role="menu" aria-label="Export" data-bp-export-menu style={{ position: 'absolute', right: 0, top: 34, width: 268, zIndex: 30, padding: 5, borderRadius: 12, border: '1px solid var(--hair)', background: 'var(--base)', boxShadow: '0 16px 36px rgba(15,23,42,0.16)' }}>
+        <div role="menu" aria-label="Export" data-bp-export-menu className="absolute right-0 top-[34px] z-30 w-[268px] rounded-xl border border-[color:var(--hair)] bg-[color:var(--base)] p-[5px] shadow-[0_16px_36px_rgba(15,23,42,0.16)]">
           {items.map((it, i) => {
             const Icon = done === it.id ? Check : it.Icon || FileSpreadsheet;
             return (
@@ -223,13 +237,12 @@ export function ExportMenu({ items, picked = 0 }) {
                 type="button"
                 role="menuitem"
                 data-bp-export-item={it.id}
-                className="bp-row"
+                className={`bp-row flex h-[34px] w-full cursor-pointer items-center gap-[10px] bg-transparent px-[10px] text-left text-[color:var(--text)] ${it.apart ? 'mt-[5px] rounded-[0_0_8px_8px] border-t border-[color:var(--hair)]' : 'mt-0 rounded-lg'}`}
                 onClick={() => { it.run(); setDone(it.id); }}
-                style={{ width: '100%', height: 34, display: 'flex', alignItems: 'center', gap: 10, padding: '0 10px', marginTop: it.apart ? 5 : 0, border: 'none', borderTop: it.apart ? '1px solid var(--hair)' : 'none', borderRadius: it.apart ? '0 0 8px 8px' : 8, background: 'none', color: 'var(--text)', textAlign: 'left', cursor: 'pointer' }}
               >
-                <Icon size={14} strokeWidth={2.4} aria-hidden style={{ flexShrink: 0, color: 'var(--muted)' }} />
-                <span style={{ flexShrink: 0, flex: 1, fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap' }}>{done === it.id ? it.doneLabel || 'Downloaded' : it.label}</span>
-                {it.meta && <span style={{ ...small, flexShrink: 1, minWidth: 0, maxWidth: 140, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.meta}</span>}
+                <Icon size={14} strokeWidth={2.4} aria-hidden className="shrink-0 text-[color:var(--muted)]" />
+                <span className="flex-1 shrink-0 whitespace-nowrap text-[11px] font-extrabold">{done === it.id ? it.doneLabel || 'Downloaded' : it.label}</span>
+                {it.meta && <span className={`${SMALL} min-w-0 max-w-[140px] shrink overflow-hidden text-ellipsis whitespace-nowrap`}>{it.meta}</span>}
               </button>
             );
           })}
@@ -247,7 +260,7 @@ export function ExportMenu({ items, picked = 0 }) {
  */
 export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, shell, onDays, opening = null }) {
   const ink = isDark ? REPORT_INK.dark : REPORT_INK.light;
-  const { CAP_W, CAP_H, L_GAP, L_R, FILLET, PASTEL_INK } = shell;
+  const { FILLET } = shell; // the other shell sizes are classes below (see the notes at the top)
   const scopeKey = campaign ? campaign.id : 'org';
   const fresh = () => ({
     scope: scopeKey,
@@ -285,9 +298,10 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
   const scopeName = campaign ? campaign.name : 'organisation';
   const scopeTitle = campaign ? campaign.name : 'The organisation';
   const file = (...what) => xlsxName('big picture', scopeName, ...what);
+  // the sheet's tokens, set as CSS variables by arbitrary-property classes
   const tokens = isDark
-    ? { '--bp-accent': '#5EEAD4', '--bp-soft': 'rgba(94,234,212,0.14)', '--bp-ink': '#5EEAD4' }
-    : { '--bp-accent': '#0F766E', '--bp-soft': '#D5F5F0', '--bp-ink': '#0F766E' };
+    ? '[--bp-accent:#5EEAD4] [--bp-soft:rgba(94,234,212,0.14)] [--bp-ink:#5EEAD4]'
+    : '[--bp-accent:#0F766E] [--bp-soft:#D5F5F0] [--bp-ink:#0F766E]';
   const TABS = [
     { id: 'overview', label: 'Overview', Icon: LayoutGrid },
     ...(canSeePeople ? [{ id: 'people', label: 'People', Icon: Users, count: r.peopleCount }] : []),
@@ -335,14 +349,22 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
   // or an opened department the tabs step aside: the back button leads out.
   const inFinding = (tab === 'overview' && Boolean(opened)) || Boolean(deptOpen);
   const toolbar = (
-    <div style={{ marginLeft: 'auto', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-      {!inFinding && <div role="tablist" aria-label="The big picture" style={{ display: 'flex', alignItems: 'center', gap: 2, padding: 2, borderRadius: 10, background: 'var(--track)' }}>
+    <div className="ml-auto flex shrink-0 items-center gap-2">
+      {!inFinding && <div role="tablist" aria-label="The big picture" className="flex items-center gap-0.5 rounded-[10px] bg-[color:var(--track)] p-0.5">
         {TABS.map((t) => {
           const on = tab === t.id;
           return (
-            <button key={t.id} type="button" role="tab" aria-selected={on} data-bp-tab={t.id} onClick={() => set({ tab: t.id, detail: null })} style={{ height: 26, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 11px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 10.5, fontWeight: 800, background: on ? 'var(--base)' : 'transparent', color: on ? 'var(--text)' : 'var(--muted)', boxShadow: on ? '0 1px 3px rgba(15,23,42,0.12)' : 'none' }}>
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              data-bp-tab={t.id}
+              onClick={() => set({ tab: t.id, detail: null })}
+              className={`inline-flex h-[26px] cursor-pointer items-center gap-1.5 rounded-lg border-0 px-[11px] text-[10.5px] font-extrabold ${on ? 'bg-[color:var(--base)] text-[color:var(--text)] shadow-[0_1px_3px_rgba(15,23,42,0.12)]' : 'bg-transparent text-[color:var(--muted)] shadow-none'}`}
+            >
               <t.Icon size={12} strokeWidth={2.4} aria-hidden />{t.label}
-              {t.count !== undefined && <span style={{ fontSize: 9, fontWeight: 800, color: 'var(--muted)' }}>{count(t.count)}</span>}
+              {t.count !== undefined && <span className="text-[9px] font-extrabold text-[color:var(--muted)]">{count(t.count)}</span>}
             </button>
           );
         })}
@@ -352,26 +374,29 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
   );
 
   return (
-    <div data-lb-reports={campaign ? 'campaign' : 'org'} style={{ ...tokens, flex: 1, minWidth: 0, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ ...(isDark ? PASTEL_INK : null), position: 'absolute', top: 0, left: 0, width: CAP_W, height: CAP_H, zIndex: 2, padding: '0 16px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, background: 'var(--cap-reports)', borderRadius: L_R, overflow: 'hidden' }}>
-        <div style={{ ...eyebrow, color: 'var(--t-reports)', display: 'flex', alignItems: 'center', gap: 6 }}>
-          {campaign ? <span style={{ width: 7, height: 7, borderRadius: 999, background: '#16A34A' }} /> : <Building2 size={12} strokeWidth={2.6} aria-hidden />}
+    <div data-lb-reports={campaign ? 'campaign' : 'org'} className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${tokens}`}>
+      {/* the colour tile: CAP_W 224 × CAP_H 136; in dark mode it keeps its pastel (`lb-pastel`) */}
+      <div className={`absolute left-0 top-0 z-[2] flex h-[136px] w-[224px] flex-col justify-center gap-1.5 overflow-hidden rounded-[10px] bg-[color:var(--cap-reports)] px-4 py-0 ${isDark ? 'lb-pastel' : ''}`}>
+        <div className={`${EYEBROW} flex items-center gap-1.5 !text-[color:var(--t-reports)]`}>
+          {campaign ? <span className="h-[7px] w-[7px] rounded-full bg-[#16A34A]" /> : <Building2 size={12} strokeWidth={2.6} aria-hidden />}
           The big picture
         </div>
-        <div style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.16, color: 'var(--text)' }}>{campaign ? campaign.name : 'The organisation'}</div>
-        <div style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--muted)', lineHeight: 1.35, maxWidth: 196 }}>{campaign ? `Started ${campaign.started}` : `Last ${days} days`}</div>
+        <div className="text-[13.5px] font-extrabold leading-[1.16] tracking-[-0.01em] text-[color:var(--text)]">{campaign ? campaign.name : 'The organisation'}</div>
+        <div className="max-w-[196px] text-[9.5px] font-semibold leading-[1.35] text-[color:var(--muted)]">{campaign ? `Started ${campaign.started}` : `Last ${days} days`}</div>
       </div>
-      <svg aria-hidden width={FILLET} height={FILLET} viewBox={`0 0 ${FILLET} ${FILLET}`} style={{ position: 'absolute', top: CAP_H - L_R, left: CAP_W - L_R, zIndex: 1, display: 'block' }}>
+      {/* the concave fillet: top = CAP_H − L_R = 126px, left = CAP_W − L_R = 214px */}
+      <svg aria-hidden width={FILLET} height={FILLET} viewBox={`0 0 ${FILLET} ${FILLET}`} className="absolute left-[214px] top-[126px] z-[1] block">
         <path d={`M 0 ${FILLET} A ${FILLET} ${FILLET} 0 0 0 ${FILLET} 0 V ${FILLET} H 0 Z`} fill="var(--base)" />
       </svg>
 
-      {/* the arm: a title and, in the corner, the tabs and Export; under them, are people improving */}
-      <div data-bp-standing style={{ marginLeft: CAP_W + L_GAP, height: CAP_H + L_GAP, boxSizing: 'border-box', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10, padding: `12px 16px ${L_GAP + 3}px 22px`, background: 'var(--base)', borderTop: '1px solid var(--hair)', borderRight: '1px solid var(--hair)', borderRadius: `${L_R}px ${L_R}px 0 0` }}>
-        <div style={{ flexShrink: 0, height: 30, display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, fontSize: 11, fontWeight: 800, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            <span aria-hidden style={{ width: 3, height: 14, borderRadius: 2, background: 'var(--bp-accent)', flexShrink: 0 }} />
+      {/* the arm: a title and, in the corner, the tabs and Export; under them, are people improving.
+          Starts CAP_W + L_GAP = 231px in, CAP_H + L_GAP = 143px tall; bottom padding L_GAP + 3 = 10px */}
+      <div data-bp-standing className="ml-[231px] box-border flex h-[143px] shrink-0 flex-col gap-[10px] rounded-t-[10px] border-r border-t border-[color:var(--hair)] bg-[color:var(--base)] pb-[10px] pl-[22px] pr-4 pt-3">
+        <div className="flex h-[30px] shrink-0 items-center gap-3">
+          <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-extrabold text-[color:var(--text)]">
+            <span aria-hidden className="h-[14px] w-[3px] shrink-0 rounded-sm bg-[color:var(--bp-accent)]" />
             {campaign ? 'Campaign Pulse' : 'Security Pulse'}
-            {(campaign || !onDays) && <span style={{ fontWeight: 600, color: 'var(--muted)' }}>{campaign ? `· since ${campaign.started}` : `· last ${days} days`}</span>}
+            {(campaign || !onDays) && <span className="font-semibold text-[color:var(--muted)]">{campaign ? `· since ${campaign.started}` : `· last ${days} days`}</span>}
           </span>
           {!campaign && onDays && <PeriodPicker days={days} onDays={onDays} />}
           {toolbar}
@@ -380,7 +405,7 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
       </div>
 
       {/* the base: the story in three parts, or a full list */}
-      <div data-bp-body style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 18, padding: '14px 16px 18px 22px', background: 'var(--base)', borderLeft: '1px solid var(--hair)', borderRight: '1px solid var(--hair)', borderBottom: '1px solid var(--hair)', borderRadius: `${L_R}px 0 ${L_R}px ${L_R}px` }}>
+      <div data-bp-body className="flex min-h-0 flex-1 flex-col gap-[18px] rounded-[10px_0_10px_10px] border-x border-b border-[color:var(--hair)] bg-[color:var(--base)] pb-[18px] pl-[22px] pr-4 pt-[14px]">
         {tab === 'overview' && opened && (
           <FindingDetail
             key={`${scopeKey}-${opened.id}`}
@@ -396,7 +421,7 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
           />
         )}
         {tab === 'overview' && !opened && (
-          <div data-bp-story style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 14 }}>
+          <div data-bp-story className="grid min-h-0 flex-1 grid-cols-3 gap-[14px]">
             {CHAPTERS.map((c) => <Chapter key={c.id} c={c} items={parts[c.id]} when={when} isDark={isDark} onOpen={openFinding} />)}
           </div>
         )}
@@ -437,22 +462,20 @@ export function BigPictureTeaser({ r, onOpen }) {
   const parts = story(r);
   const top = CHAPTERS.map((c) => parts[c.id][0]).filter(Boolean);
   return (
-    <div data-bp-teaser style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--rail)', border: '1px solid var(--hair)', borderRadius: 16, padding: '14px 16px' }}>
-      <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>The big picture</span>
-      <span style={{ ...small, marginTop: 2 }}>The last {r.basis.days} days on the board</span>
-      <div style={{ flex: 1, minHeight: 0, maxHeight: 250, display: 'flex', flexDirection: 'column', justifyContent: 'space-around', marginTop: 6 }}>
-        {top.map((f) => {
-          return (
-            <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--hair)' }}>
-              <img src={TONE_ART[f.tone]} alt="" width={24} height={24} style={{ flexShrink: 0 }} />
-              <span style={{ minWidth: 0, fontSize: 10.5, fontWeight: 600, lineHeight: 1.4, color: 'var(--text)' }}>
-                <strong className="vs-rank" style={{ fontSize: 12.5, fontWeight: 900 }}>{f.value}{f.unit ? ` ${f.unit}` : ''}</strong> {f.headline}
-              </span>
-            </div>
-          );
-        })}
+    <div data-bp-teaser className="flex min-h-0 flex-1 flex-col rounded-2xl border border-[color:var(--hair)] bg-[color:var(--rail)] px-4 py-[14px]">
+      <span className="text-[13px] font-extrabold text-[color:var(--text)]">The big picture</span>
+      <span className={`${SMALL} mt-0.5`}>The last {r.basis.days} days on the board</span>
+      <div className="mt-1.5 flex max-h-[250px] min-h-0 flex-1 flex-col justify-around">
+        {top.map((f) => (
+          <div key={f.id} className="flex items-center gap-[10px] border-t border-[color:var(--hair)] py-2">
+            <img src={TONE_ART[f.tone]} alt="" width={24} height={24} className="shrink-0" />
+            <span className="min-w-0 text-[10.5px] font-semibold leading-[1.4] text-[color:var(--text)]">
+              <strong className="vs-rank text-[12.5px] font-black">{f.value}{f.unit ? ` ${f.unit}` : ''}</strong> {f.headline}
+            </span>
+          </div>
+        ))}
       </div>
-      <button type="button" data-bp-open onClick={onOpen} style={{ marginTop: 10, alignSelf: 'stretch', height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 10, border: '1px solid var(--hair)', background: 'var(--track)', color: 'var(--text)', fontSize: 10.5, fontWeight: 800, cursor: 'pointer' }}>
+      <button type="button" data-bp-open onClick={onOpen} className="mt-[10px] inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 self-stretch rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--track)] text-[10.5px] font-extrabold text-[color:var(--text)]">
         Open the big picture <ArrowRight size={13} strokeWidth={2.6} aria-hidden />
       </button>
     </div>

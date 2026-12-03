@@ -29,42 +29,6 @@ import { usePicture } from '../../services/bigPictureData';
 // =============================================================================
 // VOIS Shield — Leaderboard (design prototype)
 //
-// The global board comes from useGlobalBoard: the points ledger (GET
-// /leaderboard), ranked on the server a page at a time. The campaign boards come from GET /insights/campaigns
-// (services/leaderboardData.js useCampaignsView): each campaign's recipients
-// ranked on the server by the points it gave them, by the gamification
-// rules, the podium and one page at a time. The Big Picture (and its teaser
-// on the Global view) reads GET /insights/picture: worked out on the server,
-// without the people, whose lists read a page at a time. Shown by name.
-//
-// Everyone's level badge leads their row, in the place of an avatar (like a
-// game's ranking: rank, this week's move, badge, the person, their points),
-// and stands on the podium as the hero of each place. Kept clean: no level
-// names and no report rates on the board; the badge says the level (its name
-// shows on hover). A level below zero is shown only to
-// its owner and to Admins; other viewers see a locked, empty badge and no
-// points at all (the live board doesn't even send them).
-// Clicking any badge on the board opens it in All badges
-// (GlobalComponents/AllBadges), with every level and grade.
-//
-// A full page, opened from the My Space LEADERBOARD button (there is no nav
-// item); "My Space" in its top bar goes back. My Campaigns (the ongoing
-// campaigns and how each is going) is for every role but Regular User: a
-// Regular User sees the Global Leaderboard only.
-//
-// Layout follows Requests & Approvals: a left rail (your standing on top, then
-// the Global / My Campaigns scope capsules with clay corner art, then the live
-// points rules or the list of ongoing campaigns) and a right L-shaped "sheet":
-// the title capsule (with the head count), the Top people / Top departments
-// switch at the top of the arm, the podium centred under it (rising into the
-// arm), and the paginated ranked list. The switch flips the whole board between
-// people and departments. Campaign rates live on the dashboard. The viewer is highlighted red in light mode and
-// white in dark mode.
-//
-// The page is locked to the viewport: nothing scrolls except the campaign list
-// in the rail. The ranked list is paged instead, sized to however many rows fit,
-// with the viewer's own position pinned bottom-left of the sheet.
-// =============================================================================
 
 const FONT_IMPORT = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&family=JetBrains+Mono:wght@500;600;700;800&display=swap');
@@ -73,6 +37,40 @@ const FONT_IMPORT = `
   .lb-page { font-family: 'Segoe UI', Arial, sans-serif; --lb-cols: 82px 50px minmax(0, 1fr) 112px; }
   /* Phones and tablets: narrower rank and points columns, so the name keeps room */
   @media (max-width: 1023px) { .lb-page { --lb-cols: 52px 40px minmax(0, 1fr) 80px; } }
+
+  /* Theme tokens: light (default) and dark (.lb-dark) */
+  .lb-page {
+    --accent: #E60000;
+    --bg: #F1F4F8; --base: #FFFFFF; --rail: #FFFFFF; --text: #0F172A; --muted: #64748B;
+    --hair: rgba(15,23,42,0.06); --track: #EEF2F6; --ink: #0F172A; --ink-on: #FFFFFF;
+    --you: #E60000; --you-ink: #FFFFFF; --you-avatar: #E60000; --you-glow: 0 4px 12px rgba(230,0,0,0.12);
+    --chip: rgba(255,255,255,0.72); --t-green: #15803D; --t-red: #DC2626; --t-gold: #B07A12;
+    --c-mint: #CEFBEA; --c-lav: #ECE8FF; --c-peach: #FFEFCE;
+    --cap-global: #D8F3DC; --cap-camp: #E0E7FF; --cap-reports: #D5F5F0; --t-reports: #0F766E;
+    --cap-standing: linear-gradient(135deg,#FFF3D6,#FFE6C7); --standing-edge: transparent;
+    --standing-shadow: 0 8px 20px rgba(232,179,11,0.16); --standing-ink: #8A5A0A; --standing-num: #7A5B12;
+    --standing-track: rgba(176,122,18,0.18); --standing-plate: rgba(255,255,255,0.75);
+    --standing-plate-edge: rgba(176,122,18,0.22); --standing-medal-in: #FFFFFF;
+    --row: #FFFFFF; --row-hair: rgba(15,23,42,0.08); --plate: #F1F2F5;
+    --pts-bg: linear-gradient(180deg,#FFF8E2,#FFEFC2); --pts-line: #EBCB78; --pts-ink: #3F3000;
+  }
+  .lb-page.lb-dark {
+    --bg: transparent; --base: #1C1E24; --rail: #1C1E24; --text: #F1F5F9; --muted: #9AA6B2;
+    --hair: rgba(255,255,255,0.10); --track: rgba(255,255,255,0.12); --ink: #F8FAFC; --ink-on: #0F172A;
+    --you: #F8FAFC; --you-ink: #0F172A; --you-avatar: #0F172A; --you-glow: 0 0 0 3px rgba(248,250,252,0.10);
+    --chip: rgba(255,255,255,0.08); --t-green: #4ADE80; --t-red: #F87171; --t-gold: #FBBF24;
+    --c-mint: #0D271E; --c-lav: #22193E; --c-peach: #2E200C;
+    --cap-global: #D8F3DC; --cap-camp: #E0E7FF; --cap-reports: #CCF3EE; --t-reports: #0F766E;
+    --cap-standing: #2E200C; --standing-edge: rgba(255,255,255,0.10); --standing-shadow: none;
+    --standing-ink: #F2C66B; --standing-num: #FBD46B; --standing-track: rgba(242,198,107,0.18);
+    --standing-plate: rgba(255,255,255,0.06); --standing-plate-edge: rgba(255,255,255,0.10);
+    --standing-medal-in: #241A08;
+    --row: rgba(255,255,255,0.03); --row-hair: rgba(255,255,255,0.07); --plate: rgba(255,255,255,0.08);
+    --pts-bg: rgba(232,179,11,0.12); --pts-line: rgba(232,179,11,0.35); --pts-ink: #FBD46B;
+  }
+  /* The sheet's title tile keeps its pastel in dark mode, so its words take the light theme's ink */
+  .lb-pastel { --text: #0F172A; --muted: #475569; --chip: rgba(255,255,255,0.72); --t-green: #15803D; }
+
   .lb-scroll::-webkit-scrollbar { width: 7px; }
   .lb-scroll::-webkit-scrollbar-thumb { background: rgba(120,130,145,0.35); border-radius: 999px; }
   .lb-pg:disabled { cursor: default; opacity: 0.4; }
@@ -138,60 +136,98 @@ const EMPTY_BOARD = { podium: { first: null, second: null, third: null }, rows: 
 // "6 Nov", from the API's ISO date
 const dayText = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
 
-const MEDAL = { first: '#E8B30B', second: '#8A94A6', third: '#C2772E' };
 const toNum = (s) => Number(String(s).replace(/,/g, '')) || 0;
 
-// The podium: each place's badge stands in a ring of light (`halo` px) on a
-// gold, silver or bronze pedestal (`h` px). The badge takes `badge` px of
-// height; its picture is a quarter taller, the clear space above the stars
-// reaching up out of the box, so the badge itself fills it. Under it, only the
-// name, the department and the points: the badge says the level.
-const PLACE = {
-  first: { w: 196, h: 52, num: 20, badge: 88, halo: 142, av: 60, metal: 'gold', delay: 0.26 },
-  second: { w: 176, h: 38, num: 17, badge: 68, halo: 124, av: 50, metal: 'silver', delay: 0.08 },
-  third: { w: 176, h: 28, num: 15, badge: 68, halo: 124, av: 50, metal: 'bronze', delay: 0.16 },
+// The ring round an avatar on the podium, by place (gold, silver, bronze).
+const RING = {
+  first: 'shadow-[inset_0_0_0_3px_#E8B30B]',
+  second: 'shadow-[inset_0_0_0_3px_#8A94A6]',
+  third: 'shadow-[inset_0_0_0_3px_#C2772E]',
 };
+// Avatar sizes in use: [box, font, font when the initials are 3+ letters]
+const AVATAR = {
+  60: ['h-[60px] w-[60px]', 'text-[19px]', 'text-[15.2px]'],
+  52: ['h-[52px] w-[52px]', 'text-[16px]', 'text-[12.8px]'],
+  50: ['h-[50px] w-[50px]', 'text-[16px]', 'text-[12.8px]'],
+  32: ['h-[32px] w-[32px]', 'text-[11.5px]', 'text-[9.2px]'],
+};
+// PrivateLevel sizes in use: the dashed circle is the badge size + 8px
+const PRIVATE_BOX = {
+  44: 'h-[52px] w-[52px]',
+  34: 'h-[42px] w-[42px]',
+  30: 'h-[38px] w-[38px]',
+  28: 'h-[36px] w-[36px]',
+};
+// The podium badge's picture is a quarter taller (BADGE_HEADROOM), the clear
+// space above the stars reaching up out of the box: Math.round(size * 0.25).
 const BADGE_HEADROOM = 1.25;
-// [pedestal fill, numeral colour] for light and dark, and the ring's light.
+const BADGE_LIFT = { 88: '-mt-[22px]', 68: '-mt-[17px]' };
+
+// The podium: each place's badge stands in a ring of light on a gold, silver
+// or bronze pedestal. Every size below is a full class name, per place.
+//   w: column · box: the badge's box · halo / glow: ring of light, centred
+//   ped: pedestal height · num: pedestal numeral size
+const PLACE = {
+  first: {
+    w: 'w-[196px]', box: 'h-[88px] w-[196px]',
+    halo: 'h-[142px] w-[142px] -ml-[71px] -mt-[71px]', glow: 'h-[99.4px] w-[99.4px] -ml-[49.7px] -mt-[49.7px]',
+    ped: 'h-[52px]', num: 'text-[20px]', badge: 88, av: 60, metal: 'gold', delay: 0.26,
+  },
+  second: {
+    w: 'w-[176px]', box: 'h-[68px] w-[176px]',
+    halo: 'h-[124px] w-[124px] -ml-[62px] -mt-[62px]', glow: 'h-[86.8px] w-[86.8px] -ml-[43.4px] -mt-[43.4px]',
+    ped: 'h-[38px]', num: 'text-[17px]', badge: 68, av: 50, metal: 'silver', delay: 0.08,
+  },
+  third: {
+    w: 'w-[176px]', box: 'h-[68px] w-[176px]',
+    halo: 'h-[124px] w-[124px] -ml-[62px] -mt-[62px]', glow: 'h-[86.8px] w-[86.8px] -ml-[43.4px] -mt-[43.4px]',
+    ped: 'h-[28px]', num: 'text-[15px]', badge: 68, av: 50, metal: 'bronze', delay: 0.16,
+  },
+};
+// Per metal: [pedestal fill, numeral colour] for light and dark, the sunburst
+// rays, and the glow behind the badge.
+const MASK = '[-webkit-mask-image:radial-gradient(circle,#000_28%,transparent_68%)] [mask-image:radial-gradient(circle,#000_28%,transparent_68%)]';
 const METAL = {
   gold: {
-    light: ['linear-gradient(180deg, #FBE08A 0%, #E9B949 45%, #C9922A 100%)', '#6B4A00'],
-    dark: ['linear-gradient(180deg, #7C5F18 0%, #4A370D 100%)', '#F6D06B'],
-    ray: 'rgba(214,160,30,0.30)', glow: 'rgba(255,204,84,0.55)',
+    light: ['bg-[linear-gradient(180deg,#FBE08A_0%,#E9B949_45%,#C9922A_100%)]', 'text-[#6B4A00]'],
+    dark: ['bg-[linear-gradient(180deg,#7C5F18_0%,#4A370D_100%)]', 'text-[#F6D06B]'],
+    ray: 'bg-[repeating-conic-gradient(rgba(214,160,30,0.30)_0deg_5deg,transparent_5deg_15deg)]',
+    glow: 'bg-[radial-gradient(circle,rgba(255,204,84,0.55)_0%,transparent_70%)]',
   },
   silver: {
-    light: ['linear-gradient(180deg, #F3F5F8 0%, #D3D8E0 45%, #AEB6C2 100%)', '#46505E'],
-    dark: ['linear-gradient(180deg, #4A515C 0%, #2B3038 100%)', '#D5DAE3'],
-    ray: 'rgba(140,150,165,0.26)', glow: 'rgba(205,212,224,0.62)',
+    light: ['bg-[linear-gradient(180deg,#F3F5F8_0%,#D3D8E0_45%,#AEB6C2_100%)]', 'text-[#46505E]'],
+    dark: ['bg-[linear-gradient(180deg,#4A515C_0%,#2B3038_100%)]', 'text-[#D5DAE3]'],
+    ray: 'bg-[repeating-conic-gradient(rgba(140,150,165,0.26)_0deg_5deg,transparent_5deg_15deg)]',
+    glow: 'bg-[radial-gradient(circle,rgba(205,212,224,0.62)_0%,transparent_70%)]',
   },
   bronze: {
-    light: ['linear-gradient(180deg, #F6CFA9 0%, #DE9A63 45%, #B9733E 100%)', '#6A3A16'],
-    dark: ['linear-gradient(180deg, #7A4A24 0%, #4A2C14 100%)', '#F0B88A'],
-    ray: 'rgba(190,110,50,0.26)', glow: 'rgba(240,172,120,0.50)',
+    light: ['bg-[linear-gradient(180deg,#F6CFA9_0%,#DE9A63_45%,#B9733E_100%)]', 'text-[#6A3A16]'],
+    dark: ['bg-[linear-gradient(180deg,#7A4A24_0%,#4A2C14_100%)]', 'text-[#F0B88A]'],
+    ray: 'bg-[repeating-conic-gradient(rgba(190,110,50,0.26)_0deg_5deg,transparent_5deg_15deg)]',
+    glow: 'bg-[radial-gradient(circle,rgba(240,172,120,0.50)_0%,transparent_70%)]',
   },
 };
 const NUMERAL = { first: '1', second: '2', third: '3' };
-// The sheet's title tile keeps its pastel in dark mode, as on the app's other
-// screens, so its words take the light theme's ink.
+// Kept for BigPictureSheet (`shell`): the same pastel ink as the `.lb-pastel` class.
 const PASTEL_INK = { '--text': '#0F172A', '--muted': '#475569', '--chip': 'rgba(255,255,255,0.72)', '--t-green': '#15803D' };
 // DEPT_CODE lives in GlobalComponents/deptCodes.js, shared with Insights.
-// Rank (and this week's move) | Badge | Person | Points
-const COLS = 'var(--lb-cols)'; // set on .lb-page (FONT_IMPORT), narrower on phones
-const ROW_PAD = 14; // row side padding; the column header lines up with it
 
 // L-shape sheet, built like Requests & Approvals: the colour capsule is its own
 // rounded tile and the white sheet wraps round it with a small even gap.
-// HERO_H is shared with the "Your standing" card so the two line up top and bottom.
+// These numbers are handed to BigPictureSheet (`shell`) and drive the fillet
+// SVG, so they stay as constants. The classes that match them are noted where
+// they appear: CAP_W 224, CAP_H 136, L_GAP 7, L_R 10.
 const HERO_H = 136;
 const CAP_W = 224;
 const CAP_H = HERO_H;
 const L_GAP = 7;
 const L_R = 10;
 const FILLET = L_R + L_GAP; // concave corner, concentric with the capsule's
-const STAGE_RAISE = 34; // the podium rises this far into the arm, under the switch
+// STAGE_RAISE (34px): the podium rises this far into the arm, under the switch.
+// Used below as `-mt-[34px]`, `pt-[34px]` and (34 + 14 = 48) `pb-[48px]`.
 
 // Rows are a fixed height so the page size can be worked out from the space
-// the list actually has.
+// the list actually has. ROW_H 48 = `h-[48px]`; ROW_GAP 6 = `gap-1.5`.
 const ROW_H = 48;
 const ROW_GAP = 6;
 const FIRST_LIST_RANK = 4; // ranks 1–3 stand on the podium
@@ -276,25 +312,23 @@ function pageList(cur, count) {
 
 // --- presentational pieces (module scope) ------------------------------------
 
-const Avatar = ({ initials, size = 32, ring, you }) => (
-  <span
-    className="lb-mono"
-    style={{
-      width: size, height: size, borderRadius: 999, background: '#fff',
-      color: you ? 'var(--you-avatar)' : '#0F172A', fontWeight: 800,
-      fontSize: (size >= 58 ? 19 : size >= 48 ? 16 : size >= 30 ? 11.5 : 9.5) * (String(initials).length > 2 ? 0.8 : 1),
-      display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-      boxShadow: you ? 'inset 0 0 0 2px var(--you)' : ring ? `inset 0 0 0 3px ${ring}` : '0 1px 2px rgba(15,23,42,0.1)',
-    }}
-  >
-    {initials}
-  </span>
-);
+// `ring` is a full shadow class from RING; without it, a soft drop shadow.
+const Avatar = ({ initials, size = 32, ring, you }) => {
+  const [box, font, fontLong] = AVATAR[size] || AVATAR[32];
+  const shadow = you ? 'shadow-[inset_0_0_0_2px_var(--you)]' : ring || 'shadow-[0_1px_2px_rgba(15,23,42,0.1)]';
+  return (
+    <span
+      className={`lb-mono flex shrink-0 items-center justify-center rounded-full bg-white font-extrabold ${box} ${String(initials).length > 2 ? fontLong : font} ${you ? 'text-[color:var(--you-avatar)]' : 'text-[#0F172A]'} ${shadow}`}
+    >
+      {initials}
+    </span>
+  );
+};
 
 const SPARKLES = [
-  { top: -10, left: -16, s: 12, d: 0 },
-  { top: -14, right: -10, s: 9, d: 0.6 },
-  { bottom: -2, right: -18, s: 10, d: 1.2 },
+  { pos: 'top-[-4px] left-[42px]', s: 12, d: 0 },
+  { pos: 'top-[-8px] right-[48px]', s: 9, d: 0.6 },
+  { pos: 'bottom-[-2px] right-[40px]', s: 10, d: 1.2 },
 ];
 
 // A level the viewer may not see (below zero, someone else's): a dashed,
@@ -304,7 +338,7 @@ const PrivateLevel = ({ size = 30 }) => (
     role="img"
     aria-label="Level private"
     data-below-zero-hidden
-    style={{ width: size + 8, height: size + 8, borderRadius: 999, border: '1.5px dashed var(--muted)', display: 'grid', placeItems: 'center', opacity: 0.75, flexShrink: 0 }}
+    className={`grid shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-[color:var(--muted)] opacity-75 ${PRIVATE_BOX[size] || PRIVATE_BOX[30]}`}
   >
     <svg width={size * 0.56} height={size * 0.62} viewBox="0 0 18 20" fill="none" aria-hidden>
       <path d="M9 1 L16.5 4 V9.5 C16.5 14 13.4 17.3 9 19 C4.6 17.3 1.5 14 1.5 9.5 V4 Z" stroke="var(--muted)" strokeWidth="1.5" />
@@ -315,18 +349,18 @@ const PrivateLevel = ({ size = 30 }) => (
 );
 
 // A badge you can click to open it in All badges.
-// `headroom` lets the picture's clear top run up out of the button.
+// `headroom` lets the picture's clear top run up out of the button. The
+// floating podium badge's drop shadow sits on its wrapper (same look as before).
 const BadgeButton = ({ level, size, who, onOpen, float = false, glow = false, headroom = 1 }) => (
   <button
     type="button"
-    className="lb-badge-btn"
+    className="lb-badge-btn relative grid cursor-pointer place-items-center border-0 bg-transparent p-0 leading-[0]"
     onClick={() => onOpen(level, who)}
     aria-label={`${who ? `${who}: ` : ''}${levelAltText(level)}. See all badges`}
     title={`${gradeName(level)} · ${rangeText(level)}. Click to see all badges`}
-    style={{ position: 'relative', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', lineHeight: 0, display: 'grid', placeItems: 'center' }}
   >
-    <span className={float ? 'vs-float' : undefined} style={{ display: 'block', marginTop: -Math.round(size * (headroom - 1)) }}>
-      <LevelBadge level={level} size={Math.round(size * headroom)} glow={glow} tilt={false} decorative style={float ? { filter: 'drop-shadow(0 10px 12px rgba(40,20,0,0.30))' } : undefined} />
+    <span className={`block ${float ? 'vs-float drop-shadow-[0_10px_12px_rgba(40,20,0,0.30)]' : ''} ${headroom > 1 ? BADGE_LIFT[size] || '' : ''}`}>
+      <LevelBadge level={level} size={Math.round(size * headroom)} glow={glow} tilt={false} decorative />
     </span>
   </button>
 );
@@ -345,23 +379,18 @@ const Pedestal = ({ person: p, place, reduce, level, hidden, dept = false, isDar
       initial={reduce ? false : { y: 60, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 150, damping: 17, delay: c.delay }}
-      style={{ width: c.w, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}
+      className={`flex shrink-0 flex-col items-center ${c.w}`}
     >
-      <span style={{ position: 'relative', display: 'grid', placeItems: 'center', height: c.badge, width: c.w }}>
+      <span className={`relative grid place-items-center ${c.box}`}>
         {(level || crest) && (
           <>
             <span
               aria-hidden
-              className="vs-rays"
-              style={{
-                position: 'absolute', left: '50%', top: '50%', width: c.halo, height: c.halo, marginLeft: -c.halo / 2, marginTop: -c.halo / 2, borderRadius: 999, pointerEvents: 'none',
-                background: `repeating-conic-gradient(${m.ray} 0deg 5deg, transparent 5deg 15deg)`,
-                WebkitMaskImage: 'radial-gradient(circle, #000 28%, transparent 68%)', maskImage: 'radial-gradient(circle, #000 28%, transparent 68%)',
-              }}
+              className={`vs-rays pointer-events-none absolute left-1/2 top-1/2 rounded-full ${c.halo} ${m.ray} ${MASK}`}
             />
             <span
               aria-hidden
-              style={{ position: 'absolute', left: '50%', top: '50%', width: c.halo * 0.7, height: c.halo * 0.7, marginLeft: -c.halo * 0.35, marginTop: -c.halo * 0.35, borderRadius: 999, pointerEvents: 'none', background: `radial-gradient(circle, ${m.glow} 0%, transparent 70%)` }}
+              className={`pointer-events-none absolute left-1/2 top-1/2 rounded-full ${c.glow} ${m.glow}`}
             />
           </>
         )}
@@ -371,9 +400,9 @@ const Pedestal = ({ person: p, place, reduce, level, hidden, dept = false, isDar
             aria-hidden
             animate={{ opacity: [0, 1, 0], scale: [0.5, 1, 0.5] }}
             transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut', delay: sp.d }}
-            style={{ position: 'absolute', top: sp.top !== undefined ? sp.top + 6 : undefined, left: sp.left !== undefined ? sp.left + 58 : undefined, right: sp.right !== undefined ? sp.right + 58 : undefined, bottom: sp.bottom, lineHeight: 0 }}
+            className={`absolute leading-[0] ${sp.pos}`}
           >
-            <svg width={sp.s} height={sp.s} viewBox="0 0 24 24" fill={MEDAL.first}><path d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z" /></svg>
+            <svg width={sp.s} height={sp.s} viewBox="0 0 24 24" fill="#E8B30B"><path d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z" /></svg>
           </motion.span>
         ))}
         {level ? (
@@ -381,26 +410,24 @@ const Pedestal = ({ person: p, place, reduce, level, hidden, dept = false, isDar
         ) : hidden ? (
           <PrivateLevel size={Math.round(c.badge * 0.5)} />
         ) : crest ? (
-          <span role="img" aria-label={`${p.name} crest`} className={reduce ? undefined : 'vs-float'} style={{ display: 'block', position: 'relative' }}>
+          <span role="img" aria-label={`${p.name} crest`} className={`relative block ${reduce ? '' : 'vs-float'}`}>
             <DeptCrest code={p.initials} size={c.badge} metal={c.metal} shine={!reduce} />
           </span>
         ) : (
-          <Avatar initials={p.initials} size={c.av} ring={MEDAL[place]} />
+          <Avatar initials={p.initials} size={c.av} ring={RING[place]} />
         )}
       </span>
-      <div style={{ fontSize: first ? 13.5 : 12.5, fontWeight: 800, marginTop: 4, textAlign: 'center', lineHeight: 1.15, color: 'var(--text)' }}>{p.name}</div>
-      <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--muted)', marginTop: 1 }}>{p.dept}</div>
-      <div style={{ display: 'flex', alignItems: 'center', marginTop: 5 }}>
+      <div className={`mt-1 text-center font-extrabold leading-[1.15] text-[color:var(--text)] ${first ? 'text-[13.5px]' : 'text-[12.5px]'}`}>{p.name}</div>
+      <div className="mt-px text-[10.5px] font-semibold text-[color:var(--muted)]">{p.dept}</div>
+      <div className="mt-[5px] flex items-center">
         <PointsPlate pts={p.pts} hidden={hidden} big={first} />
       </div>
       <div
-        style={{
-          width: '100%', height: c.h, marginTop: 8, background: fill,
-          borderRadius: '14px 14px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          boxShadow: isDark ? 'inset 0 2px 0 rgba(255,255,255,0.12)' : 'inset 0 2px 0 rgba(255,255,255,0.7), inset 0 -10px 16px rgba(0,0,0,0.08)',
-        }}
+        className={`mt-2 flex w-full items-center justify-center rounded-t-[14px] ${c.ped} ${fill} ${isDark ? 'shadow-[inset_0_2px_0_rgba(255,255,255,0.12)]' : 'shadow-[inset_0_2px_0_rgba(255,255,255,0.7),inset_0_-10px_16px_rgba(0,0,0,0.08)]'}`}
       >
-        <span className="vs-rank" style={{ fontSize: c.num, fontWeight: 800, color: ink, lineHeight: 1, textShadow: isDark ? 'none' : '0 1px 0 rgba(255,255,255,0.6)' }}>{NUMERAL[place]}</span>
+        <span className={`vs-rank font-extrabold leading-none ${c.num} ${ink} ${isDark ? '[text-shadow:none]' : '[text-shadow:0_1px_0_rgba(255,255,255,0.6)]'}`}>
+          {NUMERAL[place]}
+        </span>
       </div>
     </motion.div>
   );
@@ -408,12 +435,12 @@ const Pedestal = ({ person: p, place, reduce, level, hidden, dept = false, isDar
 
 // This week's move, under the rank: up / down with the places, or a dash.
 const Move = ({ n }) => {
-  if (!n) return <span className="lb-mono" aria-label="No change this week" style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)' }}>—</span>;
+  if (!n) return <span className="lb-mono text-[10px] font-bold text-[color:var(--muted)]" aria-label="No change this week">—</span>;
   const up = n > 0;
   return (
     <span
       aria-label={`${up ? 'Up' : 'Down'} ${Math.abs(n)} this week`}
-      style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 1, fontSize: 9.5, fontWeight: 800, lineHeight: 1, color: up ? 'var(--t-green)' : 'var(--t-red)' }}
+      className={`inline-flex flex-col items-center gap-px text-[9.5px] font-extrabold leading-none ${up ? 'text-[color:var(--t-green)]' : 'text-[color:var(--t-red)]'}`}
     >
       <svg width="10" height="8" viewBox="0 0 14 12" aria-hidden><path d={up ? 'M7 1 L13 11 H1 Z' : 'M7 11 L13 1 H1 Z'} fill="currentColor" /></svg>
       <span className="lb-mono">{Math.abs(n)}</span>
@@ -422,29 +449,24 @@ const Move = ({ n }) => {
 };
 
 // A ranked row: rank and move, the badge (an avatar for departments), the
-// person with their level, the rates, the points.
+// person with their level, the points. Columns come from --lb-cols (set on
+// .lb-page in the <style> block, narrower on phones). The shadow classes are
+// `!important` so they keep winning over the .lb-row:hover rule, exactly as
+// the old inline box-shadow did.
 const RankRow = ({ r, you, level, hidden, people, isDark, onBadge }) => (
   <div
     data-lb-row={r.rank}
-    className="lb-row"
-    style={{
-      height: ROW_H, flexShrink: 0,
-      background: you ? 'var(--base)' : 'var(--row)',
-      border: you ? '1.5px solid var(--you)' : '1px solid var(--row-hair)',
-      borderRadius: 12, display: 'grid', gridTemplateColumns: COLS, gap: 12, alignItems: 'center',
-      padding: `0 ${ROW_PAD}px`, boxShadow: you ? 'var(--you-glow)' : 'none',
-    }}
+    className={`lb-row grid h-[48px] shrink-0 grid-cols-[var(--lb-cols)] items-center gap-3 rounded-xl px-[14px] ${you ? 'border-[1.5px] border-[color:var(--you)] bg-[color:var(--base)] ![box-shadow:var(--you-glow)]' : 'border border-[color:var(--row-hair)] bg-[color:var(--row)] !shadow-none'}`}
   >
-    <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+    <div className="flex items-center gap-[9px]">
       <span
-        className="vs-rank"
-        style={{ minWidth: 34, height: 30, padding: '0 6px', boxSizing: 'border-box', borderRadius: 9, display: 'grid', placeItems: 'center', fontSize: 12.5, fontWeight: 800, lineHeight: 1, background: you ? 'var(--you)' : 'var(--plate)', color: you ? 'var(--you-ink)' : 'var(--text)' }}
+        className={`vs-rank box-border grid h-[30px] min-w-[34px] place-items-center rounded-[9px] px-1.5 text-[12.5px] font-extrabold leading-none ${you ? 'bg-[color:var(--you)] text-[color:var(--you-ink)]' : 'bg-[color:var(--plate)] text-[color:var(--text)]'}`}
       >
         {r.rank}
       </span>
       <Move n={r.move} />
     </div>
-    <div data-row-level={people ? (level ? level.id : 'hidden') : undefined} style={{ display: 'grid', placeItems: 'center' }}>
+    <div data-row-level={people ? (level ? level.id : 'hidden') : undefined} className="grid place-items-center">
       {!people ? (
         <DeptCrest code={r.initials} size={36} compact metal={isDark ? 'steelDark' : 'steel'} edge={you ? (isDark ? '#F8FAFC' : '#E60000') : undefined} />
       ) : level ? (
@@ -453,11 +475,11 @@ const RankRow = ({ r, you, level, hidden, people, isDark, onBadge }) => (
         <PrivateLevel size={28} />
       )}
     </div>
-    <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 2 }}>
-      <span style={{ fontWeight: 800, fontSize: 12, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
-      <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.dept}</span>
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[12px] font-extrabold text-[color:var(--text)]">{r.name}</span>
+      <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] font-semibold text-[color:var(--muted)]">{r.dept}</span>
     </span>
-    <div style={{ justifySelf: 'end' }}>
+    <div className="justify-self-end">
       <PointsPlate pts={r.pts} hidden={hidden} />
     </div>
   </div>
@@ -467,24 +489,8 @@ const RankRow = ({ r, you, level, hidden, people, isDark, onBadge }) => (
 const STAGES = [{ id: 'people', label: 'Top people' }, { id: 'depts', label: 'Top departments' }];
 
 const StageSwitch = ({ value, onChange, canDepts }) => (
-  <div
-    style={{
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-    }}
-  >
-    <div
-      role="tablist"
-      aria-label="Podium"
-      style={{
-        display: 'inline-flex',
-        padding: 3,
-        gap: 2,
-        borderRadius: 999,
-        background: 'var(--track)',
-      }}
-    >
+  <div className="flex flex-col items-center">
+    <div role="tablist" aria-label="Podium" className="inline-flex gap-0.5 rounded-full bg-[color:var(--track)] p-[3px]">
       {STAGES.map((st) => {
         const on = value === st.id;
         const disabled = st.id === 'depts' && !canDepts;
@@ -497,57 +503,11 @@ const StageSwitch = ({ value, onChange, canDepts }) => (
             aria-selected={on}
             disabled={disabled}
             onClick={() => onChange(st.id)}
-            className="lb-pg"
-
-            animate={{
-              scale: on ? 1.06 : 1,
-            }}
-
-            whileHover={
-              !disabled && !on
-                ? { scale: 1.03 }
-                : undefined
-            }
-
-            whileTap={
-              !disabled
-                ? { scale: 0.97 }
-                : undefined
-            }
-
-            transition={{
-              type: 'spring',
-              stiffness: 350,
-              damping: 24,
-            }}
-
-            style={{
-              height: 26,
-              padding: '0 13px',
-              borderRadius: 999,
-              border: 'none',
-              cursor: disabled
-                ? 'default'
-                : on
-                  ? 'default'
-                  : 'pointer',
-
-              fontSize: 10,
-              fontWeight: 700,
-              whiteSpace: 'nowrap',
-
-              background: on
-                ? 'var(--base)'
-                : 'transparent',
-
-              color: on
-                ? 'var(--text)'
-                : 'var(--muted)',
-
-              boxShadow: on
-                ? '0 2px 6px rgba(15,23,42,0.14)'
-                : 'none',
-            }}
+            className={`lb-pg h-[26px] whitespace-nowrap rounded-full border-0 px-[13px] text-[10px] font-bold ${disabled || on ? 'cursor-default' : 'cursor-pointer'} ${on ? 'bg-[color:var(--base)] text-[color:var(--text)] shadow-[0_2px_6px_rgba(15,23,42,0.14)]' : 'bg-transparent text-[color:var(--muted)] shadow-none'}`}
+            animate={{ scale: on ? 1.06 : 1 }}
+            whileHover={!disabled && !on ? { scale: 1.03 } : undefined}
+            whileTap={!disabled ? { scale: 0.97 } : undefined}
+            transition={{ type: 'spring', stiffness: 350, damping: 24 }}
           >
             {st.label}
           </motion.button>
@@ -563,35 +523,31 @@ const Chevron = ({ left }) => (
   </svg>
 );
 
-const pagerBtn = (active) => ({
-  minWidth: 28, height: 28, padding: '0 6px', borderRadius: 8, cursor: 'pointer',
-  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  fontSize: 10.5, fontWeight: 800,
-  border: active ? '1px solid var(--ink)' : '1px solid var(--hair)',
-  background: active ? 'var(--ink)' : 'var(--base)',
-  color: active ? 'var(--ink-on)' : 'var(--text)',
-});
+const pagerBtn = (active) => `inline-flex h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded-lg border px-1.5 text-[10.5px] font-extrabold ${
+  active
+    ? 'border-[color:var(--ink)] bg-[color:var(--ink)] text-[color:var(--ink-on)]'
+    : 'border-[color:var(--hair)] bg-[color:var(--base)] text-[color:var(--text)]'
+}`;
 
 const Pager = ({ page, pageCount, onPage }) => (
-  <nav aria-label="Leaderboard pages" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-    <button type="button" className="lb-pg" aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)} style={pagerBtn(false)}>
+  <nav aria-label="Leaderboard pages" className="flex items-center gap-1">
+    <button type="button" className={`lb-pg ${pagerBtn(false)}`} aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)}>
       <Chevron left />
     </button>
     {pageList(page, pageCount).map((p) => (typeof p === 'string' ? (
-      <span key={p} style={{ minWidth: 18, textAlign: 'center', fontSize: 10.5, fontWeight: 800, color: 'var(--muted)' }}>…</span>
+      <span key={p} className="min-w-[18px] text-center text-[10.5px] font-extrabold text-[color:var(--muted)]">…</span>
     ) : (
       <button
         key={p}
         type="button"
-        className="lb-mono"
+        className={`lb-mono ${pagerBtn(p === page)}`}
         aria-current={p === page ? 'page' : undefined}
         onClick={() => onPage(p)}
-        style={pagerBtn(p === page)}
       >
         {p + 1}
       </button>
     )))}
-    <button type="button" className="lb-pg" aria-label="Next page" disabled={page >= pageCount - 1} onClick={() => onPage(page + 1)} style={pagerBtn(false)}>
+    <button type="button" className={`lb-pg ${pagerBtn(false)}`} aria-label="Next page" disabled={page >= pageCount - 1} onClick={() => onPage(page + 1)}>
       <Chevron />
     </button>
   </nav>
@@ -599,15 +555,29 @@ const Pager = ({ page, pageCount, onPage }) => (
 
 // Your standing, as a card with two sides, each laid out the same way: a line
 // on top, then a figure, your badge or medal in the middle, and a figure, then
-// a line below. The front is you: your name, your points, your badge and the
-// points to your next badge, with the bar to it. Click the badge and the card
-// turns over to your rank: this week's move, your place on a gold medal,
-// your percentile (never how many are on the board), and what moves you up
-// next. The medal turns it round again. Nothing on the card says it turns:
-// the badge and the medal lift a little under the
-// pointer. No level or badge names on either side. The front's points are your
-// own total (what your badge is earned with); the back's rank is on whichever
+// a line below. The front is you; click the badge and the card turns over to
+// your rank. The medal turns it round again. No level or badge names on either
+// side. The front's points are your own total; the back's rank is on whichever
 // board is showing, global or a campaign's.
+const FACE = 'absolute inset-0 box-border flex flex-col items-stretch justify-between overflow-hidden rounded-[10px] border border-[color:var(--standing-edge)] px-4 pb-[11px] pt-[9px] [background:var(--cap-standing)] [box-shadow:var(--standing-shadow)] [backface-visibility:hidden] [-webkit-backface-visibility:hidden]';
+const LINE = 'overflow-hidden text-ellipsis whitespace-nowrap text-center leading-[1.2]';
+const MIDDLE = 'grid grid-cols-[1fr_auto_1fr] items-center gap-x-2.5';
+
+// A figure with its small note. `tone` is a full text-colour class.
+const fig = (value, unit, note, tone = 'text-[color:var(--text)]', align = 'left') => (
+  <div className={`min-w-0 ${align === 'right' ? 'text-right' : 'text-left'}`}>
+    <div className={`vs-rank whitespace-nowrap text-[17px] font-black leading-none ${tone}`}>
+      {value}{unit && <span className="ml-0.5 text-[9px] font-extrabold">{unit}</span>}
+    </div>
+    {note && <div className="mt-1 text-[8.5px] font-bold leading-[1.2] tracking-[0.04em] text-[color:var(--muted)]">{note}</div>}
+  </div>
+);
+
+const TONE_NUM = 'text-[color:var(--standing-num)]';
+const TONE_GREEN = 'text-[color:var(--t-green)]';
+const TONE_RED = 'text-[color:var(--t-red)]';
+const TONE_MUTED = 'text-[color:var(--muted)]';
+
 const StandingCard = ({ name, initials, dept, pts, level, rank, total, move, badgeGoal, rankGoal, isDark }) => {
   const [flipped, setFlipped] = useState(false);
   const turn = () => setFlipped((f) => !f);
@@ -618,90 +588,73 @@ const StandingCard = ({ name, initials, dept, pts, level, rank, total, move, bad
       : rankGoal ? `${rankGoal.pts.toLocaleString()} ${rankGoal.pts === 1 ? 'pt' : 'pts'} to overtake ${rankGoal.place}${ordinalSuffix(rankGoal.place)} place`
         : 'Every report moves you up';
   const up = move > 0;
-  const face = {
-    position: 'absolute', inset: 0, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'space-between',
-    padding: '9px 16px 11px', background: 'var(--cap-standing)', border: '1px solid var(--standing-edge)', borderRadius: L_R, boxShadow: 'var(--standing-shadow)',
-    overflow: 'hidden', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
-  };
-  const line = { fontSize: 10, fontWeight: 700, color: 'var(--standing-ink)', textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.2 };
-  const middle = { display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', columnGap: 10 };
-  const fig = (value, unit, note, color = 'var(--text)', align = 'left') => (
-    <div style={{ minWidth: 0, textAlign: align }}>
-      <div className="vs-rank" style={{ fontSize: 17, fontWeight: 900, color, lineHeight: 1, whiteSpace: 'nowrap' }}>
-        {value}{unit && <span style={{ fontSize: 9, fontWeight: 800, marginLeft: 2 }}>{unit}</span>}
-      </div>
-      {note && <div style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--muted)', marginTop: 4, lineHeight: 1.2 }}>{note}</div>}
-    </div>
-  );
   const suffix = rank ? ordinalSuffix(rank) : '';
   return (
-    <div data-lb-standing={flipped ? 'rank' : 'badge'} style={{ flexShrink: 0, height: HERO_H, marginBottom: 10, perspective: 1100 }}>
-      <div className="lb-flip" style={{ position: 'relative', width: '100%', height: '100%', transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'none' }}>
+    <div data-lb-standing={flipped ? 'rank' : 'badge'} className="mb-2.5 h-[136px] shrink-0 [perspective:1100px]">
+      <div className={`lb-flip relative h-full w-full [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
 
         {/* front: you and your badge */}
-        <div data-lb-face="badge" inert={flipped} style={face}>
-          <div style={line}>
-            <span style={{ color: 'var(--text)', fontWeight: 800 }}>{name}</span>
-            {dept && <span style={{ fontWeight: 600 }}> · {dept}</span>}
+        <div data-lb-face="badge" inert={flipped} className={FACE}>
+          <div className={`${LINE} text-[10px] font-bold text-[color:var(--standing-ink)]`}>
+            <span className="font-extrabold text-[color:var(--text)]">{name}</span>
+            {dept && <span className="font-semibold"> · {dept}</span>}
           </div>
-          <div style={middle}>
+          <div className={MIDDLE}>
             {fig(pts, 'pts', 'Your points')}
+            {/* DATA-DRIVEN: the glow behind your badge uses the level's own colour (level.color),
+                which comes from the API, so it can't be a build-time class. */}
             <button
               type="button"
-              className="lb-hero-badge"
+              className={`lb-hero-badge relative m-0 grid h-[80px] w-[84px] cursor-pointer place-items-center rounded-full border-0 p-0 ${level ? '' : 'bg-transparent'}`}
               onClick={turn}
               aria-label={`Your badge${level ? `: ${levelAltText(level)}` : ''}. Show your rank`}
-              style={{
-                position: 'relative', width: 84, height: 80, border: 0, padding: 0, margin: 0, borderRadius: 999, cursor: 'pointer',
-                background: level ? `radial-gradient(closest-side, ${level.color}${isDark ? '59' : '38'}, transparent 80%)` : 'transparent',
-                display: 'grid', placeItems: 'center',
-              }}
+              style={level ? { background: `radial-gradient(closest-side, ${level.color}${isDark ? '59' : '38'}, transparent 80%)` } : undefined}
             >
               {level
                 ? <LevelBadge level={level} size={78} tilt={false} glow={isDark ? 'dark' : true} decorative />
                 : <Avatar initials={initials} size={52} you />}
             </button>
             {badgeGoal && (badgeGoal.isTop
-              ? fig('Top', '', 'Badge reached', 'var(--standing-num)', 'right')
-              : fig(badgeGoal.toNext.toLocaleString(), 'pts', 'To next badge', 'var(--standing-num)', 'right'))}
+              ? fig('Top', '', 'Badge reached', TONE_NUM, 'right')
+              : fig(badgeGoal.toNext.toLocaleString(), 'pts', 'To next badge', TONE_NUM, 'right'))}
           </div>
           {badgeGoal ? (
-            <div role="progressbar" aria-label={badgeGoal.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={badgeGoal.pct} style={{ height: 4, borderRadius: 999, background: 'var(--standing-track)', overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: `${badgeGoal.pct}%`, background: 'linear-gradient(90deg,#E8B30B,#F6D06B)', borderRadius: 999 }} />
+            <div role="progressbar" aria-label={badgeGoal.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={badgeGoal.pct} className="h-1 overflow-hidden rounded-full bg-[color:var(--standing-track)]">
+              {/* DATA-DRIVEN: the bar's width is the live progress percentage. */}
+              <div className="h-full rounded-full bg-[linear-gradient(90deg,#E8B30B,#F6D06B)]" style={{ width: `${badgeGoal.pct}%` }} />
             </div>
           ) : <span />}
         </div>
 
         {/* back: your rank */}
-        <div data-lb-face="rank" inert={!flipped} style={{ ...face, transform: 'rotateY(180deg)' }}>
-          <div style={{ ...line, fontSize: 9, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase' }}>Your rank</div>
-          <div style={middle}>
+        <div data-lb-face="rank" inert={!flipped} className={`${FACE} [transform:rotateY(180deg)]`}>
+          <div className={`${LINE} text-[9px] font-extrabold uppercase tracking-[0.12em] text-[color:var(--standing-ink)]`}>Your rank</div>
+          <div className={MIDDLE}>
             {move
               ? fig(
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                <span className="inline-flex items-center gap-[3px]">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points={up ? '6 15 12 9 18 15' : '6 9 12 15 18 9'} /></svg>
                   {Math.abs(move)}
                 </span>,
-                '', up ? 'Up this week' : 'Down this week', up ? 'var(--t-green)' : 'var(--t-red)')
-              : fig('—', '', 'Same as last week', 'var(--muted)')}
+                '', up ? 'Up this week' : 'Down this week', up ? TONE_GREEN : TONE_RED)
+              : fig('—', '', 'Same as last week', TONE_MUTED)}
             <button
               type="button"
-              className="lb-hero-badge"
+              className="lb-hero-badge m-0 grid h-[80px] w-[84px] cursor-pointer place-items-center border-0 bg-transparent p-0"
               onClick={turn}
               aria-label={rank ? `Rank ${rank}. Show your badge` : 'Show your badge'}
-              style={{ width: 84, height: 80, border: 0, padding: 0, margin: 0, background: 'transparent', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
             >
-              <span style={{ width: 76, height: 76, borderRadius: 999, display: 'grid', placeItems: 'center', background: 'conic-gradient(from 210deg, #F6D06B, #E8B30B, #B8860B, #E8B30B, #F6D06B)', boxShadow: '0 5px 12px rgba(184,134,11,0.28)' }}>
-                <span style={{ width: 63, height: 63, borderRadius: 999, background: 'var(--standing-medal-in)', display: 'grid', placeItems: 'center', lineHeight: 1 }}>
-                  <span className="lb-exb" style={{ fontSize: rank && rank > 99 ? 19 : 23, color: 'var(--standing-num)', whiteSpace: 'nowrap' }}>
-                    {rank || '—'}<span style={{ fontSize: 10, marginLeft: 1 }}>{suffix}</span>
+              <span className="grid h-[76px] w-[76px] place-items-center rounded-full bg-[conic-gradient(from_210deg,#F6D06B,#E8B30B,#B8860B,#E8B30B,#F6D06B)] shadow-[0_5px_12px_rgba(184,134,11,0.28)]">
+                <span className="grid h-[63px] w-[63px] place-items-center rounded-full bg-[color:var(--standing-medal-in)] leading-none">
+                  <span className={`lb-exb whitespace-nowrap text-[color:var(--standing-num)] ${rank && rank > 99 ? 'text-[19px]' : 'text-[23px]'}`}>
+                    {rank || '—'}<span className="ml-px text-[10px]">{suffix}</span>
                   </span>
                 </span>
               </span>
             </button>
-            {fig(topPct ? `Top ${topPct}%` : '—', '', '', 'var(--standing-num)', 'right')}
+            {fig(topPct ? `Top ${topPct}%` : '—', '', '', TONE_NUM, 'right')}
           </div>
-          <div style={{ ...line, color: 'var(--text)' }}>{next}</div>
+          <div className={`${LINE} text-[10px] font-bold text-[color:var(--text)]`}>{next}</div>
         </div>
       </div>
     </div>
@@ -713,7 +666,8 @@ const Leaderboard = () => {
   // Phones and tablets: the rail stacks above the board and the page scrolls,
   // instead of the two columns locked to the window.
   const isWide = useIsWide();
-  const SIDE = isWide ? 24 : 10; // the sheet's side padding
+  const sideX = isWide ? 'px-6' : 'px-[10px]'; // the sheet's side padding (24 / 10)
+  const sideMx = isWide ? 'mx-6' : 'mx-[10px]'; // and the list's side margin
   const navigate = useNavigate();
   // My Campaigns is for every role but Regular User, who sees Global only.
   const canCampaigns = Boolean(hasAccess && hasAccess('leaderboard-campaigns'));
@@ -884,10 +838,6 @@ const Leaderboard = () => {
   const youPage = youOnPodium ? -1 : Math.floor((list.youRank - FIRST_LIST_RANK) / rowsPerPage);
   const youVisible = youOnPodium || youPage === safePage;
 
-  const vars = isDark
-    ? { '--bg': 'transparent', '--base': '#1C1E24', '--rail': '#1C1E24', '--text': '#F1F5F9', '--muted': '#9AA6B2', '--hair': 'rgba(255,255,255,0.10)', '--track': 'rgba(255,255,255,0.12)', '--ink': '#F8FAFC', '--ink-on': '#0F172A', '--you': '#F8FAFC', '--you-ink': '#0F172A', '--you-avatar': '#0F172A', '--you-glow': '0 0 0 3px rgba(248,250,252,0.10)', '--chip': 'rgba(255,255,255,0.08)', '--t-green': '#4ADE80', '--t-red': '#F87171', '--t-gold': '#FBBF24', '--c-mint': '#0D271E', '--c-lav': '#22193E', '--c-peach': '#2E200C', '--cap-global': '#D8F3DC', '--cap-camp': '#E0E7FF', '--cap-reports': '#CCF3EE', '--t-reports': '#0F766E', '--cap-standing': '#2E200C', '--standing-edge': 'rgba(255,255,255,0.10)', '--standing-shadow': 'none', '--standing-ink': '#F2C66B', '--standing-num': '#FBD46B', '--standing-track': 'rgba(242,198,107,0.18)', '--standing-plate': 'rgba(255,255,255,0.06)', '--standing-plate-edge': 'rgba(255,255,255,0.10)', '--standing-medal-in': '#241A08', '--row': 'rgba(255,255,255,0.03)', '--row-hair': 'rgba(255,255,255,0.07)', '--plate': 'rgba(255,255,255,0.08)', '--pts-bg': 'rgba(232,179,11,0.12)', '--pts-line': 'rgba(232,179,11,0.35)', '--pts-ink': '#FBD46B' }
-    : { '--bg': '#F1F4F8', '--base': '#FFFFFF', '--rail': '#FFFFFF', '--text': '#0F172A', '--muted': '#64748B', '--hair': 'rgba(15,23,42,0.06)', '--track': '#EEF2F6', '--ink': '#0F172A', '--ink-on': '#FFFFFF', '--you': '#E60000', '--you-ink': '#FFFFFF', '--you-avatar': '#E60000', '--you-glow': '0 4px 12px rgba(230,0,0,0.12)', '--chip': 'rgba(255,255,255,0.72)', '--t-green': '#15803D', '--t-red': '#DC2626', '--t-gold': '#B07A12', '--c-mint': '#CEFBEA', '--c-lav': '#ECE8FF', '--c-peach': '#FFEFCE', '--cap-global': '#D8F3DC', '--cap-camp': '#E0E7FF', '--cap-reports': '#D5F5F0', '--t-reports': '#0F766E', '--cap-standing': 'linear-gradient(135deg,#FFF3D6,#FFE6C7)', '--standing-edge': 'transparent', '--standing-shadow': '0 8px 20px rgba(232,179,11,0.16)', '--standing-ink': '#8A5A0A', '--standing-num': '#7A5B12', '--standing-track': 'rgba(176,122,18,0.18)', '--standing-plate': 'rgba(255,255,255,0.75)', '--standing-plate-edge': 'rgba(176,122,18,0.22)', '--standing-medal-in': '#FFFFFF', '--row': '#FFFFFF', '--row-hair': 'rgba(15,23,42,0.08)', '--plate': '#F1F2F5', '--pts-bg': 'linear-gradient(180deg,#FFF8E2,#FFEFC2)', '--pts-line': '#EBCB78', '--pts-ink': '#3F3000' };
-
   // A scope capsule: a switch between Global and My Campaigns, or, with Global
   // the only view (Regular Users), a plain title card.
   const railCapsule = (id, label, sub, art) => {
@@ -895,22 +845,21 @@ const Leaderboard = () => {
     const Cap = canCampaigns ? 'button' : 'div';
     const compact = canCampaigns;
     const capProps = canCampaigns
-      ? { type: 'button', className: 'lb-cap', 'aria-pressed': selected, onClick: () => chooseView(id) }
-      : { className: 'lb-cap lb-cap-only' };
+      ? { type: 'button', 'aria-pressed': selected, onClick: () => chooseView(id) }
+      : {};
+    const capClass = [
+      'relative w-full shrink-0 overflow-hidden rounded-[10px] text-left text-[color:var(--text)]',
+      canCampaigns ? 'lb-cap cursor-pointer' : 'lb-cap lb-cap-only cursor-default',
+      compact ? 'mb-2 min-h-[70px] px-4 pb-[14px] pt-[13px]' : 'mb-2.5 min-h-[96px] px-4 pb-[18px] pt-4',
+      selected
+        ? `border border-transparent shadow-[0_8px_18px_rgba(15,23,42,0.10)] ${isDark ? 'bg-white' : 'bg-black'}`
+        : 'border border-[color:var(--hair)] bg-[color:var(--rail)] shadow-none',
+    ].join(' ');
     return (
-      <Cap
-        {...capProps}
-        style={{
-          position: 'relative', overflow: 'hidden', textAlign: 'left', cursor: canCampaigns ? 'pointer' : 'default', width: '100%', flexShrink: 0,
-          borderRadius: L_R, padding: compact ? '13px 16px 14px' : '16px 16px 18px', marginBottom: compact ? 8 : 10, minHeight: compact ? 70 : 96,
-          border: selected ? '1px solid transparent' : '1px solid var(--hair)',
-          background: selected ? (isDark ? '#FFFFFF' : '#000000') : 'var(--rail)',
-          boxShadow: selected ? '0 8px 18px rgba(15,23,42,0.10)' : 'none', color: 'var(--text)',
-        }}
-      >
-        <div style={{ position: 'relative', fontSize: 14, fontWeight: 800, letterSpacing: '-0.01em', color: selected ? (isDark ? '#0f172a' : '#ffffff') : 'var(--text)' }}>{label}</div>
-        <div style={{ position: 'relative', fontSize: 9.5, fontWeight: 500, color: selected && isDark ? '#0f172a' : 'var(--muted)', marginTop: 4, lineHeight: 1.35, maxWidth: 170 }}>{sub}</div>
-        <img className="lb-art" src={art} alt="" aria-hidden style={{ position: 'absolute', bottom: -8, right: -8, width: compact ? 50 : 56, height: compact ? 50 : 56, objectFit: 'contain', pointerEvents: 'none', userSelect: 'none' }} />
+      <Cap {...capProps} className={capClass}>
+        <div className={`relative text-[14px] font-extrabold tracking-[-0.01em] ${selected ? (isDark ? 'text-[#0f172a]' : 'text-white') : 'text-[color:var(--text)]'}`}>{label}</div>
+        <div className={`relative mt-1 max-w-[170px] text-[9.5px] font-medium leading-[1.35] ${selected && isDark ? 'text-[#0f172a]' : 'text-[color:var(--muted)]'}`}>{sub}</div>
+        <img className={`lb-art pointer-events-none absolute -bottom-2 -right-2 select-none object-contain ${compact ? 'h-[50px] w-[50px]' : 'h-[56px] w-[56px]'}`} src={art} alt="" aria-hidden />
       </Cap>
     );
   };
@@ -920,7 +869,9 @@ const Leaderboard = () => {
       <style>{FONT_IMPORT}</style>
 
       {/* Wide: fills <main> exactly; nothing inside lets the page itself scroll. Narrower: the page scrolls. */}
-      <div className="lb-page" style={{ ...vars, '--accent': '#E60000', position: 'relative', color: 'var(--text)', width: '100%', height: isWide ? '100%' : 'auto', overflow: isWide ? 'hidden' : 'visible', padding: isWide ? 14 : 10, display: 'flex', flexDirection: 'column', gap: 12, marginTop:'-16px' }}>
+      <div
+        className={`lb-page ${isDark ? 'lb-dark' : ''} relative -mt-4 flex w-full flex-col gap-3 text-[color:var(--text)] ${isWide ? 'h-full overflow-hidden p-[14px]' : 'h-auto overflow-visible p-[10px]'}`}
+      >
 
         <AnimatePresence>
           {badges && (
@@ -939,8 +890,8 @@ const Leaderboard = () => {
         </AnimatePresence>
 
         {/* top black bar */}
-        <div style={{ background: isDark ? '#FFFFFF' : '#000000', color: isDark ? '#000000' : '#FFFFFF', borderRadius: 10, height: 38, display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: '1.5rem', paddingRight: '1.5rem', flexShrink: 0 }}>
-          <span style={{ fontSize: '13.5px', fontWeight: 700, letterSpacing: '-0.025em', textTransform: 'uppercase' }}><span>Leaderboard</span></span>
+        <div className={`flex h-[38px] shrink-0 items-center justify-between rounded-[10px] px-6 ${isDark ? 'bg-white text-black' : 'bg-black text-white'}`}>
+          <span className="text-[13.5px] font-bold uppercase tracking-[-0.025em]"><span>Leaderboard</span></span>
           <button
             type="button"
             data-lb-back
@@ -955,10 +906,10 @@ const Leaderboard = () => {
         </div>
 
         {/* two-column workspace */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: isWide ? 'row' : 'column', gap: 12, minHeight: 0 }}>
+        <div className={`flex min-h-0 flex-1 gap-3 ${isWide ? 'flex-row' : 'flex-col'}`}>
 
           {/* LEFT RAIL */}
-          <div style={{ width: isWide ? 300 : '100%', flexShrink: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+          <div className={`flex min-h-0 shrink-0 flex-col ${isWide ? 'w-[300px]' : 'w-full'}`}>
 
             <StandingCard
               name={youName}
@@ -974,35 +925,35 @@ const Leaderboard = () => {
               isDark={isDark}
             />
 
-            {railCapsule('global', 'Global Leaderboard', 'Everyone, every campaign, all time', GlobalTrophy, isDark ? '#4ADE80' : '#15803D')}
-            {canCampaigns && railCapsule('campaign', 'My Campaigns', 'Live ranking inside each campaign', CampaignMegaphone, isDark ? '#A5B4FC' : '#4F46E5')}
-            {canReports && railCapsule('reports', 'The Big Picture', 'What the board is telling us', ReportsChart, isDark ? '#5EEAD4' : '#0F766E')}
+            {railCapsule('global', 'Global Leaderboard', 'Everyone, every campaign, all time', GlobalTrophy)}
+            {canCampaigns && railCapsule('campaign', 'My Campaigns', 'Live ranking inside each campaign', CampaignMegaphone)}
+            {canReports && railCapsule('reports', 'The Big Picture', 'What the board is telling us', ReportsChart)}
 
             {/* staff, Global view: the last 30 days in four lines, opening The Big Picture */}
             {view === 'global' && orgPicture && <BigPictureTeaser r={orgPicture} isDark={isDark} onOpen={() => { chooseView('reports'); setPictureOf('org'); }} />}
 
             {/* colleagues, Global view: how points are earned, read live from the Gamification Engine */}
             {view === 'global' && !canReports && (
-              <div className="lb-rules" style={{ flex: isWide ? 1 : 'none', minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--rail)', border: '1px solid var(--hair)', borderRadius: L_R, padding: '14px 16px', overflow: 'hidden' }}>
-                <span style={{ flexShrink: 0, fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>How to earn points</span>
-                <div style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 600, color: 'var(--muted)', marginTop: 2, marginBottom: 6 }}>
+              <div className={`lb-rules flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--rail)] px-4 py-[14px] ${isWide ? 'flex-1' : 'flex-none'}`}>
+                <span className="shrink-0 text-[13px] font-extrabold text-[color:var(--text)]">How to earn points</span>
+                <div className="mb-1.5 mt-0.5 shrink-0 text-[9.5px] font-semibold text-[color:var(--muted)]">
                   {rules.error ? 'Live rules unavailable right now' : 'Live from the Gamification Engine'}
                 </div>
-                <div style={{ flex: isWide ? 1 : 'none', minHeight: 0, maxHeight: isWide ? 420 : 'none', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div className={`flex min-h-0 flex-col justify-between ${isWide ? 'max-h-[420px] flex-1' : 'max-h-none flex-none'}`}>
                   {RULES.map((rule) => {
                     const v = rules.points[rule.event];
-                    const tone = v > 0 ? 'var(--t-green)' : v < 0 ? 'var(--t-red)' : 'var(--muted)';
-                    const tint = v > 0 ? 'var(--c-mint)' : v < 0 ? 'var(--c-peach)' : 'var(--track)';
+                    const toneCls = v > 0 ? 'text-[color:var(--t-green)]' : v < 0 ? 'text-[color:var(--t-red)]' : 'text-[color:var(--muted)]';
+                    const tintCls = v > 0 ? 'bg-[color:var(--c-mint)]' : v < 0 ? 'bg-[color:var(--c-peach)]' : 'bg-[color:var(--track)]';
                     return (
-                      <div key={rule.event} className="lb-rule" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderTop: '1px solid var(--hair)' }}>
-                        <span className="lb-rule-ico" style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 10, background: tint, color: tone, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <div key={rule.event} className="lb-rule flex items-center gap-2.5 border-t border-[color:var(--hair)] py-1.5">
+                        <span className={`lb-rule-ico flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] ${tintCls} ${toneCls}`}>
                           <rule.Icon size={16} strokeWidth={2.3} />
                         </span>
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{rule.label}</div>
-                          <div className="lb-rule-desc" style={{ fontSize: 9, fontWeight: 600, color: 'var(--muted)', marginTop: 1 }}>{rule.desc}</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-extrabold text-[color:var(--text)]">{rule.label}</div>
+                          <div className="lb-rule-desc mt-px text-[9px] font-semibold text-[color:var(--muted)]">{rule.desc}</div>
                         </div>
-                        <span className="lb-mono" style={{ flexShrink: 0, minWidth: 48, textAlign: 'center', fontSize: 11.5, fontWeight: 800, color: tone, background: tint, borderRadius: 999, padding: '4px 8px' }}>
+                        <span className={`lb-mono min-w-[48px] shrink-0 rounded-full px-2 py-1 text-center text-[11.5px] font-extrabold ${toneCls} ${tintCls}`}>
                           {rules.loading ? '…' : formatPoints(v)}
                         </span>
                       </div>
@@ -1053,39 +1004,41 @@ const Leaderboard = () => {
 
           {/* RIGHT SHEET — standalone colour capsule; the white sheet wraps round it in an L */}
           {view !== 'reports' && (
-          <div style={{ flex: 1, minWidth: 0, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
 
-            {/* capsule: its own tile, set apart from the sheet by L_GAP (narrower: a full-width tile above it) */}
-            <div style={{ ...(isDark ? PASTEL_INK : null), ...(isWide ? { position: 'absolute', top: 0, left: 0, width: CAP_W, height: CAP_H } : { position: 'relative', width: '100%', minHeight: 96, padding: '12px 16px', marginBottom: L_GAP }), zIndex: 2, padding: '0 16px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, background: view === 'global' ? 'var(--cap-global)' : 'var(--cap-camp)', borderRadius: L_R, overflow: 'hidden' }}>
+            {/* capsule: its own tile, set apart from the sheet by L_GAP (narrower: a full-width tile above it).
+                Wide size is CAP_W 224 × CAP_H 136. In dark mode it keeps its pastel (`lb-pastel`). */}
+            <div
+              className={`z-[2] flex flex-col justify-center gap-1.5 overflow-hidden rounded-[10px] px-4 ${isDark ? 'lb-pastel' : ''} ${isWide ? 'absolute left-0 top-0 h-[136px] w-[224px]' : 'relative mb-[7px] min-h-[96px] w-full'} ${view === 'global' ? 'bg-[color:var(--cap-global)]' : 'bg-[color:var(--cap-camp)]'}`}
+            >
               {scope.live && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: 999, background: '#16A34A' }} />
-                  <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--t-green)' }}>Live now</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="h-[7px] w-[7px] rounded-full bg-[#16A34A]" />
+                  <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-[color:var(--t-green)]">Live now</span>
                 </div>
               )}
-              <div style={{ fontSize: view === 'global' ? 14 : 13, fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.16, color: 'var(--text)' }}>{scope.title}</div>
-              <div style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--muted)', lineHeight: 1.35, maxWidth: 196 }}>{scope.sub}</div>
-              <span style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 2, padding: '4px 10px', borderRadius: 999, background: 'var(--chip)', fontSize: 10, fontWeight: 700, color: 'var(--muted)' }}>
+              <div className={`font-extrabold leading-[1.16] tracking-[-0.01em] text-[color:var(--text)] ${view === 'global' ? 'text-[14px]' : 'text-[13px]'}`}>{scope.title}</div>
+              <div className="max-w-[196px] text-[9.5px] font-semibold leading-[1.35] text-[color:var(--muted)]">{scope.sub}</div>
+              <span className="mt-0.5 inline-flex items-center gap-1.5 self-start rounded-full bg-[color:var(--chip)] px-2.5 py-1 text-[10px] font-bold text-[color:var(--muted)]">
                 <Users size={13} strokeWidth={2.4} />
-                <span className="lb-mono" style={{ fontWeight: 800, color: 'var(--text)' }}>{scope.counter}</span>
+                <span className="lb-mono font-extrabold text-[color:var(--text)]">{scope.counter}</span>
                 {scope.counterLabel}
               </span>
             </div>
 
-            {/* concave fillet joining the arm to the base, following the capsule's corner */}
-            <svg aria-hidden width={FILLET} height={FILLET} viewBox={`0 0 ${FILLET} ${FILLET}`} style={{ position: 'absolute', top: CAP_H - L_R, left: CAP_W - L_R, zIndex: 1, display: isWide ? 'block' : 'none' }}>
+            {/* concave fillet joining the arm to the base, following the capsule's corner.
+                top = CAP_H − L_R = 126px, left = CAP_W − L_R = 214px */}
+            <svg aria-hidden width={FILLET} height={FILLET} viewBox={`0 0 ${FILLET} ${FILLET}`} className={`absolute left-[214px] top-[126px] z-[1] ${isWide ? 'block' : 'hidden'}`}>
               <path d={`M 0 ${FILLET} A ${FILLET} ${FILLET} 0 0 0 ${FILLET} 0 V ${FILLET} H 0 Z`} fill="var(--base)" />
             </svg>
 
-            {/* top-right arm of the L: the podium switch, on the sheet's centre line */}
-            <div style={{ marginLeft: isWide ? CAP_W + L_GAP : 0, height: isWide ? CAP_H + L_GAP : 'auto', flexShrink: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: isWide ? '18px 24px 0' : `14px ${SIDE}px ${STAGE_RAISE + 14}px`, background: 'var(--base)', borderTop: '1px solid var(--hair)', borderRight: '1px solid var(--hair)', borderRadius: `${L_R}px ${L_R}px 0 0` }}>
-              {/* the arm starts CAP_W + L_GAP in, so pull back by half that to centre on the whole sheet */}
-              <div style={{
-    transform: isWide ? `translate(
-      -${(CAP_W + L_GAP) / 2}px,
-      -5px
-    )` : 'none'
-  }}>
+            {/* top-right arm of the L: the podium switch, on the sheet's centre line.
+                Wide: starts CAP_W + L_GAP = 231px in, and is CAP_H + L_GAP = 143px tall. */}
+            <div
+              className={`flex shrink-0 items-start justify-center rounded-t-[10px] border-r border-t border-[color:var(--hair)] bg-[color:var(--base)] ${isWide ? 'ml-[231px] h-[143px] px-6 pb-0 pt-[18px]' : 'px-[10px] pb-[48px] pt-[14px]'}`}
+            >
+              {/* the arm starts 231px in, so pull back by half that (115.5px) to centre on the whole sheet */}
+              <div className={isWide ? 'translate-x-[-115.5px] translate-y-[-5px]' : ''}>
                 <StageSwitch
                   value={podium.id}
                   onChange={(id) => { setStage(id); setPage(0); }}
@@ -1095,10 +1048,13 @@ const Leaderboard = () => {
             </div>
 
             {/* lower base of the L: podium, ranked list, footer */}
-            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--base)', borderLeft: '1px solid var(--hair)', borderRight: '1px solid var(--hair)', borderBottom: '1px solid var(--hair)', borderRadius: `${L_R}px 0 ${L_R}px ${L_R}px` }}>
+            <div className="flex min-h-0 flex-1 flex-col rounded-[10px_0_10px_10px] border-x border-b border-[color:var(--hair)] bg-[color:var(--base)]">
 
               {/* podium, centred on the sheet and lit from below: top people, or top departments via the switch */}
-              <div data-podium style={{ flexShrink: 0, marginTop: -STAGE_RAISE, padding: `0 ${SIDE}px 10px`, zoom: isWide ? 1 : 0.64, background: 'radial-gradient(34% 92% at 50% 100%, rgba(232,179,11,0.12), transparent 72%)' }}>
+              <div
+                data-podium
+                className={`-mt-[34px] shrink-0 pb-[10px] bg-[radial-gradient(34%_92%_at_50%_100%,rgba(232,179,11,0.12),transparent_72%)] ${sideX} ${isWide ? '[zoom:1]' : '[zoom:0.64]'}`}
+              >
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={`${podium.id}-${view}-${campaignId}`}
@@ -1106,14 +1062,14 @@ const Leaderboard = () => {
                     animate={{ opacity: 1, x: 0 }}
                     exit={reduce ? { opacity: 0 } : { opacity: 0, x: podium.id === 'depts' ? -24 : 24 }}
                     transition={{ duration: 0.2, ease: 'easeOut' }}
-                    style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: isWide ? 22 : 8 }}
+                    className={`flex items-end justify-center ${isWide ? 'gap-[22px]' : 'gap-2'}`}
                   >
                     {!podium.board.first && (
                       // nobody to rank yet: hold the podium's place so the
                       // column header below stays clear of the capsule
-                      <div role="status" style={{ height: 150, paddingTop: STAGE_RAISE, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, textAlign: 'center' }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text)' }}>Nobody to rank yet</span>
-                        <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--muted)', maxWidth: 260, lineHeight: 1.4 }}>
+                      <div role="status" className="flex h-[150px] flex-col items-center justify-center gap-1 pt-[34px] text-center">
+                        <span className="text-[12.5px] font-extrabold text-[color:var(--text)]">Nobody to rank yet</span>
+                        <span className="max-w-[260px] text-[10px] font-semibold leading-[1.4] text-[color:var(--muted)]">
                           {view === 'global' ? 'People appear here once they earn points.' : 'Recipients appear here once the campaign\'s emails are delivered.'}
                         </span>
                       </div>
@@ -1125,15 +1081,18 @@ const Leaderboard = () => {
                 </AnimatePresence>
               </div>
 
-              {/* ranked list — one page at a time, sized to fit */}
-              {/* Narrower windows: a fixed page of 8 rows, as the page itself scrolls */}
-              <div ref={listRef} style={{ flex: isWide ? 1 : 'none', height: isWide ? undefined : 8 * ROW_H + 7 * ROW_GAP, minHeight: 0, overflow: 'hidden', margin: `0 ${SIDE}px` }}>
+              {/* ranked list — one page at a time, sized to fit.
+                  Narrower windows: a fixed page of 8 rows (8 × 48 + 7 × 6 = 426px), as the page itself scrolls */}
+              <div
+                ref={listRef}
+                className={`min-h-0 overflow-hidden ${sideMx} ${isWide ? 'flex-1' : 'h-[426px] flex-none'}`}
+              >
                 <motion.div
                   key={`${podium.id}-${view}-${campaignId}-${safePage}`}
                   initial={reduce ? false : { opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.22, ease: 'easeOut' }}
-                  style={{ display: 'flex', flexDirection: 'column', gap: ROW_GAP }}
+                  className="flex flex-col gap-1.5"
                 >
                   {pageRows.map((r) => {
                     const isYou = r.rank === list.youRank;
@@ -1155,39 +1114,40 @@ const Leaderboard = () => {
               </div>
 
               {/* footer: the viewer's rank + their pill, which jumps to their page (left); pagination (right) */}
-              <div data-lb-footer style={{ flexShrink: 0, borderTop: '1px solid var(--hair)', padding: `10px ${SIDE}px`, display: 'flex', flexWrap: isWide ? 'nowrap' : 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: isWide ? 16 : 10, background: 'var(--base)', borderRadius: `0 0 ${L_R - 1}px ${L_R - 1}px` }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+              <div
+                data-lb-footer
+                className={`flex shrink-0 items-center justify-between rounded-b-[9px] border-t border-[color:var(--hair)] bg-[color:var(--base)] py-[10px] ${sideX} ${isWide ? 'flex-nowrap gap-4' : 'flex-wrap gap-[10px]'}`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
                   {list.you && (
                     <>
-                      <span className="lb-exb" style={{ fontSize: 20, lineHeight: 1, color: 'var(--you)', whiteSpace: 'nowrap' }}>
-                        {list.youRank}<span style={{ fontSize: 11, marginLeft: 1 }}>{ordinalSuffix(list.youRank)}</span>
+                      <span className="lb-exb whitespace-nowrap text-[20px] leading-none text-[color:var(--you)]">
+                        {list.youRank}<span className="ml-px text-[11px]">{ordinalSuffix(list.youRank)}</span>
                       </span>
                       <button
                         type="button"
-                        className="lb-me"
+                        className={`lb-me flex min-w-0 items-center gap-[9px] rounded-full border-[1.5px] border-[color:var(--you)] bg-[color:var(--base)] py-1 pl-1 text-[color:var(--text)] ${youVisible ? 'cursor-default pr-4' : 'cursor-pointer pr-[10px]'}`}
                         aria-disabled={youVisible}
                         aria-label={`${list.you?.name}, ${list.youRank}${ordinalSuffix(list.youRank)}${youVisible ? '' : `. Go to my ${podium.id === 'depts' ? "department's " : ''}rank`}`}
                         title={youVisible ? undefined : `Go to my ${podium.id === 'depts' ? "department's " : ''}rank`}
                         onClick={() => { if (!youVisible) setPage(youPage); }}
-                        style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, border: '1.5px solid var(--you)', borderRadius: 999, padding: youVisible ? '4px 16px 4px 4px' : '4px 10px 4px 4px', background: 'var(--base)', color: 'var(--text)', cursor: youVisible ? 'default' : 'pointer' }}
                       >
                         {podium.id === 'people' && list.you?.levelId
                           ? <LevelBadge levelId={list.you.levelId} size={26} tilt={false} decorative />
                           : <DeptCrest code={list.you?.initials} size={26} compact metal={isDark ? 'steelDark' : 'steel'} edge={isDark ? '#F8FAFC' : '#E60000'} />}
-                        <span style={{ fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{list.you?.name}</span>
-                        <span className="vs-rank" style={{ fontSize: 12.5, fontWeight: 800, whiteSpace: 'nowrap' }}>{list.you?.pts} <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)' }}>{list.units}</span></span>
+                        <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[12px] font-extrabold">{list.you?.name}</span>
+                        <span className="vs-rank whitespace-nowrap text-[12.5px] font-extrabold">{list.you?.pts} <span className="text-[10px] font-bold text-[color:var(--muted)]">{list.units}</span></span>
                         {!youVisible && (
-                          <span aria-hidden style={{ display: 'flex', color: 'var(--you)' }}><Chevron /></span>
+                          <span aria-hidden className="flex text-[color:var(--you)]"><Chevron /></span>
                         )}
                       </button>
-                
                     </>
                   )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
-                  <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
-                    Ranks <span className="lb-mono" style={{ color: 'var(--text)', fontWeight: 800 }}>{firstShown}–{lastShown}</span> of {list.total.toLocaleString()} {list.noun}
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="whitespace-nowrap text-[10px] font-bold text-[color:var(--muted)]">
+                    Ranks <span className="lb-mono font-extrabold text-[color:var(--text)]">{firstShown}–{lastShown}</span> of {list.total.toLocaleString()} {list.noun}
                   </span>
                   <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
                 </div>

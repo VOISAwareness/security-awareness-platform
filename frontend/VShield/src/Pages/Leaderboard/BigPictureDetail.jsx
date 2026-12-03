@@ -24,24 +24,26 @@ import { TONE_ART } from './bigPictureArt';
 const num = (n) => Math.round(n).toLocaleString('en-US');
 const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${num(Math.abs(n))}`;
 const pc = (v) => `${Math.round((v || 0) * 100)}%`;
-const eyebrow = { fontSize: 8.5, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)' };
-const small = { fontSize: 9.5, fontWeight: 600, color: 'var(--muted)' };
+
+const EYEBROW = 'text-[8.5px] font-extrabold uppercase tracking-[0.1em] text-[color:var(--muted)]';
+const SMALL = 'text-[9.5px] font-semibold text-[color:var(--muted)]';
+const SMALL_LG = 'text-[10.5px] font-semibold text-[color:var(--muted)]'; // `small` at 10.5px
+const NUM_11 = 'text-[11px] font-bold tabular-nums';
 const CHAPTER = { bad: 'Needs attention', good: 'Going well', watch: 'What could happen next' };
 // the person takes the room; points, change and what stands out (or a
 // chance) keep set widths against the right edge, each in the middle of its
 // column under its name
-const PEOPLE_COLS = 'minmax(0,1fr) 88px 72px 140px';
-const mid = { textAlign: 'center' };
+const PEOPLE_COLS = 'minmax(0,1fr) 88px 72px 140px'; // for PersonRow's `cols`
+const PEOPLE_GRID = 'grid-cols-[minmax(0,1fr)_88px_72px_140px]';
 // a department, the finding's number for it, and its health
-const DEPT_COLS = 'minmax(0,1fr) 72px 92px';
+const DEPT_GRID = 'grid-cols-[minmax(0,1fr)_72px_92px]';
 // a count finding's number is how many of its people are in each department
 const VALUE_HEAD = { count: 'People', rate: 'Reported', points: 'Points each' };
-const num11 = { fontSize: 11, fontWeight: 700, fontVariantNumeric: 'tabular-nums' };
-const ROW_H = 42; // one row height in both panes, so their lines meet
+const ROW_H = 42; // one row height in both panes, so their lines meet (= `h-[42px]` below)
 
-// A pane's column names, the same height in both panes.
-function Heads({ cols, children }) {
-  return <div role="row" style={{ flexShrink: 0, height: 30, display: 'grid', gridTemplateColumns: cols, alignItems: 'center', gap: 12, padding: '0 12px', borderBottom: '1px solid var(--hair)', whiteSpace: 'nowrap', ...small, fontSize: 8.5, fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase' }}>{children}</div>;
+// A pane's column names, the same height in both panes. `grid` is the columns class.
+function Heads({ grid, children }) {
+  return <div role="row" className={`grid h-[30px] shrink-0 items-center gap-3 whitespace-nowrap border-b border-[color:var(--hair)] px-3 text-[8.5px] font-extrabold uppercase tracking-[0.05em] text-[color:var(--muted)] ${grid}`}>{children}</div>;
 }
 const STEADY_INK = '#94A3B8'; // neither good nor bad
 
@@ -50,18 +52,24 @@ const STEADY_INK = '#94A3B8'; // neither good nor bad
 const HEALTH_TONE = { Protected: 'good', Holding: 'steady', Exposed: 'bad' };
 function Health({ of, ink }) {
   const h = health(of);
-  if (!h) return <span style={small}>—</span>;
+  if (!h) return <span className={SMALL}>—</span>;
   const color = HEALTH_TONE[h.word] === 'steady' ? STEADY_INK : ink[HEALTH_TONE[h.word]];
-  return <Chip color={color} width={112} title={`Reported ${pc(h.reportRate)} of emails · clicked ${pc(h.clickRate)}`}>{healthWord(h.word)}</Chip>;
+  return <Chip color={color} className="w-[112px]" title={`Reported ${pc(h.reportRate)} of emails · clicked ${pc(h.clickRate)}`}>{healthWord(h.word)}</Chip>;
 }
 
 // A small search box for a pane's header.
 function Find({ value, onChange, label, isDark }) {
   return (
-    <label style={{ position: 'relative', width: 168, flexShrink: 0 }}>
+    <label className="relative w-[168px] shrink-0">
       <span className="sr-only">{label}</span>
-      <Search size={12} strokeWidth={2.4} aria-hidden style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
-      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} style={{ height: 28, width: '100%', boxSizing: 'border-box', borderRadius: 8, border: '1px solid var(--hair)', background: 'var(--rail)', color: 'var(--text)', fontSize: 10, fontWeight: 600, padding: '0 8px 0 26px', outline: 'none', colorScheme: isDark ? 'dark' : 'light' }} />
+      <Search size={12} strokeWidth={2.4} aria-hidden className="absolute left-[9px] top-1/2 -translate-y-1/2 text-[color:var(--muted)]" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={label}
+        className={`box-border h-7 w-full rounded-lg border border-[color:var(--hair)] bg-[color:var(--rail)] py-0 pl-[26px] pr-2 text-[10px] font-semibold text-[color:var(--text)] outline-none ${isDark ? '[color-scheme:dark]' : '[color-scheme:light]'}`}
+      />
     </label>
   );
 }
@@ -70,10 +78,10 @@ function Find({ value, onChange, label, isDark }) {
 // holds is on its pager.
 function Pane({ title, children, tools, label }) {
   return (
-    <section aria-label={label || title} style={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', border: '1px solid var(--hair)', borderRadius: 14, overflow: 'hidden' }}>
-      <header style={{ flexShrink: 0, height: 44, display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px 0 14px', borderBottom: '1px solid var(--hair)' }}>
-        <span style={{ minWidth: 0, fontSize: 11.5, fontWeight: 800, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
-        <span style={{ marginLeft: 'auto' }} />
+    <section aria-label={label || title} className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[14px] border border-[color:var(--hair)]">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-[color:var(--hair)] py-0 pl-[14px] pr-2">
+        <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11.5px] font-extrabold text-[color:var(--text)]">{title}</span>
+        <span className="ml-auto" />
         {tools}
       </header>
       {children}
@@ -121,7 +129,15 @@ export function FindingDetail({ f, r, source, view, onView: setView, canSeePeopl
   const deptShown = depts.slice(deptPage * deptSize, (deptPage + 1) * deptSize);
 
   const pickDept = (name) => setView({ ...view, dept: name, page: 0 });
-  const row = (on, mark, first) => ({ width: '100%', flexShrink: 0, height: ROW_H, boxSizing: 'border-box', display: 'grid', gridTemplateColumns: DEPT_COLS, alignItems: 'center', gap: 12, padding: '0 12px 0 9px', border: 'none', borderLeft: `3px solid ${on ? 'var(--bp-accent)' : 'transparent'}`, borderTop: first ? 'none' : '1px solid var(--hair)', background: on || (mark && !pick) ? 'var(--bp-soft)' : 'none', color: 'var(--text)', textAlign: 'left', cursor: pick ? 'pointer' : 'default' });
+  // A department row: a 3px accent edge when picked, a hairline above (none on the first), tinted when picked or marked.
+  const row = (on, mark, first) => [
+    'box-border grid h-[42px] w-full shrink-0 items-center gap-3 border-l-[3px] py-0 pl-[9px] pr-3 text-left text-[color:var(--text)]',
+    DEPT_GRID,
+    on ? 'border-l-[color:var(--bp-accent)]' : 'border-l-transparent',
+    first ? '' : 'border-t border-t-[color:var(--hair)]',
+    on || (mark && !pick) ? 'bg-[color:var(--bp-soft)]' : 'bg-transparent',
+    pick ? 'cursor-pointer' : 'cursor-default',
+  ].join(' ');
   const peopleTitle = picked ? `People in ${picked}` : 'Everyone in this finding';
 
   return (
@@ -130,52 +146,58 @@ export function FindingDetail({ f, r, source, view, onView: setView, canSeePeopl
       initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
-      style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14 }}
+      className="flex min-h-0 flex-1 flex-col gap-[14px]"
     >
       {/* what it is */}
-      <div data-bp-detail-head style={{ flexShrink: 0, height: 52, display: 'flex', alignItems: 'center', gap: 12, padding: '0 14px 0 9px', borderRadius: 14, background: 'var(--plate)' }}>
-        <button ref={backRef} type="button" data-bp-back onClick={onBack} aria-label="Back to the overview" title="Back to the overview (Esc)" className="bp-row" style={{ flexShrink: 0, width: 34, height: 34, display: 'grid', placeItems: 'center', borderRadius: 10, border: '1px solid var(--hair)', background: 'var(--base)', color: 'var(--text)', cursor: 'pointer' }}>
+      <div data-bp-detail-head className="flex h-[52px] shrink-0 items-center gap-3 rounded-[14px] bg-[color:var(--plate)] py-0 pl-[9px] pr-[14px]">
+        <button ref={backRef} type="button" data-bp-back onClick={onBack} aria-label="Back to the overview" title="Back to the overview (Esc)" className="bp-row grid h-[34px] w-[34px] shrink-0 cursor-pointer place-items-center rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--base)] text-[color:var(--text)]">
           <ChevronLeft size={16} strokeWidth={2.6} aria-hidden />
         </button>
-        <img src={TONE_ART[f.tone]} alt="" width={24} height={24} style={{ flexShrink: 0 }} />
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={eyebrow}>{CHAPTER[f.tone]}</div>
+        <img src={TONE_ART[f.tone]} alt="" width={24} height={24} className="shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className={EYEBROW}>{CHAPTER[f.tone]}</div>
           {/* "3.8% are below zero" reads as a sentence; a team's finding ("IT Security gained the most ground") says it without points: each team's are on the departments pane */}
-          <div style={{ marginTop: 2, minWidth: 0, fontSize: 13, fontWeight: 800, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div className="mt-0.5 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[13px] font-extrabold text-[color:var(--text)]">
             {f.unit ? f.headline : `${f.value} ${f.headline}`}
           </div>
         </div>
       </div>
 
       {/* where it sits, and who */}
-      <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: canSeePeople ? 'minmax(0,0.9fr) minmax(0,1.7fr)' : 'minmax(0,1fr)', gap: 14 }}>
+      <div className={`grid min-h-0 flex-1 gap-[14px] ${canSeePeople ? 'grid-cols-[minmax(0,0.9fr)_minmax(0,1.7fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
         <Pane
           title="Departments"
           tools={b.departments.length > 8 ? <Find value={view.deptQ} onChange={(deptQ) => setView({ ...view, deptQ, deptPage: 0 })} label="Find a department" isDark={isDark} /> : null}
         >
-          <Heads cols={DEPT_COLS}><span>Department</span><span>{VALUE_HEAD[b.kind]}</span><span style={mid}>Health</span></Heads>
-          <div ref={deptBox} style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <Heads grid={DEPT_GRID}><span>Department</span><span>{VALUE_HEAD[b.kind]}</span><span className="text-center">Health</span></Heads>
+          <div ref={deptBox} className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {pinned && (
-              <button type="button" data-bp-detail-dept="" onClick={() => pickDept(null)} title={`${count(b.count)} of ${count(everyone)} people`} style={row(!view.dept, false, true)}>
-                <span style={{ minWidth: 0, fontSize: 11, fontWeight: 800 }}>All departments</span>
-                <strong style={num11}>{count(b.count)}</strong>
-                <span style={{ display: 'flex', justifyContent: 'center' }}><Health of={overall} ink={ink} /></span>
+              <button type="button" data-bp-detail-dept="" onClick={() => pickDept(null)} title={`${count(b.count)} of ${count(everyone)} people`} className={row(!view.dept, false, true)}>
+                <span className="min-w-0 text-[11px] font-extrabold">All departments</span>
+                <strong className={NUM_11}>{count(b.count)}</strong>
+                <span className="flex justify-center"><Health of={overall} ink={ink} /></span>
               </button>
             )}
             {deptShown.map((d, i) => {
               const Tag = pick ? 'button' : 'div';
               const on = pick && picked === d.name;
               return (
-                <Tag key={d.name} {...(pick ? { type: 'button', onClick: () => pickDept(d.name), 'aria-pressed': on } : null)} data-bp-detail-dept={d.name} className={pick ? 'bp-row' : undefined} title={b.kind === 'count' ? `${count(d.value)} of ${count(d.size)} people in ${d.name}` : undefined} style={row(on, d.mark, !pinned && i === 0)}>
-                  <span style={{ minWidth: 0, fontSize: 11, fontWeight: d.mark ? 900 : 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</span>
-                  <strong style={num11}>{value(d)}</strong>
-                  <span style={{ display: 'flex', justifyContent: 'center' }}><Health of={d} ink={ink} /></span>
+                <Tag
+                  key={d.name}
+                  {...(pick ? { type: 'button', onClick: () => pickDept(d.name), 'aria-pressed': on } : null)}
+                  data-bp-detail-dept={d.name}
+                  className={`${pick ? 'bp-row ' : ''}${row(on, d.mark, !pinned && i === 0)}`}
+                  title={b.kind === 'count' ? `${count(d.value)} of ${count(d.size)} people in ${d.name}` : undefined}
+                >
+                  <span className={`min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] ${d.mark ? 'font-black' : 'font-extrabold'}`}>{d.name}</span>
+                  <strong className={NUM_11}>{value(d)}</strong>
+                  <span className="flex justify-center"><Health of={d} ink={ink} /></span>
                 </Tag>
               );
             })}
-            {!depts.length && <div style={{ ...small, fontSize: 10.5, padding: '16px 14px' }}>No department matches.</div>}
+            {!depts.length && <div className={`${SMALL_LG} px-[14px] py-4`}>No department matches.</div>}
           </div>
-          <div style={{ flexShrink: 0, padding: '0 12px 10px' }}>
+          <div className="shrink-0 px-3 pb-[10px] pt-0">
             <Pager page={deptPage} pages={deptPages} total={depts.length} size={deptSize} onPage={(p) => setView({ ...view, deptPage: p })} what="departments" />
           </div>
         </Pane>
@@ -186,13 +208,13 @@ export function FindingDetail({ f, r, source, view, onView: setView, canSeePeopl
             label="People"
             tools={<Find value={view.q} onChange={(q) => setView({ ...view, q, page: 0 })} label="Find a person" isDark={isDark} />}
           >
-            <Heads cols={PEOPLE_COLS}><span>Person</span><span style={mid}>Points</span><span style={mid}>Change</span><span style={mid}>Stands out</span></Heads>
-            <div ref={peopleBox} style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-              {status === 'failed' && <div role="alert" style={{ ...small, fontSize: 10.5, padding: '16px 14px' }}>The people could not be loaded. Try again in a minute.</div>}
-              {!shown.length && status === 'ready' && <div style={{ ...small, fontSize: 10.5, padding: '16px 14px' }}>No one matches.</div>}
+            <Heads grid={PEOPLE_GRID}><span>Person</span><span className="text-center">Points</span><span className="text-center">Change</span><span className="text-center">Stands out</span></Heads>
+            <div ref={peopleBox} className="min-h-0 flex-1 overflow-hidden">
+              {status === 'failed' && <div role="alert" className={`${SMALL_LG} px-[14px] py-4`}>The people could not be loaded. Try again in a minute.</div>}
+              {!shown.length && status === 'ready' && <div className={`${SMALL_LG} px-[14px] py-4`}>No one matches.</div>}
               {shown.map((x, i) => <PersonRow key={x.key} x={x} ink={ink} cols={PEOPLE_COLS} rowH={ROW_H} first={i === 0} flat noRank center dept={!picked} />)}
             </div>
-            <div style={{ flexShrink: 0, padding: '0 12px 10px' }}>
+            <div className="shrink-0 px-3 pb-[10px] pt-0">
               <Pager page={page} pages={pages} total={total} size={peopleSize} onPage={(p) => setView({ ...view, page: p })} />
             </div>
           </Pane>
