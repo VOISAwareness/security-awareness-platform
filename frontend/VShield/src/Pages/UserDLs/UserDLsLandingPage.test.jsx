@@ -13,10 +13,10 @@ import { useUserType } from "../../UserTypeContext/UserTypeContext";
 
 /* ==================== MOCKS ==================== */
 
-const { navigate, list, members, remove, summary } = vi.hoisted(() => ({
+const { navigate, list, membersPage, remove, summary } = vi.hoisted(() => ({
   navigate: vi.fn(),
   list: vi.fn(),
-  members: vi.fn(),
+  membersPage: vi.fn(),
   remove: vi.fn(),
   summary: vi.fn(),
 }));
@@ -33,7 +33,7 @@ vi.mock("../../services/api", () => ({
   api: {
     userLists: {
       list,
-      members,
+      membersPage,
       remove,
     },
     campaigns: {
@@ -156,11 +156,14 @@ describe("UserDLsLandingPage", () => {
 
     list.mockResolvedValue(lists);
     summary.mockResolvedValue([]);
-    members.mockResolvedValue([
-      {
-        email: "kartik@vodafone.com",
-      },
-    ]);
+    membersPage.mockResolvedValue({
+      data: [
+        {
+          email: "kartik@vodafone.com",
+        },
+      ],
+      next: null,
+    });
     remove.mockResolvedValue({});
   });
 
@@ -238,6 +241,23 @@ describe("UserDLsLandingPage", () => {
     expect(screen.queryByText("Managers DL")).not.toBeInTheDocument();
   });
 
+  test("the members pop-up shows more a page at a time", async () => {
+    membersPage
+      .mockResolvedValueOnce({ data: [{ email: "kartik@vodafone.com" }], next: "kartik@vodafone.com" })
+      .mockResolvedValueOnce({ data: [{ email: "zoya@vodafone.com", userName: "Zoya" }], next: null });
+    renderPage();
+    await ready();
+
+    fireEvent.click(screen.getAllByTitle("View Recipient Members")[0]);
+    expect(await screen.findByText("Kartik")).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByText(/Show more/));
+    expect(await screen.findByText("Zoya")).toBeInTheDocument();
+    expect(screen.getByText("Kartik")).toBeInTheDocument(); // the first page stays
+    expect(membersPage).toHaveBeenLastCalledWith("LIST-001", { size: 100, after: "kartik@vodafone.com" });
+    expect(screen.queryByText(/Show more/)).not.toBeInTheDocument();
+  });
+
   test("opens members modal", async () => {
     renderPage();
     await ready();
@@ -246,7 +266,9 @@ describe("UserDLsLandingPage", () => {
 
     expect(await screen.findByText("Kartik")).toBeInTheDocument();
 
-    expect(members).toHaveBeenCalledWith("LIST-001");
+    // the pop-up reads one page, not the whole list
+    expect(membersPage).toHaveBeenCalledWith("LIST-001", { size: 100, after: null });
+    expect(screen.queryByText(/Show more/)).not.toBeInTheDocument(); // nothing more to show
 
     expect(screen.getByText("Technology")).toBeInTheDocument();
 

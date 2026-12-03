@@ -11,8 +11,9 @@ a list of any size is taken in pieces:
   same upload). Rows are written whole, so a repeated piece changes nothing.
 - finish: reads the list's member rows back, deletes the ones a previous
   upload left that this one no longer has (a re-upload replaces the list),
-  and counts the rest: totalUsers and the department breakdown are the
-  people really on the list (each address once).
+  and counts the rest: totalUsers and the department and location
+  breakdowns are the people really on the list (each address once), so the
+  screens never have to read every member to draw them.
 
 Each upload has its own `ingestRun`; the list row carries it, and its status
 goes UPLOADING -> PROCESSING -> READY (or FAILED, with the reason), with
@@ -167,9 +168,10 @@ def write_rows(job, context):
 def finish(job, context):
     """Delete members an earlier upload left, count the rest, mark READY.
     True when done; False when it went on in a new run."""
-    total, depts = job.get("total", 0), dict(job.get("depts", {}))
+    total, depts, places = job.get("total", 0), dict(job.get("depts", {})), dict(job.get("places", {}))
     kwargs = {"KeyConditionExpression": Key("userListId").eq(job["listId"]),
-              "ProjectionExpression": "email, department, ingestRun"}
+              "ProjectionExpression": "email, department, #loc, ingestRun",
+              "ExpressionAttributeNames": {"#loc": "location"}}
     if job.get("after"):
         kwargs["ExclusiveStartKey"] = job["after"]
     while True:
@@ -182,15 +184,19 @@ def finish(job, context):
                 total += 1
                 dept = m.get("department") or "Unspecified"
                 depts[dept] = depts.get(dept, 0) + 1
+                place = m.get("location") or "Unspecified"
+                places[place] = places.get(place, 0) + 1
         if not page.get("LastEvaluatedKey"):
             break
         kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
         if time_left(context) < RESERVE_MS:
-            job.update(phase="finish", after=page["LastEvaluatedKey"], total=total, depts=depts)
+            job.update(phase="finish", after=page["LastEvaluatedKey"], total=total, depts=depts, places=places)
             start_next(job, context)
             return False
     breakdown = [{"dept": d, "count": c} for d, c in sorted(depts.items())]
+    by_location = [{"location": p, "count": c} for p, c in sorted(places.items())]
     set_list(job["listId"], job["run"], status="READY", totalUsers=total, departmentBreakdown=breakdown,
+             locationBreakdown=by_location,
              processedRows=job.get("start", 0), skippedRows=job.get("skipped", 0),
              updatedAt=datetime.now(UTC).isoformat())
     log(context, "ingested recipient list", listId=job["listId"], members=total,

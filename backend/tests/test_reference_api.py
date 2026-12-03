@@ -1039,3 +1039,59 @@ def test_deleting_a_large_list_removes_every_member(mod, monkeypatch):
         assert mem.query(KeyConditionExpression=Key("userListId").eq("ul-1"))["Items"] == []
     finally:
         m.stop()
+
+
+def _members_call(mod, list_id, **query):
+    import json
+    from types import SimpleNamespace
+
+    resp = mod.lambda_handler({"routeKey": "GET /user-lists/{id}/members", "pathParameters": {"id": list_id},
+                               "queryStringParameters": {k: str(v) for k, v in query.items()} or None},
+                              SimpleNamespace(aws_request_id="t"))
+    return json.loads(resp["body"])
+
+
+def test_a_large_lists_members_come_a_page_at_a_time(mod, monkeypatch):
+    m, _, _, _ = _user_lists_world(mod, monkeypatch, members=2500)  # over 1 MB: several DynamoDB pages
+    try:
+        seen, after, pages = [], None, 0
+        while True:
+            body = _members_call(mod, "ul-1", size=1000, **({"after": after} if after else {}))
+            seen += [r["email"] for r in body["data"]]
+            pages += 1
+            after = body["next"]
+            if not after:
+                break
+        assert pages == 3 and len(seen) == 2500 and seen == sorted(set(seen))  # each once, A to Z
+        small = _members_call(mod, "ul-1", size=7)
+        assert len(small["data"]) == 7 and small["next"] == "p00006@x.example"
+        assert _members_call(mod, "ul-1", size=5000)["count"] == 1000  # a page is at most 1,000
+    finally:
+        m.stop()
+
+
+def test_without_a_size_the_members_come_whole_up_to_a_limit(mod, monkeypatch):
+    m, _, _, _ = _user_lists_world(mod, monkeypatch, members=2500)
+    try:
+        body = _members_call(mod, "ul-1")  # the screens from before paging
+        assert body["count"] == 2500 and body["next"] is None  # all of them, past DynamoDB's 1 MB page
+        monkeypatch.setattr(mod, "MEMBERS_ALL_MAX", 2000)
+        body = _members_call(mod, "ul-1")
+        assert body["count"] == 2000 and body["next"] == "p01999@x.example"
+    finally:
+        m.stop()
+
+
+def test_members_can_be_searched_by_address_or_name(mod, monkeypatch):
+    m, _, mem, _ = _user_lists_world(mod, monkeypatch, members=1200)
+    try:
+        mem.put_item(Item={"userListId": "ul-1", "email": "zara.khan@x.example", "userName": "Zara Khan"})
+        assert [r["email"] for r in _members_call(mod, "ul-1", size=50, q="ZARA")["data"]] == ["zara.khan@x.example"]
+        assert [r["email"] for r in _members_call(mod, "ul-1", size=50, q="Khan")["data"]] == ["zara.khan@x.example"]
+        hits = _members_call(mod, "ul-1", size=5, q="p0011")
+        assert [r["email"] for r in hits["data"]] == [f"p0011{i}@x.example" for i in range(5)] and hits["next"]
+        monkeypatch.setattr(mod, "MEMBERS_SEARCH_BUDGET", 300)  # reads stop at the budget, with a way on
+        partial = _members_call(mod, "ul-1", size=50, q="zara")
+        assert partial["data"] == [] and partial["next"]
+    finally:
+        m.stop()

@@ -137,7 +137,8 @@ const asInEditor = (html) => {
 };
 const isSameBody = (a, b) => sameBody(asInEditor(a), asInEditor(b));
 
-// A big list's first members are enough for its rates and breakdowns.
+// A big list's first members are enough for its rates; its department and
+// location breakdowns come whole with the list (recipient-ingest counts them).
 const MEMBER_LOOKUP_MAX = 1000;
 
 const CampaignEmail = () => {
@@ -525,7 +526,7 @@ const CampaignEmail = () => {
   membersFetchedRef.current = true;
   const list = currentSelectedList;
   api.userLists
-   .members(list.id)
+   .members(list.id, { max: MEMBER_LOOKUP_MAX })
    .then((members) => {
     setLoadedData({
      ...list,
@@ -744,7 +745,7 @@ const CampaignEmail = () => {
   });
 
   try {
-   const members = await api.userLists.members(currentSelectedList.id);
+   const members = await api.userLists.members(currentSelectedList.id, { max: MEMBER_LOOKUP_MAX });
    setLoadedData({
     ...currentSelectedList,
     users: Array.isArray(members) ? members : (currentSelectedList.users || [])

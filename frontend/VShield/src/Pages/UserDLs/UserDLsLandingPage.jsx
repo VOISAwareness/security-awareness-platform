@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUserType } from "../../UserTypeContext/UserTypeContext";
 import { Search, Trash2, Edit3, ExternalLink, Users, X } from "lucide-react";
@@ -78,6 +78,8 @@ const getGalleryCardBg = (index, isDark) => {
 
 // A big list's first members are enough for the rates shown beside them.
 const MEMBER_LOOKUP_MAX = 1000;
+// Members shown in the pop-up per page ("Show more" asks for the next).
+const MEMBERS_MODAL_PAGE = 100;
 
 const UserDLsLandingPage = ({ onNavigateToBulkUpload, onNavigateToAddDL }) => {
   const navigate = useNavigate();
@@ -225,15 +227,33 @@ const UserDLsLandingPage = ({ onNavigateToBulkUpload, onNavigateToAddDL }) => {
       });
   };
 
-  // Members of the list open in the pop-up, from the backend
+  // Members of the list open in the pop-up, a page at a time from the
+  // backend (a big list is never read whole): "Show more" asks for the next.
   const [listMembers, setListMembers] = useState([]);
+  const [membersNext, setMembersNext] = useState(null);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const openListRef = useRef(null);
+  const loadMembers = (list, after = null) => {
+    openListRef.current = list.id;
+    setMembersLoading(true);
+    api.userLists
+      .membersPage(list.id, { size: MEMBERS_MODAL_PAGE, after })
+      .then((page) => {
+        if (openListRef.current !== list.id) return; // another list was opened meanwhile
+        const rows = Array.isArray(page?.data) ? page.data : [];
+        setListMembers((prev) => (after ? [...prev, ...rows] : rows));
+        setMembersNext(page?.next || null);
+      })
+      .catch((err) => console.error("Failed to load list members", err))
+      .finally(() => {
+        if (openListRef.current === list.id) setMembersLoading(false);
+      });
+  };
   const openMembers = (list) => {
     setSelectedListForModal(list);
     setListMembers([]);
-    api.userLists
-      .members(list.id)
-      .then((rows) => setListMembers(Array.isArray(rows) ? rows : []))
-      .catch((err) => console.error("Failed to load list members", err));
+    setMembersNext(null);
+    loadMembers(list);
   };
 
   const handleEdit = (list) => {
@@ -884,7 +904,7 @@ const UserDLsLandingPage = ({ onNavigateToBulkUpload, onNavigateToAddDL }) => {
                   Total Users
                 </span>
                 <span className="font-bold">
-                  {modalMembers.length} Recipients
+                  {selectedListForModal.totalUsers ?? modalMembers.length} Recipients
                 </span>
               </div>
               <div>
@@ -945,6 +965,20 @@ const UserDLsLandingPage = ({ onNavigateToBulkUpload, onNavigateToAddDL }) => {
                   ))}
                 </tbody>
               </table>
+              {(membersNext || membersLoading) && (
+                <div className="flex justify-center py-2">
+                  <button
+                    type="button"
+                    disabled={membersLoading}
+                    onClick={() => loadMembers(selectedListForModal, membersNext)}
+                    className="px-4 py-1 rounded-lg border border-black/10 dark:border-white/15 text-[9.5px] font-voda font-bold uppercase cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                  >
+                    {membersLoading
+                      ? "Loading…"
+                      : `Show more (${modalMembers.length} of ${selectedListForModal.totalUsers ?? "…"})`}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Modal Footer */}

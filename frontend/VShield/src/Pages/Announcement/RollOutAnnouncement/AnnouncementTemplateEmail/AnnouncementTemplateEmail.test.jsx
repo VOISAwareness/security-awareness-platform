@@ -177,7 +177,7 @@ const selectAndLoadList = async () => {
   );
 
   await waitFor(() => {
-    expect(mockMembers).toHaveBeenCalledWith("LIST-001");
+    expect(mockMembers).toHaveBeenCalledWith("LIST-001", { max: 1000 });
   });
 };
 
@@ -260,7 +260,7 @@ describe("AnnouncementsCampaignEmail", () => {
 
     expect(screen.getByText("Total Recipients")).toBeInTheDocument();
 
-    expect(mockMembers).toHaveBeenCalledWith("LIST-001");
+    expect(mockMembers).toHaveBeenCalledWith("LIST-001", { max: 1000 });
   });
 
   test("saves draft and proceeds to review", async () => {
