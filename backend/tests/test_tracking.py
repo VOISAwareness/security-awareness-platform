@@ -295,7 +295,7 @@ def test_submitting_the_browser_page_marks_compromised_and_shows_the_landing_pag
     assert "compromisedAt = if_not_exists(compromisedAt" in update["UpdateExpression"]
     assert "clickedAt = if_not_exists(clickedAt" in update["UpdateExpression"]
     # nothing that was typed is stored or logged
-    stored = json.dumps([events.puts, recipients.updates]) + capsys.readouterr().out
+    stored = json.dumps([events.puts, recipients.updates], default=list) + capsys.readouterr().out
     assert "hunter2" not in stored and "ana%40" not in stored
 
 
@@ -388,3 +388,60 @@ def test_the_scanner_list_is_a_setting(mod, monkeypatch):
     assert mod.is_scanner({"headers": {"user-agent": "ACME-Scanner/2.0"}})
     assert not mod.is_scanner({"headers": {"user-agent": "Mozilla/5.0 (compatible; BingPreview/1.0b)"}})
     assert not mod.is_scanner({"headers": {}})
+
+
+class _ClaimingRecipients:
+    """A recipient row whose trainingAssignmentId honours the claim's condition."""
+
+    def __init__(self):
+        self.row, self.updates = {}, []
+
+    def update_item(self, **kw):
+        self.updates.append(kw)
+        new = kw["ExpressionAttributeValues"][":a"]
+        if kw["UpdateExpression"].startswith("REMOVE"):
+            if self.row.get("trainingAssignmentId") == new:
+                self.row.pop("trainingAssignmentId")
+            return
+        if self.row.get("trainingAssignmentId") not in (None, new):
+            raise ClientError({"Error": {"Code": "ConditionalCheckFailedException", "Message": "no"}}, "UpdateItem")
+        self.row["trainingAssignmentId"] = new
+
+
+def _race(mod, monkeypatch, put_fails=False):
+    recipients, assignments = _ClaimingRecipients(), _Assignments()  # its query finds nothing, as both presses read first
+    if put_fails:
+        def refuse(Item, ConditionExpression=None):
+            raise ClientError({"Error": {"Code": "ProvisionedThroughputExceededException", "Message": "no"}}, "PutItem")
+        assignments.put_item = refuse
+    monkeypatch.setattr(mod, "recipients_table", recipients)
+    monkeypatch.setattr(mod, "campaigns_table", _Table({"CMP-1": {"trainingId": "TP-1"}}, "campaignId"))
+    monkeypatch.setattr(mod, "assignments_table", assignments)
+    monkeypatch.setattr(mod, "users_table", _Users())
+    who = {"campaignId": "CMP-1", "recipientId": "R-1", "recipientEmail": "ana@x.example"}
+    return recipients, assignments, who
+
+
+def test_two_presses_at_once_assign_the_training_once(mod, monkeypatch):
+    # Both presses found no assignment (they read at the same moment); only the
+    # one that claims the person's row writes one.
+    recipients, assignments, who = _race(mod, monkeypatch)
+    first = mod.assign_training("CMP-1", who, "2026-11-10T09:00:00Z")
+    second = mod.assign_training("CMP-1", who, "2026-11-10T09:00:01Z")
+    assert first == "A#2026-11-10T09:00:00Z#TP-1" and second is None
+    assert [a["assignmentId"] for a in assignments.puts] == [first]
+    assert recipients.row["trainingAssignmentId"] == first
+
+
+def test_a_redelivered_press_finishes_its_own_assignment(mod, monkeypatch):
+    recipients, assignments, who = _race(mod, monkeypatch)
+    recipients.row["trainingAssignmentId"] = "A#2026-11-10T09:00:00Z#TP-1"  # claimed, then the worker died
+    assert mod.assign_training("CMP-1", who, "2026-11-10T09:00:00Z") == "A#2026-11-10T09:00:00Z#TP-1"
+    assert len(assignments.puts) == 1
+
+
+def test_a_claim_whose_assignment_failed_is_released(mod, monkeypatch, capsys):
+    recipients, _, who = _race(mod, monkeypatch, put_fails=True)
+    assert mod.assign_training("CMP-1", who, "2026-11-10T09:00:00Z") is None
+    assert "trainingAssignmentId" not in recipients.row  # a later press can assign it
+    assert "Training not assigned" in capsys.readouterr().out

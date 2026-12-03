@@ -643,6 +643,13 @@ def assign_training(campaign_id, recipient, clicked_at):
     ASSIGNED), once: not if they already have that path and haven't passed
     it. Best effort: a failure is logged and the click still counts.
     Returns the assignment id, or None.
+
+    Two presses by the same person can be handled at the same moment (two
+    workers, or two copies of the tracking Lambda): both would find no
+    assignment and each write one. So the person's campaign row is claimed
+    first (trainingAssignmentId, written only if it is unset or already this
+    press's id) and only the press that wins writes the assignment. A
+    redelivered message has the same id, so it can finish what it started.
     """
     email = str(recipient.get("recipientEmail") or recipient.get("email") or "").strip().lower()
     if not email or recipient.get("trainingAssignmentId"):
@@ -661,6 +668,35 @@ def assign_training(campaign_id, recipient, clicked_at):
         person = people[0] if people else {}
         due = datetime.fromisoformat(clicked_at.replace("Z", "+00:00")).timestamp() + TRAINING_DUE_DAYS * 86400
         assignment_id = f"A#{clicked_at}#{path_id}"
+        try:
+            recipients_table.update_item(
+                Key={"campaignId": campaign_id, "recipientId": recipient["recipientId"]},
+                UpdateExpression="SET trainingAssignmentId = :a",
+                ConditionExpression="attribute_not_exists(trainingAssignmentId) OR trainingAssignmentId = :a",
+                ExpressionAttributeValues={":a": assignment_id},
+            )
+        except ClientError as error:
+            if not conditional_failed(error):
+                raise
+            return None  # another press by this person has the training in hand
+        try:
+            put_assignment(email, assignment_id, path_id, campaign_id, recipient, person, clicked_at, due)
+        except ClientError:
+            release_training_claim(campaign_id, recipient["recipientId"], assignment_id)
+            raise
+        return assignment_id
+    except ClientError as error:
+        print(json.dumps({
+            "message": "Training not assigned; the click is recorded",
+            "campaignId": campaign_id,
+            "errorCode": error.response.get("Error", {}).get("Code", ""),
+        }))
+        return None
+
+
+def put_assignment(email, assignment_id, path_id, campaign_id, recipient, person, clicked_at, due):
+    """The assignment row, once (a repeat finds it there and leaves it)."""
+    try:
         assignments_table.put_item(
             Item={
                 "owner": email,
@@ -679,19 +715,23 @@ def assign_training(campaign_id, recipient, clicked_at):
             },
             ConditionExpression="attribute_not_exists(assignmentId)",
         )
+    except ClientError as error:
+        if not conditional_failed(error):
+            raise
+
+
+def release_training_claim(campaign_id, recipient_id, assignment_id):
+    """Undo this press's claim when its assignment couldn't be written, so a
+    later press can assign the training. Best effort."""
+    try:
         recipients_table.update_item(
-            Key={"campaignId": campaign_id, "recipientId": recipient["recipientId"]},
-            UpdateExpression="SET trainingAssignmentId = :a",
+            Key={"campaignId": campaign_id, "recipientId": recipient_id},
+            UpdateExpression="REMOVE trainingAssignmentId",
+            ConditionExpression="trainingAssignmentId = :a",
             ExpressionAttributeValues={":a": assignment_id},
         )
-        return assignment_id
-    except ClientError as error:
-        print(json.dumps({
-            "message": "Training not assigned; the click is recorded",
-            "campaignId": campaign_id,
-            "errorCode": error.response.get("Error", {}).get("Code", ""),
-        }))
-        return None
+    except ClientError:
+        pass
 
 
 # --- the lure page (phase 2a: count real people only) ------------------------
@@ -782,18 +822,24 @@ def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, sta
     presses from an unknown scanner can be spotted and its signature added
     to SCANNER_USER_AGENTS.
 
-    Safe to repeat with the same `event_id` (a queue redelivers): the
-    summary counts it once (lastClickEventId) and the event is written once."""
+    Safe to repeat with the same `event_id` (a queue redelivers, in any
+    order): the summary counts each press once (clickEventIds, the presses
+    it has counted; lastClickEventId for rows from before that) and the
+    event is written once."""
     event_id = event_id or f"EVT-{uuid.uuid4().hex}"
     try:
         recipients_table.update_item(
             Key={"campaignId": campaign_id, "recipientId": recipient_id},
             UpdateExpression=(
                 "SET clickedAt = if_not_exists(clickedAt, :clickedAt), lastClickedAt = :clickedAt, "
-                "updatedAt = :clickedAt, lastClickEventId = :id ADD clickCount :increment"
+                "updatedAt = :clickedAt, lastClickEventId = :id ADD clickCount :increment, clickEventIds :ids"
             ),
-            ConditionExpression="attribute_not_exists(lastClickEventId) OR lastClickEventId <> :id",
-            ExpressionAttributeValues={":clickedAt": event_timestamp, ":increment": 1, ":id": event_id},
+            ConditionExpression=(
+                "(attribute_not_exists(clickEventIds) OR NOT contains(clickEventIds, :id)) "
+                "AND (attribute_not_exists(lastClickEventId) OR lastClickEventId <> :id)"
+            ),
+            ExpressionAttributeValues={":clickedAt": event_timestamp, ":increment": 1, ":id": event_id,
+                                       ":ids": {event_id}},
         )
     except ClientError as error:
         if not conditional_failed(error):
@@ -838,10 +884,15 @@ def record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp
             Key={"campaignId": campaign_id, "recipientId": recipient_id},
             UpdateExpression=(
                 "SET compromisedAt = if_not_exists(compromisedAt, :at), clickedAt = if_not_exists(clickedAt, :at), "
-                "lastCompromisedAt = :at, updatedAt = :at, lastCompromiseEventId = :id ADD compromiseCount :increment"
+                "lastCompromisedAt = :at, updatedAt = :at, lastCompromiseEventId = :id "
+                "ADD compromiseCount :increment, compromiseEventIds :ids"
             ),
-            ConditionExpression="attribute_not_exists(lastCompromiseEventId) OR lastCompromiseEventId <> :id",
-            ExpressionAttributeValues={":at": event_timestamp, ":increment": 1, ":id": event_id},
+            ConditionExpression=(
+                "(attribute_not_exists(compromiseEventIds) OR NOT contains(compromiseEventIds, :id)) "
+                "AND (attribute_not_exists(lastCompromiseEventId) OR lastCompromiseEventId <> :id)"
+            ),
+            ExpressionAttributeValues={":at": event_timestamp, ":increment": 1, ":id": event_id,
+                                       ":ids": {event_id}},
         )
     except ClientError as error:
         if not conditional_failed(error):
