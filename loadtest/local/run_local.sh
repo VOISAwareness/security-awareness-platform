@@ -18,8 +18,9 @@ if [ ! -f "$cache/lib/DynamoDBLocal-2.6.1.jar" ]; then
 POM
   (cd "$cache" && mvn -q -B dependency:copy-dependencies -DoutputDirectory=lib)
 fi
-java -Djava.library.path="$cache/lib" -cp "$cache/lib/*" \
-  com.amazonaws.services.dynamodbv2.local.main.ServerRunner -inMemory -port "$port" >"$cache/server.log" 2>&1 &
+# started inside its cache folder, where it keeps its own small files
+(cd "$cache" && exec java -Djava.library.path="$cache/lib" -cp "$cache/lib/*" \
+  com.amazonaws.services.dynamodbv2.local.main.ServerRunner -inMemory -port "$port") >"$cache/server.log" 2>&1 &
 server=$!
 trap 'kill $server 2>/dev/null || true' EXIT
 for _ in $(seq 1 60); do
