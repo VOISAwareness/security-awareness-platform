@@ -580,8 +580,8 @@ const LandingPagePart2 = () => {
 
           {/* RIGHT SIDE: 3D DOTTED GLOBE ANIMATION */}
           <div className="lg:col-span-6 flex flex-col items-center justify-center">
-            {/* Header Behind Globe */}
-            <div className="relative w-full text-center select-none -mb-8 z-0">
+            {/* Header above the globe, with room for the globe's country labels */}
+            <div className="relative w-full text-center select-none mb-8 sm:mb-10 z-0">
               <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 transition-colors duration-300">
                 ACROSS GLOBAL
                 <br />
@@ -594,19 +594,6 @@ const LandingPagePart2 = () => {
 
             {/* 3D Dotted Canvas Globe Container */}
             <NextGenCyberGlobe isDark={isDark} />
-
-            {/* Translucent Red Country Tags Bottom Row */}
-            <div className="w-full max-w-[420px] mt-2 flex flex-wrap justify-center gap-1.5">
-              {locationMarkers.map((loc) => (
-                <span
-                  key={loc.name}
-                  className="px-2.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-[#E60000]/15 dark:bg-[#E60000]/25 border border-[#E60000]/30 text-[#E60000] dark:text-[#ff4d4d] transition-colors duration-300 flex items-center gap-1"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#E60000] animate-pulse" />
-                  {loc.name}
-                </span>
-              ))}
-            </div>
           </div>
         </div>
       </div>

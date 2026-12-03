@@ -83,20 +83,11 @@ describe("LandingPagePart2", () => {
     expect(screen.getByTestId("carousel")).toBeInTheDocument();
   });
 
-  test("renders global locations", () => {
-    render(<LandingPagePart2 />);
+  test("renders the global locations heading and globe", () => {
+    const { container } = render(<LandingPagePart2 />);
 
-    [
-      "India",
-      "United Kingdom",
-      "Egypt",
-      "Spain",
-      "Italy",
-      "Albania",
-      "South Africa",
-    ].forEach((country) => {
-      expect(screen.getAllByText(country).length).toBeGreaterThan(0);
-    });
+    expect(screen.getByRole("heading", { name: /ACROSS GLOBAL/ })).toBeInTheDocument();
+    expect(container.querySelector("canvas")).toBeInTheDocument();
   });
 
   test("renders footer and support link", () => {
