@@ -21,12 +21,12 @@ import {
   stripEditorAttributes,
 } from './certificateLayout.js';
 
-test('default certificate layout is already a laid-out 842x595 A4 landscape page with no built-in border', () => {
-  assert.equal(CERT_OUTER_WIDTH, 842);
-  assert.equal(CERT_OUTER_HEIGHT, 595);
+test('default certificate layout is already a laid-out 840x504 horizontal rectangle page with no built-in border', () => {
+  assert.equal(CERT_OUTER_WIDTH, 840);
+  assert.equal(CERT_OUTER_HEIGHT, 504);
   assert.equal(CERT_BORDER_WIDTH, 0);
-  assert.equal(CERT_INNER_WIDTH, 842);
-  assert.equal(CERT_INNER_HEIGHT, 595);
+  assert.equal(CERT_INNER_WIDTH, 840);
+  assert.equal(CERT_INNER_HEIGHT, 504);
   assert.ok(isLaidOut(DEFAULT_CERT_PAGE_HTML));
   assert.ok(DEFAULT_CERT_PAGE_HTML.includes(`data-page-width="${CERT_INNER_WIDTH}"`));
   assert.ok(DEFAULT_CERT_PAGE_HTML.includes(`data-min-height="${CERT_INNER_HEIGHT}"`));
@@ -61,7 +61,7 @@ test('parseCertificateHtml and parseCertificateDimensions support legacy 800x500
   assert.equal(parsed.bgImage, '');
   assert.equal(parsed.bodyHtml, '<div><h1>Award</h1></div>');
   assert.deepEqual(parseCertificateDimensions(legacy), { width: 800, height: 500 });
-  assert.deepEqual(parseCertificateDimensions(''), { width: 842, height: 595 });
+  assert.deepEqual(parseCertificateDimensions(''), { width: 840, height: 504 });
 });
 
 test('normalizeInlineBorders ensures shapes with background + borderColor/borderWidth render borders without Tailwind reset', () => {
@@ -92,21 +92,21 @@ test('normalizeLinkUrl allows safe URLs, adds https when missing, and rejects sc
   assert.equal(normalizeLinkUrl('data:text/html,<script>1</script>'), null);
 });
 
-test('clampToCertificate keeps items inside 842x595 bounds on both axes', () => {
+test('clampToCertificate keeps items inside 840x504 bounds on both axes', () => {
   assert.deepEqual(
-    clampToCertificate({ left: 800, top: 560, width: 100, height: 60 }),
-    { left: 742, top: 535, width: 100, height: 60 },
+    clampToCertificate({ left: 800, top: 470, width: 100, height: 60 }),
+    { left: 740, top: 444, width: 100, height: 60 },
   );
   assert.deepEqual(
     clampToCertificate({ left: -20, top: -15, width: 960, height: 50 }),
-    { left: 0, top: 0, width: 842, height: 50 },
+    { left: 0, top: 0, width: 840, height: 50 },
   );
 });
 
-test('fitCertificateScale preserves 842x595 aspect ratio in inline and fullscreen modes', () => {
-  assert.equal(fitCertificateScale(421, 200, { fullScreen: false }), 0.5);
+test('fitCertificateScale preserves 840x504 aspect ratio in inline and fullscreen modes', () => {
+  assert.equal(fitCertificateScale(420, 200, { fullScreen: false }), 0.5);
   assert.equal(fitCertificateScale(1200, 400, { fullScreen: false }), 1);
-  assert.equal(fitCertificateScale(1200, 297.5, { fullScreen: true }), 0.5);
+  assert.equal(fitCertificateScale(1200, 252, { fullScreen: true }), 0.5);
   assert.equal(fitCertificateScale(100, 100, { fullScreen: true }), 0.35);
 });
 

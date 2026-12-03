@@ -137,7 +137,7 @@ describe("Training LMS Certificate Export & PDF Preview Actions", () => {
   });
 
   test("CertificateCanvasEditor removes built-in border control and keeps shape border-style explicit in preview", () => {
-    const htmlWithShape = `<!DOCTYPE html><html><head><style>.cert-card{width:842px;height:595px;background-color:#ffffff;}</style></head><body><div class="cert-card"><div class="vshield-page" data-page-width="842" data-min-height="595" style="position:relative;width:842px;height:595px;"><div class="vshield-canvas-item" data-type="shape" style="position:absolute;left:10px;top:10px;width:822px;height:575px;background-color:#ffffff;border-width:4px;border-color:#e60000;"></div></div></div></body></html>`;
+    const htmlWithShape = `<!DOCTYPE html><html><head><style>.cert-card{width:840px;height:504px;background-color:#ffffff;}</style></head><body><div class="cert-card"><div class="vshield-page" data-page-width="840" data-min-height="504" style="position:relative;width:840px;height:504px;"><div class="vshield-canvas-item" data-type="shape" style="position:absolute;left:10px;top:10px;width:820px;height:484px;background-color:#ffffff;border-width:4px;border-color:#e60000;"></div></div></div></body></html>`;
 
     render(<CertificateCanvasEditor initialHtml={htmlWithShape} />);
 

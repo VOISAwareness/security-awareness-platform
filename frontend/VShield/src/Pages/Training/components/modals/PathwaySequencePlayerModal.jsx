@@ -152,7 +152,7 @@ export const PathwaySequencePlayerModal = ({
         {/* Content Layout */}
         <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
           {/* Main Viewer Area (Left) */}
-          <div className={`flex-1 flex flex-col relative overflow-hidden ${
+          <div className={`flex-1 min-h-0 min-w-0 flex flex-col relative overflow-hidden ${
             isDark ? "bg-black" : "bg-white"
           }`}>
             {activeItem.type === "video" && (

@@ -22,8 +22,10 @@ export const CertificateThumbnail = ({
     const updateScale = () => {
       if (containerRef.current) {
         const width = containerRef.current.clientWidth || containerRef.current.offsetWidth;
+        const height = containerRef.current.clientHeight || containerRef.current.offsetHeight;
         if (width > 0) {
-          setScale(width / cardW);
+          const nextScale = height > 0 ? Math.min(width / cardW, height / cardH) : width / cardW;
+          setScale(nextScale);
         }
       }
     };
@@ -40,7 +42,7 @@ export const CertificateThumbnail = ({
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [cardW]);
+  }, [cardW, cardH]);
 
   const renderedHtml = useMemo(
     () =>

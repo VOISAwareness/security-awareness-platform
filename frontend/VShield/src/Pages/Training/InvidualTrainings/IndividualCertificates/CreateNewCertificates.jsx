@@ -52,7 +52,7 @@ export const CreateNewCertificates = ({
       className={`w-full flex flex-col text-left ${
         isInline
           ? "h-full min-h-0 border-none bg-transparent shadow-none"
-          : `max-w-5xl border rounded-2xl overflow-hidden shadow-2xl h-[90vh] ${
+          : `max-w-5xl border rounded-2xl overflow-hidden shadow-2xl h-[92vh] ${
               isDark
                 ? "bg-[#12141A] border-white/10 text-white shadow-[0_20px_50px_rgba(0,0,0,0.6)]"
                 : "bg-white border-slate-200 text-slate-800"
@@ -86,9 +86,9 @@ export const CreateNewCertificates = ({
       </div>
 
       {/* ── EDITOR BODY ── */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 flex flex-col gap-5 custom-light-scrollbar">
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3.5 custom-light-scrollbar">
         <div
-          className={`p-5 rounded-2xl border flex flex-col gap-4 ${
+          className={`p-3.5 rounded-2xl border flex flex-col gap-3 ${
             isDark ? "bg-[#15161A] border-white/10" : "bg-[#F8FAFC] border-slate-200"
           }`}
         >

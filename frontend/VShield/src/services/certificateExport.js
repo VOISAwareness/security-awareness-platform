@@ -19,8 +19,9 @@ import {
 
 const A4_LANDSCAPE_WIDTH_PX = 1122.52;
 const A4_LANDSCAPE_HEIGHT_PX = 793.7;
-const A4_LANDSCAPE_WIDTH_PT = 841.89;
-const A4_LANDSCAPE_HEIGHT_PT = 595.28;
+const CSS_PX_TO_PT = 72 / 96; // 0.75 pt per CSS px so 100% PDF zoom matches CSS px
+const MAX_PDF_WIDTH_PT = 630; // 840 CSS px at 100% PDF zoom (scroll-free on laptop/desktop screens)
+const MAX_PDF_HEIGHT_PT = 396; // 528 CSS px at 100% PDF zoom
 const PDF_CAPTURE_SCALE = 3;
 
 const DEFAULT_USER_NAME = 'Abhay H S';
@@ -114,24 +115,25 @@ export function resolveCertificateHtml(
 
 /**
  * Compute horizontal (landscape) PDF page dimensions in points (1pt = 1/72 in)
- * that match the certificate's aspect ratio with zero white-space margins.
+ * matching CSS pixels at 100% PDF viewer zoom (capped so the full certificate
+ * fits on laptop/desktop screens at 100% scale without scrolling) with zero
+ * white-space margins.
  */
 export function computePdfPageDimensions(cardW, cardH) {
-  const safeW = Number(cardW) > 0 ? Number(cardW) : 842;
-  const safeH = Number(cardH) > 0 ? Number(cardH) : 595;
-  const ratio = safeW / safeH;
-  const a4Ratio = A4_LANDSCAPE_WIDTH_PT / A4_LANDSCAPE_HEIGHT_PT;
+  const safeW = Number(cardW) > 0 ? Number(cardW) : 840;
+  const safeH = Number(cardH) > 0 ? Number(cardH) : 504;
+  const rawW = safeW * CSS_PX_TO_PT;
+  const rawH = safeH * CSS_PX_TO_PT;
 
-  if (Math.abs(ratio - a4Ratio) < 0.02) {
-    return { widthPt: A4_LANDSCAPE_WIDTH_PT, heightPt: A4_LANDSCAPE_HEIGHT_PT };
-  }
-  if (ratio >= 1) {
+  if (safeW >= safeH) {
+    const scale = Math.min(1, MAX_PDF_WIDTH_PT / rawW, MAX_PDF_HEIGHT_PT / rawH);
     return {
-      widthPt: A4_LANDSCAPE_WIDTH_PT,
-      heightPt: Number((A4_LANDSCAPE_WIDTH_PT / ratio).toFixed(2)),
+      widthPt: Number((rawW * scale).toFixed(2)),
+      heightPt: Number((rawH * scale).toFixed(2)),
     };
   }
-  return { widthPt: A4_LANDSCAPE_WIDTH_PT, heightPt: A4_LANDSCAPE_HEIGHT_PT };
+
+  return { widthPt: MAX_PDF_WIDTH_PT, heightPt: Number(((MAX_PDF_WIDTH_PT * 3) / 5).toFixed(2)) };
 }
 
 /**

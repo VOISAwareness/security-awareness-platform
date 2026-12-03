@@ -49,7 +49,7 @@ export const CertificateViewerModal = ({
     <div className={`w-full overflow-hidden flex flex-col select-none font-sans text-left ${
       isInline
         ? `flex-1 h-full justify-between ${isDark ? "bg-[#0F1015] text-white" : "bg-white text-slate-800"}`
-        : `${isDark ? "bg-[#181A20] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800"} border rounded-2xl shadow-2xl max-w-4xl h-[90vh]`
+        : `${isDark ? "bg-[#181A20] border-white/10 text-white" : "bg-white border-slate-200 text-slate-800"} border rounded-2xl shadow-2xl max-w-5xl h-[90vh]`
     }`}>
       {/* ── DOCKED TOP HEADER BAR ── */}
       <div className={`w-full h-12 flex items-stretch justify-between flex-shrink-0 select-none border-b ${

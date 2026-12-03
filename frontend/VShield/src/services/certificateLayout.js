@@ -1,16 +1,16 @@
 /**
  * Pure helpers for the Training LMS Certificate canvas editor.
  *
- * Keeps the certificate's 842x595 (standard A4 landscape ratio, 297:210)
- * dimensions consistent across the canvas editor, thumbnail cards, viewer
- * modals, and PDF exports. The full 842x595 area is editable with no
- * built-in frame border.
+ * Keeps the certificate's 840x504 (5:3 horizontal rectangle) dimensions
+ * consistent across the canvas editor, thumbnail cards, viewer modals,
+ * and PDF exports. The full 840x504 area is editable with no built-in
+ * frame border.
  */
 
 import { ITEM_CLASS, PAGE_CLASS } from './canvasLayout.js';
 
-export const CERT_OUTER_WIDTH = 842;
-export const CERT_OUTER_HEIGHT = 595;
+export const CERT_OUTER_WIDTH = 840;
+export const CERT_OUTER_HEIGHT = 504;
 export const CERT_BORDER_WIDTH = 0;
 export const CERT_INNER_WIDTH = CERT_OUTER_WIDTH;
 export const CERT_INNER_HEIGHT = CERT_OUTER_HEIGHT;
@@ -30,25 +30,25 @@ export const CERT_PREVIEW_SAMPLE = {
 };
 
 export const DEFAULT_CERT_PAGE_HTML = `<div class="${PAGE_CLASS}" data-page-width="${CERT_INNER_WIDTH}" data-min-height="${CERT_INNER_HEIGHT}" style="position:relative;width:${CERT_INNER_WIDTH}px;height:${CERT_INNER_HEIGHT}px;margin:0px auto;overflow:hidden;box-sizing:border-box;">
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Directorate Header" style="position:absolute;left:71px;top:64px;width:700px;height:auto;z-index:1;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Directorate Header" style="position:absolute;left:70px;top:46px;width:700px;height:auto;z-index:1;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
     <p style="margin:0;font-size:11px;font-weight:800;letter-spacing:2px;color:#e60000;text-transform:uppercase;">Vodafone Information Security Directorate</p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Certificate Title" style="position:absolute;left:71px;top:108px;width:700px;height:auto;z-index:2;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;color:#1e293b;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Certificate Title" style="position:absolute;left:70px;top:84px;width:700px;height:auto;z-index:2;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;color:#1e293b;">
     <h1 style="margin:0;font-size:30px;font-weight:900;line-height:1.2;">Certificate of Achievement</h1>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Presented To" style="position:absolute;left:121px;top:176px;width:600px;height:auto;z-index:3;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Presented To" style="position:absolute;left:120px;top:144px;width:600px;height:auto;z-index:3;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
     <p style="margin:0;font-size:13px;color:#64748b;">This credential is proudly presented to</p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Recipient Name" style="position:absolute;left:181px;top:218px;width:480px;height:auto;z-index:4;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;border-bottom:2px solid #e2e8f0;padding:0 16px 6px 16px;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Recipient Name" style="position:absolute;left:180px;top:180px;width:480px;height:auto;z-index:4;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;border-bottom:2px solid #e2e8f0;padding:0 16px 6px 16px;">
     <p style="margin:0;font-size:30px;font-weight:900;color:#e60000;"><span class="vshield-fx">{{userName}}</span></p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Achievement Details" style="position:absolute;left:141px;top:298px;width:560px;height:auto;z-index:5;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Achievement Details" style="position:absolute;left:140px;top:254px;width:560px;height:auto;z-index:5;box-sizing:border-box;margin:0px;text-align:center;font-family:'Segoe UI', Arial, sans-serif;">
     <p style="margin:0;font-size:12.5px;line-height:1.65;color:#334155;">For successfully completing the interactive threat simulation curriculum <strong><span class="vshield-fx">{{trainingPathName}}</span></strong>, demonstrating exemplary proficiency in spotting phishing lures, social engineering triggers, and upholding corporate cyber resilience.</p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Completion Date" style="position:absolute;left:76px;top:478px;width:240px;height:auto;z-index:6;box-sizing:border-box;margin:0px;text-align:left;font-family:'Segoe UI', Arial, sans-serif;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Completion Date" style="position:absolute;left:76px;top:426px;width:240px;height:auto;z-index:6;box-sizing:border-box;margin:0px;text-align:left;font-family:'Segoe UI', Arial, sans-serif;">
     <p style="margin:0;font-size:11px;color:#64748b;">Issued on: <strong style="color:#1e293b;"><span class="vshield-fx">{{completionDate}}</span></strong></p>
   </div>
-  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Certificate ID" style="position:absolute;left:526px;top:478px;width:240px;height:auto;z-index:7;box-sizing:border-box;margin:0px;text-align:right;font-family:'Segoe UI', Arial, sans-serif;">
+  <div class="${ITEM_CLASS}" data-type="text" data-item-name="Certificate ID" style="position:absolute;left:524px;top:426px;width:240px;height:auto;z-index:7;box-sizing:border-box;margin:0px;text-align:right;font-family:'Segoe UI', Arial, sans-serif;">
     <p style="margin:0;font-size:11px;color:#64748b;">Certificate ID: <strong style="color:#1e293b;"><span class="vshield-fx">{{certificateId}}</span></strong></p>
   </div>
 </div>`;
@@ -123,7 +123,7 @@ export function parseCertificateHtml(raw) {
 
 /**
  * Read the outer card width and height from a saved certificate HTML document
- * (supporting both 842x595 A4 landscape certs and legacy 800x500 certs).
+ * (supporting 840x504 horizontal certs as well as legacy 842x595 and 800x500 certs).
  */
 export function parseCertificateDimensions(raw) {
   const src = String(raw || '');
@@ -175,7 +175,7 @@ export function normalizeInlineBorders(html) {
 }
 
 /**
- * Wrap the certificate canvas HTML into the standard 842x595 .cert-card document
+ * Wrap the certificate canvas HTML into the standard 840x504 .cert-card document
  * expected by CertificateThumbnail, CertificateViewerModal, and PathwaySequencePlayerModal.
  */
 export function buildCertificateHtml({
@@ -215,7 +215,7 @@ export function normalizeLinkUrl(raw) {
 }
 
 /**
- * Keep an item inside the fixed 842x595 certificate page bounds on both axes.
+ * Keep an item inside the fixed 840x504 certificate page bounds on both axes.
  */
 export function clampToCertificate(
   rect,
@@ -234,7 +234,7 @@ export function clampToCertificate(
 
 /**
  * Scale the certificate frame to fit the available editor viewport
- * while preserving its A4 landscape aspect ratio.
+ * while preserving its 5:3 horizontal rectangle aspect ratio.
  */
 export function fitCertificateScale(
   availableWidth,

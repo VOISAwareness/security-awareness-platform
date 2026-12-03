@@ -565,21 +565,30 @@ export const CertificateCanvasEditor = ({
     }
   }, [restoreHistoryStep, showToast]);
 
-  // Scale the 800x500 certificate frame cleanly inside inline or fullscreen containers.
+  // Scale the 840x504 certificate frame cleanly inside inline or fullscreen containers without scrolling.
   useEffect(() => {
     const sc = scrollerRef.current;
     if (!sc) return undefined;
     const measure = () => {
       const gutter = isExpanded ? 48 : CANVAS_GUTTER_PX * 2;
-      const next = fitCertificateScale(sc.clientWidth - gutter, sc.clientHeight - gutter, {
-        fullScreen: isExpanded,
+      const inlineCap =
+        typeof window !== "undefined"
+          ? Math.max(260, Math.round(window.innerHeight * 0.48))
+          : CERT_OUTER_HEIGHT;
+      const availH = isExpanded ? sc.clientHeight - gutter : inlineCap;
+      const next = fitCertificateScale(sc.clientWidth - gutter, availH, {
+        fullScreen: true,
       });
       setCanvasFit((prev) => (Math.abs(prev - next) < 0.001 ? prev : next));
     };
     measure();
     const observer = new ResizeObserver(() => window.requestAnimationFrame(measure));
     observer.observe(sc);
-    return () => observer.disconnect();
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, [rawHtmlMode, isExpanded, showItemsPane]);
 
   // Lock body scroll in fullscreen.
@@ -4341,7 +4350,7 @@ export const CertificateCanvasEditor = ({
   };
 
   const renderEditorWorkspace = (expanded = false) => {
-    const inlineHeight = Math.max(360, Math.round(CERT_OUTER_HEIGHT * canvasFit + CANVAS_GUTTER_PX * 2));
+    const inlineHeight = Math.max(260, Math.round(CERT_OUTER_HEIGHT * canvasFit + CANVAS_GUTTER_PX * 2));
     return (
       <div
         style={{ borderWidth: "4px" }}
@@ -4398,7 +4407,7 @@ export const CertificateCanvasEditor = ({
                 onDoubleClick={handleCanvasDoubleClick}
                 onPaste={handlePaste}
                 onScroll={() => setDragFrame((n) => n + 1)}
-                className="vshield-canvas-scroll absolute inset-0 z-0 overflow-y-auto overflow-x-hidden outline-none flex flex-col"
+                className="vshield-canvas-scroll absolute inset-0 z-0 overflow-hidden outline-none flex flex-col items-center justify-center"
               >
                 <div
                   style={{

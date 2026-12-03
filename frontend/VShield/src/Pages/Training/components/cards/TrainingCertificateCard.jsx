@@ -40,7 +40,7 @@ export const TrainingCertificateCard = ({
       }`}
     >
       {/* overlay ID badge */}
-      <div className="relative w-[calc(100%+2px)] h-[141px] rounded-t-3xl overflow-hidden bg-slate-950 border-b border-black/5 dark:border-black/5 flex items-center justify-center p-3.5 flex-shrink-0 -mt-[1px] -mx-[1px]">
+      <div className="relative w-[calc(100%+2px)] h-[141px] rounded-t-3xl overflow-hidden bg-slate-950 border-b border-black/5 dark:border-black/5 flex items-center justify-center p-2 flex-shrink-0 -mt-[1px] -mx-[1px]">
         <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[8.5px] font-black font-mono-tech bg-white text-slate-800 shadow-md z-20 uppercase tracking-wider flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
           {certificate.TrainingCertificateID}

@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { parseCertificateDimensions } from "../../../../services/certificateLayout";
 
 /**
- * Responsive non-scrolling certificate frame that scales an 842x595 (or legacy
- * 800x500) certificate document to fit cleanly inside any preview viewport.
+ * Responsive non-scrolling certificate frame that scales an 840x504 (or legacy
+ * 842x595 / 800x500) certificate document to fit cleanly inside any preview viewport.
  */
 export const ScaledCertificateFrame = ({
   html,
   title = "Certificate Preview",
   maxScale = 1.15,
   minScale = 0.25,
-  padding = 32,
+  padding = 24,
   sandbox = "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
   className = "",
 }) => {
@@ -75,7 +75,7 @@ export const ScaledCertificateFrame = ({
   return (
     <div
       ref={containerRef}
-      className={`w-full h-full flex-1 min-h-0 overflow-hidden flex items-center justify-center p-4 ${className}`}
+      className={`w-full h-full flex-1 min-h-0 overflow-hidden flex items-center justify-center p-3 ${className}`}
     >
       <div
         className="flex-shrink-0 flex items-center justify-center"

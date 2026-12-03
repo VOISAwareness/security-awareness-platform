@@ -79,18 +79,19 @@ test('formatCertificateDate and resolveCertificateUserName return consistent def
   assert.equal(resolveCertificateUserName(null), 'Abhay H S');
 });
 
-test('computePdfPageDimensions always returns horizontal dimensions matching aspect ratio', () => {
-  assert.deepEqual(computePdfPageDimensions(842, 595), { widthPt: 841.89, heightPt: 595.28 });
-  assert.deepEqual(computePdfPageDimensions(800, 500), { widthPt: 841.89, heightPt: 526.18 });
-  assert.deepEqual(computePdfPageDimensions(500, 800), { widthPt: 841.89, heightPt: 595.28 });
+test('computePdfPageDimensions always returns horizontal dimensions fitted for 100%-zoom scroll-free viewing', () => {
+  assert.deepEqual(computePdfPageDimensions(840, 504), { widthPt: 630, heightPt: 378 });
+  assert.deepEqual(computePdfPageDimensions(800, 500), { widthPt: 600, heightPt: 375 });
+  assert.deepEqual(computePdfPageDimensions(842, 595), { widthPt: 560.39, heightPt: 396 });
+  assert.deepEqual(computePdfPageDimensions(500, 800), { widthPt: 630, heightPt: 378 });
 });
 
 test('buildCaptureCertificateHtml locks body to exact card dimensions with zero outer padding', () => {
   const doc =
-    '<!DOCTYPE html><html><head><style>body{background:#0f172a;}.cert-card{width:842px;height:595px;border-radius:16px;}</style></head><body><div class="cert-card">Cert</div></body></html>';
+    '<!DOCTYPE html><html><head><style>body{background:#0f172a;}.cert-card{width:840px;height:504px;border-radius:16px;}</style></head><body><div class="cert-card">Cert</div></body></html>';
   const capture = buildCaptureCertificateHtml(doc, 'Honors-TC-1');
-  assert.ok(capture.includes('width: 842px !important;'));
-  assert.ok(capture.includes('height: 595px !important;'));
+  assert.ok(capture.includes('width: 840px !important;'));
+  assert.ok(capture.includes('height: 504px !important;'));
   assert.ok(capture.includes('border-radius: 0 !important;'));
   assert.ok(capture.includes('box-shadow: none !important;'));
 
@@ -103,14 +104,14 @@ test('buildCaptureCertificateHtml locks body to exact card dimensions with zero 
 
 test('buildPdfFromJpegBytes produces a valid single-page horizontal PDF with accurate xref offsets', () => {
   const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
-  const pdf = buildPdfFromJpegBytes(fakeJpeg, 2526, 1785, 841.89, 595.28);
+  const pdf = buildPdfFromJpegBytes(fakeJpeg, 2520, 1512, 630, 378);
   const text = Buffer.from(pdf).toString('latin1');
 
   assert.ok(text.startsWith('%PDF-1.4\n'));
-  assert.ok(text.includes('/MediaBox [0 0 841.89 595.28]'));
-  assert.ok(text.includes('/Width 2526 /Height 1785'));
+  assert.ok(text.includes('/MediaBox [0 0 630.00 378.00]'));
+  assert.ok(text.includes('/Width 2520 /Height 1512'));
   assert.ok(text.includes('/Filter /DCTDecode /Length 8'));
-  assert.ok(text.includes('841.89 0 0 595.28 0 0 cm\n/Im0 Do'));
+  assert.ok(text.includes('630.00 0 0 378.00 0 0 cm\n/Im0 Do'));
   assert.ok(text.endsWith('%%EOF\n'));
 
   // Verify xref table points to the exact byte offset of each object 1..5
