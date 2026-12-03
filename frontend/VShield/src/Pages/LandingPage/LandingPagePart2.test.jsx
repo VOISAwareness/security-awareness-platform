@@ -102,14 +102,13 @@ describe("LandingPagePart2", () => {
   test("renders footer and support link", () => {
     render(<LandingPagePart2 />);
 
-    expect(screen.getByText("Privacy policy")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeInTheDocument();
 
-    expect(screen.getByText("All Rights Reserved")).toBeInTheDocument();
+    expect(screen.getByText(/All rights reserved/)).toBeInTheDocument();
 
-    expect(
-      screen.getByRole("link", {
-        name: "support@vodafone.com",
-      }),
-    ).toHaveAttribute("href", "mailto:support@vodafone.com");
+    expect(screen.getByRole("link", { name: /Contact us/ })).toHaveAttribute(
+      "href",
+      "mailto:support@vodafone.com",
+    );
   });
 });

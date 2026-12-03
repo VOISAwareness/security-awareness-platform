@@ -213,3 +213,20 @@ body {
   from { transform: scaleX(1); }
   to { transform: scaleX(0); }
 }
+
+/* The site footer (GlobalComponents/SiteFooter.jsx): its display face, and
+   the oversized name fading into the panel's edge, light on the dark panel
+   (light theme) and dark on the light panel (dark theme). */
+.site-footer-display {
+  font-family: 'Vodafone ExB', 'Vodafone', 'Montserrat', sans-serif;
+  font-weight: 900;
+}
+.site-footer-giant {
+  color: transparent;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.015) 80%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.dark .site-footer-giant {
+  background-image: linear-gradient(180deg, rgba(15, 23, 42, 0.08), rgba(15, 23, 42, 0.015) 80%);
+}

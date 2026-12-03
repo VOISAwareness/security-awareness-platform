@@ -14,7 +14,7 @@ import {
   KeyRound,
   Sparkles,
 } from "lucide-react";
-import { SUPPORT_EMAIL } from "../../appConfig";
+import SiteFooter from "../../GlobalComponents/SiteFooter";
 
 // =========================================================================
 // 🎛️ CONTROLLERS: Quick adjust variables for Size, Spacing, Speed & Globe Colors
@@ -611,87 +611,8 @@ const LandingPagePart2 = () => {
         </div>
       </div>
 
-      {/* ========================================================= */}
-      {/* FINAL FOOTER SECTION (WITH UPPER BORDER LINE)             */}
-      {/* ========================================================= */}
-      <footer className="w-full max-w-[1600px] mx-auto mt-12 pt-10 pb-6 text-slate-900 dark:text-white border-t border-black/10 dark:border-white/10 transition-colors duration-500 select-none">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 items-start">
-          <div className="md:col-span-3 flex flex-col gap-3">
-            <h4 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white mb-1">
-              Policies
-            </h4>
-            <a
-              href="#privacy"
-              className="text-xs text-slate-600 dark:text-slate-400 hover:text-[#E60000] dark:hover:text-[#E60000] transition-colors"
-            >
-              Privacy policy
-            </a>
-            <a
-              href="#cookies"
-              className="text-xs text-slate-600 dark:text-slate-400 hover:text-[#E60000] dark:hover:text-[#E60000] transition-colors"
-            >
-              Cookie notice
-            </a>
-            <a
-              href="#terms"
-              className="text-xs text-slate-600 dark:text-slate-400 hover:text-[#E60000] dark:hover:text-[#E60000] transition-colors"
-            >
-              Terms &amp; conditions
-            </a>
-          </div>
-
-          <div className="md:col-span-4 flex flex-col gap-3">
-            <h4 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white mb-1">
-              Operating responsibility
-            </h4>
-            <a
-              href="#code-of-conduct"
-              className="text-xs text-slate-600 dark:text-slate-400 hover:text-[#E60000] dark:hover:text-[#E60000] transition-colors"
-            >
-              Code of conduct
-            </a>
-          </div>
-
-          <div className="md:col-span-5 flex flex-col items-start md:items-end justify-between gap-6">
-            <div className="flex flex-col items-start md:items-end">
-              <h3 className="text-2xl font-black tracking-tight flex items-baseline">
-                <span className="text-slate-900 dark:text-white font-bold font-voda tracking-tight">
-                  VOIS
-                </span>
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#E60000] to-[#990099] ml-0.5">
-                  Shield
-                </span>
-                <span className="text-slate-900 dark:text-white font-black">
-                  .
-                </span>
-              </h3>
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-                Powered by AIDA
-              </p>
-            </div>
-
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
-              Contact us:&nbsp;
-              <a
-                href={`mailto:${SUPPORT_EMAIL}`}
-                className="font-semibold text-slate-900 dark:text-slate-200 hover:text-[#E60000] dark:hover:text-[#E60000] transition-colors"
-              >
-                {SUPPORT_EMAIL}
-              </a>
-            </p>
-          </div>
-        </div>
-
-        <div className="border-t border-black/10 dark:border-white/10 pt-4 flex items-center justify-center text-[11px] font-semibold tracking-wide text-slate-500 dark:text-slate-400">
-          <span>All Rights Reserved</span>
-          <span className="mx-2 text-slate-400 dark:text-slate-600">|</span>
-          <span>VOISShield</span>
-          <span className="mx-2 text-slate-400 dark:text-slate-600">|</span>
-          <span className="font-bold font-voda text-transparent bg-clip-text bg-gradient-to-r from-[#E60000] to-[#990099]">
-            VOIS
-          </span>
-        </div>
-      </footer>
+      {/* The site footer: dark on the light theme, light on the dark one */}
+      <SiteFooter className="w-full max-w-[1600px] mx-auto mt-12 mb-6" />
     </section>
   );
 };
