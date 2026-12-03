@@ -86,3 +86,41 @@ resource "aws_lambda_permission" "insights_builder_events" {
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.insights_builder[each.key].arn
 }
+
+# --- the stale-snapshot alarm ---------------------------------------------------
+#
+# Each saved snapshot sends one data point (InsightsSnapshotSaved, namespace
+# VShield). With none for var.insights_stale_after_hours, Insights, the
+# Leaderboard and the Big Picture are showing old figures: builds failing,
+# the schedule off, or the builder unable to save. No data at all counts as
+# stale too. One custom metric (inside CloudWatch's free 10).
+
+resource "aws_iam_role_policy" "insights_snapshot_metric" {
+  name = "insights-snapshot-saved-metric"
+  role = aws_iam_role.insights_api.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "cloudwatch:PutMetricData"
+      Resource  = "*" # PutMetricData takes no resource; the namespace condition narrows it
+      Condition = { StringEquals = { "cloudwatch:namespace" = "VShield" } }
+    }]
+  })
+}
+
+resource "aws_cloudwatch_metric_alarm" "insights_snapshot_stale" {
+  alarm_name          = "${var.name_prefix}-insights-snapshot-stale"
+  alarm_description   = "No Insights snapshot saved for ${var.insights_stale_after_hours} hours: Insights, the Leaderboard and the Big Picture show old figures. Check the insights-builder's logs and its schedule (insights_builder.tf)."
+  namespace           = "VShield"
+  metric_name         = "InsightsSnapshotSaved"
+  dimensions          = { Project = var.name_prefix }
+  statistic           = "Sum"
+  period              = min(var.insights_stale_after_hours * 3600, 86400)
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "breaching" # no data point at all is the stale case
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+}

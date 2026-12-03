@@ -89,6 +89,10 @@ ledger_table = dynamodb.Table(f"{TABLE_PREFIX}-points-ledger")
 summaries_table = dynamodb.Table(os.environ.get("SUMMARIES_TABLE") or f"{TABLE_PREFIX}-insights-summaries")
 rules_table = dynamodb.Table(f"{TABLE_PREFIX}-gamification-rules")  # the points the default views use
 s3 = boto3.client("s3")
+# One data point per saved snapshot: the stale-snapshot alarm
+# (insights_builder.tf) fires when none comes for a while.
+cloudwatch = boto3.client("cloudwatch")
+SAVED_METRIC = {"Namespace": "VShield", "MetricName": "InsightsSnapshotSaved"}
 
 # What a summary keeps of a recipient row: exactly the fields outcome() and
 # the campaign refresh read, so a build from summaries is the same build.
@@ -1801,6 +1805,18 @@ def snapshot_key(name):
     return f"{SNAPSHOT_PREFIX}{name}.json"
 
 
+def report_saved():
+    """Tell CloudWatch a snapshot was saved. Never fails a build: a lost data
+    point at worst raises the alarm early, which the next save clears."""
+    try:
+        cloudwatch.put_metric_data(Namespace=SAVED_METRIC["Namespace"], MetricData=[{
+            "MetricName": SAVED_METRIC["MetricName"], "Dimensions": [{"Name": "Project", "Value": TABLE_PREFIX}],
+            "Value": 1, "Unit": "Count"}])
+    except (ClientError, BotoCoreError) as e:
+        code = e.response.get("Error", {}).get("Code") if isinstance(e, ClientError) else type(e).__name__
+        log.warning(json.dumps({"step": "snapshot saved, not reported to CloudWatch", "code": code}))
+
+
 def save_documents(docs):
     for name, body in docs.items():
         if SNAPSHOT_BUCKET:
@@ -1809,6 +1825,8 @@ def save_documents(docs):
             _snapshots[name] = {"body": body, "etag": put.get("ETag"), "checked": time.time(), "parsed": None}
         else:
             _snapshots[name] = {"body": body, "etag": None, "checked": 0.0, "parsed": None}
+    if SNAPSHOT_BUCKET:
+        report_saved()
 
 
 def build_and_save(context, mode="full"):

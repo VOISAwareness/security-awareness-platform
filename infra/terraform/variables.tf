@@ -318,3 +318,13 @@ variable "existing_route_ids" {
   type        = map(string)
   default     = {}
 }
+
+variable "insights_stale_after_hours" {
+  description = "Hours without a saved Insights snapshot before the stale-snapshot alarm fires (insights_builder.tf): about two full rebuilds' worth (free: 7 with a 3-hourly rebuild; production: 3 with an hourly one). At most 24."
+  type        = number
+  default     = 7
+  validation {
+    condition     = var.insights_stale_after_hours >= 1 && var.insights_stale_after_hours <= 24
+    error_message = "insights_stale_after_hours must be 1 to 24."
+  }
+}
