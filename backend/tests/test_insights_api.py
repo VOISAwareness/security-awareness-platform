@@ -44,6 +44,17 @@ class FakeTable:
         return {"Items": [r for r in self.rows if r.get("board") == "GLOBAL"]}
 
 
+class FakeCloudWatch:
+    def __init__(self):
+        self.points, self.fail = [], False
+
+    def put_metric_data(self, Namespace, MetricData):
+        if self.fail:
+            from botocore.exceptions import ClientError
+            raise ClientError({"Error": {"Code": "AccessDenied", "Message": "no"}}, "PutMetricData")
+        self.points.append((Namespace, MetricData))
+
+
 @pytest.fixture(scope="module")
 def company():
     seed = load("seed_company_for_insights", BACKEND / "seed-data" / "seed_company.py")
@@ -65,6 +76,7 @@ def mod(company):
     m.paths_table = FakeTable([{"TrainingPathID": "TP-00001", "TrainingPathName": "Anti-Phishing Path"}])
     m.ledger_table = FakeTable(company["points-ledger"])
     m.summaries_table = FakeTable([], key="k")  # no backfill yet: builds read recipients
+    m.cloudwatch = FakeCloudWatch()  # the saved-snapshot data points, kept here
     return m
 
 
@@ -721,3 +733,27 @@ def test_share_and_count_read_as_the_page_writes_them(mod):
     assert [mod.fmt_share(n, 1000) for n in (0, 3, 38, 420)] == ["0%", "<1%", "3.8%", "42%"]
     assert [mod.fmt_count(n) for n in (940, 4213, 12400, 30000)] == ["940", "4,213", "12.4k", "30k"]
     assert [mod.fmt_signed(n) for n in (12, -1234, 0)] == ["+12", "−1,234", "0"]
+
+
+# --- the stale-snapshot alarm's data points --------------------------------------------
+
+def test_each_saved_snapshot_is_reported_to_cloudwatch(mod, bucket, monkeypatch):
+    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
+    mod.build_handler({"build": "full"}, None)
+    [(namespace, [point])] = mod.cloudwatch.points  # one build, one data point
+    assert namespace == "VShield" and point["MetricName"] == "InsightsSnapshotSaved" and point["Value"] == 1
+    assert point["Dimensions"] == [{"Name": "Project", "Value": mod.TABLE_PREFIX}]
+
+
+def test_a_failed_report_never_fails_the_build(mod, bucket, monkeypatch, caplog):
+    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
+    mod.cloudwatch.fail = True
+    assert mod.build_handler({"build": "full"}, None)["built"] is True
+    assert "not reported to CloudWatch" in caplog.text
+
+
+def test_nothing_is_reported_without_a_bucket(mod, monkeypatch):
+    monkeypatch.setattr(mod, "cloudwatch", FakeCloudWatch())
+    monkeypatch.setattr(mod, "SNAPSHOT_BUCKET", None)
+    mod.build_and_save(None)
+    assert mod.cloudwatch.points == []

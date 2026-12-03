@@ -43,6 +43,7 @@ insights_builder_memory_mb = 3008
 # Insights rebuilds: hourly at full scale (docs/insights-totals.md)
 insights_full_rebuild_schedule      = "rate(1 hour)"
 insights_campaigns_refresh_schedule = "rate(15 minutes)"
+insights_stale_after_hours          = 3 # the stale-snapshot alarm: two missed hourly rebuilds
 
 # Alarms: thresholds for 1,000 concurrent Lambdas and real traffic
 alarm_email                  = "" # CHANGE-ME: a team mailbox (it must confirm the subscription)
