@@ -41,15 +41,15 @@ resource "aws_iam_role_policy" "insights_api" {
       # the builder's pass over the tables (and a request's, while no
       # snapshot has been saved yet)
       {
-      Effect = "Allow"
-      Action = ["dynamodb:Scan"]
-      Resource = [
-        aws_dynamodb_table.campaigns.arn,
-        aws_dynamodb_table.recipients.arn,
-        aws_dynamodb_table.training_assignments.arn,
-        aws_dynamodb_table.training_paths.arn,
-        aws_dynamodb_table.users.arn,
-      ]
+        Effect = "Allow"
+        Action = ["dynamodb:Scan"]
+        Resource = [
+          aws_dynamodb_table.campaigns.arn,
+          aws_dynamodb_table.recipients.arn,
+          aws_dynamodb_table.training_assignments.arn,
+          aws_dynamodb_table.training_paths.arn,
+          aws_dynamodb_table.users.arn,
+        ]
       },
       # GET /insights/board: everyone's points today, from the ledger's TOTAL
       # rows only (the sparse board index), never a scan of the ledger.
@@ -70,6 +70,13 @@ resource "aws_iam_role_policy" "insights_api" {
         Effect   = "Allow"
         Action   = ["dynamodb:Scan", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:BatchWriteItem"]
         Resource = [aws_dynamodb_table.insights_summaries.arn]
+      },
+      # the default Big Picture views use the points the Gamification rules
+      # give (a few rows, read once per build)
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:Scan"]
+        Resource = [aws_dynamodb_table.gamification_rules.arn]
       },
       # the 15-minute refresh: a live campaign's own recipient rows
       {

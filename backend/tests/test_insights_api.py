@@ -65,6 +65,7 @@ def mod(company):
     m.paths_table = FakeTable([{"TrainingPathID": "TP-00001", "TrainingPathName": "Anti-Phishing Path"}])
     m.ledger_table = FakeTable(company["points-ledger"])
     m.summaries_table = FakeTable([], key="k")  # no backfill yet: builds read recipients
+    m.rules_table = FakeTable([])  # no Gamification rules: the default points
     return m
 
 
@@ -472,6 +473,8 @@ def test_the_15_minute_patch_matches_a_full_build(mod, bucket, company, monkeypa
     monkeypatch.setattr(mod, "recipient_rows", lambda: reads.append(1) or [])
     assert mod.refresh_campaigns(None, [campaign]) is True
     assert reads == []  # the patch never reads every recipient row
+    # the default Big Picture views are worked out again for the patched board
+    assert json.loads(saved(client, "picture"))["asOf"] == json.loads(saved(client, "board"))["asOf"]
     patched = comparable(mod, client)
     monkeypatch.undo()  # back to the full build's readers
     monkeypatch.setattr(mod, "recipients_table", FakeTable(recipients))
@@ -721,3 +724,69 @@ def test_share_and_count_read_as_the_page_writes_them(mod):
     assert [mod.fmt_share(n, 1000) for n in (0, 3, 38, 420)] == ["0%", "<1%", "3.8%", "42%"]
     assert [mod.fmt_count(n) for n in (940, 4213, 12400, 30000)] == ["940", "4,213", "12.4k", "30k"]
     assert [mod.fmt_signed(n) for n in (12, -1234, 0)] == ["+12", "−1,234", "0"]
+
+
+# --- the default Big Picture views, worked out by the builder -------------------------
+
+def _no_work_out(mod, monkeypatch):
+    calls = []
+    real = mod.picture_for
+
+    def counted(*a, **kw):
+        calls.append(a[1:])
+        return real(*a, **kw)
+    monkeypatch.setattr(mod, "picture_for", counted)
+    return calls
+
+
+def test_the_builder_saves_the_default_views_beside_the_board(mod, bucket):
+    client, _, _, _ = bucket
+    mod.build_handler({"build": "full"}, None)
+    picture, board = json.loads(saved(client, "picture")), json.loads(saved(client, "board"))
+    assert picture["asOf"] == board["asOf"] and picture["points"] == list(mod.DEFAULT_POINTS)
+    assert sorted(picture["views"]) == ["30", "60", "90"]
+    assert "@" not in saved(client, "picture")  # no addresses, as the board
+    assert picture["views"]["90"]["basis"]["days"] == 90
+
+
+def test_a_default_view_is_served_as_saved_and_others_are_worked_out(mod, bucket, monkeypatch):
+    mod.build_handler({"build": "full"}, None)
+    calls = _no_work_out(mod, monkeypatch)
+    pts = ",".join(str(p) for p in mod.DEFAULT_POINTS)
+    served = json.loads(picture_call(mod, days=60, pts=pts)["body"])["data"]
+    assert calls == []  # nothing worked out on request
+    board = mod.board_snapshot(None)
+    worked_out = json.loads(json.dumps(mod.picture_summary(mod.big_picture(
+        board["campaigns"], mod.picture_people(board, None), days=60,
+        pts=dict(zip(mod.POINT_RULES, mod.DEFAULT_POINTS, strict=True)), now=board["asOf"])), cls=mod.DecimalEncoder))
+    assert {k: v for k, v in served.items() if k not in ("campaign", "campaigns", "asOf")} == worked_out
+    assert served["campaign"] is None and served["asOf"] == board["asOf"]
+    picture_call(mod, days=45)  # not a default period
+    picture_call(mod, days=30, pts="100,-30,-50")  # not the rules' points
+    picture_call(mod, campaign=board["campaigns"][0]["id"])  # a campaign
+    assert [c[:2] for c in calls] == [("", 45), ("", 30), (board["campaigns"][0]["id"], 30)]
+
+
+def test_the_default_views_use_the_gamification_rules_points(mod, bucket, monkeypatch):
+    monkeypatch.setattr(mod, "rules_table", FakeTable([{"EventOperation": "Clicked", "PointsAssigned": -40},
+                                                       {"EventOperation": "Other", "PointsAssigned": "junk"}]))
+    assert mod.current_points() == (80, -40, -50)  # missing rules take their defaults
+    mod.build_handler({"build": "full"}, None)
+    calls = _no_work_out(mod, monkeypatch)
+    picture_call(mod, days=30, pts="80,-40,-50")
+    assert calls == []
+    picture_call(mod, days=30, pts="80,-30,-50")
+    assert len(calls) == 1
+
+
+def test_a_saved_view_of_an_older_board_is_not_served(mod, bucket, monkeypatch):
+    client, _, _, _ = bucket
+    mod.build_handler({"build": "full"}, None)
+    picture = json.loads(saved(client, "picture"))
+    picture["asOf"] -= 1  # as if the board had been saved again without it
+    client.put_object(Bucket="snap", Key="insights-snapshots/picture.json", Body=json.dumps(picture).encode())
+    monkeypatch.setattr(mod, "_snapshots", {})
+    calls = _no_work_out(mod, monkeypatch)
+    pts = ",".join(str(p) for p in mod.DEFAULT_POINTS)
+    assert picture_call(mod, days=30, pts=pts)["statusCode"] == 200
+    assert len(calls) == 1  # worked out afresh, never an older board's picture
