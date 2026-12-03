@@ -346,7 +346,9 @@ const AnnouncementsCampaignEmail = () => {
       loadedData: { ...currentSelectedList, users: [] },
     });
     try {
-      const members = await api.userLists.members(currentSelectedList.id);
+      // The first members are enough beside the list's own breakdowns
+      // (recipient-ingest counts every member's department and location).
+      const members = await api.userLists.members(currentSelectedList.id, { max: 1000 });
       setLoadedData({
         ...currentSelectedList,
         users: Array.isArray(members) ? members : currentSelectedList.users || [],

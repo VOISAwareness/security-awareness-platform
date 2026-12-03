@@ -76,6 +76,7 @@ def test_a_list_becomes_its_members_each_address_once(ingest):
     lst = ingest.lists.get_item(Key={"userListId": "ul-1"})["Item"]
     assert lst["status"] == "READY" and lst["totalUsers"] == 2 and lst["skippedRows"] == 2 and lst["processedRows"] == 5
     assert sorted((d["dept"], d["count"]) for d in lst["departmentBreakdown"]) == [("Sales", 1), ("Unspecified", 1)]
+    assert lst["locationBreakdown"] == [{"location": "IN", "count": 2}]  # each person once, as the departments
     got = members_of(ingest, "ul-1")
     assert set(got) == {"ana@x.example", "ben@x.example"}  # lower case, once each
     assert got["ana@x.example"]["userName"] == "Ana again" and ingest.invoked == []
@@ -105,6 +106,7 @@ def test_a_reupload_replaces_the_members(ingest):
     assert set(members_of(ingest, "ul-3")) == {"b@x.example", "c@x.example"}  # a@ left with the old file
     lst = ingest.lists.get_item(Key={"userListId": "ul-3"})["Item"]
     assert lst["totalUsers"] == 2 and lst["departmentBreakdown"] == [{"dept": "HR", "count": 2}]
+    assert lst["locationBreakdown"] == [{"location": "Unspecified", "count": 2}]
 
 
 def test_a_piece_of_an_older_upload_stops(ingest):

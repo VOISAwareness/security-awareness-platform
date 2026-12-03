@@ -1265,6 +1265,47 @@ def longest_report_run(entries):
 LEADERBOARD_MAX = 5000  # rows in the unpaged answer
 BOARD_READ_MAX = 250_000  # totals read for ranks (every person at production size)
 BOARD_PAGE_MAX = 200
+
+# GET /user-lists/{id}/members: a page at a time (`size`, then `after` = the
+# `next` the previous page gave), A to Z by address, optionally searched
+# (`q`, in the address or the name). Without `size` (screens from before
+# paging): up to MEMBERS_ALL_MAX, with `next` when there are more.
+MEMBERS_PAGE_MAX = 1000
+MEMBERS_ALL_MAX = 5000
+# A search reads at most this many members per request, then answers with
+# what it found and a `next` to carry on from (a list's members are not
+# indexed by name).
+MEMBERS_SEARCH_BUDGET = 20000
+
+
+def members_page(list_id, size=None, after=None, q=None):
+    """(members, next): up to `size` of a list's members after `after`."""
+    try:
+        size = max(1, min(int(size), MEMBERS_PAGE_MAX)) if size not in (None, "") else MEMBERS_ALL_MAX
+    except (TypeError, ValueError):
+        size = MEMBERS_PAGE_MAX
+    needle = str(q or "").strip()
+    kwargs = {"KeyConditionExpression": Key("userListId").eq(list_id)}
+    if needle:
+        kwargs["FilterExpression"] = Attr("email").contains(needle.lower()) | Attr("userName").contains(needle)
+    if after:
+        kwargs["ExclusiveStartKey"] = {"userListId": list_id, "email": str(after)}
+    members, read = [], 0
+    while True:
+        page = table("user-list-members").query(Limit=min(1000, MEMBERS_SEARCH_BUDGET - read) if needle else 1000, **kwargs)
+        read += page.get("ScannedCount", 0)
+        for item in page.get("Items", []):
+            members.append(item)
+            if len(members) == size:
+                # more may follow: carry on after the last one handed out
+                more = page.get("LastEvaluatedKey") or item is not page["Items"][-1]
+                return members, (item["email"] if more else None)
+        last = page.get("LastEvaluatedKey")
+        if not last:
+            return members, None
+        if needle and read >= MEMBERS_SEARCH_BUDGET:
+            return members, last["email"]
+        kwargs["ExclusiveStartKey"] = last
 LEADERBOARD_TTL_SECONDS = 60
 PEOPLE_TTL_SECONDS = 300
 ADMIN_ROLES = frozenset({"Admin"})
@@ -4085,11 +4126,9 @@ def handle(event, context):
             return ok(sign_cover(item) if name == "scenarios" else item)
 
         if route == "GET /user-lists/{id}/members":
-            resp = table("user-list-members").query(
-                KeyConditionExpression=Key("userListId").eq(params["id"])
-            )
-            members = resp.get("Items", [])
-            return ok(members, count=len(members))
+            query = event.get("queryStringParameters") or {}
+            items, after = members_page(params["id"], query.get("size"), query.get("after"), query.get("q"))
+            return ok(items, count=len(items), next=after)
 
         if route in SENDER_ROUTES:
             return sender_identities(route, event, params, context)
