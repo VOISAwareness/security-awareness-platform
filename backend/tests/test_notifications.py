@@ -207,8 +207,11 @@ def test_read_one_then_all(mod, db):
     assert mark(mod, ANA, "all")["statusCode"] == 200
     assert get(mod, ANA)["unread"] == 0
     # what happens after "Mark all read" is new again
+    # after the real moment of "Mark all read" (NOW is when this file loaded,
+    # which a slow test run can leave well behind)
+    later = (datetime.now(UTC) + timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
     db["campaigns"].put_item(Item={"campaignId": "C3", "campaignTitle": "C", "status": "SENT", "createdBy": ANA,
-                                   "sentAt": iso(timedelta(seconds=30)), "recipientCount": 3})
+                                   "sentAt": later, "recipientCount": 3})
     mod._notify_cache.clear()
     assert get(mod, ANA)["unread"] == 1
 

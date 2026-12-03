@@ -76,7 +76,7 @@ from datetime import UTC, datetime, timedelta
 import boto3
 from boto3.dynamodb.conditions import Attr, Key
 from boto3.dynamodb.types import TypeDeserializer
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 TABLE_PREFIX = os.environ["TABLE_PREFIX"]
 dynamodb = boto3.resource("dynamodb")
@@ -87,6 +87,7 @@ assignments_table = dynamodb.Table(f"{TABLE_PREFIX}-training-assignments")
 paths_table = dynamodb.Table(f"{TABLE_PREFIX}-training-paths")
 ledger_table = dynamodb.Table(f"{TABLE_PREFIX}-points-ledger")
 summaries_table = dynamodb.Table(os.environ.get("SUMMARIES_TABLE") or f"{TABLE_PREFIX}-insights-summaries")
+rules_table = dynamodb.Table(f"{TABLE_PREFIX}-gamification-rules")  # the points the default views use
 s3 = boto3.client("s3")
 
 # What a summary keeps of a recipient row: exactly the fields outcome() and
@@ -1548,6 +1549,71 @@ def picture_for(board, campaign="", days=30, points=DEFAULT_POINTS):
     return _pictures[key]
 
 
+# --- the default views, worked out by the builder -----------------------------
+#
+# The organisation's picture over 30, 60 and 90 days, at the points the
+# Gamification rules give (what the Leaderboard asks for first), is worked
+# out whenever the board is saved and kept beside it (snapshot "picture"), so
+# nobody waits for it, even at 100k people. Any other view (a campaign, other
+# points) is worked out on request as before.
+
+PICTURE_PREBUILT_DAYS = (30, 60, 90)
+POINT_RULES = ("Reported", "Clicked", "Compromised")
+
+
+def current_points():
+    """(Reported, Clicked, Compromised) as the Gamification rules give them,
+    each rule missing or unreadable taking its default (as the Leaderboard does)."""
+    rules, kwargs = {}, {}
+    try:
+        while True:
+            page = rules_table.scan(**kwargs)
+            for row in page.get("Items", []):
+                try:
+                    rules[str(row.get("EventOperation"))] = int(decimal.Decimal(str(row.get("PointsAssigned"))))
+                except (ArithmeticError, ValueError):
+                    continue
+            if not page.get("LastEvaluatedKey"):
+                break
+            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    except (ClientError, BotoCoreError) as e:
+        code = e.response.get("Error", {}).get("Code") if isinstance(e, ClientError) else type(e).__name__
+        log.warning(json.dumps({"step": "gamification rules not read; default points", "code": code}))
+    return tuple(rules.get(name, default) for name, default in zip(POINT_RULES, DEFAULT_POINTS, strict=True))
+
+
+def picture_document(board, points):
+    """The default views of `board` as the JSON saved beside it."""
+    pts = dict(zip(POINT_RULES, points, strict=True))
+    views = {}
+    for days in PICTURE_PREBUILT_DAYS:
+        r = big_picture(board["campaigns"], picture_people(board, None), focus=None, days=days, pts=pts,
+                        now=board["asOf"])
+        views[str(days)] = picture_summary(r)
+    return json.dumps({"asOf": board["asOf"], "points": list(points), "views": views},
+                      cls=DecimalEncoder, separators=(",", ":"))
+
+
+def prebuilt_picture(board, campaign, days, points):
+    """The saved summary for this request, when it is a default view of this
+    very board; else None (worked out on request)."""
+    if campaign or days not in PICTURE_PREBUILT_DAYS:
+        return None
+    body = snapshot("picture")
+    if body is None:
+        return None
+    entry = _snapshots.get("picture")
+    if entry is not None and entry.get("body") == body:
+        if entry.get("parsed") is None:
+            entry["parsed"] = json.loads(body)
+        doc = entry["parsed"]
+    else:
+        doc = json.loads(body)
+    if doc.get("asOf") != board["asOf"] or tuple(doc.get("points") or ()) != tuple(points):
+        return None
+    return doc["views"].get(str(days))
+
+
 def picture_query(qs):
     """(campaign, days, points) from a request, or None when malformed."""
     points = board_points(qs.get("pts")) if qs.get("pts") else DEFAULT_POINTS
@@ -1727,7 +1793,8 @@ def snapshot_documents(ctx):
     board["people"] = [{**{k: v for k, v in p.items() if k != "email"}, "h": viewer_hash(p["email"])}
                        for p in board["people"]]
     return {"insights": insights, "people": json.dumps(table, cls=DecimalEncoder, separators=(",", ":")),
-            "board": json.dumps(board, cls=DecimalEncoder, separators=(",", ":"))}
+            "board": json.dumps(board, cls=DecimalEncoder, separators=(",", ":")),
+            "picture": picture_document(json.loads(json.dumps(board, cls=DecimalEncoder)), current_points())}
 
 
 def snapshot_key(name):
@@ -1913,7 +1980,8 @@ def refresh_campaigns(context, live, now=None):
     board["asOf"] = ms(now)
     insights["data"]["items"] = items
     save_documents({"insights": json.dumps(insights, cls=DecimalEncoder, separators=(",", ":")),
-                    "board": json.dumps(board, cls=DecimalEncoder, separators=(",", ":"))})
+                    "board": json.dumps(board, cls=DecimalEncoder, separators=(",", ":")),
+                    "picture": picture_document(board, current_points())})
     log_step(context, "snapshot patched", campaigns=sorted(fresh), ms=round((time.time() - started) * 1000))
     return True
 
@@ -2000,7 +2068,9 @@ def handle(event, context):
             if query is None:
                 return err(400, "days must be 1 to 365 and pts three whole numbers.")
             board = board_snapshot(context)
-            _, summary, focus = picture_for(board, *query)
+            summary, focus = prebuilt_picture(board, *query), None
+            if summary is None:  # not a default view (or none saved for this board yet)
+                _, summary, focus = picture_for(board, *query)
             return respond(200, {"data": {**summary, "campaign": focus, "campaigns": board["campaigns"], "asOf": board["asOf"]}})
         if route == "GET /insights/picture/people":
             if qs.get("role") not in PEOPLE_ROLES:
