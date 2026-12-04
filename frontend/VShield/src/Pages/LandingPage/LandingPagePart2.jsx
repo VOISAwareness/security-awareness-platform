@@ -22,7 +22,7 @@ import SiteFooter from "../../GlobalComponents/SiteFooter";
 const VarDepthCarouselAnimationSpeed = 500; // Transition speed in ms
 const VarCardWidth = 360; // Card width in px
 const VarCardHeight = 440; // Card height in px
-const VarCardSpread = 60; // Symmetrical lateral spread in px
+const VarCardSpread = 45; // Symmetrical lateral spread in px
 const VarCardDepth = 160; // 3D Z-depth between cards in px
 const VarShowCarouselControls = false; // Removed arrow buttons
 const VarShowCarouselIndicators = false; // No dots under the cards
@@ -31,12 +31,12 @@ const VarShowCarouselIndicators = false; // No dots under the cards
 // DARK MODE: White-dominant globe surface with opposite dark/black continent dots
 const VarDarkModeGlobeSurfaceColor = [255, 255, 255]; // Dominant white non-continent globe surface
 const VarDarkModeGlobeContinentColor = [20, 24, 32]; // Opposite dark continent dots
-const VarDarkModeGlobeColorOpacity = 0.98; // Surface opacity (0.1 - 1.0)
+const VarDarkModeGlobeColorOpacity = 1; // Surface opacity (0.1 - 1.0)
 
 // LIGHT MODE: Black-dominant globe surface with opposite white continent dots
-const VarLightModeGlobeSurfaceColor = [18, 22, 28]; // Dominant black non-continent globe surface
+const VarLightModeGlobeSurfaceColor = [7, 9, 14]; // the carousel cards' black (#07090e)
 const VarLightModeGlobeContinentColor = [255, 255, 255]; // Opposite white continent dots
-const VarLightModeGlobeColorOpacity = 0.95; // Surface opacity (0.1 - 1.0)
+const VarLightModeGlobeColorOpacity = 1; // Surface opacity (0.1 - 1.0)
 
 // 10 CAPABILITIES DATA
 const rawCapabilities = [
@@ -301,13 +301,16 @@ const NextGenCyberGlobe = ({ isDark }) => {
       0,
       `rgba(${sR}, ${sG}, ${sB}, ${surfaceOpacity})`,
     );
+    // a soft edge shade; the white (dark theme) globe keeps close to the
+    // white cards beside it, as the black one does to the black cards
+    const [edge1, edge2] = isDark ? [8, 22] : [30, 60];
     sphereShading.addColorStop(
       0.85,
-      `rgba(${Math.max(0, sR - 30)}, ${Math.max(0, sG - 30)}, ${Math.max(0, sB - 30)}, ${surfaceOpacity * 0.95})`,
+      `rgba(${Math.max(0, sR - edge1)}, ${Math.max(0, sG - edge1)}, ${Math.max(0, sB - edge1)}, ${surfaceOpacity})`,
     );
     sphereShading.addColorStop(
       1,
-      `rgba(${Math.max(0, sR - 60)}, ${Math.max(0, sG - 60)}, ${Math.max(0, sB - 60)}, ${surfaceOpacity})`,
+      `rgba(${Math.max(0, sR - edge2)}, ${Math.max(0, sG - edge2)}, ${Math.max(0, sB - edge2)}, ${surfaceOpacity})`,
     );
 
     ctx.fillStyle = sphereShading;
@@ -456,7 +459,7 @@ const NextGenCyberGlobe = ({ isDark }) => {
 
   return (
     <div
-      className="relative w-full max-w-[540px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
+      className="relative w-full max-w-[580px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
