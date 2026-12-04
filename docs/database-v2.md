@@ -159,10 +159,19 @@ columns of its main table**, with the same names, types and key:
 - **Publishing is a straight copy.** One DynamoDB transaction writes the row to
   the main table and deletes it from the drafts table, so a record is never in
   both as a new record, and never in neither.
-- **Editing a published record** copies its row into the drafts table under the
-  same ID. The published row stays live, unchanged, until the edit is
-  published. There is **one draft per record**: while it exists, anyone else
-  opening the record sees who is editing it (`createdBy` of the draft).
+- **A draft belongs to the person who made it.** Only they see it in their
+  "My drafts" space, until they publish or submit it.
+- **Published scenarios and announcement templates are never edited, only
+  cloned.** Clone takes a **new** ID from the counter (`SC-00031`), copies the
+  published row's columns into a new draft owned by the person who cloned it,
+  and sets `copyOf` to the original ID. The original never changes, so every
+  campaign or roll-out that used it still points at exactly what it used.
+  The clone is an independent record from then on: publishing it adds a new
+  scenario or template, it doesn't replace the original.
+- **Landing pages** keep an edit option for now: editing copies the published
+  row into the drafts table under the same ID, the published row stays live
+  until the edit is published, and there is one draft per landing page at a
+  time.
 - **Block A** (§0.4) works as on any table. `version` stops two open tabs from
   overwriting each other, and `modifiedAt` is the last autosave. Blocks D and
   P are not used on a draft: a draft is deleted outright, and approval starts
@@ -189,15 +198,20 @@ Each drafts table has one extra index, GSI `createdBy-modifiedAt-index`
   pointing into `cover-image-catalogue/`: scenarios, announcement templates and
   roll-outs, training paths, videos, quizzes, certificates and packages. There
   are no per-entity cover folders.
+- **A clone copies its pictures** into its own folder
+  (`scenario-media/<new SC-id>/`), so the clone and the original never share
+  a picture and deleting one can't break the other.
 - **In-body pictures** (a logo or banner placed in an email or browser page)
   are uploads and do live in the entity's media folder. Recipients' mail
   clients load them, so they are served through CloudFront.
 - **A campaign or roll-out freezes its content at launch.** Its body is copied
   from the scenario or template, the pictures that body uses are copied into
   `campaign-media/` or `announcement-rollout-media/`, and the body's links are
-  rewritten to point at the copies. Editing or deleting the scenario later can
-  then never change an email that was already sent. This is the **one
-  deliberate copy** in the model; `scenarioId` or `templateId` records where it
+  rewritten to point at the copies. Published scenarios and templates can't
+  be edited anyway (§0.5), but the author can change the body inside the
+  campaign before launch, and a scenario can still be deleted; the frozen copy
+  means neither can change an email that was already sent. This is the **one
+  deliberate copy** in the model (clones aside); `scenarioId` or `templateId` records where it
   came from.
 
 ### 0.7 Look things up, don't copy them
@@ -311,7 +325,7 @@ PK `scenarioId` · **Early draft:** `ScenariosData.json` · **Blocks:** A, D
 | `landingPageId` | S | `LP-00001` → §1.4 | `landingPageId` |
 | `trainingPathId` | S | `TP-00001` → §1.13 | `trainingId` |
 | `mediaKeys` | L | `["scenario-media/SC-00001/3f2a-logo.png"]` | none |
-| `copyOf` | S | `SC-00003`: set when made with "Duplicate" | none (exists in the app) |
+| `copyOf` | S | `SC-00003`: set when made with Clone, the only way to change a published scenario (§0.5) | none (exists in the app) |
 | Standard fields | | Blocks A + D | `CreatedOn` → `createdAt` |
 
 ### 1.3 `landing-page-catalogue-drafts`
@@ -357,6 +371,9 @@ PK `campaignId` · GSI `status-startAt-index` (`status` + `startAt`) ·
 | `campaignDescription` | S | `Organization-wide high-urgency credential verification check…` | `CampaignDescription` |
 | `startType` | S | `SCENARIO` / `START_FRESH` | `CampaignStartType` |
 | `scenarioId` | S | `SC-00001` → §1.2: absent when `START_FRESH` | `ScenarioID` |
+| `campaignType` | S | `CREDENTIAL_THEFT`: same list as scenarios. Copied from the scenario for `SCENARIO`; chosen in the UI for `START_FRESH` | none |
+| `targetAudience` | S | `Finance Department`: as above | none |
+| `difficulty` | S | `MEDIUM` (`LOW｜MEDIUM｜HIGH`): as above | none |
 | `isTestCampaign` | BOOL | `false`: test campaigns go only to verified test identities and award no points | `TestCampaign` |
 | `startAt` **GSI sort** | S | `2026-11-01T09:00:00Z` | `StartTime` |
 | `endAt` | S | `2026-11-25T17:00:00Z`: **required**. The campaign ends at this time, never earlier | `EndTime` |
@@ -368,6 +385,7 @@ PK `campaignId` · GSI `status-startAt-index` (`status` + `startAt`) ·
 | `browserPageHtml` | S | `<div class="vshield-page">…</div>`: frozen at launch | none (exists in the app) |
 | `landingPageId` | S | `LP-00001` → §1.4 | `LandingPageID` |
 | `trainingPathId` | S | `TP-00001` → §1.13 | `TrainingPathID` |
+| `trainingExpirationDate` | S | `2026-12-10T23:59:59Z`: **required when there is a training path**. Becomes `dueAt` of every training assigned from this campaign (§1.18) | none |
 | `recipientGroupType` | S | `USER_LIST` / `INDIVIDUAL_ENTRY` | `RecipientGroupType` |
 | `userListId` | S | `UL-00001` → §1.20: **always set** | `UserListID`. See note 3 |
 | `mediaKeys` | L | `["campaign-media/CMP-00001/3f2a-logo.png"]` | none |
@@ -492,6 +510,7 @@ see Appendix A) · **Blocks:** A, D
 | `coverImageId` | S | `CovImg-00014` → §1.25 | `announcementCoverImageID` |
 | `suggestedTrainingPathId` | S | `TP-00002` → §1.13: pre-selected at roll-out, can be changed | `announcementTrainingId` |
 | `mediaKeys` | L | `["announcement-template-media/ANT-00001/7d0a-banner.png"]` | none |
+| `copyOf` | S | `ANT-00002`: set when made with Clone, the only way to change a published template (§0.5) | none |
 | Standard fields | | Blocks A + D | `announcementCreatedOn` → `createdAt` |
 
 ### 1.10 `announcement-rollout-drafts`
@@ -519,6 +538,7 @@ PK `rolloutId` · GSI `status-startAt-index` (`status` + `startAt`) ·
 | `rolloutTitle` | S | `Cyber Security Month 2026: wave 1` | instead of `campaignTitle` |
 | `rolloutDescription` | S | `All staff in India and Egypt.` | instead of `campaignDescription` |
 | `startType` | S | `TEMPLATE` / `START_FRESH` | same (`SCENARIO` becomes `TEMPLATE`) |
+| `category` / `targetAudience` | S | `AWARENESS` / `All Employees`: copied from the template, or chosen in the UI for `START_FRESH` | instead of `campaignType`; `targetAudience` same. No `difficulty`: announcements aren't tests |
 | `templateId` | S | `ANT-00001` → §1.9: absent when `START_FRESH` | instead of `scenarioId` |
 | `isTestRollout` | BOOL | `false` | instead of `isTestCampaign` |
 | `startAt` **GSI sort** | S | `2026-10-01T09:00:00Z` | same |
@@ -531,9 +551,9 @@ PK `rolloutId` · GSI `status-startAt-index` (`status` + `startAt`) ·
 | `onClickAction` | S | `ACK_ONLY` / `ACK_AND_TRAINING` / `ACK_AND_MYSPACE` | roll-out only (instead of `browserPageHtml` and `landingPageId`) |
 | `trainingPathId` | S | `TP-00002` → §1.13: only with `ACK_AND_TRAINING` | same |
 | `trainingMandatory` | S | `YES` / `NO` / `NOT_APPLICABLE` (no training) | roll-out only |
-| `trainingExpireType` | S | `DATE` / `DAYS` | roll-out only |
-| `trainingExpireDate` | S | `2026-11-15T23:59:59Z`, when `DATE` | roll-out only |
-| `trainingExpireDays` | N | `14`, when `DAYS`: counted from when the person acknowledges | roll-out only |
+| `trainingExpirationType` | S | `DATE` / `DAYS` | roll-out only |
+| `trainingExpirationDate` | S | `2026-11-15T23:59:59Z`, when `DATE` | same |
+| `trainingExpirationDays` | N | `14`, when `DAYS`: counted from when the person acknowledges | roll-out only |
 | `recipientGroupType` | S | `USER_LIST` / `INDIVIDUAL_ENTRY` | same |
 | `userListId` | S | `UL-00003` → §1.20: **always set** (individual entry becomes a hidden list, §1.6 note 3) | same |
 | `mediaKeys` | L | `["announcement-rollout-media/ANC-00001/7d0a-banner.png"]` | same |
@@ -700,7 +720,7 @@ older copy of it) · **Blocks:** A
 | `trainingPathId` **GSI** | S | `TP-00001` → §1.13 | `TrainingPathID` / `trainingPathId` |
 | `isMandatory` | BOOL | `true`: from the roll-out's `trainingMandatory` | none |
 | `assignedAt` **GSI sort** | S | `2026-03-02T10:00:00Z` | `assignedDate` |
-| `dueAt` | S | `2026-03-15T23:59:59Z` | `dueDate` |
+| `dueAt` | S | `2026-03-15T23:59:59Z`: the campaign's `trainingExpirationDate`, or the roll-out's date or days (§2.4) | `dueDate` |
 | `trainingStatus` | S | `PENDING` (`PENDING｜IN_PROGRESS｜COMPLETED｜FAILED`) | `trainingStatus` (`pending`, `ongoing`, `failed`, `evaluted`/`evalutad` → `COMPLETED`) |
 | `evaluationStatus` | S | `NOT_STARTED` (`NOT_STARTED｜IN_PROGRESS｜PASSED｜FAILED`) | `evalutionStatus` |
 | `videoProgress` | M | `{"TV-00001":{watched:true, watchedAt:"2026-03-03T09:10:00Z"}, "TV-00002":{watched:false}}` | `TrainingVideoID` (one ID; now every video on the path) |
@@ -1060,8 +1080,8 @@ the platform through SharePoint and lands in S3 before any table changes.
    set to `NOT_YET`.
 4. **The person clicks the button:** `acknowledged = YES` and an `ACKNOWLEDGED`
    ledger row are written. With `ACK_AND_TRAINING`, a `training-assignments`
-   row is created. Its `dueAt` comes from `trainingExpireDate`, or from the
-   acknowledgement time plus `trainingExpireDays`, and the outcome row's
+   row is created. Its `dueAt` comes from `trainingExpirationDate`, or from
+   the acknowledgement time plus `trainingExpirationDays`, and the outcome row's
    `trained` and `evaluated` become `NOT_YET`.
 5. **At `endAt`:** rows whose `acknowledged` is still `NOT_YET` become `NO`.
 
@@ -1102,8 +1122,6 @@ one shaded box. Every label shows the table's key and the IDs it points at.
 | Retention of outcome rows | `campaign-outcome` and `announcement-outcome` tie a named person to their result; set how long they're kept (a TTL) | compliance |
 | `riskScore` formula | Which mix of hook rate, report rate and training makes the score | product |
 | Badge and achievement rules | Where the `Level1`–`Level4` thresholds and achievement conditions are defined (today: in code) | product |
-| Training deadline on campaigns | Roll-outs set `trainingMandatory` and an expiry (date or days); `CampaignsData.json` has neither, so a campaign's training has no `dueAt` and `trained` can never turn `NO`. Add the roll-out's four training columns to `campaigns`? | product |
-| Type and difficulty on campaigns | Only scenarios carry `campaignType` and `difficulty`. A `START_FRESH` campaign has neither, so reports by type or difficulty miss it | product |
 | Opened data | "Opened" currently comes only from Outlook through the report flow; anyone who opened without reporting may never be recorded | product |
 
 ---
