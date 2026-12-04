@@ -1,4 +1,5 @@
 import { ShieldCheck } from "lucide-react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { SUPPORT_EMAIL } from "../appConfig";
 import { FOOTER_LINKS } from "./siteFooterLinks";
 
@@ -14,6 +15,11 @@ const GRADIENT_TEXT = {
   backgroundClip: "text",
   color: "transparent",
 };
+
+// a page link: moves within the app when there is a router, else a plain link
+function FooterLink({ href, ...rest }) {
+  return useInRouterContext() ? <Link to={href} {...rest} /> : <a href={href} {...rest} />;
+}
 
 export default function SiteFooter({ active = null, className = "" }) {
   return (
@@ -75,7 +81,7 @@ export default function SiteFooter({ active = null, className = "" }) {
           {FOOTER_LINKS.map((link) => {
             const on = link.id === active;
             return (
-              <a
+              <FooterLink
                 key={link.id}
                 href={link.href}
                 aria-current={on ? "page" : undefined}
@@ -86,7 +92,7 @@ export default function SiteFooter({ active = null, className = "" }) {
                 {on && (
                   <span className="absolute left-0 right-0 -bottom-[7px] h-[2px] rounded bg-gradient-to-r from-[#E60000] to-[#990099]" />
                 )}
-              </a>
+              </FooterLink>
             );
           })}
         </nav>

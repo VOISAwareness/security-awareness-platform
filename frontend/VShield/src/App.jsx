@@ -11,6 +11,16 @@ import Layout from './GlobalComponents/Layout';
 import PageLoading from './GlobalComponents/PageLoading';
 import ErrorBoundary from './GlobalComponents/ErrorBoundary';
 const LandingPage = lazy(() => import('./Pages/LandingPage/LandingPage'));
+// The public pages linked from the site footer
+const LegalPage = lazy(() => import('./Pages/Legal/LegalPage'));
+const LEGAL_ROUTES = [
+  ['/code-of-conduct', 'code-of-conduct'],
+  ['/policy', 'policy'],
+  ['/privacy-policy', 'privacy-policy'],
+  ['/cookie-notice', 'cookie-notice'],
+  ['/terms', 'terms'],
+  ['/sitemap', 'sitemap'],
+];
 const HomeScreen = lazy(pageCode['/home']);
 
 // Import Scenario Pages
@@ -115,6 +125,21 @@ function App() {
               </ErrorBoundary>
             }
           />
+
+          {/* Public footer pages: the policies and the sitemap */}
+          {LEGAL_ROUTES.map(([path, id]) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <ErrorBoundary>
+                  <Suspense fallback={<PageLoading show surface="page" />}>
+                    <LegalPage pageId={id} />
+                  </Suspense>
+                </ErrorBoundary>
+              }
+            />
+          ))}
 
           {/* Protected Application Layout with Sidebar */}
           <Route
