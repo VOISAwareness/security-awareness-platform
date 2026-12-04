@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
-import OutcomeRichTextEditorModal from "./OutcomeRichTextEditorModal";
 import initialLandingCatalogues from "../../../LandingPageCatalogue/LandingPageCatalogues.json";
 import TrainingPathGrid from "./TrainingPathGrid";
 import CoverImageCatalogueModal from "../../../CoverImageCatalogue/CoverImageCatalogueModal";
@@ -619,8 +618,6 @@ const AttachOutcomesTab = ({
 
   const [isTrainingPathCatalogueOpen, setIsTrainingPathCatalogueOpen] =
     useState(false);
-
-  const [isOutcomeEditorOpen, setIsOutcomeEditorOpen] = useState(false);
 
   /* ==========================================================
      SHARED DESIGN
@@ -2202,34 +2199,6 @@ const AttachOutcomesTab = ({
         isOpen={isTrainingPathCatalogueOpen}
         onClose={() => setIsTrainingPathCatalogueOpen(false)}
         onSelect={handleTrainingPathSelect}
-      />
-
-      {/* ======================================================
-          OUTCOME RICH TEXT EDITOR
-      ====================================================== */}
-
-      <OutcomeRichTextEditorModal
-        isOpen={isOutcomeEditorOpen}
-        value={formData.outcomeRichText || ""}
-        onClose={() => setIsOutcomeEditorOpen(false)}
-        onSave={(value) => {
-          setFormData((prev) => ({
-            ...prev,
-
-            outcomeSource: "custom",
-
-            outcomeRichText: value,
-
-            // Published as a NEW landing page; it replaces any catalogue pick.
-            landingPageSource: "",
-
-            selectedLandingCatalogueImageId: null,
-
-            landingPageId: "",
-          }));
-
-          setIsOutcomeEditorOpen(false);
-        }}
       />
     </div>
   );
