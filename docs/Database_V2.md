@@ -18,6 +18,12 @@ only, meaning what the running app reads and writes.
 > Merging `campaign-outcome-click` and `campaign-outcome-report` into a single
 > `campaign-outcome` brings the total back to **24**.
 
+![Database V2: every DynamoDB table beside the S3 folder it uses, grouped by domain](database-v2-diagram.png)
+
+*The diagram is generated: edit `docs/database-v2-diagram.py`, run
+`python3 docs/database-v2-diagram.py` to rebuild `database-v2-diagram.drawio`,
+then export the PNG from draw.io (Appearance: Light).*
+
 ---
 
 ## 0. Conventions
