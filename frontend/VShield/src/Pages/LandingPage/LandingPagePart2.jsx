@@ -43,8 +43,8 @@ const rawCapabilities = [
   {
     id: 1,
     tag: "CAPABILITY 01",
-    title: "Design Interactive Scenarios",
-    desc: "Construct highly customizable outreach templates to simulate real-world situations and evaluate audience responses.",
+    title: "Engaging Learning Experiences",
+    desc: "Interactive lessons and everyday examples that make good security habits easy to pick up and remember.",
     icon: Sliders,
   },
   {
@@ -57,29 +57,29 @@ const rawCapabilities = [
   {
     id: 3,
     tag: "CAPABILITY 03",
-    title: "Automate Campaign Scheduling",
-    desc: "Precisely time and distribute targeted communications to specific audience segments across your global network.",
+    title: "Plan Learning Schedules",
+    desc: "Deliver the right training to the right teams at the right time, across every location.",
     icon: CalendarClock,
   },
   {
     id: 4,
     tag: "CAPABILITY 04",
-    title: "Track User Interaction Metrics",
-    desc: "Monitor real-time performance data, including open rates, click-throughs, and geographic engagement heatmaps.",
+    title: "Track Learning Progress",
+    desc: "Follow completion, scores and engagement, with clear views for every team and region.",
     icon: Activity,
   },
   {
     id: 5,
     tag: "CAPABILITY 05",
-    title: "Segment Target Audiences",
-    desc: "Upload and manage dynamic distribution lists to ensure your content reaches the exact intended demographic.",
+    title: "Organise Teams and Groups",
+    desc: "Keep distribution lists up to date so every course and update reaches the people it is meant for.",
     icon: Users,
   },
   {
     id: 6,
     tag: "CAPABILITY 06",
-    title: "Manage Custom Outreach Domains",
-    desc: "Configure and control the specific sender identities and email environments used for your internal deployments.",
+    title: "Share Security Updates",
+    desc: "Send timely announcements and reminders to everyone, in one consistent VOIS voice.",
     icon: Globe2,
   },
   {
@@ -100,7 +100,7 @@ const rawCapabilities = [
     id: 9,
     tag: "CAPABILITY 09",
     title: "Enforce Publishing Workflows",
-    desc: "Maintain strict quality control by routing drafted campaigns through authorized managerial review before final deployment.",
+    desc: "Maintain quality by routing drafted content through authorised review before it is published.",
     icon: GitPullRequest,
   },
   {
@@ -613,7 +613,7 @@ const LandingPagePart2 = () => {
           <div className="lg:col-span-6 flex flex-col gap-6">
             <div>
               <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 leading-[1.05] transition-colors duration-300 pl-4">
-                Immersive Phishing Simulation &amp; Campaign Management Tool
+                Immersive Security Awareness &amp; Training Platform
               </h2>
             </div>
 

@@ -60,7 +60,7 @@ describe("LandingPagePart2", () => {
 
     expect(
       screen.getByText(
-        /Immersive Phishing Simulation & Campaign Management Tool/i,
+        /Immersive Security Awareness & Training Platform/i,
       ),
     ).toBeInTheDocument();
 
@@ -73,7 +73,7 @@ describe("LandingPagePart2", () => {
     render(<LandingPagePart2 />);
 
     expect(
-      screen.getByText("Design Interactive Scenarios"),
+      screen.getByText("Engaging Learning Experiences"),
     ).toBeInTheDocument();
 
     expect(
@@ -101,5 +101,15 @@ describe("LandingPagePart2", () => {
       "href",
       "mailto:support@vodafone.com",
     );
+  });
+
+  // The landing page is public and the people the awareness exercises are
+  // for see it too: it must not explain how those exercises work.
+  test("does not give the exercises away", () => {
+    const { container } = render(<LandingPagePart2 />);
+    const text = container.textContent.toLowerCase();
+    ["phish", "simulat", "campaign", "click", "outreach", "sender", "lure"].forEach((word) => {
+      expect(text).not.toContain(word);
+    });
   });
 });
