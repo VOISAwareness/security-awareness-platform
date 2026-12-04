@@ -324,6 +324,26 @@ swap in its own semantics layer, `services/announcementActions.js`:
   button records nothing: no Yes, no event (so no points), no training, no
   count; the page says the announcement has ended.
 
+### 8b. Start New Campaign → Campaign Email (simulation mode)
+
+Step 3 of the campaign wizard (`StartCampaign/CampaignEmail.jsx`) is the same
+editor in its default simulation mode, as on Create Scenario: the email
+(page 1) and its optional browser page (page 2), both copied from the chosen
+scenario (`campaignWizard.scenarioContent`) and saved on the campaign draft as
+`emailBody` and `browserPageHtml` (which the tracking Lambda serves).
+
+- The canvas mounts only once the draft has loaded, so it opens on the
+  campaign's own email.
+- NEXT runs `simulationProblem` as Create Scenario does, after the sender,
+  subject and recipient checks.
+- The subject matches Create Scenario: required, three rows that scroll, one
+  line only, fx from `SUBJECT_FX` (no links).
+- The campaign-only **Email Body Library** (every template's body, most used
+  first) sits beside the Email Body label. The canvas lays out HTML handed to
+  it and reports that copy once through onChange; the step remembers it, so
+  an untouched template body is replaced without asking, and the author's own
+  edits get "Replace the email body?".
+
 For a **non-simulation editor** (Certificate, generic Landing page) you keep the
 canvas (§2–§7) and replace this layer with your own notion of "what the output
 means" — or drop actions entirely.
