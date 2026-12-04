@@ -6,69 +6,89 @@
 // no mention of what is sent, when, or what is measured in detail. A test
 // (LegalPage.test.jsx) fails if words that would give that away appear here.
 //
-// LEGAL_DRAFT shows a note that the wording is a draft; switch it off once
-// Legal and Privacy have approved the text.
+// Body blocks: { p } a paragraph, { ul } a list, { h3 } a sub-heading,
+// { table: { head, rows } } a table.
 
-export const LEGAL_DRAFT = true;
-export const LEGAL_UPDATED = "4 December 2026";
-export const LEGAL_VERSION = "Draft 0.1";
+export const LEGAL_EFFECTIVE = "4 December 2026";
+export const LEGAL_OWNER = "AIDA team, VOIS";
 
-// p: a paragraph; ul: a list
 export const LEGAL_PAGES = {
   "code-of-conduct": {
     path: "/code-of-conduct",
     title: ["Code of", "Conduct"],
     summary:
-      "How we expect everyone to use VOIS Shield: honestly, respectfully and in line with VOIS values.",
+      "The standards of behaviour expected of everyone who uses VOIS Shield, in line with the VOIS Code of Conduct.",
+    keyPoints: [
+      "Use VOIS Shield only for its intended purpose, with your own account.",
+      "Treat colleagues, their information and their results with respect.",
+      "Report anything suspicious through the official VOIS channel.",
+      "The platform exists to help people learn, not to catch them out.",
+    ],
     sections: [
       {
         id: "purpose",
-        title: "Purpose",
+        title: "Purpose and scope",
         body: [
-          { p: "VOIS Shield helps everyone at VOIS build safe habits online. This Code of Conduct sets out how we expect people to behave when they use it, so that it stays useful, fair and trusted." },
-          { p: "It applies alongside the VOIS Code of Conduct and every other VOIS policy. Where they differ, the VOIS-wide policy applies." },
+          { p: "VOIS Shield supports VOIS in building a strong, everyday security culture. This Code of Conduct sets out the standards of behaviour expected of every person who uses the platform, so that it remains fair, effective and trusted." },
+          { p: "It applies to all employees, contractors and other authorised users of VOIS Shield. It supplements, and does not replace, the VOIS Code of Conduct and other applicable VOIS policies. Where there is any inconsistency, the VOIS-wide policy prevails." },
         ],
       },
       {
-        id: "use-responsibly",
-        title: "Use the platform responsibly",
+        id: "principles",
+        title: "Our principles",
         body: [
           { ul: [
-            "Sign in only with your own work account, and never share your access.",
-            "Use the platform for its purpose: learning, training and keeping VOIS secure.",
-            "Do not try to get around its security, reach information that is not meant for you, or interfere with how it works.",
-            "Complete the training assigned to you within the time given.",
+            "Integrity: we act honestly and use the platform as intended.",
+            "Respect: we treat colleagues and their information with care.",
+            "Responsibility: we each play our part in protecting VOIS, its people and its customers.",
+            "Learning: we see mistakes as opportunities to improve, for ourselves and for others.",
           ] },
         ],
       },
       {
-        id: "respect",
-        title: "Respect and confidentiality",
+        id: "acceptable-use",
+        title: "Acceptable use",
         body: [
-          { p: "Treat colleagues with respect. Results and progress are personal: do not share other people's information, compare individuals publicly, or use the platform to embarrass anyone." },
-          { p: "Keep platform content within VOIS. Do not copy, publish or forward training material or results outside the organisation." },
+          { p: "When using VOIS Shield, you must:" },
+          { ul: [
+            "sign in only with your own VOIS account and never share your access;",
+            "complete the training assigned to you within the required timeframe;",
+            "use the platform only for learning, training and protecting VOIS.",
+          ] },
+          { p: "You must not:" },
+          { ul: [
+            "attempt to bypass security controls, access information not intended for you, or disrupt the service;",
+            "copy, publish or distribute platform content or results outside VOIS;",
+            "use the platform, or information obtained from it, to embarrass, discriminate against or harass anyone.",
+          ] },
         ],
       },
       {
-        id: "report",
-        title: "Report what looks wrong",
+        id: "confidentiality",
+        title: "Confidentiality and personal information",
         body: [
-          { p: "If a message, link or request ever looks suspicious, do not act on it. Report it through the usual VOIS reporting channel. Reporting is always the right thing to do, and no one is blamed for raising a concern." },
-          { p: "If you think the platform itself has a fault or a security problem, tell the AIDA team straight away." },
+          { p: "Individual progress and results are personal information. Access is limited to people who need it for their role, and information must be handled in line with the VOIS data protection policies. Results must never be shared publicly in a way that identifies an individual." },
         ],
       },
       {
-        id: "learning-culture",
-        title: "A learning culture",
+        id: "speak-up",
+        title: "Reporting concerns",
         body: [
-          { p: "VOIS Shield is about learning, not catching people out. Mistakes are a normal part of learning, and the platform is designed to help, not to punish." },
-          { p: "Deliberate misuse of the platform is different, and may be handled under VOIS disciplinary policies." },
+          { p: "If a message, link, attachment or request appears suspicious, do not act on it. Report it promptly through the official VOIS reporting channel. Reporting is always the right decision, and no one will be criticised for raising a concern in good faith." },
+          { p: "If you believe the platform itself has a fault or a security weakness, notify the AIDA team immediately and do not attempt to investigate it yourself." },
+        ],
+      },
+      {
+        id: "breaches",
+        title: "Breaches of this Code",
+        body: [
+          { p: "Honest mistakes made while learning are not breaches of this Code. Deliberate misuse of the platform, or of information obtained from it, may be investigated and addressed under the applicable VOIS disciplinary procedures." },
         ],
       },
       {
         id: "contact",
         title: "Questions",
-        body: [{ p: "If you are unsure whether something is allowed, ask the AIDA team before you act." }],
+        body: [{ p: "If you are unsure whether an action is appropriate, seek guidance from the AIDA team before proceeding." }],
       },
     ],
   },
@@ -77,57 +97,73 @@ export const LEGAL_PAGES = {
     path: "/policy",
     title: ["Security Awareness", "Policy"],
     summary:
-      "Why VOIS runs a security awareness programme, who it covers and what it asks of each of us.",
+      "The purpose, scope and requirements of the VOIS security awareness programme, and the responsibilities of everyone it covers.",
+    keyPoints: [
+      "Security awareness training is mandatory for everyone with access to VOIS systems.",
+      "The programme runs throughout the year and takes several forms.",
+      "Everyone is responsible for staying alert and reporting concerns.",
+      "Results are used to improve training, not to single people out.",
+    ],
     sections: [
       {
         id: "purpose",
         title: "Purpose",
         body: [
-          { p: "People are an essential part of keeping information safe. This policy explains why VOIS runs a security awareness programme and what it expects from everyone taking part." },
+          { p: "People are central to keeping information safe. This policy establishes the VOIS security awareness programme, delivered through VOIS Shield, and sets out what is expected of everyone who takes part." },
         ],
       },
       {
         id: "scope",
         title: "Scope",
         body: [
-          { p: "The policy covers every employee and contractor of VOIS, and anyone else given access to VOIS systems, in every location." },
+          { p: "This policy applies to all VOIS employees and contractors, and to any other person granted access to VOIS systems, in every location in which VOIS operates." },
         ],
       },
       {
-        id: "programme",
-        title: "The awareness programme",
+        id: "statement",
+        title: "Policy statement",
         body: [
-          { p: "The programme runs throughout the year and can take different forms, such as short courses, announcements and practical activities. Its aim is to help people recognise and respond to everyday security risks." },
+          { p: "VOIS is committed to equipping its people with the knowledge and habits needed to recognise and respond to security risks. To achieve this, VOIS operates a continuous awareness programme that is:" },
           { ul: [
-            "Activities are designed to be fair, proportionate and respectful.",
-            "Progress is used to improve training and to understand awareness across teams.",
-            "Taking part is part of working at VOIS, like other mandatory training.",
+            "fair, proportionate and respectful of the people taking part;",
+            "delivered through a range of activities, including courses, communications and practical exercises;",
+            "measured, so that training can be targeted where it helps most and improved over time.",
           ] },
         ],
       },
       {
         id: "responsibilities",
-        title: "Your responsibilities",
+        title: "Roles and responsibilities",
         body: [
-          { ul: [
-            "Complete assigned training on time.",
-            "Stay alert to unexpected messages, links, attachments and requests.",
-            "Report anything suspicious through the official VOIS reporting channel.",
-            "Never share passwords, codes or other secrets with anyone.",
-          ] },
+          { table: {
+            head: ["Role", "Responsibilities"],
+            rows: [
+              ["Everyone", "Complete assigned training on time; stay alert to unexpected messages and requests; report concerns through the official channel; never share passwords or other secrets."],
+              ["Managers", "Encourage and support completion within their teams; lead by example; use team-level insights to support learning, never to single out individuals."],
+              ["AIDA team", "Operate VOIS Shield; design and maintain the programme's content; protect the information the platform holds."],
+              ["Information Security", "Set the programme's priorities and review its effectiveness."],
+            ],
+          } },
         ],
       },
       {
-        id: "managers",
-        title: "Managers and leaders",
+        id: "training",
+        title: "Training requirements",
         body: [
-          { p: "Managers encourage their teams to complete training, lead by example, and use team-level results to support learning. They do not use individual results to single people out." },
+          { p: "Assigned training must be completed within the timeframe shown in VOIS Shield. New joiners complete foundation training during onboarding, and further training may be assigned throughout the year in response to new risks." },
+        ],
+      },
+      {
+        id: "compliance",
+        title: "Compliance",
+        body: [
+          { p: "Completion is monitored. Persistent non-completion of mandatory training may be raised with the person's manager and handled in line with VOIS policies on mandatory training." },
         ],
       },
       {
         id: "review",
-        title: "Review",
-        body: [{ p: "This policy is reviewed at least once a year, and whenever the programme changes significantly." }],
+        title: "Ownership and review",
+        body: [{ p: "This policy is owned by the AIDA team in partnership with Information Security. It is reviewed at least annually, and whenever the programme changes significantly." }],
       },
     ],
   },
@@ -136,67 +172,104 @@ export const LEGAL_PAGES = {
     path: "/privacy-policy",
     title: ["Privacy", "Policy"],
     summary:
-      "What information VOIS Shield keeps about you, why, for how long, and the choices you have.",
+      "How VOIS Shield collects, uses and protects personal information, and the rights available to you.",
+    keyPoints: [
+      "We use work information only, mainly from the VOIS people directory.",
+      "It is used to deliver training and to improve the awareness programme.",
+      "Access is limited to authorised people; information is never sold.",
+      "You can ask to access or correct your information at any time.",
+    ],
     sections: [
       {
-        id: "who-we-are",
-        title: "Who we are",
+        id: "controller",
+        title: "Who is responsible",
         body: [
-          { p: "VOIS Shield is the security awareness platform used across VOIS, built and run by the AIDA team. VOIS is responsible for the information the platform keeps about you." },
+          { p: "VOIS is the controller of the personal information processed through VOIS Shield. The platform is built and operated on behalf of VOIS by the AIDA team." },
         ],
       },
       {
-        id: "what-we-collect",
-        title: "What we collect",
+        id: "information",
+        title: "Information we process",
         body: [
-          { ul: [
-            "Your name, work email address, department and role, taken from the VOIS people directory.",
-            "Your training progress, scores, points and badges.",
-            "How you take part in awareness activities, so that training can be offered where it helps most.",
-            "Basic technical details needed to sign you in and keep the platform secure, such as your browser type.",
-          ] },
-          { p: "We do not collect passwords or other secrets, and we do not use your information for advertising." },
+          { table: {
+            head: ["Category", "Examples", "Source"],
+            rows: [
+              ["Identity and role", "Name, work email address, department, job role, location", "VOIS people directory"],
+              ["Learning records", "Assigned training, completion, scores, points and badges", "VOIS Shield"],
+              ["Programme participation", "How you take part in awareness activities", "VOIS Shield"],
+              ["Technical information", "Sign-in details, browser type, security logs", "Your device and VOIS systems"],
+            ],
+          } },
+          { p: "We do not collect passwords or other secrets, and we do not use personal information for advertising or profiling unrelated to the programme." },
         ],
       },
       {
-        id: "how-we-use-it",
-        title: "How we use it",
+        id: "purposes",
+        title: "Purposes and legal basis",
         body: [
-          { ul: [
-            "To give you the training that is right for you, and to track its completion.",
-            "To show you your own progress and achievements.",
-            "To understand awareness across teams and improve the programme. Reports for leaders are grouped wherever possible.",
-            "To keep the platform secure and working properly.",
-          ] },
-          { p: "We use this information because VOIS has a legitimate interest in protecting its people, customers and information, and because security training is part of working at VOIS." },
+          { table: {
+            head: ["Purpose", "Legal basis"],
+            rows: [
+              ["Delivering and recording mandatory training", "Legitimate interests of VOIS in protecting its people, customers and information; compliance with legal and regulatory obligations"],
+              ["Showing you your own progress and achievements", "Legitimate interests"],
+              ["Understanding awareness across teams and improving the programme", "Legitimate interests"],
+              ["Keeping the platform secure and available", "Legitimate interests"],
+            ],
+          } },
+          { p: "Team and organisation reports are aggregated wherever possible, so that individuals are not identified." },
         ],
       },
       {
         id: "sharing",
-        title: "Who can see it",
+        title: "Who has access",
         body: [
-          { p: "Only authorised people who run the programme can see individual information. Managers see results for their teams, grouped wherever possible. We never sell your information." },
-          { p: "The platform is hosted on secure cloud services that VOIS has approved, and they process information only on our instructions." },
+          { ul: [
+            "Authorised members of the AIDA team and Information Security who operate the programme.",
+            "Managers, for the people in their teams, with results aggregated wherever possible.",
+            "Approved service providers, such as VOIS-approved cloud hosting, acting only on VOIS instructions and under contract.",
+          ] },
+          { p: "We never sell personal information. We may disclose information where required by law." },
+        ],
+      },
+      {
+        id: "transfers",
+        title: "International transfers",
+        body: [
+          { p: "VOIS operates in several countries. Where personal information is transferred across borders, VOIS applies appropriate safeguards in line with applicable data protection law and VOIS intra-group agreements." },
         ],
       },
       {
         id: "retention",
-        title: "How long we keep it",
+        title: "Retention",
         body: [
-          { p: "We keep your information only for as long as it is needed for the programme, and then delete it or make it anonymous, in line with the VOIS retention schedule." },
+          { p: "Personal information is kept only for as long as it is needed for the purposes described above, and is then securely deleted or anonymised in accordance with the VOIS retention schedule." },
+        ],
+      },
+      {
+        id: "security",
+        title: "Security",
+        body: [
+          { p: "Information is protected with technical and organisational measures, including encryption in transit and at rest, role-based access controls, single sign-on and activity logging." },
         ],
       },
       {
         id: "your-rights",
         title: "Your rights",
         body: [
-          { p: "Depending on where you work, you may have the right to see the information we hold about you, ask us to correct it, object to how it is used, or ask for it to be deleted. To use any of these rights, contact the VOIS privacy team or the AIDA team." },
+          { p: "Depending on the law that applies to you, you may have the right to:" },
+          { ul: [
+            "access the personal information held about you;",
+            "ask for inaccurate information to be corrected;",
+            "object to, or ask us to restrict, certain processing;",
+            "ask for your information to be deleted, where it is no longer needed.",
+          ] },
+          { p: "To exercise any of these rights, contact the VOIS privacy team or the AIDA team. You also have the right to complain to your local data protection authority." },
         ],
       },
       {
-        id: "contact",
-        title: "Contact",
-        body: [{ p: "For any question about this policy or your information, contact the AIDA team using the button below." }],
+        id: "changes",
+        title: "Changes to this policy",
+        body: [{ p: "We may update this policy from time to time. The effective date at the top of this page shows when it was last changed." }],
       },
     ],
   },
@@ -204,37 +277,46 @@ export const LEGAL_PAGES = {
   "cookie-notice": {
     path: "/cookie-notice",
     title: ["Cookie", "Notice"],
-    summary: "The small amount of information VOIS Shield stores in your browser, and why.",
+    summary: "The information VOIS Shield stores on your device, why it is needed, and how you can manage it.",
+    keyPoints: [
+      "VOIS Shield stores only what it needs to work and to remember your choices.",
+      "There are no advertising cookies and no tracking across other websites.",
+      "You can clear stored information in your browser at any time.",
+    ],
     sections: [
       {
         id: "what-are-cookies",
-        title: "What cookies are",
+        title: "About cookies and local storage",
         body: [
-          { p: "Cookies, and similar browser storage, are small pieces of information a website keeps in your browser so that it works properly and remembers your choices." },
+          { p: "Cookies and similar technologies, such as your browser's local storage, are small pieces of information saved on your device by a website. They allow the site to function correctly and to remember your choices between visits." },
         ],
       },
       {
         id: "what-we-use",
-        title: "What we use",
+        title: "What VOIS Shield stores",
         body: [
-          { ul: [
-            "Strictly necessary: keeping you signed in and protecting your session.",
-            "Preferences: remembering choices such as light or dark mode.",
-          ] },
-          { p: "We do not use advertising cookies, and we do not track you across other websites." },
+          { table: {
+            head: ["Category", "Purpose", "Duration"],
+            rows: [
+              ["Strictly necessary", "Keeps you signed in and protects your session.", "Until you sign out"],
+              ["Saved work", "Keeps unsent drafts so that work is not lost if a page is closed.", "Until the draft is sent or discarded"],
+              ["Preferences", "Remembers display choices, such as layout settings.", "Until cleared in your browser"],
+            ],
+          } },
+          { p: "VOIS Shield does not use advertising or analytics cookies, and does not track you across other websites." },
         ],
       },
       {
         id: "managing",
-        title: "Managing cookies",
+        title: "Managing stored information",
         body: [
-          { p: "You can clear cookies and site data in your browser settings at any time. If you block strictly necessary storage, you may not be able to sign in." },
+          { p: "You can delete cookies and site data at any time through your browser settings. Blocking strictly necessary storage will prevent you from signing in." },
         ],
       },
       {
         id: "changes",
-        title: "Changes",
-        body: [{ p: "If we change how the platform uses cookies, we will update this notice and the date at the top of this page." }],
+        title: "Changes to this notice",
+        body: [{ p: "If the way VOIS Shield uses cookies or local storage changes, this notice and its effective date will be updated." }],
       },
     ],
   },
@@ -242,51 +324,68 @@ export const LEGAL_PAGES = {
   terms: {
     path: "/terms",
     title: ["Terms and", "Conditions"],
-    summary: "The terms for using VOIS Shield.",
+    summary: "The terms that govern access to and use of VOIS Shield.",
+    keyPoints: [
+      "VOIS Shield is for VOIS employees and other authorised users.",
+      "You are responsible for activity under your account.",
+      "Content belongs to VOIS and must stay within VOIS.",
+    ],
     sections: [
       {
-        id: "acceptance",
-        title: "Using VOIS Shield",
+        id: "agreement",
+        title: "Agreement",
         body: [
-          { p: "By signing in to VOIS Shield you agree to these terms, the Code of Conduct and the Security Awareness Policy, together with the wider VOIS policies that apply to your work." },
+          { p: "By accessing VOIS Shield you agree to these Terms and Conditions, the Code of Conduct, the Security Awareness Policy and any other VOIS policies that apply to your role. If you do not agree, you must not use the platform." },
         ],
       },
       {
-        id: "who-may-use",
-        title: "Who may use it",
+        id: "eligibility",
+        title: "Eligibility and accounts",
         body: [
-          { p: "VOIS Shield is for VOIS employees and other people VOIS has authorised. You sign in with your VOIS account, and you are responsible for activity under it." },
+          { p: "VOIS Shield is available to VOIS employees and other people authorised by VOIS. Access is provided through your VOIS account. You are responsible for all activity carried out under your account and must keep your credentials confidential." },
         ],
       },
       {
         id: "acceptable-use",
         title: "Acceptable use",
         body: [
-          { ul: [
-            "Use the platform only for its intended purpose.",
-            "Do not attempt to break, overload or get around its security.",
-            "Do not copy, change or share its content outside VOIS.",
-          ] },
+          { p: "You must use VOIS Shield only for its intended purpose and in accordance with the Code of Conduct. In particular, you must not attempt to disrupt, overload or circumvent the platform's security, or copy, modify or distribute its content outside VOIS." },
         ],
       },
       {
-        id: "content",
-        title: "Content and ownership",
+        id: "ownership",
+        title: "Intellectual property",
         body: [
-          { p: "The platform, its training and its content belong to VOIS or its licensors. You may use them only as part of your work at VOIS." },
+          { p: "VOIS Shield, including its software, training material and other content, is owned by VOIS or its licensors. You are granted a limited, non-transferable right to use it solely in connection with your work for VOIS." },
+        ],
+      },
+      {
+        id: "confidentiality",
+        title: "Confidentiality",
+        body: [
+          { p: "Information made available through VOIS Shield is confidential to VOIS and must be handled in line with VOIS information classification and handling rules." },
         ],
       },
       {
         id: "availability",
-        title: "Availability and changes",
+        title: "Availability",
         body: [
-          { p: "We aim to keep VOIS Shield available and accurate, but it may sometimes be unavailable for maintenance. We may update the platform and these terms; the date at the top shows the latest version." },
+          { p: "VOIS aims to keep VOIS Shield available and accurate, but does not guarantee uninterrupted access. The platform may be unavailable from time to time for maintenance, updates or reasons outside VOIS's control." },
         ],
       },
       {
-        id: "contact",
-        title: "Contact",
-        body: [{ p: "For questions about these terms, contact the AIDA team." }],
+        id: "suspension",
+        title: "Suspension of access",
+        body: [
+          { p: "VOIS may suspend or withdraw access to VOIS Shield where these terms are breached, where it is necessary to protect the platform or its users, or when your relationship with VOIS ends." },
+        ],
+      },
+      {
+        id: "changes",
+        title: "Changes to these terms",
+        body: [
+          { p: "VOIS may update these terms from time to time. Continued use of the platform after an update constitutes acceptance of the revised terms. The effective date at the top of this page shows the current version." },
+        ],
       },
     ],
   },
@@ -300,5 +399,5 @@ export const SITEMAP = {
   path: "/sitemap",
   title: ["Site", "map"],
   tight: true, // "Sitemap", one word
-  summary: "Every page you can open without signing in.",
+  summary: "An overview of the pages available on VOIS Shield without signing in.",
 };
