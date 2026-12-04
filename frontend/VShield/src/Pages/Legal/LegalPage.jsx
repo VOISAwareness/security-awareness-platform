@@ -87,10 +87,11 @@ function Header() {
 }
 
 // The title band: the cards' black on the light theme, white on the dark one,
-// like the landing page's Know More panel
-function TitleBand({ crumb, title, tight, summary, meta, onPrint }) {
+// like the landing page's Know More panel. It holds everything about the page
+// at a glance: title, summary, key points, date, reading time and print.
+function TitleBand({ crumb, title, tight, summary, keyPoints, meta, onPrint }) {
   return (
-    <section className="relative isolate overflow-hidden rounded-[10px] mt-6 px-6 sm:px-12 lg:px-16 py-12 sm:py-16 bg-[#07090e] dark:bg-white text-white dark:text-slate-900 print:bg-white print:text-black print:px-0 print:py-4">
+    <section className="relative isolate overflow-hidden rounded-[10px] mt-6 px-6 sm:px-12 lg:px-16 pt-10 sm:pt-12 pb-8 bg-[#07090e] dark:bg-white text-white dark:text-slate-900 print:bg-white print:text-black print:px-0">
       <div
         aria-hidden="true"
         className="print:hidden pointer-events-none absolute -z-10 w-[640px] h-[640px] -right-[200px] -top-[360px] rounded-full bg-[radial-gradient(closest-side,rgba(230,0,0,0.35),rgba(153,0,153,0.15)_55%,transparent_75%)] dark:bg-[radial-gradient(closest-side,rgba(230,0,0,0.12),rgba(153,0,153,0.06)_55%,transparent_75%)]"
@@ -100,19 +101,36 @@ function TitleBand({ crumb, title, tight, summary, meta, onPrint }) {
         <span className="mx-2">/</span>
         <span className="text-white/85 dark:text-slate-700">{crumb}</span>
       </nav>
-      <div className="text-[11px] font-black tracking-[0.22em] uppercase text-white/50 dark:text-slate-400 mb-3">
-        VOIS Shield · Policies and notices
+
+      <div className={`grid gap-10 ${keyPoints ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 items-center" : ""}`}>
+        <div>
+          <h1 className="m-0 text-[40px] sm:text-[56px] lg:text-[64px] font-black tracking-tighter leading-[0.95]">
+            {title[0]}
+            {tight ? "" : " "}
+            <span className={GRADIENT}>{title[1]}</span>
+          </h1>
+          <p className="mt-5 mb-0 max-w-xl text-[15px] sm:text-[17px] leading-relaxed text-white/70 dark:text-slate-600 print:text-black">
+            {summary}
+          </p>
+        </div>
+
+        {keyPoints && (
+          <div>
+            <div className="text-[11px] font-black tracking-[0.2em] uppercase text-[#ff3b3b] mb-4">Key points</div>
+            <ul className="m-0 p-0 list-none flex flex-col gap-3">
+              {keyPoints.map((k) => (
+                <li key={k} className="flex gap-3 text-[14px] leading-relaxed text-white/85 dark:text-slate-700 print:text-black">
+                  <ShieldCheck className="w-4 h-4 mt-[3px] shrink-0 text-[#ff3b3b]" />
+                  {k}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
-      <h1 className="m-0 text-[40px] sm:text-[56px] lg:text-[64px] font-black tracking-tighter leading-[0.95]">
-        {title[0]}
-        {tight ? "" : " "}
-        <span className={GRADIENT}>{title[1]}</span>
-      </h1>
-      <p className="mt-5 mb-0 max-w-2xl text-[15px] sm:text-[17px] leading-relaxed text-white/70 dark:text-slate-600 print:text-black">
-        {summary}
-      </p>
+
       {(meta || onPrint) && (
-        <div className="mt-8 pt-6 border-t border-white/10 dark:border-slate-900/10 flex flex-wrap items-center gap-x-8 gap-y-3 text-[13px] text-white/65 dark:text-slate-600">
+        <div className="mt-10 pt-5 border-t border-white/10 dark:border-slate-900/10 flex flex-wrap items-center gap-x-8 gap-y-3 text-[13px]">
           {meta?.map(({ icon: Icon, label, value }) => (
             <span key={label} className="inline-flex items-center gap-2">
               <Icon className="w-4 h-4 text-[#ff3b3b]" />
@@ -206,106 +224,71 @@ function PolicyBody({ pageId, page }) {
     return () => io.disconnect();
   }, [page]);
 
-  const related = LEGAL_ORDER.filter((id) => id !== pageId);
+  const label = "text-[11px] font-black tracking-[0.2em] uppercase text-slate-400 mb-4";
 
   return (
-    <>
-      <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-10 lg:gap-20 pt-12 sm:pt-16 pb-16">
-        <aside className="hidden lg:block print:hidden">
-          <div className="sticky top-[82px]">
-            <div className="text-[11px] font-black tracking-[0.2em] uppercase text-slate-400 mb-4">Contents</div>
-            <nav aria-label="Contents" className="flex flex-col border-l border-slate-200 dark:border-white/10">
-              {page.sections.map((s, i) => (
-                <a
-                  key={s.id}
-                  href={`#${s.id}`}
-                  className={`-ml-px pl-4 py-1.5 border-l-2 text-[13px] leading-snug no-underline transition-colors ${
-                    current === s.id
-                      ? "border-[#E60000] text-slate-900 dark:text-white font-semibold"
-                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  <span className="tabular-nums text-slate-400 mr-2">{String(i + 1).padStart(2, "0")}</span>
-                  {s.title}
-                </a>
-              ))}
-            </nav>
-          </div>
-        </aside>
-
-        <article className="max-w-[760px]">
-          {page.keyPoints && (
-            <div className="mb-12 p-6 sm:p-7 rounded-[10px] bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/10">
-              <div className="text-[11px] font-black tracking-[0.2em] uppercase text-[#E60000] mb-4">Key points</div>
-              <ul className="m-0 p-0 list-none grid gap-3 sm:grid-cols-2">
-                {page.keyPoints.map((k) => (
-                  <li key={k} className="flex gap-3 text-[14px] leading-relaxed text-slate-700 dark:text-slate-200">
-                    <ShieldCheck className="w-4 h-4 mt-[3px] shrink-0 text-[#E60000]" />
-                    {k}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {page.sections.map((s, i) => (
-            <section
-              key={s.id}
-              id={s.id}
-              className={`scroll-mt-[90px] ${i ? "pt-10 mt-10 border-t border-slate-200 dark:border-white/10" : ""}`}
-            >
-              <div className="text-[12px] font-black tracking-[0.18em] tabular-nums text-[#E60000] mb-2">
-                {String(i + 1).padStart(2, "0")}
-              </div>
-              <h2 className="m-0 mb-5 text-[24px] sm:text-[26px] font-black tracking-tight leading-tight text-slate-900 dark:text-white">
+    <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-10 lg:gap-20 pt-12 sm:pt-16 pb-16">
+      {/* one quiet column for finding your way: this page, then the others */}
+      <aside className="hidden lg:block print:hidden">
+        <div className="sticky top-[82px]">
+          <div className={label}>Contents</div>
+          <nav aria-label="Contents" className="flex flex-col border-l border-slate-200 dark:border-white/10">
+            {page.sections.map((s, i) => (
+              <a
+                key={s.id}
+                href={`#${s.id}`}
+                className={`-ml-px pl-4 py-1.5 border-l-2 text-[13px] leading-snug no-underline transition-colors ${
+                  current === s.id
+                    ? "border-[#E60000] text-slate-900 dark:text-white font-semibold"
+                    : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <span className="tabular-nums text-slate-400 mr-2">{i + 1}.</span>
                 {s.title}
-              </h2>
-              {s.body.map((b, j) => (
-                <Block key={j} block={b} />
-              ))}
-            </section>
-          ))}
+              </a>
+            ))}
+          </nav>
 
-          <p className="mt-12 mb-0 pt-6 border-t border-slate-200 dark:border-white/10 text-[12.5px] text-slate-500 dark:text-slate-400">
-            Effective {LEGAL_EFFECTIVE}. Owned by the {LEGAL_OWNER}.
-          </p>
-        </article>
-      </div>
-
-      <section aria-labelledby="related" className="print:hidden pb-16">
-        <h2 id="related" className="m-0 mb-5 text-[13px] font-black tracking-[0.2em] uppercase text-slate-400">
-          Related policies and notices
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {related.map((id) => (
-            <Link
-              key={id}
-              to={LEGAL_PAGES[id].path}
-              className="group flex flex-col justify-between gap-6 p-5 rounded-[10px] bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 hover:border-[#E60000]/40 no-underline transition-colors"
-            >
-              <div>
-                <div className="text-[16px] font-bold text-slate-900 dark:text-white mb-2">{pageName(LEGAL_PAGES[id])}</div>
-                <div className="text-[13px] leading-relaxed text-slate-500 dark:text-slate-400 line-clamp-3">
-                  {LEGAL_PAGES[id].summary}
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#E60000]">
-                Read
-                <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </span>
-            </Link>
-          ))}
+          <div className={`${label} mt-10`}>Other policies</div>
+          <nav aria-label="Other policies" className="flex flex-col gap-2.5">
+            {LEGAL_ORDER.filter((id) => id !== pageId).map((id) => (
+              <Link
+                key={id}
+                to={LEGAL_PAGES[id].path}
+                className="group inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#E60000] dark:hover:text-[#E60000] no-underline"
+              >
+                {pageName(LEGAL_PAGES[id])}
+                <ArrowUpRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+              </Link>
+            ))}
+          </nav>
         </div>
+      </aside>
 
-        <ContactStrip />
-      </section>
-    </>
+      <article className="max-w-[760px]">
+        {page.sections.map((s, i) => (
+          <section key={s.id} id={s.id} className="scroll-mt-[90px] mb-12 last:mb-0">
+            <h2 className="flex items-baseline gap-3 m-0 mb-4 text-[22px] sm:text-[24px] font-black tracking-tight leading-tight text-slate-900 dark:text-white">
+              <span className="text-[15px] font-black tabular-nums text-[#E60000]">{i + 1}.</span>
+              {s.title}
+            </h2>
+            {s.body.map((b, j) => (
+              <Block key={j} block={b} />
+            ))}
+          </section>
+        ))}
+
+        <div className="print:hidden">
+          <ContactStrip />
+        </div>
+      </article>
+    </div>
   );
 }
 
 function ContactStrip() {
   return (
-    <div className="mt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-6 py-5 rounded-[10px] border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04]">
+    <div className="mt-16 flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-6 py-5 rounded-[10px] border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04]">
       <div>
         <div className="text-[15px] font-bold text-slate-900 dark:text-white">Questions about this page?</div>
         <div className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">Contact the AIDA team, who look after VOIS Shield.</div>
@@ -349,37 +332,38 @@ const SITEMAP_GROUPS = [
 
 function SitemapBody() {
   return (
-    <div className="pt-12 sm:pt-16 pb-16 flex flex-col gap-12">
-      {SITEMAP_GROUPS.map((g) => (
-        <section key={g.title} aria-labelledby={`map-${g.title}`}>
-          <h2 id={`map-${g.title}`} className="m-0 mb-4 text-[13px] font-black tracking-[0.2em] uppercase text-slate-400">
-            {g.title}
-          </h2>
-          <ul className="m-0 p-0 list-none rounded-[10px] border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] divide-y divide-slate-200 dark:divide-white/10">
-            {g.links.map((l) => {
-              const inner = (
-                <>
-                  <span className="min-w-0">
-                    <span className="block text-[16px] font-bold text-slate-900 dark:text-white">{l.label}</span>
-                    <span className="block mt-1 text-[13.5px] leading-relaxed text-slate-500 dark:text-slate-400">{l.desc}</span>
-                  </span>
-                  <ArrowUpRight className="w-4 h-4 shrink-0 text-slate-400 group-hover:text-[#E60000] transition-colors" />
-                </>
-              );
-              const cls = "group flex items-center justify-between gap-6 px-6 py-5 no-underline hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors first:rounded-t-[10px] last:rounded-b-[10px]";
-              return (
-                <li key={l.label}>
-                  {l.href ? (
-                    <a href={l.href} className={cls}>{inner}</a>
-                  ) : (
-                    <Link to={l.to} className={cls}>{inner}</Link>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+    <div className="pt-12 sm:pt-16 pb-16">
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_1.4fr_1fr] rounded-[10px] border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-white/10">
+        {SITEMAP_GROUPS.map((g) => (
+          <section key={g.title} aria-labelledby={`map-${g.title}`} className="p-6 sm:p-8">
+            <h2 id={`map-${g.title}`} className="m-0 mb-6 text-[11px] font-black tracking-[0.2em] uppercase text-slate-400">
+              {g.title}
+            </h2>
+            <ul className="m-0 p-0 list-none flex flex-col gap-5">
+              {g.links.map((l) => {
+                const inner = (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-slate-900 dark:text-white group-hover:text-[#E60000] transition-colors">
+                      {l.label}
+                      <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#E60000]" />
+                    </span>
+                    <span className="block mt-1 text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">{l.desc}</span>
+                  </>
+                );
+                return (
+                  <li key={l.label}>
+                    {l.href ? (
+                      <a href={l.href} className="group block no-underline">{inner}</a>
+                    ) : (
+                      <Link to={l.to} className="group block no-underline">{inner}</Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -398,6 +382,7 @@ export default function LegalPage({ pageId }) {
     : [
         { icon: CalendarDays, label: "Effective", value: LEGAL_EFFECTIVE },
         { icon: Clock, label: "Reading time", value: `${readingMinutes(page)} min` },
+        { icon: ShieldCheck, label: "Owner", value: LEGAL_OWNER },
       ];
 
   return (
@@ -410,6 +395,7 @@ export default function LegalPage({ pageId }) {
             title={page.title}
             tight={page.tight}
             summary={page.summary}
+            keyPoints={page.keyPoints}
             meta={meta}
             onPrint={isSitemap ? null : () => window.print()}
           />
