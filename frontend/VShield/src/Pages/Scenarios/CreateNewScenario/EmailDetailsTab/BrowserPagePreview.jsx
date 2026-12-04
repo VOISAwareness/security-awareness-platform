@@ -1,13 +1,14 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { previewDocument } from "../../../../services/simulationPages";
+import FittedPageFrame from "./FittedPageFrame";
 
 // =========================================================================
 // The browser page (page 2) full screen, as the employee's browser shows it
 // after the email's link: the canvas editor's preview, Create Scenario's
 // review and Start New Campaign's review. A sandboxed frame, so nothing on
-// it runs and nothing can be submitted. Esc or Close shuts it. Mount it only
+// it runs and nothing can be submitted. A canvas page is scaled to the
+// screen's width, as on the canvas: it never scrolls sideways. Esc or Close shuts it. Mount it only
 // while open.
 // =========================================================================
 
@@ -24,12 +25,11 @@ const BrowserPagePreview = ({ html, onClose }) => {
   }, [onClose]);
 
   if (typeof document === "undefined") return null;
-  const doc = previewDocument(html || "", { background: "#f3f4f6", padding: "0" });
-
   return createPortal(
     <div role="dialog" aria-label="Browser page preview" className="fixed inset-0 z-[2147483647] bg-white">
-      <iframe title="Browser page preview" sandbox="" srcDoc={doc} className="block h-full w-full border-0 bg-white" />
-      {/* The page fills the screen; only a small close control floats over it. */}
+      {/* The page at the screen's width (scaled like the canvas, never
+          scrolling sideways); only a small close control floats over it. */}
+      <FittedPageFrame html={html} title="Browser page preview" />
       <button
         type="button"
         onClick={onClose}

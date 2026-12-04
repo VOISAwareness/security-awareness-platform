@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, Check, Monitor, X } from "lucide-react";
 import { APP_URL } from "../../appConfig";
 import { previewLandingHtml } from "../../services/landingActions";
+import FittedPageFrame from "../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame";
 
 // =========================================================================
 // 🌟 WRAPPER CONTAINER: ORIGINAL SHELL RESTORED UNTOUCHED
@@ -171,25 +172,10 @@ const LandingPageDesigner = ({
             </div>
 
             {/* 100% Full-Viewport Interactive Simulation Preview */}
-            <iframe
-              title="Full Screen Live Landing Page"
-              // No script from the page may run in the app's origin.
-              sandbox=""
-              srcDoc={
-                '<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><style>html,body{margin:0;padding:0;width:100%;min-height:100vh;}</style></head><body>' +
-                previewLandingHtml(stagedHtmlForPreview || "", APP_URL) +
-                "</body></html>"
-              }
-              style={{
-                width: "100vw",
-                height: "100vh",
-                border: "none",
-                margin: 0,
-                padding: 0,
-                display: "block",
-                backgroundColor: "#ffffff",
-              }}
-            />
+            <div style={{ width: "100vw", height: "100vh" }}>
+              {/* Scaled to the screen width like the canvas: never scrolls sideways. */}
+              <FittedPageFrame html={previewLandingHtml(stagedHtmlForPreview || "", APP_URL)} title="Full Screen Live Landing Page" background="#ffffff" />
+            </div>
           </div>,
           document.body
         )}

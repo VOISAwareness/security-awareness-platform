@@ -177,6 +177,14 @@ scroller's. When you drag, divide screen deltas by `pageScale()` to get page px.
 **Why fixed width + scale:** it guarantees the three promises the author cares
 about — no horizontal scroll, and preview/delivery identical to the canvas.
 
+**Previews follow the same rule.** A full-screen page preview (the browser
+page, a landing page: `BrowserPagePreview`, and the Landing Page Catalogue's
+own previews) draws the page through `FittedPageFrame`: the page at its fixed
+width in a sandboxed frame, scaled by `fitScale(available width, page width)`
+(never enlarged), read from the page root by `pageSizeOf(html)`. Only a page
+taller than the screen scrolls, and only up and down. HTML that is not a
+laid-out page fills the frame as it is.
+
 ---
 
 ## 6. Converting legacy / template HTML into items
@@ -393,7 +401,7 @@ mode swaps:
 | Link menu | Linking selected text offers the same one option. |
 | Templates / elements | `LandingPageCatalogue/landingMaterials.js`: the catalogue's designed templates plus the bundled samples, grouped by section, and the five landing elements. None arrives with an On-Click: the author sets it. |
 | fx | Only what the tracking Lambda fills on a landing page: @UserName, @UserEmailID, @UserDepartment, @UserCountry, @CurrentDate. |
-| Preview | Full screen (`BrowserPagePreview`); `{{trainingLink}}` shows as a sample address. |
+| Preview | Full screen (`BrowserPagePreview`), scaled to the screen's width (§5); `{{trainingLink}}` shows as a sample address. |
 
 How the placeholder is served: the tracking Lambda's `link_training` rewrites
 `{{trainingLink}}` (and the older `/my-training` and `#training`) to the app's

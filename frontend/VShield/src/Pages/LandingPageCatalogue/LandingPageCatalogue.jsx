@@ -16,6 +16,7 @@ import { api } from '../../services/api';
 import LandingPageDesigner from './LandingPageDesigner';
 import EmailBodyRichTextEditor from '../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor';
 import CanvasPageThumbnail from './CanvasPageThumbnail';
+import FittedPageFrame from '../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame';
 import { isLaidOut } from '../../services/canvasLayout';
 import { adoptLegacyTrainingLinks, previewLandingHtml } from '../../services/landingActions';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
@@ -832,25 +833,10 @@ const LandingPageCatalogue = () => {
               </div>
 
               {/* 100% Full Browser Viewport Preview */}
-              <iframe
-                title="Landing Page Preview"
-                // No script from the page may run in the app's origin.
-                sandbox=""
-                srcDoc={
-                  '<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><style>html,body{margin:0;padding:0;width:100%;min-height:100vh;}</style></head><body>' +
-                  previewLandingHtml(getItemContent(previewModalItem), APP_URL) +
-                  '</body></html>'
-                }
-                style={{
-                  width: '100vw',
-                  height: '100vh',
-                  border: 'none',
-                  margin: 0,
-                  padding: 0,
-                  display: 'block',
-                  backgroundColor: '#ffffff'
-                }}
-              />
+              <div style={{ width: "100vw", height: "100vh" }}>
+                {/* Scaled to the screen width like the canvas: never scrolls sideways. */}
+                <FittedPageFrame html={previewLandingHtml(getItemContent(previewModalItem), APP_URL)} title="Landing Page Preview" background="#ffffff" />
+              </div>
             </div>,
             document.body
           )}
