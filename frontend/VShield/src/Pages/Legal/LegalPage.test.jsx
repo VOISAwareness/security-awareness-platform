@@ -34,14 +34,26 @@ describe("LegalPage", () => {
     expect(within(footer).getByRole("link", { current: "page" })).toHaveAttribute("href", page.path);
   });
 
+  test.each([...LEGAL_ORDER, "sitemap"])("%s carries no draft label or version", (id) => {
+    const { container } = show(id);
+    expect(container.textContent).not.toMatch(/draft 0\.|pending review|version \d/i);
+  });
+
+  test("a policy shows its key points and effective date", () => {
+    show("privacy-policy");
+    expect(screen.getByText("Key points")).toBeInTheDocument();
+    expect(screen.getAllByText(/4 December 2026/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Print or save as PDF/ })).toBeInTheDocument();
+  });
+
   test("the sitemap lists only public pages", () => {
     show("sitemap");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sitemap");
     LEGAL_ORDER.forEach((id) => {
       const label = LEGAL_PAGES[id].title.join(" ");
-      expect(screen.getAllByRole("link", { name: label }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("link", { name: new RegExp(`^${label}`) }).length).toBeGreaterThan(0);
     });
-    expect(screen.getByRole("link", { name: "Contact the AIDA team" })).toHaveAttribute("href", "mailto:support@vodafone.com");
+    expect(screen.getByRole("link", { name: /^Contact the AIDA team/ })).toHaveAttribute("href", "mailto:support@vodafone.com");
   });
 
   // Everyone can open these pages, including the people the awareness
