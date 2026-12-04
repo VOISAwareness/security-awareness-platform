@@ -293,7 +293,7 @@ const LandingPage = () => {
                 <p className="font-display text-xs lg:text-[14px] min-[1800px]:text-[16px] text-slate-600 dark:text-slate-400 leading-relaxed mb-10 max-w-lg xl:max-w-xl min-[1800px]:max-w-2xl transition-colors tracking-wide">
                   Equip your workforce with the knowledge to identify and
                   neutralize cyber threats. Our intelligent platform delivers
-                  targeted simulations, comprehensive training, and real-time
+                  engaging training, practical learning, and clear real-time
                   analytics.
                 </p>
 
@@ -424,7 +424,7 @@ const LandingPage = () => {
                       </strong>{" "}
                       is an advanced AI-driven human firewall platform
                       engineered to protect enterprise ecosystems. By combining
-                      real-time simulation algorithms with automated
+                      interactive, hands-on learning with automated
                       micro-learning, adaptive risk scoring, and holistic
                       employee engagement matrixes, VOISShield transforms
                       organizational awareness into robust frontline security
