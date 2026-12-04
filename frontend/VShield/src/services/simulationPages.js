@@ -129,6 +129,9 @@ export const PREVIEW_RECIPIENT = {
   employeeId: 'EMP-10432',
 };
 export const PREVIEW_TRACKING_URL = 'https://track.example.com/t/preview';
+// An announcement's acknowledgement link in a preview. Left as {{ackLink}} it
+// would read as an address on the app itself and open the app in the frame.
+export const PREVIEW_ACK_URL = 'https://track.example.com/ack/preview';
 
 const PREVIEW_FIELDS = [
   [['{{userName}}', '{{USER_NAME}}', '{{UserName}}', '@UserName', '@userName'], 'name'],
@@ -159,6 +162,7 @@ export function previewHtml(html, { recipient = PREVIEW_RECIPIENT, date = new Da
   return out
     .replace(/\{\{\s*(?:phishLink|PHISH_LINK|phishingLink|trackingUrl|TRACKING_URL)\s*\}\}|@PhishLink\b/g, PREVIEW_TRACKING_URL)
     .replace(/\{\{\s*compromiseLink\s*\}\}/g, '#')
+    .replace(/\{\{\s*ackLink\s*\}\}/gi, PREVIEW_ACK_URL)
     .replace(/\s+contenteditable\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/cursor\s*:\s*move/gi, 'cursor:default');
 }

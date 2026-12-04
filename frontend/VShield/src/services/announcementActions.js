@@ -168,11 +168,3 @@ export function ackPointsIn(html) {
 export function rolloutAckPoints(html, fallback) {
   return ackPointsIn(html) ?? cleanAckPoints(fallback);
 }
-
-/** The email as the preview shows it: acknowledgement links go nowhere. */
-export function previewAckHtml(html) {
-  return String(html || '').replace(
-    /(\bhref\s*=\s*)("[^"]*\{\{\s*ackLink\s*\}\}[^"]*"|'[^']*\{\{\s*ackLink\s*\}\}[^']*')/gi,
-    '$1"#"',
-  );
-}

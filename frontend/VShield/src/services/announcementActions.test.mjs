@@ -12,7 +12,6 @@ import {
   isAnnouncementAction,
   legacyPathIn,
   parseAckLink,
-  previewAckHtml,
   rolloutAckPoints,
   wantsTrainingPath,
 } from "./announcementActions.js";
@@ -76,13 +75,6 @@ test("acknowledgement points come from the On-Click elements", () => {
   assert.equal(cleanAckPoints("12.7"), 12);
   assert.equal(cleanAckPoints("x"), 0);
   assert.equal(cleanAckPoints(5000), 1000);
-});
-
-test("the preview's acknowledgement links go nowhere", () => {
-  assert.equal(
-    previewAckHtml('<a href="{{ackLink}}?then=path&amp;path=TP-7">Go</a><a href="https://x.example">x</a>'),
-    '<a href="#">Go</a><a href="https://x.example">x</a>',
-  );
 });
 
 test("an acknowledgement is worth +30 until the author changes it", async () => {
