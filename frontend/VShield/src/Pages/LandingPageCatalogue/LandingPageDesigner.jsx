@@ -1,5 +1,7 @@
 import { createPortal } from "react-dom";
 import { ArrowLeft, Check, Monitor, X } from "lucide-react";
+import { APP_URL } from "../../appConfig";
+import { previewLandingHtml } from "../../services/landingActions";
 
 // =========================================================================
 // 🌟 WRAPPER CONTAINER: ORIGINAL SHELL RESTORED UNTOUCHED
@@ -175,7 +177,7 @@ const LandingPageDesigner = ({
               sandbox=""
               srcDoc={
                 '<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><style>html,body{margin:0;padding:0;width:100%;min-height:100vh;}</style></head><body>' +
-                (stagedHtmlForPreview || "") +
+                previewLandingHtml(stagedHtmlForPreview || "", APP_URL) +
                 "</body></html>"
               }
               style={{

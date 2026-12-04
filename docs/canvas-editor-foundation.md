@@ -379,6 +379,43 @@ means" — or drop actions entirely.
 
 ---
 
+### 8c. The landing page mode (`mode="landing"`, Landing Page Catalogue)
+
+The Landing Page Catalogue designer is the same editor with `mode="landing"`.
+Everything else is unchanged: the ribbon, the items, groups, Selection pane,
+undo/redo, its own expand, the page size menu and the HTML view. What the
+mode swaps:
+
+| | Landing mode |
+|---|---|
+| Pages | One page, the landing page, of the **browser** kind: 1280px wide, at least 720px tall. No page 2 (no `onBrowserPageChange`). |
+| On-Click | One option, **Redirect to My Training Page** (`services/landingActions.js`, id `my-training`). It writes `href="{{trainingLink}}"` and `data-action="my-training"`. No points, no second step. |
+| Link menu | Linking selected text offers the same one option. |
+| Templates / elements | `LandingPageCatalogue/landingMaterials.js`: the catalogue's designed templates plus the bundled samples, grouped by section, and the five landing elements. None arrives with an On-Click: the author sets it. |
+| fx | Only what the tracking Lambda fills on a landing page: @UserName, @UserEmailID, @UserDepartment, @UserCountry, @CurrentDate. |
+| Preview | Full screen (`BrowserPagePreview`); `{{trainingLink}}` shows as a sample address. |
+
+How the placeholder is served: the tracking Lambda's `link_training` rewrites
+`{{trainingLink}}` (and the older `/my-training` and `#training`) to the app's
+My Training URL. The editor never writes the app's absolute address into a page.
+
+On the catalogue page:
+
+- The editor fills the designer's area (`fillHeight`: collapsed, the frame
+  takes the height its container leaves, as `halfWidth` does, without the
+  one-row ribbon).
+- Opening a saved page: `sanitizeLandingHtml`, then `adoptLegacyTrainingLinks`
+  makes the earlier editor's training buttons (`data-action="training"`,
+  `/my-training`) the `my-training` On-Click. A page saved with the earlier
+  editor's background wrapper (`data-vshield-canvas-bg`) gets that colour as
+  the page's own when the canvas lays it out.
+- The canvas reports a laid-out copy of a page that was not laid out yet; that
+  copy becomes the baseline, so opening a page is never an unsaved change.
+- Saving: `sanitizeLandingHtml`, the 350KB size check, then the save-choice
+  modal, as before. A training On-Click is not required to save.
+- Gallery cards draw a canvas page at its width, scaled to the card
+  (`CanvasPageThumbnail`).
+
 ## 9. What is saved vs what is editor-only
 
 Saved (round-trips as the page HTML):
@@ -417,8 +454,8 @@ To add, say, a **Certificate** or **Landing page** editor:
    all surface-agnostic.
 6. **Replace the semantics layer** (§8) with your own:
    - A Certificate has no actions — drop `data-action` and the On-Click modal.
-   - A generic Landing page may keep `{{phishLink}}`/placeholders but with its own
-     validation; write a `yourPageProblem(...)` like `simulationProblem`.
+   - A Landing page is done as a mode of the shared editor (§8c): its own
+     action set (`ACTION_SETS.landing`), page kind, templates and fx.
    - Keep placeholder-fill for the preview if your output is personalised.
 7. **Keep the save contract** (§9): one `synchroniseEditorValue`-style choke point
    that emits clean HTML.

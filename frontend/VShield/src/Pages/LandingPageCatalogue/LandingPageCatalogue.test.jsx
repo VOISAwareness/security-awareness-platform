@@ -63,7 +63,7 @@ vi.mock("../../shared/SharedStyles", () => ({
 vi.mock("../../services/landingHtml", () => ({
   MAX_LANDING_BYTES: 102400,
 
-  exportLandingHtml: (html) => `<html>${html}</html>`,
+  sanitizeLandingHtml: (html) => `<main>${html}</main>`,
 
   landingBytes: () => 1000,
 
@@ -105,10 +105,14 @@ vi.mock("../../GlobalComponents/Toast", () => ({
   ),
 }));
 
-vi.mock("./LandingPageRichTextEditor", () => ({
-  default: ({ value, onChange }) => (
+// The shared canvas (tested on its own) as a plain textarea, showing the
+// mode it was opened in.
+vi.mock("../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor", () => ({
+  default: ({ value, onChange, mode, fillHeight }) => (
     <textarea
       aria-label="Landing Page HTML"
+      data-mode={mode}
+      data-fill-height={fillHeight ? "yes" : "no"}
       value={value || ""}
       onChange={(event) => onChange(event.target.value)}
     />
@@ -323,7 +327,47 @@ describe("LandingPageCatalogue", () => {
       screen.getByRole("textbox", {
         name: /landing page html/i,
       }),
-    ).toHaveValue("<div>Microsoft Page</div>");
+    ).toHaveValue("<main><div>Microsoft Page</div></main>"); // script stripped on the way in
+  });
+
+  test("the designer is the shared canvas in its landing page mode, filling the page", async () => {
+    renderPage();
+    await waitForPages();
+    fireEvent.click(screen.getAllByTitle("Edit in Designer")[0]);
+    const editor = screen.getByRole("textbox", { name: /landing page html/i });
+    expect(editor).toHaveAttribute("data-mode", "landing");
+    expect(editor).toHaveAttribute("data-fill-height", "yes");
+  });
+
+  test("a page from the earlier editor opens with its training button as the My Training On-Click", async () => {
+    mockList.mockResolvedValue([
+      {
+        ...pages[0],
+        LandingPageContent:
+          '<div class="vshield-custom-btn" data-action="training" data-url="/my-training"><a href="https://app.example/my-training" target="_top" onclick="return false;">Go</a></div>',
+      },
+    ]);
+    renderPage();
+    await waitForPages();
+    fireEvent.click(screen.getAllByTitle("Edit in Designer")[0]);
+    const value = screen.getByRole("textbox", { name: /landing page html/i }).value;
+    expect(value).toContain('data-action="my-training"');
+    expect(value).toContain('href="{{trainingLink}}"');
+    expect(value).not.toContain("onclick");
+  });
+
+  test("a canvas page that is opened and left untouched has no unsaved changes", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderPage();
+    await waitForPages();
+    fireEvent.click(screen.getAllByTitle("Edit in Designer")[0]);
+    // the canvas reports its laid-out copy of the page once, on opening
+    fireEvent.change(screen.getByRole("textbox", { name: /landing page html/i }), {
+      target: { value: '<div class="vshield-page"><div>Microsoft Page</div></div>' },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /back/i }));
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
   });
 
   test("opens and closes preview", async () => {

@@ -9,6 +9,7 @@ import {
   previewDocument,
   previewHtml,
   PREVIEW_ACK_URL,
+  PREVIEW_TRAINING_URL,
   simulationProblem,
   toBrowserPageHtml,
 } from './simulationPages.js';
@@ -109,4 +110,8 @@ test("a preview's acknowledgement links point at a sample address, never at the 
     out,
     `<a href="${PREVIEW_ACK_URL}?then=courses">I acknowledge</a><a href="${PREVIEW_ACK_URL}">Got it</a>`,
   );
+});
+
+test("a preview's My Training links point at a sample address, never at the app", () => {
+  assert.equal(previewHtml('<a href="{{trainingLink}}">Go</a>'), `<a href="${PREVIEW_TRAINING_URL}">Go</a>`);
 });
