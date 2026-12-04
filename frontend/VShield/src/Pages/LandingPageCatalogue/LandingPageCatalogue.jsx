@@ -214,12 +214,20 @@ const LandingPageCatalogue = () => {
     return landingForSave(activeHtmlRef.current) !== landingForSave(base.html);
   };
 
-  // Back to the gallery, but never silently throw away unsaved work.
-  const handleBackToGallery = () => {
+  // Where "Back" returns to: the page that opened the designer (Create
+  // Scenario's Attach Outcomes, Start New Campaign's Landing Page step),
+  // else the gallery. Never silently throws away unsaved work.
+  const returnTo = location.state?.returnTo || '';
+  const returnState = location.state?.returnState || null;
+  const handleBack = () => {
     if (
       hasUnsavedChanges() &&
       !window.confirm('You have unsaved changes to this landing page. Leave without saving?')
     ) {
+      return;
+    }
+    if (returnTo) {
+      navigate(returnTo, returnState ? { state: returnState } : undefined);
       return;
     }
     setCurrentView(VIEW_GALLERY);
@@ -327,15 +335,15 @@ const LandingPageCatalogue = () => {
         editorBaselineRef.current = { name: '', description: '', html: '' };
         setCurrentView(VIEW_GALLERY);
 
-        // Back to the scenario wizard, with the new page attached, when this
-        // page was designed from there ("Design a new one").
-        const returnToScenario = location.state?.returnToScenario;
-        const returnTo = location.state?.returnTo;
-        if (!editorId && returnToScenario && returnTo) {
+        // Back where the designer was opened from, with the new page
+        // attached: the scenario wizard ("Design a new one") or the
+        // campaign's Landing Page step ("Create New One").
+        if (!editorId && returnTo) {
           navigate(returnTo, {
             replace: true,
             state: {
-              landingPageCreatedFromScenario: true,
+              ...(returnState || {}),
+              landingPageCreatedFromScenario: Boolean(location.state?.returnToScenario),
               createdLandingPage: saved
             }
           });
@@ -525,14 +533,14 @@ const LandingPageCatalogue = () => {
               {currentView === VIEW_EDITOR && (
                 <button
                   type="button"
-                  onClick={() => handleBackToGallery()}
+                  onClick={() => handleBack()}
                   className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${
                     isDark
                       ? "bg-black/80 text-white border border-white/10"
                       : "bg-white/90 text-black"
                   } cursor-pointer transition-all scale-100 active:scale-98`}
                 >
-                  Back to Landing Page Catalogue
+                  Back
                 </button>
               )}
             </h1>

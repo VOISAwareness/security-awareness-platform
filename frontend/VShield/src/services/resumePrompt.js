@@ -116,6 +116,7 @@ const CAMPAIGN_NOT_CONTENT = new Set([
   'campaignTitleSetByUser',
   'campaignDescriptionSetByUser',
   'landingPageAttachedByUser',
+  'landingPageEdited',
   'trainingPathAttachedByUser',
   'scenarioName',
   'landingPageName',

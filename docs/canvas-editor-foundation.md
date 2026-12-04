@@ -423,6 +423,29 @@ On the catalogue page:
   modal, as before. A training On-Click is not required to save.
 - Gallery cards draw a canvas page at its width, scaled to the card
   (`CanvasPageThumbnail`).
+- **Back** (in the designer's header) returns to where the designer was
+  opened from: Create Scenario's Attach Outcomes ("Design a new one") or
+  Start New Campaign's Landing Page step ("Create New One"), which pass
+  `returnTo` (and `returnState`) in the navigation state; opened from the
+  gallery it goes back to the gallery. A page created from either returns
+  to it with `createdLandingPage`, attached.
+
+### 8d. Start New Campaign → Landing Page (`mode="landing"`)
+
+Step 4 of the campaign wizard (`StartCampaign/LandingPageDetails.jsx`) is the
+same landing page canvas as the catalogue (`mode="landing"`, `fillHeight`),
+below the Landing Page ID/Name row and the Attach any other / Create New One
+cards. It opens on the campaign's own copy (`landingPageContent` on the
+draft) or else the attached catalogue page, and mounts once the draft (and,
+without a copy, the catalogue) has loaded.
+
+- **Edits overwrite the stored landing page.** The header says so, on the
+  right. A real edit (never the canvas's first laid-out copy) sets
+  `landingPageEdited` on the draft; NEXT then writes the page back with
+  `PUT /landing-pages/{landingPageId}` before going on, and stops with a
+  toast if that fails. Attaching another page clears the flag.
+- NEXT runs the catalogue's checks: `sanitizeLandingHtml` and the 350KB cap.
+- Preview, expand and the HTML view are the canvas's own.
 
 ## 9. What is saved vs what is editor-only
 

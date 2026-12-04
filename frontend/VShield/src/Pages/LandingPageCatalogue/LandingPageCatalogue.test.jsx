@@ -303,7 +303,7 @@ describe("LandingPageCatalogue", () => {
 
     expect(
       screen.getByRole("button", {
-        name: /back to landing page catalogue/i,
+        name: /^back$/i,
       }),
     ).toBeInTheDocument();
   });
@@ -368,6 +368,54 @@ describe("LandingPageCatalogue", () => {
     fireEvent.click(screen.getByRole("button", { name: /back/i }));
     expect(confirm).not.toHaveBeenCalled();
     confirm.mockRestore();
+  });
+
+  test("Back is labelled Back and, opened from the gallery, returns to it", async () => {
+    renderPage();
+    await waitForPages();
+    fireEvent.click(screen.getAllByTitle("Edit in Designer")[0]);
+    const back = screen.getByRole("button", { name: /^back$/i });
+    fireEvent.click(back);
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("editor")).not.toBeInTheDocument();
+  });
+
+  test("Back returns to Create Scenario when the designer was opened from there", async () => {
+    mockUseLocation.mockReturnValue({
+      pathname: "/landing-page-catalogue",
+      state: { createNew: true, returnToScenario: true, returnTo: "/create-scenario/new/outcomes?draft=SD-1" },
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^back$/i }));
+    expect(mockNavigate).toHaveBeenCalledWith("/create-scenario/new/outcomes?draft=SD-1", undefined);
+  });
+
+  test("Back returns to the campaign's Landing Page step, still in the wizard", async () => {
+    mockUseLocation.mockReturnValue({
+      pathname: "/landing-page-catalogue",
+      state: { createNew: true, returnTo: "/start-campaign/landing-page", returnState: { fromWizard: true } },
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^back$/i }));
+    expect(mockNavigate).toHaveBeenCalledWith("/start-campaign/landing-page", { state: { fromWizard: true } });
+  });
+
+  test("a page created from the campaign goes back to it, attached", async () => {
+    mockUseLocation.mockReturnValue({
+      pathname: "/landing-page-catalogue",
+      state: { createNew: true, returnTo: "/start-campaign/landing-page", returnState: { fromWizard: true } },
+    });
+    renderPage();
+    await screen.findByTestId("editor");
+    fireEvent.change(getHtmlEditor(), { target: { value: "<div>New HTML</div>" } });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /confirm save/i }));
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith("/start-campaign/landing-page", {
+        replace: true,
+        state: { fromWizard: true, landingPageCreatedFromScenario: false, createdLandingPage: createdPage },
+      })
+    );
   });
 
   test("opens and closes preview", async () => {
