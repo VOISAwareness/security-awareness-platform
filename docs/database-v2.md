@@ -49,8 +49,8 @@ then export the PNG from draw.io (Appearance: Light).*
 
 Every ID comes from an **atomic counter** (an `UpdateItem ADD` on one row per
 prefix, `counter#<prefix>` in the existing `settings` table), so no two records
-can get the same ID. All counters have 5 digits, except users, who keep the
-6-digit `VSLD-` display ID.
+can get the same ID. All counters have 5 digits. People have no ID of their
+own: their email is their key.
 
 | Record | Format | Example | In the early drafts |
 |---|---|---|---|
@@ -67,13 +67,14 @@ can get the same ID. All counters have 5 digits, except users, who keep the
 | User list | `UL-00000` | `UL-00001` | same |
 | Sender identity | `SID-00000` | `SID-00001` | `em-001` |
 | Cover image | `CovImg-00000` | `CovImg-00001` | `CovImg-001.png` (a file name) |
-| User (display ID) | `VSLD-000000` | `VSLD-000001` | same |
-| Draft | `d-<uuid>` | `d-7f21c9e4…` | none |
 
-- **Drafts get a random ID, not a counter ID.** The real ID is taken only when
-  the draft is first published, so abandoned drafts leave no gaps.
+- **A draft takes its real ID the moment the author presses Create new.** A
+  new scenario's draft is `SC-00025` from the first save, and it keeps
+  `SC-00025` when it is published. There is no separate draft ID and nothing
+  to renumber at publish. Drafts that are abandoned leave gaps in the numbers;
+  an ID is never reused.
 - **A person's key is their lower-cased email.** The email is unique, so it is
-  the key everywhere. `VSLD-` is a display ID only.
+  the key everywhere. There is no user ID (the old `VSLD-000001` is dropped).
 
 ### 0.3 Values
 
@@ -143,29 +144,38 @@ which held both approver comments and notifications.
 | `cancelledAt` | S | `2026-10-01T18:15:20Z` | `CancelledDate` |
 | `cancelReason` | S | `Clashed with the VPN maintenance window.` | `ReasonForCancel` |
 
-### 0.5 Drafts tables share one shape
+### 0.5 A drafts table has the same shape as its main table
 
-The four drafts tables (`scenarios-drafts`, `campaigns-drafts`,
-`announcement-templates-drafts`, `announcement-rollout-drafts`) and
-`landing-page-catalogue-drafts` hold editor session state: whatever the author
-has typed so far, saved as they go. They stay **separate tables** for
-readability, but they all have this shape:
+The five drafts tables (`scenarios-drafts`, `landing-page-catalogue-drafts`,
+`campaigns-drafts`, `announcement-templates-drafts`,
+`announcement-rollout-drafts`) hold records that are not published yet. They
+stay **separate tables** for readability, and each one has **exactly the
+columns of its main table**, with the same names, types and key:
 
-PK `ownerEmail` · SK `draftId` · GSI `targetId-index` (`targetId`)
+- **Same key, same ID.** `scenarios-drafts` is keyed on `scenarioId`, like
+  `scenarios`, and the draft holds the ID it will be published under (§0.2).
+- **Every column is optional** while it is a draft. Required columns are
+  checked when the draft is published or submitted, not when it is saved.
+- **Publishing is a straight copy.** One DynamoDB transaction writes the row to
+  the main table and deletes it from the drafts table, so a record is never in
+  both as a new record, and never in neither.
+- **Editing a published record** copies its row into the drafts table under the
+  same ID. The published row stays live, unchanged, until the edit is
+  published. There is **one draft per record**: while it exists, anyone else
+  opening the record sees who is editing it (`createdBy` of the draft).
+- **Block A** (§0.4) works as on any table. `version` stops two open tabs from
+  overwriting each other, and `modifiedAt` is the last autosave. Blocks D and
+  P are not used on a draft: a draft is deleted outright, and approval starts
+  only when it is submitted.
+
+The only column a draft has that its main table doesn't:
 
 | Column | Type | Example | Purpose |
 |---|---|---|---|
-| `ownerEmail` **PK** | S | `sarah.jenkins@vshield-demo.example` | Whose draft (drafts are private to their author) |
-| `draftId` **SK** | S | `d-7f21c9e4-…` | See §0.2 |
-| `targetId` **GSI** | S | `SC-00004`, or absent | The published record this draft edits. Absent for a brand-new record |
 | `activeStep` | S | `emailDetails` | Which wizard step or tab to reopen on |
-| `summary` | M | `{name:"Password expiry", subject:"…", coverImageId:"CovImg-00001"}` | What the Drafts card shows, without opening the form |
-| `formState` | M | the main table's columns, all optional | The form so far: the same column names as the main table, so publishing is a straight copy |
-| `formStateZ` | B | zlib bytes | Used **instead of** `formState` when the form is over 300 KB (DynamoDB's item limit is 400 KB) |
-| `mediaKeys` | L | `["scenario-media/d-7f21c9e4/banner.png"]` | Pictures this draft uploaded. Used later by the cleanup rule |
-| `rev` | N | `14` | Save counter: autosave writes only if `rev` matches, so two open tabs can't overwrite each other |
-| `lastSavedAt` | S | `2026-11-28T14:02:00Z` | |
-| Standard fields | | Block A | |
+
+Each drafts table has one extra index, GSI `createdBy-modifiedAt-index`
+(`createdBy` + `modifiedAt`), for the "My drafts" screen.
 
 ### 0.6 Media lives in S3, rows hold only keys
 
@@ -173,7 +183,8 @@ PK `ownerEmail` · SK `draftId` · GSI `targetId-index` (`targetId`)
   `scenario-media/`. Each object carries an S3 tag `mediaState=draft` or
   `mediaState=published`. Publishing changes only the tag, never the key, so no
   links break. The cleanup rule for orphaned drafts comes later.
-- **Key pattern:** `<folder>/<record ID or draftId>/<uuid>-<file name>`.
+- **Key pattern:** `<folder>/<record ID>/<uuid>-<file name>`. A draft already
+  has its real ID (§0.2), so its pictures never move.
 - **Covers are never uploaded.** Every cover or thumbnail is a `coverImageId`
   pointing into `cover-image-catalogue/`: scenarios, announcement templates and
   roll-outs, training paths, videos, quizzes, certificates and packages. There
@@ -199,6 +210,9 @@ PK `ownerEmail` · SK `draftId` · GSI `targetId-index` (`targetId`)
   Where a screen needs one fast, it is stored as a **cache**: marked *cache* in
   the tables below, rebuildable at any time from the source named next to it,
   and never trusted over that source.
+- **One status flag is written in two places on purpose:** `trained` and
+  `evaluated` on the outcome rows mirror the person's `training-assignments`
+  row. They are written in the same transaction, never separately (§1.7).
 
 ---
 
@@ -211,18 +225,18 @@ PK `ownerEmail` · SK `draftId` · GSI `targetId-index` (`targetId`)
 | # | Table | One row is | Key | Points at | S3 folder beside it |
 |---|---|---|---|---|---|
 | **Scenarios & landing pages** | | | | | |
-| 1 | `scenarios-drafts` | an unfinished scenario | `ownerEmail` + `draftId` | scenarios | `scenario-media` |
+| 1 | `scenarios-drafts` | an unfinished scenario | `scenarioId` | scenarios | `scenario-media` |
 | 2 | `scenarios` | a reusable phishing lure (email + browser page) | `scenarioId` | landing page, path, sender, cover | `scenario-media` |
-| 3 | `landing-page-catalogue-drafts` | an unfinished landing page | `ownerEmail` + `draftId` | landing pages | `landing-page-media` |
+| 3 | `landing-page-catalogue-drafts` | an unfinished landing page | `landingPageId` | landing pages | `landing-page-media` |
 | 4 | `landing-page-catalogue` | the page shown after a person is caught | `landingPageId` | none | `landing-page-media` |
 | **Campaigns** | | | | | |
-| 5 | `campaigns-drafts` | an unfinished campaign | `ownerEmail` + `draftId` | campaigns | `campaign-media` |
+| 5 | `campaigns-drafts` | an unfinished campaign | `campaignId` | campaigns | `campaign-media` |
 | 6 | `campaigns` | one phishing simulation | `campaignId` | scenario, landing page, path, user list, sender | `campaign-media` |
 | 7 | `campaign-outcome` | one recipient in one campaign | `campaignId` + `recipientEmail` | campaign, user | `campaign-outcome-report-csv` |
 | **Announcements** | | | | | |
-| 8 | `announcement-templates-drafts` | an unfinished template | `ownerEmail` + `draftId` | templates | `announcement-template-media` |
+| 8 | `announcement-templates-drafts` | an unfinished template | `templateId` | templates | `announcement-template-media` |
 | 9 | `announcement-templates` | a reusable real communication | `templateId` | sender, cover | `announcement-template-media` |
-| 10 | `announcement-rollout-drafts` | an unfinished roll-out | `ownerEmail` + `draftId` | roll-outs | `announcement-rollout-media` |
+| 10 | `announcement-rollout-drafts` | an unfinished roll-out | `rolloutId` | roll-outs | `announcement-rollout-media` |
 | 11 | `announcement-rollout` | one sending of an announcement | `rolloutId` | template, path, user list, sender | `announcement-rollout-media` |
 | 12 | `announcement-outcome` | one recipient in one roll-out | `rolloutId` + `recipientEmail` | roll-out, user | none |
 | **Training** | | | | | |
@@ -248,12 +262,12 @@ presigned URL or through CloudFront.
 
 | # | Folder | Key pattern | Holds | Beside table |
 |---|---|---|---|---|
-| 1 | `scenario-media/` | `<SC-id or draftId>/<uuid>-<file>` | Pictures inside scenario emails and browser pages | `scenarios` |
-| 2 | `landing-page-media/` | `<LP-id or draftId>/<uuid>-<file>` | Pictures inside landing pages | `landing-page-catalogue` |
-| 3 | `campaign-media/` | `<CMP-id or draftId>/<uuid>-<file>` | Pictures in a campaign's frozen email and page | `campaigns` |
+| 1 | `scenario-media/` | `<SC-id>/<uuid>-<file>` | Pictures inside scenario emails and browser pages | `scenarios` |
+| 2 | `landing-page-media/` | `<LP-id>/<uuid>-<file>` | Pictures inside landing pages | `landing-page-catalogue` |
+| 3 | `campaign-media/` | `<CMP-id>/<uuid>-<file>` | Pictures in a campaign's frozen email and page | `campaigns` |
 | 4 | `campaign-outcome-report-csv/` | `<CMP-id>/<yyyymmddThhmmssZ>.csv` | Each SharePoint export of reported emails, kept unchanged as the audit copy | `campaign-outcome` |
-| 5 | `announcement-template-media/` | `<ANT-id or draftId>/<uuid>-<file>` | Pictures inside templates | `announcement-templates` |
-| 6 | `announcement-rollout-media/` | `<ANC-id or draftId>/<uuid>-<file>` | Pictures in a roll-out's frozen email | `announcement-rollout` |
+| 5 | `announcement-template-media/` | `<ANT-id>/<uuid>-<file>` | Pictures inside templates | `announcement-templates` |
+| 6 | `announcement-rollout-media/` | `<ANC-id>/<uuid>-<file>` | Pictures in a roll-out's frozen email | `announcement-rollout` |
 | 7 | `training-videos/` | `<TV-id>/<file>.mp4` | Video files | `training-videos` |
 | 8 | `scorm-packages/` | `<SP-id>/package.zip`, `<SP-id>/content/<path in zip>` | The uploaded zip and its unpacked course | `training-packages` |
 | 9 | `certificate-media/` | `<TC-id>/<uuid>-<file>` | Logos, signatures and backgrounds used by certificate HTML | `training-certificates` |
@@ -268,9 +282,8 @@ presigned URL or through CloudFront.
 
 ### 1.1 `scenarios-drafts`
 
-An unfinished scenario: the editor's session state. It has the shared drafts
-shape from §0.5, and its `formState` holds §1.2's columns. Its pictures go to
-`scenario-media/<draftId>/`.
+A scenario not yet published. Same columns and key as §1.2 (see §0.5), plus
+`activeStep`. Its pictures go to `scenario-media/<SC-id>/`.
 **Early draft:** none.
 
 ### 1.2 `scenarios`: reusable phishing lures
@@ -303,8 +316,8 @@ PK `scenarioId` · **Early draft:** `ScenariosData.json` · **Blocks:** A, D
 
 ### 1.3 `landing-page-catalogue-drafts`
 
-An unfinished landing page. It has the shared drafts shape (§0.5), and its
-`formState` holds §1.4's columns. **Early draft:** none.
+A landing page not yet published. Same columns and key as §1.4 (see §0.5),
+plus `activeStep`. **Early draft:** none.
 
 ### 1.4 `landing-page-catalogue`: the page after a person is caught
 
@@ -326,9 +339,10 @@ PK `landingPageId` · **Early draft:** `LandingPageCatalogues.json` · **Blocks:
 
 ### 1.5 `campaigns-drafts`
 
-An unfinished campaign. It has the shared drafts shape (§0.5), and its
-`formState` holds §1.6's columns. The two `Drafted` campaigns in
-`CampaignsData.json` belong here. **Early draft:** those two rows.
+A campaign not yet submitted. Same columns and key as §1.6 (see §0.5), plus
+`activeStep`; `status` and the Block P columns are left out until it is
+submitted. The two `Drafted` campaigns in `CampaignsData.json` belong here.
+**Early draft:** those two rows.
 
 ### 1.6 `campaigns`: one phishing simulation
 
@@ -345,9 +359,8 @@ PK `campaignId` · GSI `status-startAt-index` (`status` + `startAt`) ·
 | `scenarioId` | S | `SC-00001` → §1.2: absent when `START_FRESH` | `ScenarioID` |
 | `isTestCampaign` | BOOL | `false`: test campaigns go only to verified test identities and award no points | `TestCampaign` |
 | `startAt` **GSI sort** | S | `2026-11-01T09:00:00Z` | `StartTime` |
-| `endAt` | S | `2026-11-25T17:00:00Z` | `EndTime` |
+| `endAt` | S | `2026-11-25T17:00:00Z`: **required**. The campaign ends at this time, never earlier | `EndTime` |
 | `timeZone` | S | `Europe/London`: the zone the author entered times in | none |
-| `autoEndPostCompletion` | BOOL | `true` | `AutoEndPostCompletion` |
 | `senderIdentityId` | S | `SID-00001` → §1.22 | `SenderEmailID` (24 addresses in the file, only 4 registered. See note 2) |
 | `senderName` | S | `Password Notification` | `SenderName` |
 | `emailSubject` | S | `@UserName, your account password has expired` | `EmailSubject` |
@@ -391,7 +404,7 @@ of the platform then updates only its own columns:
 | `successfullySent`, `sentAt`, `sesMessageId`, `sendFailureReason` | Send Lambda | SES's response and its bounce feedback |
 | `clicked`, `compromised` (+ times) | Tracking Lambda | The person's click and form submit |
 | `opened`, `reported` (+ times) | Report-ingest Lambda | The Outlook report button → Power Automate → SharePoint → S3 CSV (§2.2) |
-| trained, evaluated | *not stored here* | Looked up from `training-assignments` with the same campaign and email (§1.18) |
+| `trained`, `evaluated` (+ times) | Training Lambda | The person's `training-assignments` row (§1.18), written in the same transaction |
 
 PK `campaignId` · SK `recipientEmail` · GSI `trackingToken-index`
 (`trackingToken`) · GSI `recipientEmail-sentAt-index` (`recipientEmail` +
@@ -419,13 +432,33 @@ PK `campaignId` · SK `recipientEmail` · GSI `trackingToken-index`
 | `reported` | S | `YES` / `NO` | `Details[].Reported` |
 | `reportedAt` | S | `2026-08-10T11:15:00Z`: from the CSV's report-time column | none (the files had no time; see §2.2) |
 | `reportSourceKey` | S | `campaign-outcome-report-csv/CMP-00001/20260810T113000Z.csv`: the file that set `reported` | none |
+| `trained` | S | `YES` / `NO` / `NOT_YET` / `NOT_APPLICABLE` (see below) | `Details[].Trainined` |
+| `trainedAt` | S | `2026-08-11T09:30:00Z`: when the last training step was finished | none |
+| `evaluated` | S | `YES` / `NO` / `NOT_YET` / `NOT_APPLICABLE` | none (the file had no evaluated column) |
+| `evaluatedAt` | S | `2026-08-11T09:42:00Z`: when the quiz was passed | none |
 | Standard fields | | Block A (`createdBy` = `system:email-sender`) | |
 
-**Not stored, because they are looked up:** the campaign's name, status, list
-and dates (from `campaigns` and `userlists-data`), and `Trainined` (from
-`training-assignments`). Rule for reading trained/evaluated from the
-assignment: `COMPLETED`/`PASSED` → `YES`; not finished before `dueAt` →
-`NOT_YET`; past `dueAt` unfinished → `NO`; no assignment → `NOT_APPLICABLE`.
+**Trained and evaluated, step by step:**
+
+| Situation | `trained` / `evaluated` |
+|---|---|
+| Sent, and the campaign has no training path, or the person hasn't clicked | `NOT_APPLICABLE` |
+| Clicked, so training is assigned (§1.18) | `NOT_YET` |
+| Finished the path / passed the quiz | `YES` (+ `trainedAt` / `evaluatedAt`) |
+| `dueAt` passed unfinished (a daily job checks) | `NO` |
+
+The outcome row says **whether** the person was trained and evaluated;
+`training-assignments` keeps **the detail** (progress per video, scores,
+attempts, certificate). The training Lambda updates both rows in one DynamoDB
+transaction, so they can never disagree. The outcome screen and the old click
+file's `Trained` column then read from this table alone.
+
+This is the click file's structure, one row per recipient instead of a
+`Details` list per campaign: a list inside one item stops at DynamoDB's 400 KB
+item limit (a few thousand recipients) and makes every click rewrite the whole
+campaign. The click file's campaign-level fields (`CamapignName`,
+`CamapignCurrentStatus`, `RecipientList…`, the dates) are looked up from
+`campaigns` and `userlists-data`, not repeated on every row.
 
 ---
 
@@ -433,8 +466,8 @@ assignment: `COMPLETED`/`PASSED` → `YES`; not finished before `dueAt` →
 
 ### 1.8 `announcement-templates-drafts`
 
-An unfinished template. It has the shared drafts shape (§0.5), and its
-`formState` holds §1.9's columns. **Early draft:** none.
+A template not yet published. Same columns and key as §1.9 (see §0.5), plus
+`activeStep`. **Early draft:** none.
 
 ### 1.9 `announcement-templates`: reusable real communications
 
@@ -463,38 +496,56 @@ see Appendix A) · **Blocks:** A, D
 
 ### 1.10 `announcement-rollout-drafts`
 
-An unfinished roll-out. It has the shared drafts shape (§0.5), and its
-`formState` holds §1.11's columns. **Early draft:** none.
+A roll-out not yet submitted. Same columns and key as §1.11 (see §0.5), plus
+`activeStep`; `status` and the Block P columns are left out until it is
+submitted. **Early draft:** none.
 
 ### 1.11 `announcement-rollout`: one sending of an announcement
 
-PK `rolloutId` · GSI `status-startAt-index` (`status` + `startAt`) ·
-**Early draft:** none (designed from the agreed roll-out wizard) · **Blocks:** A, P
+**Same foundation as `campaigns` (§1.6).** `CampaignsData.json` is the base
+for both: a roll-out has the campaign's columns under the same names, in the
+same order, except where the table below says otherwise. The differences are
+only what a real announcement doesn't have (scenario, landing page, browser
+page, report data) and what it has instead (template, On-Click action,
+training deadline).
 
-| Column | Type | Example | Was |
+PK `rolloutId` · GSI `status-startAt-index` (`status` + `startAt`) ·
+**Early draft:** `CampaignsData.json`, as for campaigns · **Blocks:** A, P
+
+| Column | Type | Example | Same as campaigns? |
 |---|---|---|---|
-| `rolloutId` **PK** | S | `ANC-00001` | none |
-| `templateId` | S | `ANT-00001` → §1.9 | none |
-| `status` **GSI** | S | `ONGOING`: same list as campaigns (§1.6) | none |
-| `rolloutTitle` | S | `Cyber Security Month 2026: wave 1` | none |
-| `rolloutDescription` | S | `All staff in India and Egypt.` | none |
-| `isTestRollout` | BOOL | `false` | none |
-| `startAt` **GSI sort** / `endAt` | S | `2026-10-01T09:00:00Z` / `2026-10-31T17:00:00Z` | none |
-| `timeZone` | S | `Asia/Kolkata` | none |
-| `senderIdentityId` / `senderName` | S | `SID-00003` / `Security Team` | none |
-| `emailSubject` / `emailBodyHtml` | S | frozen at launch (§0.6) | none |
-| `onClickAction` | S | `ACK_ONLY` / `ACK_AND_TRAINING` / `ACK_AND_MYSPACE` | none (agreed On-Click options) |
-| `trainingAttached` | BOOL | `true`: only with `ACK_AND_TRAINING` | none |
-| `trainingPathId` | S | `TP-00002` → §1.13 | none |
-| `trainingMandatory` | S | `YES` / `NO` / `NOT_APPLICABLE` (no training) | none |
-| `trainingExpireType` | S | `DATE` / `DAYS` | none |
-| `trainingExpireDate` | S | `2026-11-15T23:59:59Z`, when `DATE` | none |
-| `trainingExpireDays` | N | `14`, when `DAYS`: counted from when the person acknowledges | none |
-| `userListId` | S | `UL-00003` → §1.20 | none |
-| `mediaKeys` | L | `["announcement-rollout-media/ANC-00001/7d0a-banner.png"]` | none |
-| `sendStartedAt` / `sendCompletedAt` | S | `2026-10-01T09:00:03Z` | none |
-| `stats` | M | `{recipients:420, sent:418, acknowledged:50}`, *cache* from §1.12 | `announcementAcknowledged` |
-| Standard fields | | Blocks A + P | |
+| `rolloutId` **PK** | S | `ANC-00001` | instead of `campaignId` |
+| `status` **GSI** | S | `ONGOING`: same list as campaigns | same |
+| `rolloutTitle` | S | `Cyber Security Month 2026: wave 1` | instead of `campaignTitle` |
+| `rolloutDescription` | S | `All staff in India and Egypt.` | instead of `campaignDescription` |
+| `startType` | S | `TEMPLATE` / `START_FRESH` | same (`SCENARIO` becomes `TEMPLATE`) |
+| `templateId` | S | `ANT-00001` → §1.9: absent when `START_FRESH` | instead of `scenarioId` |
+| `isTestRollout` | BOOL | `false` | instead of `isTestCampaign` |
+| `startAt` **GSI sort** | S | `2026-10-01T09:00:00Z` | same |
+| `endAt` | S | `2026-10-31T17:00:00Z`: **required** | same |
+| `timeZone` | S | `Asia/Kolkata` | same |
+| `senderIdentityId` | S | `SID-00003` → §1.22 | same |
+| `senderName` | S | `Security Team` | same |
+| `emailSubject` | S | `@UserName, Cyber Security Month starts today` | same |
+| `emailBodyHtml` | S | `<!DOCTYPE html>…`: frozen at launch (§0.6), contains the acknowledgement button | same |
+| `onClickAction` | S | `ACK_ONLY` / `ACK_AND_TRAINING` / `ACK_AND_MYSPACE` | roll-out only (instead of `browserPageHtml` and `landingPageId`) |
+| `trainingPathId` | S | `TP-00002` → §1.13: only with `ACK_AND_TRAINING` | same |
+| `trainingMandatory` | S | `YES` / `NO` / `NOT_APPLICABLE` (no training) | roll-out only |
+| `trainingExpireType` | S | `DATE` / `DAYS` | roll-out only |
+| `trainingExpireDate` | S | `2026-11-15T23:59:59Z`, when `DATE` | roll-out only |
+| `trainingExpireDays` | N | `14`, when `DAYS`: counted from when the person acknowledges | roll-out only |
+| `recipientGroupType` | S | `USER_LIST` / `INDIVIDUAL_ENTRY` | same |
+| `userListId` | S | `UL-00003` → §1.20: **always set** (individual entry becomes a hidden list, §1.6 note 3) | same |
+| `mediaKeys` | L | `["announcement-rollout-media/ANC-00001/7d0a-banner.png"]` | same |
+| `trackingBaseUrl` | S | `https://d1xyz.cloudfront.net`: where the acknowledgement link points | same |
+| `sendStartedAt` / `sendCompletedAt` | S | `2026-10-01T09:00:03Z` | same |
+| `stats` | M | `{recipients:420, sent:418, acknowledged:50, trained:31, evaluated:28}`, *cache* from §1.12 | same idea, other counts (was `announcementAcknowledged`) |
+| Standard fields | | Blocks A + P | same |
+
+Not on a roll-out: `browserPageHtml`, `landingPageId` (the On-Click action
+replaces them) and `lastOutcomeRefreshAt` (there is no report file).
+`trainingAttached` from the earlier design is dropped: training is attached
+exactly when `onClickAction` is `ACK_AND_TRAINING`.
 
 The acknowledgement points (default +30) and, when training is attached, the
 trained and evaluated points live in `gamification-rules` under
@@ -502,8 +553,8 @@ trained and evaluated points live in `gamification-rules` under
 
 ### 1.12 `announcement-outcome`: one recipient in one roll-out
 
-There's no report button on a real announcement, so this table stores only
-sending and acknowledgement, per announcement per person.
+There's no report button on a real announcement, so this table stores
+sending, acknowledgement and training, per announcement per person.
 
 PK `rolloutId` · SK `recipientEmail` · GSI `trackingToken-index` · GSI
 `recipientEmail-sentAt-index` · **Early draft:** none · **Blocks:** A
@@ -519,10 +570,14 @@ PK `rolloutId` · SK `recipientEmail` · GSI `trackingToken-index` · GSI
 | `sendFailureReason` | S | `BOUNCE_PERMANENT: …` | none |
 | `acknowledged` | S | `NOT_YET` when sent → `YES` on click; `NO` once `endAt` passes without one | none |
 | `acknowledgedAt` | S | `2026-10-01T10:12:00Z` | none |
+| `trained` / `trainedAt` | S | `NOT_YET` / `2026-10-03T12:00:00Z`: as in §1.7; `NOT_APPLICABLE` unless `ACK_AND_TRAINING` | none |
+| `evaluated` / `evaluatedAt` | S | `YES` / `2026-10-03T12:20:00Z`: as in §1.7 | none |
 | Standard fields | | Block A | |
 
-Trained and evaluated are looked up from `training-assignments`, as for
-campaigns.
+Same columns as `campaign-outcome` (§1.7), apart from the report and click
+columns a real announcement doesn't have, and `acknowledged` in their place.
+`trained` and `evaluated` follow the same steps as for campaigns, with
+"acknowledged" in place of "clicked".
 
 ---
 
@@ -662,7 +717,7 @@ older copy of it) · **Blocks:** A
 | `certificateIssuedAt` | S | `2026-03-04T18:20:05Z` | none |
 | Standard fields | | Block A | |
 
-**Not stored:** `userId` (looked up from `master-user-database`), `dueInDays`
+**Not stored:** `userId` (dropped: the email is the key), `dueInDays`
 (computed from `dueAt`), and `trainingPoints`, `evaluationPoints` and
 `trainingTotalPoints`. Points earned are in `points-ledger`; points available
 are in the source's `gamification-rules` row.
@@ -678,14 +733,13 @@ scores are a **cache** that can be rebuilt from `campaign-outcome`,
 `announcement-outcome`, `training-assignments` and `points-ledger`, and is
 refreshed whenever those change.
 
-PK `userEmail` · GSI `userId-index` (`userId`) · GSI
+PK `userEmail` · GSI
 `department-index` (`department` + `userEmail`) · **Early draft:**
 `MasterUserData.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
 | `userEmail` **PK** | S | `aarav.patel@vshield-demo.example` | `UserEMailID` |
-| `userId` **GSI** | S | `VSLD-000001`: display ID | `UserID` |
 | `userName` | S | `Aarav Patel` | `UserName` |
 | `managerEmail` | S | `lena.rossi@vshield-demo.example` → another row here | none |
 | `department` **GSI** | S | `Cyber Security` | `Department` |
@@ -919,6 +973,8 @@ flowchart LR
   subgraph TRN["Training & points"]
     CO -->|clicked + path| TA[(training-assignments)]
     AO -->|ACK_AND_TRAINING| TA
+    TA -->|trained, evaluated: same transaction| CO
+    TA -->|trained, evaluated: same transaction| AO
     GR[(gamification-rules)] -.points per event.-> PL[(points-ledger)]
     CO -->|each event| PL
     AO -->|acknowledged| PL
@@ -934,10 +990,11 @@ reference or a one-time copy.
 
 ## 2.2 A campaign, from draft to points
 
-1. **Draft.** The author works in `campaigns-drafts`. Pictures go to
-   `campaign-media/<draftId>/` tagged `draft`.
-2. **Submit.** The real `CMP-` ID is taken, the row moves to `campaigns` with
-   status `PENDING`, and Block P records the submission.
+1. **Draft.** Create new takes the next `CMP-` ID, and the author works in
+   `campaigns-drafts` under it. Pictures go to `campaign-media/<CMP-id>/`
+   tagged `draft`.
+2. **Submit.** The row moves, with the same ID, to `campaigns` with status
+   `PENDING`, and Block P records the submission.
 3. **Approve or reject.** The approver's decision fills `decision`,
    `decidedBy`, `decidedAt` and `decisionComment`. Approved campaigns become
    `SCHEDULED`.
@@ -957,10 +1014,11 @@ reference or a one-time copy.
    twice.
 7. **Report and open** (from Outlook), following the steps in §2.3.
 8. **Training.** A click on a campaign with a training path creates a
-   `training-assignments` row. Its progress writes `trained` and `evaluated`
-   ledger rows.
-9. **End.** At `endAt` (or as soon as everything is sent, if
-   `autoEndPostCompletion`), the status becomes `COMPLETED`. `stats` and each
+   `training-assignments` row and sets the outcome row's `trained` and
+   `evaluated` to `NOT_YET`. Finishing the path or passing the quiz sets them
+   to `YES` on both rows in one transaction and writes the `TRAINED` and
+   `EVALUATED` ledger rows.
+9. **End.** At `endAt`, the status becomes `COMPLETED`. `stats` and each
    person's cached scores on `master-user-database` are refreshed.
 
 ## 2.3 Getting Outlook report data in
@@ -1003,8 +1061,9 @@ the platform through SharePoint and lands in S3 before any table changes.
 4. **The person clicks the button:** `acknowledged = YES` and an `ACKNOWLEDGED`
    ledger row are written. With `ACK_AND_TRAINING`, a `training-assignments`
    row is created. Its `dueAt` comes from `trainingExpireDate`, or from the
-   acknowledgement time plus `trainingExpireDays`.
-5. **At `endAt`:** rows still `NOT_YET` become `NO`.
+   acknowledgement time plus `trainingExpireDays`, and the outcome row's
+   `trained` and `evaluated` become `NOT_YET`.
+5. **At `endAt`:** rows whose `acknowledged` is still `NOT_YET` become `NO`.
 
 ## 2.5 User lists
 
@@ -1043,6 +1102,8 @@ one shaded box. Every label shows the table's key and the IDs it points at.
 | Retention of outcome rows | `campaign-outcome` and `announcement-outcome` tie a named person to their result; set how long they're kept (a TTL) | compliance |
 | `riskScore` formula | Which mix of hook rate, report rate and training makes the score | product |
 | Badge and achievement rules | Where the `Level1`–`Level4` thresholds and achievement conditions are defined (today: in code) | product |
+| Training deadline on campaigns | Roll-outs set `trainingMandatory` and an expiry (date or days); `CampaignsData.json` has neither, so a campaign's training has no `dueAt` and `trained` can never turn `NO`. Add the roll-out's four training columns to `campaigns`? | product |
+| Type and difficulty on campaigns | Only scenarios carry `campaignType` and `difficulty`. A `START_FRESH` campaign has neither, so reports by type or difficulty miss it | product |
 | Opened data | "Opened" currently comes only from Outlook through the report flow; anyone who opened without reporting may never be recorded | product |
 
 ---
@@ -1055,7 +1116,7 @@ one shaded box. Every label shows the table's key and the IDs it points at.
 |---|---|---|
 | `ScenariosData.json` | `scenarios` | |
 | `LandingPageCatalogues.json` | `landing-page-catalogue` | |
-| `CampaignsData.json` | `campaigns` (+ 2 `Drafted` rows → `campaigns-drafts`) | |
+| `CampaignsData.json` | `campaigns` (+ 2 `Drafted` rows → `campaigns-drafts`) | also the foundation of `announcement-rollout` (§1.11) |
 | `SentCamapignsClickData.json` | `campaign-outcome` | merged |
 | `SentCamapignsReportData.json` | `campaign-outcome` | merged |
 | `AnnouncementData.json` | `announcement-templates` | old format: scenario bodies under `ANC-` IDs |
@@ -1082,16 +1143,17 @@ table. These are the rest, and where each one went:
 | `RecipientListID`, `RecipientListName`, `RecipientListUploadType` | click file | looked up: `campaigns.userListId` → `userlists-data` |
 | `Scheduled Start Date`, `Scheduled End Data` | click file | looked up: `campaigns.startAt`, `campaigns.endAt` |
 | `LastDataRefreshTime` | click file | `campaigns.lastOutcomeRefreshAt` |
-| `Details[].Trainined` | click file | looked up: `training-assignments.trainingStatus` (§1.7) |
 | `EmailIDsListed` | campaigns | a hidden list: `userlists-data` + `userlists-recipient-wise` rows |
 | `announcementAcknowledged` | announcements | count → `announcement-rollout.stats`; points → `gamification-rules.acknowledged` |
+| `CamapignName`, `CamapignCurrentStatus`, `Scheduled Start Date`, … (campaign header) | click file | the nested `Details` list becomes one `campaign-outcome` row per recipient (§1.7) |
 | `announcementDifficulty` | announcements | **dropped**: a scenario field; announcements aren't tests |
 | `announcementLandingPageId` | announcements | **dropped**: announcements have no landing page; the On-Click action (`onClickAction`) replaces it |
 | `TotalEmailIDsCount` | user lists | `userlists-data.memberCount` (*cache*) |
 | `NumberofTimesUsed` | user lists | computed: campaigns and roll-outs with this `userListId` |
 | `usageCount` | sender identities | computed: scenarios, campaigns, roll-outs with this `senderIdentityId` |
 | `UsedTime` | training paths | computed: campaigns and roll-outs with this `trainingPathId` |
-| `userId` | training files | looked up: `master-user-database.userId` |
+| `UserID`, `userId` | users, training files | **dropped**: the email is the key everywhere (§0.2) |
+| `AutoEndPostCompletion` | campaigns | **dropped**: every campaign ends at its required `endAt` |
 | `dueInDays` | training files | computed from `training-assignments.dueAt` |
 | `trainingPoints`, `evaluationPoints` | training files | `points-ledger` rows `…#TRAINED`, `…#EVALUATED` |
 | `trainingTotalPoints` | training files | the source's `gamification-rules` row (`trained` + `evaluated`) |
@@ -1103,6 +1165,9 @@ table. These are the rest, and where each one went:
 
 ## A.3 Data to fix before migrating
 
+- **End times:** the click file shows one campaign with `Auto End` instead of
+  an end date. Give it a real `endAt` (its last send time is a fair choice);
+  every campaign needs one.
 - **IDs:** renumber every ID to the formats in §0.2 (`CAMP-001` → `CMP-00001`,
   `SC-001` → `SC-00001`, `TP-001`/`TP-000015` → 5 digits, `em-001` →
   `SID-00001`).
@@ -1118,8 +1183,11 @@ table. These are the rest, and where each one went:
   date. `evaluted`/`evalutad` → `COMPLETED`.
 - **Quiz:** `TQ-00001` questions 06–10 are copies of question 05.
 - **Outcome rows:** the click file has rows only for people who clicked. The
-  campaign's list fills in everyone else with `successfullySent = YES` and
-  every other outcome `NO`, unless the report file says otherwise. Five report
+  campaign's list fills in everyone else with `successfullySent = YES`,
+  `trained` and `evaluated` `NOT_APPLICABLE`, and every other outcome `NO`,
+  unless the report file says otherwise. Click rows keep their `Trainined`
+  value as `trained`; their `evaluated` comes from the matching training
+  allocation. Five report
   rows say `Reported: Yes, Opened: No`; they keep exactly those values.
 - **Placeholders:** `{{userName}}` → `@UserName`.
 - **Empty values:** `"NA"` and `None` are left out of the row.
