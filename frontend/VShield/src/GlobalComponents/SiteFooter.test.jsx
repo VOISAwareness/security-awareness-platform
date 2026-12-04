@@ -27,9 +27,11 @@ describe("SiteFooter", () => {
     expect(screen.getByRole("link", { name: /Contact us/ })).toHaveAttribute("href", "mailto:support@vodafone.com");
   });
 
-  test("the brand line is plain text: VOIS Shield, Think twice, Powered by AIDA | VOIS", () => {
+  test("the brand line is plain text: VOISShield, Think twice, Powered by AIDA | VOIS", () => {
     const { container } = render(<SiteFooter />);
-    expect(screen.getByText("VOIS Shield")).toBeInTheDocument();
+    // the header's wordmark, cased like the rest of the app
+    expect(screen.getByLabelText("VOIS Shield")).toHaveTextContent("VOISShield.");
+    expect(container.textContent).not.toContain("VOIS SHIELD");
     expect(screen.getByText(/Think/)).toHaveTextContent("Think twice.");
     const text = container.textContent.replace(/\s+/g, " ");
     expect(text).toContain("Powered by AIDA|VOIS");
