@@ -1266,3 +1266,55 @@ one shaded box. Every label shows the table's key and the IDs it points at.
 | `riskScore` formula | Which mix of hook rate, report rate and training makes the score | product |
 | Badge and achievement rules | Where the `Level1`–`Level4` thresholds and achievement conditions are defined (today: in code) | product |
 | Opened data | "Opened" currently comes only from Outlook through the report flow; anyone who opened without reporting may never be recorded | product |
+| Landing page edit | Scenarios and announcement templates are clone-only; landing pages keep an edit option (§0.5) only because nothing else was decided. Confirm before building | product |
+
+---
+
+# 5. Building V2
+
+Notes for whoever implements this design, and for the AI assistant helping
+them. The design above is complete; this section covers how to build it.
+
+### 5.1 Which source wins
+
+1. **This document.** Where anything else disagrees, this file is right.
+2. Everything else is older: the vault note `04 - Target DynamoDB Data Model`,
+   `docs/database.md` (today's layout), the status enum in older versions of
+   `AGENTS.md`, and any JSON files under `frontend/VShield/src/DummyData/`.
+   Don't take table names, field names or shapes from them.
+3. If something you need isn't in this file, ask. Don't fill the gap from
+   the older sources.
+
+### 5.2 Already decided
+
+- **Cost is accepted.** 24 tables means going beyond the free tier. That's
+  approved, so don't merge tables back together to save money.
+- **Existing data is migrated, not dropped.** Every row in today's tables and
+  S3 prefixes moves to its V2 home with the standard fields (§0.4) filled in
+  (`schemaVersion = 2`). Today's data is seeded test data (fake people on
+  `.example` addresses), so a migration can be rerun safely, but it must still
+  be repeatable and have a dry-run mode, like
+  `backend/seed-data/migrate_announcement_ids.py` (dry run unless `--write`).
+- **Order is the implementer's call.** One area at a time (A–F in §1) is
+  recommended. Areas depend on each other through IDs: People & audiences (E)
+  and Training (D) are referenced by Campaigns (B) and Announcements (C), so
+  building those first avoids temporary lookups.
+
+### 5.3 Repo rules that apply
+
+- **Tables and buckets go in Terraform** (`infra/terraform/`); never create
+  them by hand. Run `terraform plan` and check `0 to destroy` before `apply`.
+- **Lambda code is deployed by GitHub Actions** on merge to `main`, so `main`
+  must stay green. Don't put Lambda zips in Terraform.
+- **Keep old and new side by side** while an area moves: create the V2
+  table, migrate, switch the Lambdas, then retire the old table in a later PR.
+- **Frontend:** map field names in `services/api.js`; don't redesign the UI.
+- **Never store what a person typed** on a phishing page (§1.7,
+  `compromisedAt`).
+- Small PRs, one area or step each.
+
+### 5.4 Open items
+
+The table in §4 lists what isn't decided yet. Build around those items, and
+ask before choosing an answer for any of them.
+

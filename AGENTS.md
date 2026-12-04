@@ -21,8 +21,10 @@ A Security Awareness / phishing-simulation platform.
   the original click-ops POC). Lambda **code** is deployed by GitHub Actions, not
   Terraform (see §6).
 
-Authoritative decisions: the platform uses **DynamoDB (not Aurora)**; keep costs
-on **free tier** where possible; auth (Entra ID) is deferred but designed-for.
+Authoritative decisions: the platform uses **DynamoDB (not Aurora)**; auth
+(Entra ID) is deferred but designed-for. The target data model is
+**`docs/database-v2.md`** (one table per kind of record). Its extra tables are
+an accepted cost: going beyond free tier for them is approved.
 
 ## 2. Golden rules
 
@@ -100,12 +102,15 @@ AGENTS.md                This file
 
 ## 7. Data model & contracts
 
-- Canonical field names are **camelCase**; canonical statuses are the backend
-  enum (`DRAFT|PENDING_APPROVAL|APPROVED|SENDING|SENT|REJECTED|FAILED`).
+- **`docs/database-v2.md` is the target data model.** It wins over the vault
+  note `04 - Target DynamoDB Data Model`, over `docs/database.md` (today's
+  free-tier layout) and over anything in `frontend/VShield/src/DummyData/`.
+  Read its §5 "Building V2" before starting.
+- Canonical field names are **camelCase**. The old status enum
+  (`DRAFT|PENDING_APPROVAL|APPROVED|SENDING|SENT|REJECTED|FAILED`) describes
+  today's tables only; V2 statuses are those in `docs/database-v2.md`.
 - The frontend uses some PascalCase/legacy names; reconcile in the frontend
   `services/api.js` mapping layer, not by rewriting Lambdas.
-- Tables, keys, GSIs, and the target data model are specified in the vault note
-  `04 - Target DynamoDB Data Model`.
 
 ## 8. Definition of done
 
