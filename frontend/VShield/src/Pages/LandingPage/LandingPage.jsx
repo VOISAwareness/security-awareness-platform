@@ -316,8 +316,8 @@ const LandingPage = () => {
                 </button>
               </div>
 
-              {/* RIGHT: Floating Shield Graphic, against the frame's right edge */}
-              <div className="hidden lg:flex items-center justify-end relative w-full h-full pointer-events-none">
+              {/* RIGHT: Floating Shield Graphic, set in a little from the frame's right edge */}
+              <div className="hidden lg:flex items-center justify-end relative w-full h-full pointer-events-none lg:pr-16 xl:pr-24 min-[1800px]:pr-32">
                 {/* framed to the shield: the picture is 1400x781 with the shield
                     in its middle 39%, so a 3:4 box with object-cover trims the
                     empty sides and the shield sits flush with the right edge */}
