@@ -839,6 +839,9 @@ const EmailBodyRichTextEditor = ({
   // the acknowledgement (services/announcementActions.js), with
   // announcement templates and elements in place of the phishing ones.
   mode = "simulation",
+  // For an editor placed in half of the page (a two-column step): collapsed,
+  // the ribbon keeps to its first row; expanded, every tool shows.
+  oneRowRibbon = false,
 }) => {
   const isAnnouncement = mode === "announcement";
   const fxParameters = isAnnouncement ? ANNOUNCEMENT_FX_PARAMETERS : FX_PARAMETERS;
@@ -852,10 +855,11 @@ const EmailBodyRichTextEditor = ({
   const [rawHtmlCode, setRawHtmlCode] = useState(value || "");
   const [isExpanded, setIsExpanded] = useState(false);
 
-  // Collapsed, the announcement editor's ribbon keeps to its first row: the
-  // tools that wrap onto a second row are hidden (not clipped, which would
-  // cut off the first row's drop-down menus) until the editor is expanded,
-  // where every tool shows. Measured again when the ribbon's width changes.
+  // Collapsed, a half-width editor's ribbon (oneRowRibbon) keeps to its
+  // first row: the tools that wrap onto a second row are hidden (not
+  // clipped, which would cut off the first row's drop-down menus) until the
+  // editor is expanded, where every tool shows. Measured again when the
+  // ribbon's width changes.
   const toolsRowRef = useRef(null);
   const toolsWidthRef = useRef(0);
   const fitCollapsedTools = useCallback(() => {
@@ -868,7 +872,7 @@ const EmailBodyRichTextEditor = ({
         delete k.dataset.collapsedHidden;
       }
     });
-    if (isExpanded || mode !== "announcement" || !kids.length) return;
+    if (isExpanded || !oneRowRibbon || !kids.length) return;
     const firstTop = kids[0].offsetTop;
     kids.forEach((k) => {
       if (k.offsetTop > firstTop + 2) {
@@ -876,7 +880,7 @@ const EmailBodyRichTextEditor = ({
         k.style.display = "none";
       }
     });
-  }, [isExpanded, mode]);
+  }, [isExpanded, oneRowRibbon]);
   useLayoutEffect(() => {
     fitCollapsedTools();
   });

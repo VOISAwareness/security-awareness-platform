@@ -231,6 +231,23 @@ page; `isLaidOut` guards against re-converting.
   their parts; per-row show/hide (`data-hidden`), double-click rename
   (`data-item-name`), drag to reorder or move into/out of a group.
 
+### 7a. The ribbon: one row in a half-width editor (`oneRowRibbon`)
+
+Where a page places the editor in half its width (a two-column wizard step,
+the other column holding recipients), the full ribbon would wrap onto several
+rows and crowd the canvas. Such a page passes `oneRowRibbon`:
+
+- **Collapsed:** the ribbon shows only its first row of tools, the starting
+  items that fit the width. The tools that would wrap are hidden
+  (`display:none`, not clipped, so the first row's drop-down menus still open)
+  and measured again whenever the ribbon's width changes (`fitCollapsedTools`).
+  The page controls on the right (HTML, Expand) always show.
+- **Expanded:** every tool shows, as in a full-width editor.
+
+Today: Start New Campaign → Campaign Email and Announcement Roll out →
+Email. Full-width editors (Create Scenario, Create Announcement template)
+leave it off and always show the whole ribbon.
+
 ---
 
 ## 8. Page semantics and the On-Click model (`simulationPages.js`)
@@ -304,9 +321,9 @@ swap in its own semantics layer, `services/announcementActions.js`:
 - The On-Click window saves in two steps: the action (Save On Click Action),
   then, for the two that carry points, the acknowledgement points (Save
   Points), which start at +30 (`DEFAULT_ACK_POINTS`).
-- Collapsed, the announcement editor's ribbon shows only the tools that fit
-  its first row (the rest are hidden, not clipped, so menus still open);
-  expanded, every tool shows.
+- The Roll out → Email step places the editor in half of the page, so it
+  sets `oneRowRibbon` (§7a); the create template step is full width and
+  shows the whole ribbon.
 - Ids: templates ANT-00001, roll-outs ANC-00001 (reference-api); both
   wizards show the next one read-only (`GET /announcements` nextIds).
   `seed-data/migrate_announcement_ids.py` renamed the old ANC-00N templates.

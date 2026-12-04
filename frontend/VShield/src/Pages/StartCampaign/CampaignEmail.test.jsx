@@ -84,6 +84,7 @@ describe("Start New Campaign: Campaign Email", () => {
     render(<CampaignEmail />);
     const props = editorProps.current;
     expect(props.mode).toBeUndefined(); // simulation, as on Create Scenario
+    expect(props.oneRowRibbon).toBe(true); // half of the page: a one-row ribbon until expanded
     expect(props.value).toContain("Verify");
     expect(props.browserPage).toBe("<p>Sign in</p>");
     expect(props.previewMeta).toEqual({ senderName: "IT", senderEmail: "it@x.example", subject: "Password expiry" });

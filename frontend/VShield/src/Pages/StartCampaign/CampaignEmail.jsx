@@ -1065,6 +1065,7 @@ const CampaignEmail = () => {
            previewMeta={{ senderName, senderEmail: senderEmailId, subject: emailSubject }}
            placeholder="Type your email body here..."
            minHeight={200}
+           oneRowRibbon
           />
           )}
          </div>
