@@ -314,6 +314,14 @@ def test_the_landing_pages_training_link_leaves_the_api_domain(mod, monkeypatch)
     assert 'href="https://app.example.com/my-training"' in resp["body"]
 
 
+def test_the_canvas_editors_my_training_on_click_goes_to_the_app(mod, monkeypatch):
+    page = {"LandingPageContent": '<a href="{{trainingLink}}" data-action="my-training">Go to My Training</a>'}
+    campaign = {"landingPageId": "LP-001", "appBaseUrl": "https://app.example.com/"}
+    resp, _, _ = _track(mod, monkeypatch, campaign, None, {"LP-001": page})
+    assert 'href="https://app.example.com/my-training"' in resp["body"]
+    assert "{{trainingLink}}" not in resp["body"]
+
+
 def test_the_standard_page_links_training_only_to_a_plain_origin(mod, monkeypatch):
     resp, _, _ = _track(mod, monkeypatch, {"appBaseUrl": "https://app.example.com"})
     assert 'href="https://app.example.com/my-training"' in resp["body"]

@@ -1,16 +1,18 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom";
 
 import MySpace from "./MySpace";
 import { useUserType } from "../../UserTypeContext/UserTypeContext";
 
-const { navigate } = vi.hoisted(() => ({
+const { navigate, location } = vi.hoisted(() => ({
   navigate: vi.fn(),
+  location: { hash: "" },
 }));
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => navigate,
+  useLocation: () => location,
 }));
 
 vi.mock("../../UserTypeContext/UserTypeContext", () => ({
@@ -136,6 +138,7 @@ vi.mock("../../assets/MySpaceCardBgDarkMode.webp", () => ({
 
 describe("MySpace", () => {
   beforeEach(() => {
+    location.hash = "";
     vi.clearAllMocks();
 
     useUserType.mockReturnValue({
@@ -192,5 +195,24 @@ describe("MySpace", () => {
     );
 
     expect(screen.getByText("All Achievements")).toBeInTheDocument();
+  });
+
+  test("an announcement's courses On-Click (#courses) scrolls to the Explore bar", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      scrolled(this.id);
+    };
+    location.hash = "#courses";
+    render(<MySpace />);
+    expect(screen.getByText("Explore More About VOIS Cyber Security and Awareness").closest("#courses")).toBeTruthy();
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith("courses"));
+  });
+
+  test("without #courses My Space stays at the top", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    render(<MySpace />);
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(scrolled).not.toHaveBeenCalled();
   });
 });

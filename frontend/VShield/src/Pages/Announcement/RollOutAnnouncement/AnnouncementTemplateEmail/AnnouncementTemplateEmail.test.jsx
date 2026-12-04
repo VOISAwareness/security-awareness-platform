@@ -111,10 +111,11 @@ vi.mock("../../../../GlobalComponents/Toast", () => ({
 /* The shared canvas editor (tested on its own) as a plain textarea. */
 
 vi.mock("../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor", () => ({
-  default: ({ value, onChange, mode }) => (
+  default: ({ value, onChange, mode, halfWidth }) => (
     <textarea
       aria-label="Email Body Editor"
       data-mode={mode}
+      data-half-width={halfWidth ? "yes" : "no"}
       value={value || ""}
       onChange={(event) => onChange(event.target.value)}
     />
@@ -287,6 +288,8 @@ describe("AnnouncementsCampaignEmail", () => {
 
     const editor = screen.getByLabelText("Email Body Editor");
     expect(editor).toHaveAttribute("data-mode", "announcement");
+    // half of the page: a one-row ribbon until expanded
+    expect(editor).toHaveAttribute("data-half-width", "yes");
     fireEvent.change(editor, {
       target: { value: '<a href="{{ackLink}}?then=myspace">I acknowledge</a>' },
     });

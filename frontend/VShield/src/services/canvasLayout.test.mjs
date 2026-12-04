@@ -15,6 +15,7 @@ import {
   snapLines,
   snapRect,
   unionRects,
+  pageSizeOf,
 } from "./canvasLayout.js";
 
 const r = (left, top, width, height) => ({ left, top, width, height });
@@ -92,4 +93,14 @@ test("emptyPageHtml is a laid-out page", () => {
   assert.ok(isLaidOut(html));
   assert.ok(html.includes("width:600px"));
   assert.equal(isLaidOut("<p>Hello</p>"), false);
+});
+
+test("pageSizeOf reads a laid-out page's own width and height", () => {
+  assert.deepEqual(pageSizeOf(emptyPageHtml(1280, 720)), { width: 1280, height: 720 });
+  assert.deepEqual(
+    pageSizeOf('<div class="vshield-page" style="position:relative;width:600px;min-height:360px;margin:0px auto"><p>x</p></div>'),
+    { width: 600, height: 360 },
+  );
+  assert.equal(pageSizeOf("<p>Not a canvas page</p>"), null);
+  assert.equal(pageSizeOf(""), null);
 });

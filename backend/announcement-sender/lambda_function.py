@@ -237,6 +237,7 @@ def ack_url(token):
 #   {{ackLink}}                          acknowledge only
 #   {{ackLink}}?then=path                ... and assign the roll-out's path (My Training)
 #   {{ackLink}}?then=myspace             ... and open My Space
+#   {{ackLink}}?then=courses             ... and open My Space at its courses
 # and, saved before the path moved to the roll-out's own step,
 #   {{ackLink}}?then=package&path=<id>   ... and open the path's player
 #   {{ackLink}}?then=path&path=<id>      ... and assign that path

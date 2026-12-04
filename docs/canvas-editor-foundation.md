@@ -177,6 +177,14 @@ scroller's. When you drag, divide screen deltas by `pageScale()` to get page px.
 **Why fixed width + scale:** it guarantees the three promises the author cares
 about — no horizontal scroll, and preview/delivery identical to the canvas.
 
+**Previews follow the same rule.** A full-screen page preview (the browser
+page, a landing page: `BrowserPagePreview`, and the Landing Page Catalogue's
+own previews) draws the page through `FittedPageFrame`: the page at its fixed
+width in a sandboxed frame, scaled by `fitScale(available width, page width)`
+(never enlarged), read from the page root by `pageSizeOf(html)`. Only a page
+taller than the screen scrolls, and only up and down. HTML that is not a
+laid-out page fills the frame as it is.
+
 ---
 
 ## 6. Converting legacy / template HTML into items
@@ -231,6 +239,34 @@ page; `isLaidOut` guards against re-converting.
   their parts; per-row show/hide (`data-hidden`), double-click rename
   (`data-item-name`), drag to reorder or move into/out of a group.
 
+### 7a. An editor in half of the page (`halfWidth`)
+
+Where a page places the editor in half its width (a two-column wizard step,
+the other column holding recipients), the full ribbon would wrap onto several
+rows and a fixed 220px frame would push the page past the screen. Such a page
+passes `halfWidth`. Collapsed:
+
+- **One-row ribbon:** only the starting tools that fit the first row show.
+  The tools that would wrap are hidden (`display:none`, not clipped, so the
+  first row's drop-down menus still open) and measured again whenever the
+  ribbon's width changes (`fitCollapsedTools`). The controls on the right
+  (HTML, Expand) always show.
+- **No Templates:** the Templates menu is left off the collapsed ribbon. It
+  is on the ribbon once expanded. (There is no separate email body library
+  anywhere: Templates is the one place to start from a design.)
+- **Height set by the page, never by the design:** the frame takes the
+  height its column leaves it (`flex-1`, at least 140px) instead of a fixed
+  220px. The page gives it that room as the last `flex-1 min-h-0` child of
+  its column, inside a screen-high shell that does not scroll. A long design
+  scrolls inside the canvas and never makes the frame, the column or the page
+  taller.
+
+Expanded, it is the full-screen editor with every tool, as for any editor.
+
+Today: Start New Campaign → Campaign Email and Announcement Roll out →
+Email. Full-width editors (Create Scenario, Create Announcement template)
+leave it off: the whole ribbon, Templates, and the fixed 220px frame.
+
 ---
 
 ## 8. Page semantics and the On-Click model (`simulationPages.js`)
@@ -269,10 +305,12 @@ swap in its own semantics layer, `services/announcementActions.js`:
 
 - No browser page (no `onBrowserPageChange`), and every email element may
   carry an On-Click.
-- The On-Click has three options, each registering the acknowledgement first:
+- The On-Click has four options, each registering the acknowledgement first:
   only that; attach a training path (assigned, then My Training); redirect to
-  My Space. Each is a `{{ackLink}}` link: `{{ackLink}}`, `?then=path`,
-  `?then=myspace`. announcement-sender makes it each person's
+  My Space; redirect to the courses section (My Space scrolled to "Explore
+  More About VOIS Cyber Security and Awareness", `/my-space#courses`). Each is
+  a `{{ackLink}}` link: `{{ackLink}}`, `?then=path`, `?then=myspace`,
+  `?then=courses`. announcement-sender makes it each person's
   `GET /ack/{token}`; the tracking Lambda records it and redirects. (Links
   saved earlier may read `?then=package&path=<id>` or `?then=path&path=<id>`;
   both still work, and read as "attach a training path".)
@@ -302,9 +340,9 @@ swap in its own semantics layer, `services/announcementActions.js`:
 - The On-Click window saves in two steps: the action (Save On Click Action),
   then, for the two that carry points, the acknowledgement points (Save
   Points), which start at +30 (`DEFAULT_ACK_POINTS`).
-- Collapsed, the announcement editor's ribbon shows only the tools that fit
-  its first row (the rest are hidden, not clipped, so menus still open);
-  expanded, every tool shows.
+- The Roll out → Email step places the editor in half of the page, so it
+  sets `halfWidth` (§7a); the create template step is full width and
+  shows the whole ribbon.
 - Ids: templates ANT-00001, roll-outs ANC-00001 (reference-api); both
   wizards show the next one read-only (`GET /announcements` nextIds).
   `seed-data/migrate_announcement_ids.py` renamed the old ANC-00N templates.
@@ -322,11 +360,92 @@ swap in its own semantics layer, `services/announcementActions.js`:
   button records nothing: no Yes, no event (so no points), no training, no
   count; the page says the announcement has ended.
 
+### 8b. Start New Campaign → Campaign Email (simulation mode)
+
+Step 3 of the campaign wizard (`StartCampaign/CampaignEmail.jsx`) is the same
+editor in its default simulation mode, as on Create Scenario: the email
+(page 1) and its optional browser page (page 2), both copied from the chosen
+scenario (`campaignWizard.scenarioContent`) and saved on the campaign draft as
+`emailBody` and `browserPageHtml` (which the tracking Lambda serves).
+
+- The canvas mounts only once the draft has loaded, so it opens on the
+  campaign's own email.
+- NEXT runs `simulationProblem` as Create Scenario does, after the sender,
+  subject and recipient checks.
+- The subject matches Create Scenario: required, three rows that scroll, one
+  line only, fx from `SUBJECT_FX` (no links).
+- It sits in half of the page beside the recipients, so it sets `halfWidth`
+  (§7a): a one-row ribbon, Templates only when expanded, and a frame that
+  fills its column. The step has no email body library of its own.
+- Review & Publish previews like Create Scenario's review: the email in the
+  mail client preview (`EmailPreviewModal`), the browser page full screen
+  (`BrowserPagePreview`, shared with the editor's own page 2 preview).
+
 For a **non-simulation editor** (Certificate, generic Landing page) you keep the
 canvas (§2–§7) and replace this layer with your own notion of "what the output
 means" — or drop actions entirely.
 
 ---
+
+### 8c. The landing page mode (`mode="landing"`, Landing Page Catalogue)
+
+The Landing Page Catalogue designer is the same editor with `mode="landing"`.
+Everything else is unchanged: the ribbon, the items, groups, Selection pane,
+undo/redo, its own expand, the page size menu and the HTML view. What the
+mode swaps:
+
+| | Landing mode |
+|---|---|
+| Pages | One page, the landing page, of the **browser** kind: 1280px wide, at least 720px tall. No page 2 (no `onBrowserPageChange`). |
+| On-Click | One option, **Redirect to My Training Page** (`services/landingActions.js`, id `my-training`). It writes `href="{{trainingLink}}"` and `data-action="my-training"`. No points, no second step. |
+| Link menu | Linking selected text offers the same one option. |
+| Templates / elements | `LandingPageCatalogue/landingMaterials.js`: the catalogue's designed templates plus the bundled samples, grouped by section, and the five landing elements. None arrives with an On-Click: the author sets it. |
+| fx | Only what the tracking Lambda fills on a landing page: @UserName, @UserEmailID, @UserDepartment, @UserCountry, @CurrentDate. |
+| Preview | Full screen (`BrowserPagePreview`), scaled to the screen's width (§5); `{{trainingLink}}` shows as a sample address. |
+
+How the placeholder is served: the tracking Lambda's `link_training` rewrites
+`{{trainingLink}}` (and the older `/my-training` and `#training`) to the app's
+My Training URL. The editor never writes the app's absolute address into a page.
+
+On the catalogue page:
+
+- The editor fills the designer's area (`fillHeight`: collapsed, the frame
+  takes the height its container leaves, as `halfWidth` does, without the
+  one-row ribbon).
+- Opening a saved page: `sanitizeLandingHtml`, then `adoptLegacyTrainingLinks`
+  makes the earlier editor's training buttons (`data-action="training"`,
+  `/my-training`) the `my-training` On-Click. A page saved with the earlier
+  editor's background wrapper (`data-vshield-canvas-bg`) gets that colour as
+  the page's own when the canvas lays it out.
+- The canvas reports a laid-out copy of a page that was not laid out yet; that
+  copy becomes the baseline, so opening a page is never an unsaved change.
+- Saving: `sanitizeLandingHtml`, the 350KB size check, then the save-choice
+  modal, as before. A training On-Click is not required to save.
+- Gallery cards draw a canvas page at its width, scaled to the card
+  (`CanvasPageThumbnail`).
+- **Back** (in the designer's header) returns to where the designer was
+  opened from: Create Scenario's Attach Outcomes ("Design a new one") or
+  Start New Campaign's Landing Page step ("Create New One"), which pass
+  `returnTo` (and `returnState`) in the navigation state; opened from the
+  gallery it goes back to the gallery. A page created from either returns
+  to it with `createdLandingPage`, attached.
+
+### 8d. Start New Campaign → Landing Page (`mode="landing"`)
+
+Step 4 of the campaign wizard (`StartCampaign/LandingPageDetails.jsx`) is the
+same landing page canvas as the catalogue (`mode="landing"`, `fillHeight`),
+below the Landing Page ID/Name row and the Attach any other / Create New One
+cards. It opens on the campaign's own copy (`landingPageContent` on the
+draft) or else the attached catalogue page, and mounts once the draft (and,
+without a copy, the catalogue) has loaded.
+
+- **Edits overwrite the stored landing page.** The header says so, on the
+  right. A real edit (never the canvas's first laid-out copy) sets
+  `landingPageEdited` on the draft; NEXT then writes the page back with
+  `PUT /landing-pages/{landingPageId}` before going on, and stops with a
+  toast if that fails. Attaching another page clears the flag.
+- NEXT runs the catalogue's checks: `sanitizeLandingHtml` and the 350KB cap.
+- Preview, expand and the HTML view are the canvas's own.
 
 ## 9. What is saved vs what is editor-only
 
@@ -366,8 +485,8 @@ To add, say, a **Certificate** or **Landing page** editor:
    all surface-agnostic.
 6. **Replace the semantics layer** (§8) with your own:
    - A Certificate has no actions — drop `data-action` and the On-Click modal.
-   - A generic Landing page may keep `{{phishLink}}`/placeholders but with its own
-     validation; write a `yourPageProblem(...)` like `simulationProblem`.
+   - A Landing page is done as a mode of the shared editor (§8c): its own
+     action set (`ACTION_SETS.landing`), page kind, templates and fx.
    - Keep placeholder-fill for the preview if your output is personalised.
 7. **Keep the save contract** (§9): one `synchroniseEditorValue`-style choke point
    that emits clean HTML.

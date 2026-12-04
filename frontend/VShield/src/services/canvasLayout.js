@@ -508,6 +508,25 @@ export function emptyPageHtml(width, minHeight, background = '') {
   return `<div class="${PAGE_CLASS}" data-page-width="${width}" style="position:relative;width:${width}px;height:${minHeight}px;margin:0px auto;overflow:hidden;box-sizing:border-box;${bg}"></div>`;
 }
 
+/**
+ * A laid-out page's own size, from its root: { width, height } in page px,
+ * or null when the HTML is not a laid-out page. A preview scales the page by
+ * this so it fits the screen's width, as the canvas does.
+ */
+export function pageSizeOf(html) {
+  const root = new RegExp(`<[a-z]+\\b[^>]*class="[^"]*\\b${PAGE_CLASS}\\b[^"]*"[^>]*>`, 'i').exec(String(html || ''));
+  if (!root) return null;
+  const tag = root[0];
+  const style = /\sstyle="([^"]*)"/i.exec(tag)?.[1] || '';
+  const px = (prop) => {
+    const m = new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*(\\d+(?:\\.\\d+)?)px`, 'i').exec(style);
+    return m ? Math.round(parseFloat(m[1])) : 0;
+  };
+  const width = parseInt(/data-page-width="(\d+)"/.exec(tag)?.[1], 10) || px('width');
+  if (!width) return null;
+  return { width, height: px('height') || px('min-height') };
+}
+
 /** Whether HTML is already a laid-out page. */
 export function isLaidOut(html) {
   return new RegExp(`class="[^"]*\\b${PAGE_CLASS}\\b`).test(String(html || ''));
