@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ExternalLink, Play, HelpCircle, Award, X, Maximize2 } from 'lucide-react';
+import { Check, ExternalLink, Play, HelpCircle, Award, X, Maximize2, Download } from 'lucide-react';
 import { useTrainingCatalog } from '../../services/trainingCatalog';
 import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
+import { exportCertificateAsPdf, resolveCertificateHtml } from '../../services/certificateExport';
+import { ScaledCertificateFrame } from '../Training/components/shared/ScaledCertificateFrame';
 import videoBottomAsset from '../../assets/VideoImageStartACampaign.png';
 import quizBottomAsset from '../../assets/QuizImageStartANewCampaign.png';
 import certBottomAsset from '../../assets/CertificateImageStartANewCampaign.png';
@@ -672,33 +674,48 @@ const TrainingPathGallery = ({ isDark, selectedPathId, onSelect, userName = '' }
           typeof document !== 'undefined' &&
           createPortal(
             <div className="fixed inset-0 z-[2147483646] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-              <div className="w-full max-w-4xl max-h-[90vh] bg-white dark:bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl border border-white/15 flex flex-col">
+              <div className="w-full max-w-5xl h-[88vh] bg-white dark:bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-white/15 flex flex-col">
                 <div className="px-5 py-3 border-b border-black/10 dark:border-white/10 flex items-center justify-between bg-slate-100 dark:bg-[#121418]">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-voda font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                       Certificate Preview: {previewCertModal.TrainingCertificateName}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewCertModal(null)}
-                    className="p-1 rounded-lg text-slate-500 hover:text-black dark:hover:text-white cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        exportCertificateAsPdf(previewCertModal, {
+                          userName: userName || DEMO_USER.name,
+                          trainingPathName: detailItem?.TrainingPathName || 'Anti-Phishing Path',
+                          completionDate: '15-Jan-2026',
+                        })
+                      }
+                      className="h-7 px-3.5 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-[9px] font-bold font-voda uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
+                      title="Download Certificate as PDF"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download as PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewCertModal(null)}
+                      className="p-1 rounded-lg text-slate-500 hover:text-black dark:hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="p-4 overflow-auto flex items-center justify-center bg-slate-200 dark:bg-black/60">
-                  <iframe
-                    title="Certificate Preview"
-                    srcDoc={previewCertModal['Certificate(html)']
-                      ?.replace(/{{userName}}/g, userName || DEMO_USER.name)
-                      ?.replace(/{{trainingPathName}}/g, detailItem?.TrainingPathName || 'Anti-Phishing Path')
-                      ?.replace(/{{completionDate}}/g, '15-Jan-2026')
-                      ?.replace(/{{certificateId}}/g, previewCertModal.TrainingCertificateID)}
-                    className="w-[850px] h-[520px] border-none rounded-xl bg-white shadow-xl"
-                  />
-                </div>
+                <ScaledCertificateFrame
+                  html={resolveCertificateHtml(previewCertModal, {
+                    userName: userName || DEMO_USER.name,
+                    trainingPathName: detailItem?.TrainingPathName || 'Anti-Phishing Path',
+                    completionDate: '15-Jan-2026',
+                  })}
+                  title="Certificate Preview"
+                  className="bg-slate-200 dark:bg-black/60"
+                />
               </div>
             </div>,
             document.body

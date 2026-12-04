@@ -16,6 +16,7 @@ import {
   Sparkles,
   ArrowRight,
   ChevronDown,
+  CalendarDays,
 } from "lucide-react";
 
 import HeroImage from "../../LandingPageImage.png";
@@ -30,12 +31,26 @@ import { SUPPORT_EMAIL } from "../../appConfig";
 // =========================================================================
 export const VarLandingPageScale = 1.0;
 
+// "Book a demo" opens a new Teams meeting with the AIDA team already invited
+// and the subject and agenda filled in: the visitor picks a time and sends it.
+// (Teams' own link for this; with a Microsoft Bookings page, link to that
+// instead - this is the only place to change.)
+const DEMO_REQUEST_HREF = `https://teams.microsoft.com/l/meeting/new?${new URLSearchParams({
+  subject: "VOIS Shield demo",
+  attendees: SUPPORT_EMAIL,
+  content: "Hello AIDA team, I'd like a demo of VOIS Shield.",
+}).toString().replace(/\+/g, "%20")}`;
+
 const LandingPage = () => {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [role, setRole] = useState("Admin");
   const [password, setPassword] = useState("123456");
   const [error, setError] = useState("");
+  // two separate flags: the header turns solid after 20px, the Know More
+  // panel opens after 8% of the page. (One flag set by both thresholds
+  // flipped on every scroll step between them, and the panel jittered.)
   const [isScrolled, setIsScrolled] = useState(false);
+  const [headerSolid, setHeaderSolid] = useState(false);
 
   // Two-step session authentication state
   const [isSessionInitialized, setIsSessionInitialized] = useState(false);
@@ -82,7 +97,7 @@ const LandingPage = () => {
   // Sync header glassmorphism across the entire page scroll
   useEffect(() => {
     const unsubscribe = scrollY.on("change", (latest) => {
-      setIsScrolled(latest > 20);
+      setHeaderSolid(latest > 20);
     });
     return () => unsubscribe();
   }, [scrollY]);
@@ -173,12 +188,13 @@ const LandingPage = () => {
       {/* PERSISTENT HEADER (VISIBLE ON LANDING PAGE & PART 2)      */}
       {/* ========================================================= */}
       <header
-        className={`fixed top-0 left-0 w-full h-[50px] flex items-center justify-between px-6 lg:px-12 z-50 transition-all duration-300 border-b border-black/[0.1] dark:border-white/[0.1] ${
-          isScrolled
+        className={`fixed top-0 left-0 w-full h-[50px] flex items-center px-6 z-50 transition-all duration-300 border-b border-black/[0.1] dark:border-white/[0.1] ${
+          headerSolid
             ? "bg-slate-50/80 dark:bg-[#030403]/80 backdrop-blur-md shadow-sm"
             : "bg-transparent"
         }`}
       >
+        <div className="w-full max-w-[1600px] mx-auto px-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#E60000]/20 to-[#990099]/20 flex items-center justify-center border border-[#E60000]/30 shadow-sm">
             <ShieldCheck className="w-5 h-5 text-[#E60000]" />
@@ -221,6 +237,7 @@ const LandingPage = () => {
             />
           </div>
         </div>
+        </div>
       </header>
 
       {/* ========================================================================= */}
@@ -243,13 +260,15 @@ const LandingPage = () => {
               pointerEvents: isScrolled ? "none" : "auto",
             }}
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full flex-1 flex items-center pt-[60px] pb-[70px] px-6 lg:px-12 relative z-10 overflow-hidden"
+            className="w-full flex-1 flex items-center pt-[60px] pb-[70px] px-6 relative z-10 overflow-hidden"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 w-full max-w-[1600px] mx-auto items-center h-full">
+            {/* Two equal halves in the page's frame: the text starts where the
+                logo does, the shield ends where the theme switch does. */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 w-full max-w-[1600px] mx-auto px-6 items-center h-full">
               {/* LEFT: Text & SSO */}
-              <div className="lg:col-span-6 w-full pr-0 lg:pr-8 -pl-9 mt-4 ">
+              <div className="w-full lg:pr-8">
                 <div className="mb-6">
-                  <h1 className="text-xl lg:text-[65px] font-bold font-voda tracking-tighter transition-colors leading-none -mt-8">
+                  <h1 className="text-xl lg:text-[60px] xl:text-[68px] min-[1800px]:text-[84px] font-bold font-voda tracking-tighter transition-colors leading-none">
                     <span className="text-slate-900 dark:text-white">VOIS</span>
                     <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#E60000] to-[#990099]">
                       Shield
@@ -258,20 +277,20 @@ const LandingPage = () => {
                   </h1>
                 </div>
 
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-gradient-to-r from-slate-200 to-slate-100 dark:from-white/10 dark:to-white/5 border border-slate-300 dark:border-white/10 shadow-sm mb-3">
-                  <Sparkles className="w-3 h-3 text-[#990099]" />
-                  <span className="text-[8px] font-bold tracking-widest text-slate-700 dark:text-slate-300 uppercase">
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-gradient-to-r from-slate-200 to-slate-100 dark:from-white/10 dark:to-white/5 border border-slate-300 dark:border-white/10 shadow-sm mb-5">
+                  <Sparkles className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#990099]" />
+                  <span className="text-[8px] lg:text-[10px] min-[1800px]:text-[12px] font-bold tracking-widest text-slate-700 dark:text-slate-300 uppercase">
                     Powered by AIDA
                   </span>
                 </div>
 
-                <h2 className="text-2xl lg:text-2xl font-display font-semibold text-slate-900 dark:text-white tracking-tight mb-3 transition-colors leading-[1.2]">
+                <h2 className="text-2xl lg:text-[26px] xl:text-[29px] min-[1800px]:text-[35px] font-display font-semibold text-slate-900 dark:text-white tracking-tight mb-5 transition-colors leading-[1.2]">
                   Next-generation human firewall{" "}
                   <br className="hidden lg:block" /> & security awareness
                   matrix.
                 </h2>
 
-                <p className="font-display text-xs text-slate-600 dark:text-slate-400 leading-relaxed mb-8 max-w-lg transition-colors tracking-wide">
+                <p className="font-display text-xs lg:text-[14px] min-[1800px]:text-[16px] text-slate-600 dark:text-slate-400 leading-relaxed mb-10 max-w-lg xl:max-w-xl min-[1800px]:max-w-2xl transition-colors tracking-wide">
                   Equip your workforce with the knowledge to identify and
                   neutralize cyber threats. Our intelligent platform delivers
                   targeted simulations, comprehensive training, and real-time
@@ -280,7 +299,7 @@ const LandingPage = () => {
 
                 <button
                   onClick={() => setShowLoginModal(true)}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-[8px] bg-[#0B1121] dark:bg-white text-white dark:text-[#0B1121] font-semibold text-[12px] tracking-wide hover:shadow-[0_10px_30px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_10px_30px_rgba(255,255,255,0.2)] hover:-translate-y-1 transition-all duration-300 flex items-center justify-center gap-3 group border border-transparent dark:border-white/20"
+                  className="w-full sm:w-auto px-6 py-2.5 lg:px-6 lg:py-3 min-[1800px]:px-8 min-[1800px]:py-3.5 rounded-[8px] bg-[#0B1121] dark:bg-white text-white dark:text-[#0B1121] font-semibold text-[12px] lg:text-[13px] min-[1800px]:text-[15px] tracking-wide hover:shadow-[0_10px_30px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_10px_30px_rgba(255,255,255,0.2)] hover:-translate-y-1 transition-all duration-300 flex items-center justify-center gap-3 group border border-transparent dark:border-white/20"
                 >
                   <svg
                     className="w-3.5 h-4"
@@ -297,8 +316,12 @@ const LandingPage = () => {
                 </button>
               </div>
 
-              {/* RIGHT: Floating Shield Graphic */}
-              <div className="hidden lg:flex flex-col items-center justify-center relative w-full h-full lg:col-span-6 pointer-events-none left-12">
+              {/* RIGHT: Floating Shield Graphic, against the frame's right edge */}
+              <div className="hidden lg:flex items-center justify-end relative w-full h-full pointer-events-none">
+                {/* framed to the shield: the picture is 1400x781 with the shield
+                    in its middle 39%, so a 3:4 box with object-cover trims the
+                    empty sides and the shield sits flush with the right edge */}
+                <div className="relative w-full max-w-[240px] xl:max-w-[275px] min-[1800px]:max-w-[340px] aspect-[3/4]">
                 <motion.div
                   initial={{ x: "-50%" }}
                   animate={{
@@ -310,7 +333,8 @@ const LandingPage = () => {
                     repeat: Infinity,
                     ease: "easeInOut",
                   }}
-                  className="absolute bottom-[10%] left-1/2 w-[45%] h-[25px] bg-black/50 dark:bg-white/60 rounded-[100%] blur-[12px] z-0"
+                  style={{ willChange: "transform, opacity" }}
+                  className="absolute bottom-[3%] left-1/2 w-[70%] h-[40px] rounded-[100%] z-0 bg-[radial-gradient(closest-side,rgba(0,0,0,0.55),rgba(0,0,0,0)_100%)] dark:bg-[radial-gradient(closest-side,rgba(255,255,255,0.6),rgba(255,255,255,0)_100%)]"
                 />
 
                 <motion.div
@@ -320,15 +344,17 @@ const LandingPage = () => {
                     repeat: Infinity,
                     ease: "easeInOut",
                   }}
-                  className="relative z-10 w-full h-[85%] flex items-center justify-center"
+                  style={{ willChange: "transform" }}
+                  className="relative z-10 w-full h-full flex items-center justify-center"
                 >
                   <img
                     src={HeroImage}
                     alt="VOIS Shield Core"
-                    className="relative z-10 w-full h-full object-contain scale-90 drop-shadow-xl dark:drop-shadow-[0_15px_30px_rgba(0,0,0,0.6)]"
+                    className="relative z-10 w-full h-full object-cover drop-shadow-xl dark:drop-shadow-[0_15px_30px_rgba(0,0,0,0.6)]"
                     onError={(e) => (e.target.style.display = "none")}
                   />
                 </motion.div>
+                </div>
               </div>
             </div>
           </motion.div>
@@ -352,7 +378,13 @@ const LandingPage = () => {
               transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
               onClick={() =>
                 !isScrolled &&
-                window.scrollTo({ top: window.innerHeight, behavior: "smooth" })
+                // stage 1 is 180vh tall: stopping at 0.75vh opens the panel
+                // with the next section still below the fold, so the whole
+                // panel (and its centred content) is in view
+                window.scrollTo({
+                  top: Math.round(window.innerHeight * 0.75),
+                  behavior: "smooth",
+                })
               }
               className="max-w-[1600px] w-full mx-auto rounded-[10px] bg-[#06080d] dark:bg-white border border-black/10 dark:border-slate-200 shadow-2xl overflow-hidden relative flex flex-col justify-center cursor-pointer md:cursor-default transition-colors duration-500"
             >
@@ -372,23 +404,21 @@ const LandingPage = () => {
                   initial={{ opacity: 0, y: 15 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.45, ease: "easeOut" }}
-                  className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center w-full my-auto px-6 sm:px-10 lg:px-12 xl:px-14 py-4"
+                  className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center w-full max-w-[1600px] mx-auto my-auto px-6 sm:px-10 lg:px-16 py-4"
                 >
                   {/* LEFT: Headline, Paragraph, and Button */}
                   <div className="lg:col-span-7 flex flex-col justify-center items-start text-left">
-                    <h2 className="text-4xl sm:text-5xl md:text-[3.35rem] lg:text-[3.5rem] xl:text-[4.2rem] font-black text-white dark:text-slate-900 tracking-tighter leading-[0.88] mb-4 text-left transition-colors duration-300">
-                      KNOW
+                    <h2 className="text-4xl sm:text-5xl md:text-[3.35rem] lg:text-[4.1rem] xl:text-[4.6rem] min-[1800px]:text-[6rem] font-black text-white dark:text-slate-900 tracking-tighter leading-[0.9] mb-5 min-[1800px]:mb-7 text-left transition-colors duration-300">
+                      KNOW MORE
                       <br />
-                      MORE
+                      ABOUT THIS
                       <br />
-                      ABOUT
-                      <br />
-                      THIS
-                      <br />
-                      PLATFORM
+                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#ff2a2a] to-[#c21bc2]">
+                        PLATFORM
+                      </span>
                     </h2>
 
-                    <p className="text-xs sm:text-[13px] lg:text-[13.5px] text-slate-300 dark:text-slate-600 font-normal leading-relaxed max-w-lg text-left mb-5 transition-colors duration-300">
+                    <p className="text-xs sm:text-[13px] lg:text-[14.5px] min-[1800px]:text-[18px] text-slate-300 dark:text-slate-600 font-normal leading-relaxed max-w-[500px] xl:max-w-[560px] min-[1800px]:max-w-[720px] text-left mb-8 min-[1800px]:mb-10 transition-colors duration-300">
                       <strong className="text-white dark:text-black font-semibold">
                         VOISShield
                       </strong>{" "}
@@ -402,29 +432,36 @@ const LandingPage = () => {
                     </p>
 
                     <a
-                      href={`mailto:${SUPPORT_EMAIL}`}
-                      className="inline-flex items-center justify-center px-6 py-2.5 rounded-md bg-white dark:bg-[#0B1121] text-black dark:text-white font-bold font-voda text-xs uppercase tracking-wider hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors shadow-md"
+                      href={DEMO_REQUEST_HREF}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="group inline-flex items-center gap-3 pl-5 pr-2 py-2 min-[1800px]:pl-7 min-[1800px]:pr-2.5 min-[1800px]:py-2.5 rounded-full bg-white dark:bg-[#0B1121] text-[#0B1121] dark:text-white font-bold text-[13px] min-[1800px]:text-[16px] tracking-wide no-underline shadow-md hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(230,0,0,0.25)] transition-all duration-300"
                     >
-                      CONTACT US
+                      <CalendarDays className="w-4 h-4 text-[#E60000]" />
+                      Book a demo
+                      <span className="grid place-items-center w-8 h-8 rounded-full bg-gradient-to-br from-[#E60000] to-[#990099] transition-transform group-hover:translate-x-0.5">
+                        <ArrowRight className="w-4 h-4 text-white" />
+                      </span>
                     </a>
                   </div>
 
                   {/* RIGHT: Animated Shackle GIF & VOISShield Wordmark */}
                   <div className="lg:col-span-5 flex flex-col items-center justify-center gap-3 lg:gap-4">
-                    <div className="w-full max-w-[240px] sm:max-w-[280px] lg:max-w-[320px] xl:max-w-[350px] flex items-center justify-center">
+                    <div className="w-full max-w-[240px] sm:max-w-[280px] lg:max-w-[320px] xl:max-w-[350px] min-[1800px]:max-w-[460px] flex items-center justify-center">
                       <img
                         src={AnimatedShackleGif}
                         alt="VOIS Shield Secure Lock"
                         loading="lazy"
                         decoding="async"
-                        className="w-full h-auto max-h-[240px] lg:max-h-[270px] xl:max-h-[300px] object-contain drop-shadow-[0_20px_45px_rgba(230,0,0,0.35)] dark:drop-shadow-[0_20px_40px_rgba(0,0,0,0.2)]"
+                        className="w-full h-auto max-h-[240px] lg:max-h-[270px] xl:max-h-[300px] min-[1800px]:max-h-[420px] object-contain drop-shadow-[0_20px_45px_rgba(230,0,0,0.35)] dark:drop-shadow-[0_20px_40px_rgba(0,0,0,0.2)]"
                         onError={(e) => {
                           e.target.style.display = "none";
                         }}
                       />
                     </div>
 
-                    <h1 className="text-6xl lg:text-5xl font-bold font-voda tracking-tighter transition-colors leading-none mt-4">
+                    <h1 className="text-6xl lg:text-5xl min-[1800px]:text-[64px] font-bold font-voda tracking-tighter transition-colors leading-none mt-4">
                       <span className="text-white dark:text-black">VOIS</span>
                       <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#E60000] to-[#990099]">
                         Shield

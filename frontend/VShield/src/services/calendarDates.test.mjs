@@ -12,8 +12,15 @@ import {
   to24h,
   minuteOptions,
   defaultTimeFor,
+  formatDateLabel,
   formatDateTimeLabel,
   isAfter,
+  toWallClockValue,
+  addDaysToDateTime,
+  withEndOfDayTime,
+  addDaysEndOfDay,
+  isBeforeDateTimeDay,
+  clampDateTimeToFloor,
   withScheduleInstants,
 } from './calendarDates.js';
 
@@ -105,4 +112,48 @@ test('a cleared or broken time clears its instant; other patches are left alone'
   assert.equal(withScheduleInstants({ endTime: 'soon' }).endAt, null);
   assert.deepEqual(withScheduleInstants({ campaignTitle: 'x' }), { campaignTitle: 'x' });
   assert.equal(withScheduleInstants(null), null);
+});
+
+test('trainingExpiryDate maps to trainingExpiryAt in UTC and clears to null', () => {
+  const out = withScheduleInstants({ trainingExpiryDate: '2026-07-06T09:00' });
+  assert.equal(out.trainingExpiryDate, '2026-07-06T09:00');
+  assert.equal(out.trainingExpiryAt, '2026-07-06T08:00:00.000Z');
+  assert.equal(out.timeZone, 'Europe/London');
+  assert.deepEqual(withScheduleInstants({ trainingExpiryDate: '' }), {
+    trainingExpiryDate: '',
+    trainingExpiryAt: null,
+    timeZone: 'Europe/London',
+  });
+});
+
+test('toWallClockValue and addDaysToDateTime preserve UK wall-clock time across DST and month boundaries', () => {
+  assert.equal(toWallClockValue('2026-10-24T14:30'), '2026-10-24T14:30');
+  assert.equal(toWallClockValue('2026-07-06T08:00:00Z'), '2026-07-06T09:00');
+  assert.equal(toWallClockValue(''), '');
+  // 0 days = same date and time
+  assert.equal(addDaysToDateTime('2026-10-24T14:30', 0), '2026-10-24T14:30');
+  // Across BST->GMT clock change
+  assert.equal(addDaysToDateTime('2026-10-24T14:30', 2), '2026-10-26T14:30');
+  // 100 days across year boundary
+  assert.equal(addDaysToDateTime('2026-12-01T09:00', 100), '2027-03-11T09:00');
+  assert.equal(addDaysToDateTime('2026-12-01T09:00', -1), '');
+});
+
+test('isBeforeDateTimeDay and clampDateTimeToFloor prevent dates before campaign end', () => {
+  const end = '2026-12-10T14:00';
+  assert.equal(isBeforeDateTimeDay('2026-12-09T23:59', end), true);
+  assert.equal(isBeforeDateTimeDay('2026-12-10T09:00', end), false);
+  assert.equal(clampDateTimeToFloor('2026-12-09T15:00', end), null);
+  assert.equal(clampDateTimeToFloor('2026-12-10T09:00', end), '2026-12-10T14:00');
+  assert.equal(clampDateTimeToFloor('2026-12-10T16:00', end), '2026-12-10T16:00');
+  assert.equal(clampDateTimeToFloor('2026-12-15T09:00', end), '2026-12-15T09:00');
+});
+
+test('date-only helpers assume 23:59 and format without time', () => {
+  assert.equal(withEndOfDayTime('2026-12-10T09:00'), '2026-12-10T23:59');
+  assert.equal(withEndOfDayTime('2026-07-06T08:00:00Z'), '2026-07-06T23:59');
+  assert.equal(addDaysEndOfDay('2026-12-10T14:00', 0), '2026-12-10T23:59');
+  assert.equal(addDaysEndOfDay('2026-12-10T14:00', 100), '2027-03-20T23:59');
+  assert.equal(formatDateLabel('2026-10-12T23:59'), 'Mon, 12 Oct 2026');
+  assert.equal(formatDateLabel(''), '');
 });

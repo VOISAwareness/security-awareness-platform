@@ -217,16 +217,26 @@ body {
 /* The site footer (GlobalComponents/SiteFooter.jsx): its display face, and
    the oversized name fading into the panel's edge, light on the dark panel
    (light theme) and dark on the light panel (dark theme). */
-.site-footer-display {
-  font-family: 'Vodafone ExB', 'Vodafone', 'Montserrat', sans-serif;
-  font-weight: 900;
-}
 .site-footer-giant {
   color: transparent;
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.015) 80%);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.025) 85%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 .dark .site-footer-giant {
-  background-image: linear-gradient(180deg, rgba(15, 23, 42, 0.08), rgba(15, 23, 42, 0.015) 80%);
+  background-image: linear-gradient(180deg, rgba(15, 23, 42, 0.05), rgba(15, 23, 42, 0.008) 85%);
+}
+/* "Shield" in the oversized name keeps a hint of the brand's red-to-purple,
+   fading downwards like the rest of the name */
+.site-footer-giant-accent {
+  background-image:
+    linear-gradient(180deg, rgba(8, 8, 10, 0), rgba(8, 8, 10, 0.75) 92%),
+    linear-gradient(90deg, rgba(255, 42, 42, 0.2), rgba(194, 27, 194, 0.16));
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.dark .site-footer-giant-accent {
+  background-image:
+    linear-gradient(180deg, rgba(247, 247, 249, 0), rgba(247, 247, 249, 0.85) 90%),
+    linear-gradient(90deg, rgba(230, 0, 0, 0.07), rgba(153, 0, 153, 0.055));
 }

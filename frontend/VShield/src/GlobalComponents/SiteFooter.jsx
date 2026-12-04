@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import { SUPPORT_EMAIL } from "../appConfig";
 import { FOOTER_LINKS } from "./siteFooterLinks";
 
@@ -14,40 +15,12 @@ const GRADIENT_TEXT = {
   color: "transparent",
 };
 
-function ShieldMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="w-[22px] h-[22px] shrink-0" aria-hidden="true">
-      <defs>
-        <linearGradient id="site-footer-shield" x1="0" x2="1">
-          <stop offset="0" stopColor="#ff2a2a" />
-          <stop offset="1" stopColor="#c21bc2" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6L12 3Z"
-        fill="none"
-        stroke="url(#site-footer-shield)"
-        strokeWidth="2.2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="m8.8 12.2 2.3 2.3 4.3-4.6"
-        fill="none"
-        stroke="url(#site-footer-shield)"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 export default function SiteFooter({ active = null, className = "" }) {
   return (
     <footer
       // the oversized name below is sized to the footer's own width (cqw)
       style={{ containerType: "inline-size" }}
-      className={`site-footer relative isolate overflow-hidden rounded-[28px] select-none transition-colors duration-500
+      className={`site-footer relative isolate overflow-hidden rounded-[10px] select-none transition-colors duration-500
         bg-[#08080a] text-white
         dark:bg-[#f7f7f9] dark:text-slate-900 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.06)] ${className}`}
     >
@@ -62,11 +35,19 @@ export default function SiteFooter({ active = null, className = "" }) {
       <div className="px-6 pt-8 sm:px-12 sm:pt-12 lg:px-16 lg:pt-14">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
           <div>
-            <div className="flex items-center gap-2.5 mb-4 site-footer-display text-[13px] tracking-[0.2em] uppercase text-white/85 dark:text-slate-900">
-              <ShieldMark />
-              VOIS Shield
+            {/* the same mark as the page header: the shield in its tinted box
+                and the VOISShield wordmark */}
+            <div className="flex items-center gap-3 mb-5">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#E60000]/20 to-[#990099]/20 flex items-center justify-center border border-[#E60000]/30 shadow-sm">
+                <ShieldCheck className="w-5 h-5 text-[#E60000]" />
+              </div>
+              <span className="text-lg font-bold tracking-tight" aria-label="VOIS Shield">
+                <span className="text-white dark:text-slate-900">VOIS</span>
+                <span style={GRADIENT_TEXT}>Shield</span>
+                <span className="text-white dark:text-slate-900">.</span>
+              </span>
             </div>
-            <p className="m-0 site-footer-display whitespace-nowrap text-[44px] sm:text-[64px] lg:text-[76px] leading-none tracking-[-0.035em]">
+            <p className="m-0 font-black whitespace-nowrap text-[40px] sm:text-[58px] lg:text-[68px] leading-[0.95] tracking-tighter">
               Think <span style={GRADIENT_TEXT}>twice.</span>
             </p>
           </div>
@@ -123,10 +104,10 @@ export default function SiteFooter({ active = null, className = "" }) {
       {/* the name, oversized, fading into the panel's lower edge */}
       <div
         aria-hidden="true"
-        style={{ fontSize: "14.6cqw", marginBottom: "-1.1cqw" }}
-        className="site-footer-giant site-footer-display whitespace-nowrap text-center leading-[0.78] tracking-[-0.05em] mt-1"
+        style={{ fontSize: "17.4cqw", marginBottom: "-3.2cqw" }}
+        className="site-footer-giant font-black whitespace-nowrap text-center leading-[0.9] tracking-[-0.06em] mt-1"
       >
-        VOIS SHIELD
+        VOIS<span className="site-footer-giant-accent">Shield</span>
       </div>
     </footer>
   );

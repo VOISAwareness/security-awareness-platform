@@ -20,23 +20,23 @@ import SiteFooter from "../../GlobalComponents/SiteFooter";
 // 🎛️ CONTROLLERS: Quick adjust variables for Size, Spacing, Speed & Globe Colors
 // =========================================================================
 const VarDepthCarouselAnimationSpeed = 500; // Transition speed in ms
-const VarCardWidth = 290; // Card width in px
-const VarCardHeight = 360; // Card height in px
-const VarCardSpread = 65; // Symmetrical lateral spread in px
-const VarCardDepth = 140; // 3D Z-depth between cards in px
+const VarCardWidth = 360; // Card width in px
+const VarCardHeight = 440; // Card height in px
+const VarCardSpread = 45; // Symmetrical lateral spread in px
+const VarCardDepth = 160; // 3D Z-depth between cards in px
 const VarShowCarouselControls = false; // Removed arrow buttons
-const VarShowCarouselIndicators = true; // Show bottom dots
+const VarShowCarouselIndicators = false; // No dots under the cards
 
 // 🌐 GLOBE SURFACE (NON-CONTINENT OCEANS) & CONTINENT DOT COLOR CONTROLLERS
 // DARK MODE: White-dominant globe surface with opposite dark/black continent dots
 const VarDarkModeGlobeSurfaceColor = [255, 255, 255]; // Dominant white non-continent globe surface
 const VarDarkModeGlobeContinentColor = [20, 24, 32]; // Opposite dark continent dots
-const VarDarkModeGlobeColorOpacity = 0.98; // Surface opacity (0.1 - 1.0)
+const VarDarkModeGlobeColorOpacity = 1; // Surface opacity (0.1 - 1.0)
 
 // LIGHT MODE: Black-dominant globe surface with opposite white continent dots
-const VarLightModeGlobeSurfaceColor = [18, 22, 28]; // Dominant black non-continent globe surface
+const VarLightModeGlobeSurfaceColor = [7, 9, 14]; // the carousel cards' black (#07090e)
 const VarLightModeGlobeContinentColor = [255, 255, 255]; // Opposite white continent dots
-const VarLightModeGlobeColorOpacity = 0.95; // Surface opacity (0.1 - 1.0)
+const VarLightModeGlobeColorOpacity = 1; // Surface opacity (0.1 - 1.0)
 
 // 10 CAPABILITIES DATA
 const rawCapabilities = [
@@ -138,209 +138,232 @@ const cyberArcs = [
 // 🌐 3D CYBER SECURITY GLOBE (SURFACE DOMINANT COLOR + OPPOSITE CONTINENTS)
 // =========================================================================
 const NextGenCyberGlobe = ({ isDark }) => {
+  const wrapRef = useRef(null);
   const canvasRef = useRef(null);
-  const [rotation, setRotation] = useState({ phi: 0.6, theta: 0.28 });
-  const [activeLocations, setActiveLocations] = useState([]);
-  const [dotsData, setDotsData] = useState([]);
+  const badgeRefs = useRef([]);
+  // the globe's state lives in refs, not React state: it changes every frame,
+  // and a state update per frame re-rendered the component 60 times a second
+  const rotationRef = useRef({ phi: -0.35, theta: 0.32 });
+  const dotsRef = useRef([]);
+  const isDarkRef = useRef(isDark);
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0, phi: 0, theta: 0 });
+  const [mapReady, setMapReady] = useState(false);
 
-  // Load and sample true landmass points from World Map
+  useEffect(() => {
+    isDarkRef.current = isDark;
+  }, [isDark]);
+
+  // Sample the land from a real world map (Natural Earth 1:110m, bundled with
+  // the app as world-atlas and loaded only when the globe mounts), so the
+  // continents, and the office markers on them, sit where they really are.
+  // Each dot keeps its unit-sphere coordinates, so a frame needs no trig.
   useEffect(() => {
     let isMounted = true;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src =
-      'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 180" width="360" height="180"><rect width="360" height="180" fill="white"/><g fill="black"><path d="M72,25 Q85,15 110,20 Q145,18 165,30 Q170,45 155,55 Q130,55 120,40 Z"/><path d="M170,30 Q210,25 250,35 Q290,45 300,70 Q280,95 240,85 Q210,65 190,50 Z"/><path d="M185,55 Q215,65 240,75 Q260,95 245,115 Q230,105 210,80 Z"/><path d="M180,75 Q215,80 225,110 Q210,150 190,140 Q175,110 170,85 Z"/><path d="M40,35 Q75,25 90,50 Q85,85 55,90 Q40,65 35,45 Z"/><path d="M60,95 Q85,95 90,120 Q80,165 60,155 Q50,125 55,100 Z"/><path d="M280,120 Q320,115 330,140 Q310,160 275,150 Z"/><path d="M172,40 Q178,35 180,48 Q174,52 172,40 Z"/><path d="M225,65 Q238,70 235,90 Q220,85 225,65 Z"/></g></svg>';
 
-    img.onload = () => {
-      const offCanvas = document.createElement("canvas");
-      offCanvas.width = 360;
-      offCanvas.height = 180;
-      const offCtx = offCanvas.getContext("2d");
-      offCtx.drawImage(img, 0, 0);
-      const imgData = offCtx.getImageData(0, 0, 360, 180).data;
-
+    const sample = (isLandAt) => {
       const sampled = [];
-      for (let lat = -75; lat <= 75; lat += 2.8) {
+      for (let lat = -60; lat <= 78; lat += 2.4) {
         const latRad = (lat * Math.PI) / 180;
-        const count = Math.floor(Math.cos(latRad) * 90);
+        const count = Math.floor(Math.cos(latRad) * 110);
         if (count <= 0) continue;
-
         for (let i = 0; i < count; i++) {
           const lon = -180 + (i * 360) / count;
-          const px = Math.floor(((lon + 180) / 360) * 360);
-          const py = Math.floor(((90 - lat) / 180) * 180);
-          const idx = (py * 360 + px) * 4;
-
-          const isLand = imgData[idx] < 128;
-          if (isLand || Math.random() < 0.03) {
-            sampled.push({ lat, lon, isLand });
-          }
+          if (!isLandAt(lat, lon)) continue;
+          const lonRad = (lon * Math.PI) / 180;
+          sampled.push({
+            cl: Math.cos(latRad),
+            sl: Math.sin(latRad),
+            lon: lonRad,
+          });
         }
       }
-
-      if (isMounted) setDotsData(sampled);
+      return sampled;
     };
+
+    (async () => {
+      try {
+        const [{ geoEquirectangular, geoPath }, { feature }, land] =
+          await Promise.all([
+            import("d3-geo"),
+            import("topojson-client"),
+            import("world-atlas/land-110m.json"),
+          ]);
+        // paint the land on a 720x360 equirectangular map, then read it back
+        const W = 720;
+        const H = 360;
+        const off = document.createElement("canvas");
+        off.width = W;
+        off.height = H;
+        const ctx = off.getContext("2d", { willReadFrequently: true });
+        const projection = geoEquirectangular()
+          .scale(W / (2 * Math.PI))
+          .translate([W / 2, H / 2]);
+        const topo = land.default || land;
+        ctx.fillStyle = "#000";
+        ctx.beginPath();
+        geoPath(projection, ctx)(feature(topo, topo.objects.land));
+        ctx.fill();
+        const data = ctx.getImageData(0, 0, W, H).data;
+        const isLandAt = (lat, lon) => {
+          const x = Math.min(W - 1, Math.floor(((lon + 180) / 360) * W));
+          const y = Math.min(H - 1, Math.floor(((90 - lat) / 180) * H));
+          return data[(y * W + x) * 4 + 3] > 128;
+        };
+        if (isMounted) {
+          dotsRef.current = sample(isLandAt);
+          setMapReady(true);
+        }
+      } catch {
+        // no map (e.g. a test environment without canvas): a plain globe
+      }
+    })();
 
     return () => {
       isMounted = false;
     };
   }, []);
 
-  // Continuous auto-rotation
-  useEffect(() => {
-    let animId;
-    const rotate = () => {
-      if (!isDragging.current) {
-        setRotation((prev) => ({
-          ...prev,
-          phi: prev.phi + 0.005,
-        }));
-      }
-      animId = requestAnimationFrame(rotate);
-    };
-    animId = requestAnimationFrame(rotate);
-    return () => cancelAnimationFrame(animId);
-  }, []);
-
-  // Main Canvas Render
+  // One frame loop that turns and draws the globe, and only while it is on
+  // screen and the tab is visible: off screen it costs nothing.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
     const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
     const width = canvas.width;
     const height = canvas.height;
     const cx = width / 2;
     const cy = height / 2;
     const radius = width * 0.38;
+    const ALPHA_STEPS = 8;
+    let backdrop = null;
+    let backdropDark = null;
+    let backdropTheta = null;
 
-    ctx.clearRect(0, 0, width, height);
+    const draw = () => {
+      const dark = isDarkRef.current;
+      const { phi, theta } = rotationRef.current;
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
 
-    const phi = rotation.phi;
-    const theta = rotation.theta;
+      const [sR, sG, sB] = dark
+        ? VarDarkModeGlobeSurfaceColor
+        : VarLightModeGlobeSurfaceColor;
+      const [cR, cG, cB] = dark
+        ? VarDarkModeGlobeContinentColor
+        : VarLightModeGlobeContinentColor;
+      const surfaceOpacity = dark
+        ? VarDarkModeGlobeColorOpacity
+        : VarLightModeGlobeColorOpacity;
 
-    // Theme-driven colors for surface and continent dots
-    const [sR, sG, sB] = isDark
-      ? VarDarkModeGlobeSurfaceColor
-      : VarLightModeGlobeSurfaceColor;
-    const [cR, cG, cB] = isDark
-      ? VarDarkModeGlobeContinentColor
-      : VarLightModeGlobeContinentColor;
-    const surfaceOpacity = isDark
-      ? VarDarkModeGlobeColorOpacity
-      : VarLightModeGlobeColorOpacity;
+      // cl/sl: cos/sin of latitude; lonRad: longitude in radians
+      const projectUnit = (cl, sl, lonRad, r = radius) => {
+        const lo = lonRad + phi;
+        const cosLo = Math.cos(lo);
+        const x = r * cl * Math.sin(lo);
+        const y = -r * sl * cosT + r * cl * cosLo * sinT;
+        const z = r * cl * cosLo * cosT + r * sl * sinT;
+        return { x: cx + x, y: cy + y, z };
+      };
+      const project = (lat, lon, r = radius) => {
+        const la = (lat * Math.PI) / 180;
+        return projectUnit(Math.cos(la), Math.sin(la), (lon * Math.PI) / 180, r);
+      };
 
-    const project = (lat, lon, r = radius) => {
-      const latRad = (lat * Math.PI) / 180;
-      const lonRad = (lon * Math.PI) / 180 + phi;
-
-      const x = r * Math.cos(latRad) * Math.sin(lonRad);
-      const y =
-        -r * Math.sin(latRad) * Math.cos(theta) +
-        r * Math.cos(latRad) * Math.cos(lonRad) * Math.sin(theta);
-      const z =
-        r * Math.cos(latRad) * Math.cos(lonRad) * Math.cos(theta) +
-        r * Math.sin(latRad) * Math.sin(theta);
-
-      return { x: cx + x, y: cy + y, z, visible: z > -r * 0.1 };
-    };
-
-    // 1. Atmosphere Radial Glow
-    const glowGrad = ctx.createRadialGradient(
-      cx,
-      cy,
-      radius * 0.7,
-      cx,
-      cy,
-      radius * 1.18,
-    );
-    if (isDark) {
-      glowGrad.addColorStop(0, "rgba(255, 255, 255, 0.08)");
-      glowGrad.addColorStop(0.65, "rgba(230, 0, 0, 0.2)");
-      glowGrad.addColorStop(1, "rgba(35, 35, 35, 0)");
-    } else {
-      glowGrad.addColorStop(0, "rgba(0, 0, 0, 0.08)");
-      glowGrad.addColorStop(0.65, "rgba(230, 0, 0, 0.16)");
-      glowGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
-    }
-    ctx.fillStyle = glowGrad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius * 1.18, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 2. Globe Surface Shading (Non-Continent Oceans Body)
-    const sphereShading = ctx.createRadialGradient(
-      cx - radius * 0.35,
-      cy - radius * 0.35,
-      radius * 0.1,
-      cx,
-      cy,
-      radius,
-    );
-    sphereShading.addColorStop(
-      0,
-      `rgba(${sR}, ${sG}, ${sB}, ${surfaceOpacity})`,
-    );
-    sphereShading.addColorStop(
-      0.85,
-      `rgba(${Math.max(0, sR - 30)}, ${Math.max(0, sG - 30)}, ${Math.max(0, sB - 30)}, ${surfaceOpacity * 0.95})`,
-    );
-    sphereShading.addColorStop(
-      1,
-      `rgba(${Math.max(0, sR - 60)}, ${Math.max(0, sG - 60)}, ${Math.max(0, sB - 60)}, ${surfaceOpacity})`,
-    );
-
-    ctx.fillStyle = sphereShading;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 3. Telemetry Wireframe Rings
-    ctx.lineWidth = 0.8;
-    ctx.strokeStyle = `rgba(${cR}, ${cG}, ${cB}, 0.12)`;
-    [-40, 0, 40].forEach((lat) => {
-      ctx.beginPath();
-      for (let lon = -180; lon <= 180; lon += 5) {
-        const p = project(lat, lon);
-        if (p.z > 0) {
-          ctx.lineTo(p.x, p.y);
+      // The glow, the sphere and its latitude rings look the same at every
+      // turn of the globe, so they are drawn once per theme and tilt (the
+      // tilt only changes while dragging) and reused
+      if (!backdrop || backdropDark !== dark || backdropTheta !== theta) {
+        backdrop = document.createElement("canvas");
+        backdrop.width = width;
+        backdrop.height = height;
+        backdropDark = dark;
+        backdropTheta = theta;
+        const bg = backdrop.getContext("2d");
+        // 1. Atmosphere glow
+        const glowGrad = bg.createRadialGradient(cx, cy, radius * 0.7, cx, cy, radius * 1.18);
+        if (dark) {
+          glowGrad.addColorStop(0, "rgba(255, 255, 255, 0.08)");
+          glowGrad.addColorStop(0.65, "rgba(230, 0, 0, 0.2)");
+          glowGrad.addColorStop(1, "rgba(35, 35, 35, 0)");
         } else {
-          ctx.moveTo(p.x, p.y);
+          glowGrad.addColorStop(0, "rgba(0, 0, 0, 0.08)");
+          glowGrad.addColorStop(0.65, "rgba(230, 0, 0, 0.16)");
+          glowGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
         }
-      }
-      ctx.stroke();
-    });
+        bg.fillStyle = glowGrad;
+        bg.beginPath();
+        bg.arc(cx, cy, radius * 1.18, 0, Math.PI * 2);
+        bg.fill();
 
-    // 4. Draw Continent Matrix Dots (Opposite Color of Surface)
-    dotsData.forEach((dot) => {
-      const p = project(dot.lat, dot.lon);
-      if (p.z > 0) {
-        const alpha = Math.max(
-          0.15,
-          (p.z / radius) * (dot.isLand ? 0.95 : 0.2),
+        // 2. The sphere, in the cards' colour, with a soft edge shade
+        const shade = bg.createRadialGradient(
+          cx - radius * 0.35, cy - radius * 0.35, radius * 0.1, cx, cy, radius,
         );
-        const dotSize = Math.max(1, (p.z / radius) * (dot.isLand ? 1.9 : 1.1));
+        const [edge1, edge2] = dark ? [8, 22] : [30, 60];
+        const rgb = (d) =>
+          `${Math.max(0, sR - d)}, ${Math.max(0, sG - d)}, ${Math.max(0, sB - d)}`;
+        shade.addColorStop(0, `rgba(${rgb(0)}, ${surfaceOpacity})`);
+        shade.addColorStop(0.85, `rgba(${rgb(edge1)}, ${surfaceOpacity})`);
+        shade.addColorStop(1, `rgba(${rgb(edge2)}, ${surfaceOpacity})`);
+        bg.fillStyle = shade;
+        bg.beginPath();
+        bg.arc(cx, cy, radius, 0, Math.PI * 2);
+        bg.fill();
 
-        ctx.fillStyle = `rgba(${cR}, ${cG}, ${cB}, ${alpha})`;
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, dotSize, 0, Math.PI * 2);
-        ctx.fill();
+        // 3. Latitude rings
+        bg.lineWidth = 0.8;
+        bg.strokeStyle = `rgba(${cR}, ${cG}, ${cB}, 0.12)`;
+        [-40, 0, 40].forEach((lat) => {
+          bg.beginPath();
+          for (let lon = -180; lon <= 180; lon += 5) {
+            const p = project(lat, lon);
+            if (p.z > 0) bg.lineTo(p.x, p.y);
+            else bg.moveTo(p.x, p.y);
+          }
+          bg.stroke();
+        });
       }
-    });
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(backdrop, 0, 0);
 
-    // 5. Draw Animated Cyber Defense Laser Arcs
-    const time = Date.now() * 0.002;
-    cyberArcs.forEach((arc, i) => {
-      const p1 = project(arc.from.lat, arc.from.lon);
-      const p2 = project(arc.to.lat, arc.to.lon);
+      // 4. Land dots, batched by brightness: one path and one fill per step
+      //    instead of one per dot
+      const buckets = Array.from({ length: ALPHA_STEPS }, () => []);
+      for (const dot of dotsRef.current) {
+        const p = projectUnit(dot.cl, dot.sl, dot.lon);
+        if (p.z <= 0) continue;
+        const depth = p.z / radius;
+        const k = Math.min(ALPHA_STEPS - 1, Math.floor(depth * ALPHA_STEPS));
+        buckets[k].push(p.x, p.y, Math.max(1, depth * 1.9));
+      }
+      buckets.forEach((pts, k) => {
+        if (!pts.length) return;
+        const alpha = Math.max(0.15, ((k + 0.5) / ALPHA_STEPS) * 0.95);
+        ctx.fillStyle = `rgba(${cR}, ${cG}, ${cB}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i += 3) {
+          ctx.moveTo(pts[i] + pts[i + 2], pts[i + 1]);
+          ctx.arc(pts[i], pts[i + 1], pts[i + 2], 0, Math.PI * 2);
+        }
+        ctx.fill();
+      });
 
-      if (p1.z > -radius * 0.2 || p2.z > -radius * 0.2) {
-        const midLat = (arc.from.lat + arc.to.lat) / 2;
-        const midLon = (arc.from.lon + arc.to.lon) / 2;
-        const pMid = project(midLat, midLon, radius * 1.24);
-
+      // 5. Arcs between the offices, each with a travelling pulse (a soft halo
+      //    circle instead of canvas shadowBlur, which is slow to draw)
+      const time = performance.now() * 0.002;
+      cyberArcs.forEach((arc, i) => {
+        const p1 = project(arc.from.lat, arc.from.lon);
+        const p2 = project(arc.to.lat, arc.to.lon);
+        if (p1.z <= -radius * 0.2 && p2.z <= -radius * 0.2) return;
+        const pMid = project(
+          (arc.from.lat + arc.to.lat) / 2,
+          (arc.from.lon + arc.to.lon) / 2,
+          radius * 1.24,
+        );
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.quadraticCurveTo(pMid.x, pMid.y, p2.x, p2.y);
@@ -348,73 +371,115 @@ const NextGenCyberGlobe = ({ isDark }) => {
         ctx.lineWidth = 1.6;
         ctx.stroke();
 
-        // Traveling Photon Pulse
         const t = (time + i * 0.3) % 1;
-        const qx =
-          (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * pMid.x + t * t * p2.x;
-        const qy =
-          (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * pMid.y + t * t * p2.y;
-
+        const qx = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * pMid.x + t * t * p2.x;
+        const qy = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * pMid.y + t * t * p2.y;
+        ctx.fillStyle = "rgba(255, 26, 26, 0.25)";
+        ctx.beginPath();
+        ctx.arc(qx, qy, 6, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = "#ff1a1a";
-        ctx.shadowColor = "#ff1a1a";
-        ctx.shadowBlur = 8;
         ctx.beginPath();
         ctx.arc(qx, qy, 2.8, 0, Math.PI * 2);
         ctx.fill();
-        ctx.shadowBlur = 0;
+      });
+
+      // 6. Office nodes with a radar ripple; their labels are moved directly
+      locationMarkers.forEach((node, idx) => {
+        const p = project(node.lat, node.lon);
+        const badge = badgeRefs.current[idx];
+        const isFront = p.z > -radius * 0.15;
+
+        if (isFront) {
+          const pulse = (time * 2 + idx * 0.4) % 1;
+          ctx.strokeStyle = "#E60000";
+          ctx.lineWidth = 1.6;
+          ctx.globalAlpha = Math.max(0, 1 - pulse) * (p.z > 0 ? 0.85 : 0.3);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5 + pulse * 14, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          ctx.fillStyle = "rgba(230, 0, 0, 0.25)";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#E60000";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (badge) {
+          if (p.z > 0) {
+            const scale = 0.82 + (p.z / 180) * 0.28;
+            badge.style.display = "flex";
+            badge.style.opacity = String(Math.min(1, Math.max(0, p.z / 50)));
+            // left/top as a transform: moving a label costs no layout
+            badge.style.transform = `translate(${((p.x / width) * 100).toFixed(2)}cqw, ${((p.y / height) * 100).toFixed(2)}cqh) translate(-50%, -125%) scale(${scale.toFixed(3)})`;
+          } else {
+            badge.style.display = "none";
+          }
+        }
+      });
+    };
+
+    let frame = 0;
+    let onScreen = typeof IntersectionObserver === "undefined";
+    const pageVisible = () =>
+      typeof document === "undefined" || document.visibilityState !== "hidden";
+
+    // about 30 frames a second is plenty for a slow turn, and halves the cost
+    const FRAME_MS = 1000 / 30;
+    let last = 0;
+    const loop = (now) => {
+      frame = 0;
+      if (!onScreen || !pageVisible()) {
+        last = 0;
+        return;
       }
-    });
-
-    // 6. Draw Cyber Security Target Nodes & Radar Ripples
-    const projectedPositions = [];
-    locationMarkers.forEach((node, idx) => {
-      const p = project(node.lat, node.lon);
-      const isFront = p.z > -radius * 0.15;
-
-      if (isFront) {
-        const pulse = (time * 2 + idx * 0.4) % 1;
-        const pulseRadius = 5 + pulse * 14;
-        const pulseAlpha = Math.max(0, 1 - pulse) * (p.z > 0 ? 0.85 : 0.3);
-
-        // Radar ripple
-        ctx.strokeStyle = "#E60000";
-        ctx.lineWidth = 1.6;
-        ctx.globalAlpha = pulseAlpha;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, pulseRadius, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1.0;
-
-        // Core Node
-        ctx.fillStyle = "#E60000";
-        ctx.shadowColor = "#E60000";
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-
-        projectedPositions.push({
-          ...node,
-          x: (p.x / width) * 100,
-          y: (p.y / height) * 100,
-          z: p.z,
-          visible: p.z > 0,
-        });
+      if (!last || now - last >= FRAME_MS - 1) {
+        const elapsed = last ? Math.min(now - last, 100) : FRAME_MS;
+        last = now;
+        // 0.3 radians a second, whatever the frame rate
+        if (!isDragging.current) rotationRef.current.phi += 0.0003 * elapsed;
+        draw();
       }
-    });
+      frame = requestAnimationFrame(loop);
+    };
+    const start = () => {
+      if (!frame && onScreen && pageVisible()) frame = requestAnimationFrame(loop);
+    };
 
-    setActiveLocations(projectedPositions);
-  }, [rotation, isDark, dotsData]);
+    let io;
+    if (typeof IntersectionObserver !== "undefined") {
+      io = new IntersectionObserver(
+        ([entry]) => {
+          onScreen = entry.isIntersecting;
+          start();
+        },
+        { rootMargin: "100px" },
+      );
+      io.observe(wrap);
+    }
+    document.addEventListener("visibilitychange", start);
+    start();
 
-  // Drag Handlers
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      io?.disconnect();
+      document.removeEventListener("visibilitychange", start);
+    };
+  }, [mapReady]);
+
+  // Drag to turn
   const handleMouseDown = (e) => {
     isDragging.current = true;
     dragStart.current = {
       x: e.clientX,
       y: e.clientY,
-      phi: rotation.phi,
-      theta: rotation.theta,
+      phi: rotationRef.current.phi,
+      theta: rotationRef.current.theta,
     };
   };
 
@@ -422,13 +487,10 @@ const NextGenCyberGlobe = ({ isDark }) => {
     if (!isDragging.current) return;
     const dx = e.clientX - dragStart.current.x;
     const dy = e.clientY - dragStart.current.y;
-    setRotation({
+    rotationRef.current = {
       phi: dragStart.current.phi + dx * 0.007,
-      theta: Math.min(
-        Math.max(dragStart.current.theta + dy * 0.007, -0.6),
-        0.6,
-      ),
-    });
+      theta: Math.min(Math.max(dragStart.current.theta + dy * 0.007, -0.6), 0.6),
+    };
   };
 
   const handleMouseUp = () => {
@@ -437,7 +499,8 @@ const NextGenCyberGlobe = ({ isDark }) => {
 
   return (
     <div
-      className="relative w-full max-w-[390px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
+      ref={wrapRef}
+      className="relative w-full max-w-[580px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
@@ -450,40 +513,37 @@ const NextGenCyberGlobe = ({ isDark }) => {
         className="w-full h-full object-contain pointer-events-none"
       />
 
-      {/* 3D TRANSLUCENT RED FLOATING COUNTRY BADGES */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        {activeLocations.map((loc) => {
-          if (!loc.visible) return null;
-          const scale = 0.82 + (loc.z / 180) * 0.28;
-          const opacity = Math.min(1, Math.max(0, loc.z / 50));
-
-          return (
-            <div
-              key={loc.name}
-              style={{
-                left: `${loc.x}%`,
-                top: `${loc.y}%`,
-                transform: `translate(-50%, -125%) scale(${scale})`,
-                opacity: opacity,
-              }}
-              className="absolute flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E60000]/25 dark:bg-[#E60000]/35 text-white border border-[#E60000]/50 shadow-md shadow-[#E60000]/20 backdrop-blur-md transition-transform duration-75"
-            >
-              <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-              <div className="flex flex-col">
-                <span className="text-[10px] font-black tracking-wider leading-none text-white">
-                  {loc.name}
-                </span>
-                <span className="text-[7.5px] font-mono text-[#E60000] dark:text-white/80 leading-none mt-0.5">
-                  {loc.code}
-                </span>
-              </div>
+      {/* The offices' labels: rendered once, moved by the frame loop. No
+          backdrop blur: a blurred layer that moves every frame is repainted
+          every frame. */}
+      <div
+        className="absolute inset-0 pointer-events-none overflow-hidden"
+        style={{ containerType: "size" }}
+      >
+        {locationMarkers.map((loc, idx) => (
+          <div
+            key={loc.name}
+            ref={(el) => {
+              badgeRefs.current[idx] = el;
+            }}
+            style={{ display: "none", left: 0, top: 0, willChange: "transform, opacity" }}
+            className="absolute items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E60000]/70 dark:bg-[#E60000]/75 text-white border border-[#E60000]/60 shadow-md shadow-[#E60000]/20"
+          >
+            <div className="w-1.5 h-1.5 rounded-full bg-white" />
+            <div className="flex flex-col">
+              <span className="text-[10px] font-black tracking-wider leading-none text-white">
+                {loc.name}
+              </span>
+              <span className="text-[7.5px] font-mono text-white/80 leading-none mt-0.5">
+                {loc.code}
+              </span>
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
 
-      {/* Outer Orbit Hologram Ring */}
-      <div className="absolute inset-0 rounded-full border border-dashed border-[#E60000]/25 animate-[spin_40s_linear_infinite] pointer-events-none scale-105" />
+      {/* Outer orbit ring */}
+      <div className="absolute inset-0 rounded-full border border-dashed border-[#E60000]/25 animate-[spin_40s_linear_infinite] pointer-events-none scale-[0.92]" />
     </div>
   );
 };
@@ -531,7 +591,10 @@ const LandingPagePart2 = () => {
                 <Sparkles className="w-3 h-3 text-[#E60000]" />
                 VOIS Shield Feature
               </span>
-              <div className="w-1.5 h-1.5 rounded-full bg-[#E60000] animate-pulse" />
+              {/* a still dot: an animation inside a card that is blurred and
+                  tilted in 3D makes the browser repaint the whole card on
+                  every frame */}
+              <div className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
             </div>
           </div>
         ),
@@ -545,16 +608,16 @@ const LandingPagePart2 = () => {
       {/* UNIFIED CONTAINER: LIGHT = WHITE, DARK = #232323          */}
       {/* ========================================================= */}
       <div className="max-w-[1600px] w-full mx-auto rounded-[10px] bg-white dark:bg-[#232323] border border-slate-200 dark:border-white/10 shadow-sm px-6 py-8 sm:px-8 sm:py-5 lg:px-10 lg:py-8 transition-colors duration-500">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
           {/* LEFT SIDE: DEPTH CAROUSEL CAPABILITIES CARDS */}
-          <div className="lg:col-span-6 flex flex-col gap-4 ">
+          <div className="lg:col-span-6 flex flex-col gap-6">
             <div>
-              <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 leading-snug transition-colors duration-300 -mt-4 pl-4">
+              <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 leading-[1.05] transition-colors duration-300 pl-4">
                 Immersive Phishing Simulation &amp; Campaign Management Tool
               </h2>
             </div>
 
-            <div className="w-full h-[390px] relative overflow-hidden rounded-xl bg-slate-100/70 dark:bg-black/50 border border-slate-200/80 dark:border-white/5 p-1 transition-colors duration-500">
+            <div className="w-full h-[500px] relative overflow-hidden rounded-xl bg-slate-100/70 dark:bg-black/50 border border-slate-200/80 dark:border-white/5 p-1 transition-colors duration-500">
               <DepthCarousel
                 items={carouselItems}
                 cardWidth={VarCardWidth}
@@ -564,7 +627,7 @@ const LandingPagePart2 = () => {
                 spread={VarCardSpread}
                 tilt={20}
                 perspective={1200}
-                visibleCards={3}
+                visibleCards={2}
                 falloff={0.2}
                 blur={3}
                 tint={isDark ? "#cbd5e1" : "#05060a"}
@@ -579,10 +642,10 @@ const LandingPagePart2 = () => {
           </div>
 
           {/* RIGHT SIDE: 3D DOTTED GLOBE ANIMATION */}
-          <div className="lg:col-span-6 flex flex-col items-center justify-center">
+          <div className="lg:col-span-6 flex flex-col items-center">
             {/* Header above the globe, with room for the globe's country labels */}
-            <div className="relative w-full text-center select-none mb-8 sm:mb-10 z-0">
-              <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 transition-colors duration-300">
+            <div className="relative w-full text-center select-none z-0">
+              <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 leading-[1.05] transition-colors duration-300">
                 ACROSS GLOBAL
                 <br />
                 <span className="relative inline-block">
@@ -592,8 +655,11 @@ const LandingPagePart2 = () => {
               </h2>
             </div>
 
-            {/* 3D Dotted Canvas Globe Container */}
-            <NextGenCyberGlobe isDark={isDark} />
+            {/* the globe fills the space beside the carousel, a little below
+                the heading so its ring and labels clear it */}
+            <div className="flex-1 w-full flex items-center justify-center">
+              <NextGenCyberGlobe isDark={isDark} />
+            </div>
           </div>
         </div>
       </div>
