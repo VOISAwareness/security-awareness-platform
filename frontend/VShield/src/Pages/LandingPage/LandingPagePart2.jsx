@@ -456,7 +456,7 @@ const NextGenCyberGlobe = ({ isDark }) => {
 
   return (
     <div
-      className="relative w-full max-w-[460px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
+      className="relative w-full max-w-[540px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
@@ -613,7 +613,7 @@ const LandingPagePart2 = () => {
 
             {/* the globe fills the space beside the carousel, a little below
                 the heading so its ring and labels clear it */}
-            <div className="flex-1 w-full flex items-center justify-center pt-6">
+            <div className="flex-1 w-full flex items-center justify-center">
               <NextGenCyberGlobe isDark={isDark} />
             </div>
           </div>
