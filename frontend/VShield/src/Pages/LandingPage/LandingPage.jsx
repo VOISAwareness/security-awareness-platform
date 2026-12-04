@@ -46,7 +46,11 @@ const LandingPage = () => {
   const [role, setRole] = useState("Admin");
   const [password, setPassword] = useState("123456");
   const [error, setError] = useState("");
+  // two separate flags: the header turns solid after 20px, the Know More
+  // panel opens after 8% of the page. (One flag set by both thresholds
+  // flipped on every scroll step between them, and the panel jittered.)
   const [isScrolled, setIsScrolled] = useState(false);
+  const [headerSolid, setHeaderSolid] = useState(false);
 
   // Two-step session authentication state
   const [isSessionInitialized, setIsSessionInitialized] = useState(false);
@@ -93,7 +97,7 @@ const LandingPage = () => {
   // Sync header glassmorphism across the entire page scroll
   useEffect(() => {
     const unsubscribe = scrollY.on("change", (latest) => {
-      setIsScrolled(latest > 20);
+      setHeaderSolid(latest > 20);
     });
     return () => unsubscribe();
   }, [scrollY]);
@@ -185,7 +189,7 @@ const LandingPage = () => {
       {/* ========================================================= */}
       <header
         className={`fixed top-0 left-0 w-full h-[50px] flex items-center px-6 z-50 transition-all duration-300 border-b border-black/[0.1] dark:border-white/[0.1] ${
-          isScrolled
+          headerSolid
             ? "bg-slate-50/80 dark:bg-[#030403]/80 backdrop-blur-md shadow-sm"
             : "bg-transparent"
         }`}
@@ -329,7 +333,8 @@ const LandingPage = () => {
                     repeat: Infinity,
                     ease: "easeInOut",
                   }}
-                  className="absolute bottom-[5%] left-1/2 w-[62%] h-[25px] bg-black/50 dark:bg-white/60 rounded-[100%] blur-[12px] z-0"
+                  style={{ willChange: "transform, opacity" }}
+                  className="absolute bottom-[3%] left-1/2 w-[70%] h-[40px] rounded-[100%] z-0 bg-[radial-gradient(closest-side,rgba(0,0,0,0.55),rgba(0,0,0,0)_100%)] dark:bg-[radial-gradient(closest-side,rgba(255,255,255,0.6),rgba(255,255,255,0)_100%)]"
                 />
 
                 <motion.div
@@ -339,6 +344,7 @@ const LandingPage = () => {
                     repeat: Infinity,
                     ease: "easeInOut",
                   }}
+                  style={{ willChange: "transform" }}
                   className="relative z-10 w-full h-full flex items-center justify-center"
                 >
                   <img
