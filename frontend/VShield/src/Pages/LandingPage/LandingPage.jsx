@@ -16,6 +16,7 @@ import {
   Sparkles,
   ArrowRight,
   ChevronDown,
+  CalendarDays,
 } from "lucide-react";
 
 import HeroImage from "../../LandingPageImage.png";
@@ -29,6 +30,14 @@ import { SUPPORT_EMAIL } from "../../appConfig";
 // 🎛️ HERO & KNOW MORE SCALE CONTROL VARIABLE (0.9 = 90%, 1.0 = 100%, etc.)
 // =========================================================================
 export const VarLandingPageScale = 1.0;
+
+// "Book a demo" writes to the team with the subject filled in (no booking
+// system yet; when there is one, this is the only place to change).
+const DEMO_REQUEST_HREF = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
+  "VOIS Shield demo request",
+)}&body=${encodeURIComponent(
+  "Hello AIDA team,\n\nI'd like a demo of VOIS Shield.\n\nName:\nTeam / department:\nPreferred dates and times:\n\nThank you.",
+)}`;
 
 const LandingPage = () => {
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -173,12 +182,13 @@ const LandingPage = () => {
       {/* PERSISTENT HEADER (VISIBLE ON LANDING PAGE & PART 2)      */}
       {/* ========================================================= */}
       <header
-        className={`fixed top-0 left-0 w-full h-[50px] flex items-center justify-between px-6 lg:px-12 z-50 transition-all duration-300 border-b border-black/[0.1] dark:border-white/[0.1] ${
+        className={`fixed top-0 left-0 w-full h-[50px] flex items-center px-6 z-50 transition-all duration-300 border-b border-black/[0.1] dark:border-white/[0.1] ${
           isScrolled
             ? "bg-slate-50/80 dark:bg-[#030403]/80 backdrop-blur-md shadow-sm"
             : "bg-transparent"
         }`}
       >
+        <div className="w-full max-w-[1600px] mx-auto px-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#E60000]/20 to-[#990099]/20 flex items-center justify-center border border-[#E60000]/30 shadow-sm">
             <ShieldCheck className="w-5 h-5 text-[#E60000]" />
@@ -221,6 +231,7 @@ const LandingPage = () => {
             />
           </div>
         </div>
+        </div>
       </header>
 
       {/* ========================================================================= */}
@@ -243,13 +254,15 @@ const LandingPage = () => {
               pointerEvents: isScrolled ? "none" : "auto",
             }}
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full flex-1 flex items-center pt-[60px] pb-[70px] px-6 lg:px-12 relative z-10 overflow-hidden"
+            className="w-full flex-1 flex items-center pt-[60px] pb-[70px] px-6 relative z-10 overflow-hidden"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 w-full max-w-[1600px] mx-auto items-center h-full">
+            {/* Two equal halves in the page's frame: the text starts where the
+                logo does, the shield ends where the theme switch does. */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 w-full max-w-[1600px] mx-auto px-6 items-center h-full">
               {/* LEFT: Text & SSO */}
-              <div className="lg:col-span-6 w-full pr-0 lg:pr-8 -pl-9 mt-4 ">
+              <div className="w-full lg:pr-8">
                 <div className="mb-6">
-                  <h1 className="text-xl lg:text-[65px] font-bold font-voda tracking-tighter transition-colors leading-none -mt-8">
+                  <h1 className="text-xl lg:text-[65px] font-bold font-voda tracking-tighter transition-colors leading-none">
                     <span className="text-slate-900 dark:text-white">VOIS</span>
                     <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#E60000] to-[#990099]">
                       Shield
@@ -297,8 +310,12 @@ const LandingPage = () => {
                 </button>
               </div>
 
-              {/* RIGHT: Floating Shield Graphic */}
-              <div className="hidden lg:flex flex-col items-center justify-center relative w-full h-full lg:col-span-6 pointer-events-none left-12">
+              {/* RIGHT: Floating Shield Graphic, against the frame's right edge */}
+              <div className="hidden lg:flex items-center justify-end relative w-full h-full pointer-events-none">
+                {/* framed to the shield: the picture is 1400x781 with the shield
+                    in its middle 39%, so a 3:4 box with object-cover trims the
+                    empty sides and the shield sits flush with the right edge */}
+                <div className="relative w-full max-w-[440px] aspect-[3/4]">
                 <motion.div
                   initial={{ x: "-50%" }}
                   animate={{
@@ -310,7 +327,7 @@ const LandingPage = () => {
                     repeat: Infinity,
                     ease: "easeInOut",
                   }}
-                  className="absolute bottom-[10%] left-1/2 w-[45%] h-[25px] bg-black/50 dark:bg-white/60 rounded-[100%] blur-[12px] z-0"
+                  className="absolute bottom-[5%] left-1/2 w-[62%] h-[25px] bg-black/50 dark:bg-white/60 rounded-[100%] blur-[12px] z-0"
                 />
 
                 <motion.div
@@ -320,15 +337,16 @@ const LandingPage = () => {
                     repeat: Infinity,
                     ease: "easeInOut",
                   }}
-                  className="relative z-10 w-full h-[85%] flex items-center justify-center"
+                  className="relative z-10 w-full h-full flex items-center justify-center"
                 >
                   <img
                     src={HeroImage}
                     alt="VOIS Shield Core"
-                    className="relative z-10 w-full h-full object-contain scale-90 drop-shadow-xl dark:drop-shadow-[0_15px_30px_rgba(0,0,0,0.6)]"
+                    className="relative z-10 w-full h-full object-cover drop-shadow-xl dark:drop-shadow-[0_15px_30px_rgba(0,0,0,0.6)]"
                     onError={(e) => (e.target.style.display = "none")}
                   />
                 </motion.div>
+                </div>
               </div>
             </div>
           </motion.div>
@@ -372,20 +390,18 @@ const LandingPage = () => {
                   initial={{ opacity: 0, y: 15 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.45, ease: "easeOut" }}
-                  className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center w-full my-auto px-6 sm:px-10 lg:px-12 xl:px-14 py-4"
+                  className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 items-center w-full max-w-[1600px] mx-auto my-auto px-6 sm:px-10 lg:px-16 py-4"
                 >
                   {/* LEFT: Headline, Paragraph, and Button */}
-                  <div className="lg:col-span-7 flex flex-col justify-center items-start text-left">
-                    <h2 className="text-4xl sm:text-5xl md:text-[3.35rem] lg:text-[3.5rem] xl:text-[4.2rem] font-black text-white dark:text-slate-900 tracking-tighter leading-[0.88] mb-4 text-left transition-colors duration-300">
-                      KNOW
+                  <div className="flex flex-col justify-center items-start text-left">
+                    <h2 className="text-4xl sm:text-5xl md:text-[3.35rem] lg:text-[3.6rem] xl:text-[4.4rem] font-black text-white dark:text-slate-900 tracking-tighter leading-[0.9] mb-5 text-left transition-colors duration-300">
+                      KNOW MORE
                       <br />
-                      MORE
+                      ABOUT THIS
                       <br />
-                      ABOUT
-                      <br />
-                      THIS
-                      <br />
-                      PLATFORM
+                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#ff2a2a] to-[#c21bc2]">
+                        PLATFORM
+                      </span>
                     </h2>
 
                     <p className="text-xs sm:text-[13px] lg:text-[13.5px] text-slate-300 dark:text-slate-600 font-normal leading-relaxed max-w-lg text-left mb-5 transition-colors duration-300">
@@ -402,15 +418,20 @@ const LandingPage = () => {
                     </p>
 
                     <a
-                      href={`mailto:${SUPPORT_EMAIL}`}
-                      className="inline-flex items-center justify-center px-6 py-2.5 rounded-md bg-white dark:bg-[#0B1121] text-black dark:text-white font-bold font-voda text-xs uppercase tracking-wider hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors shadow-md"
+                      href={DEMO_REQUEST_HREF}
+                      onClick={(e) => e.stopPropagation()}
+                      className="group inline-flex items-center gap-3 pl-5 pr-2 py-2 rounded-full bg-white dark:bg-[#0B1121] text-[#0B1121] dark:text-white font-bold text-[13px] tracking-wide no-underline shadow-md hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(230,0,0,0.25)] transition-all duration-300"
                     >
-                      CONTACT US
+                      <CalendarDays className="w-4 h-4 text-[#E60000]" />
+                      Book a demo
+                      <span className="grid place-items-center w-8 h-8 rounded-full bg-gradient-to-br from-[#E60000] to-[#990099] transition-transform group-hover:translate-x-0.5">
+                        <ArrowRight className="w-4 h-4 text-white" />
+                      </span>
                     </a>
                   </div>
 
                   {/* RIGHT: Animated Shackle GIF & VOISShield Wordmark */}
-                  <div className="lg:col-span-5 flex flex-col items-center justify-center gap-3 lg:gap-4">
+                  <div className="flex flex-col items-center justify-center gap-3 lg:gap-4">
                     <div className="w-full max-w-[240px] sm:max-w-[280px] lg:max-w-[320px] xl:max-w-[350px] flex items-center justify-center">
                       <img
                         src={AnimatedShackleGif}

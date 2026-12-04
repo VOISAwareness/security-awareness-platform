@@ -47,7 +47,7 @@ export default function SiteFooter({ active = null, className = "" }) {
     <footer
       // the oversized name below is sized to the footer's own width (cqw)
       style={{ containerType: "inline-size" }}
-      className={`site-footer font-sans relative isolate overflow-hidden rounded-[28px] select-none transition-colors duration-500
+      className={`site-footer font-sans relative isolate overflow-hidden rounded-[10px] select-none transition-colors duration-500
         bg-[#08080a] text-white
         dark:bg-[#f7f7f9] dark:text-slate-900 dark:shadow-[0_0_0_1px_rgba(255,255,255,0.06)] ${className}`}
     >
