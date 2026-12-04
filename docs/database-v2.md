@@ -278,7 +278,7 @@ shape from §0.5, and its `formState` holds §1.2's columns. Its pictures go to
 A ready-to-use lure: the email, the browser page a click opens, and which
 landing page and training path follow. Campaigns start from one.
 
-PK `scenarioId` · **Early draft:** `ScenariosData (1).json` · **Blocks:** A, D
+PK `scenarioId` · **Early draft:** `ScenariosData.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -308,7 +308,7 @@ An unfinished landing page. It has the shared drafts shape (§0.5), and its
 
 ### 1.4 `landing-page-catalogue`: the page after a person is caught
 
-PK `landingPageId` · **Early draft:** `LandingPageCatalogues (1).json` · **Blocks:** A, D
+PK `landingPageId` · **Early draft:** `LandingPageCatalogues.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -328,12 +328,12 @@ PK `landingPageId` · **Early draft:** `LandingPageCatalogues (1).json` · **Blo
 
 An unfinished campaign. It has the shared drafts shape (§0.5), and its
 `formState` holds §1.6's columns. The two `Drafted` campaigns in
-`CampaignsData (2).json` belong here. **Early draft:** those two rows.
+`CampaignsData.json` belong here. **Early draft:** those two rows.
 
 ### 1.6 `campaigns`: one phishing simulation
 
 PK `campaignId` · GSI `status-startAt-index` (`status` + `startAt`) ·
-**Early draft:** `CampaignsData (2).json` · **Blocks:** A, P
+**Early draft:** `CampaignsData.json` · **Blocks:** A, P
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -396,7 +396,7 @@ of the platform then updates only its own columns:
 PK `campaignId` · SK `recipientEmail` · GSI `trackingToken-index`
 (`trackingToken`) · GSI `recipientEmail-sentAt-index` (`recipientEmail` +
 `sentAt`: one person's history) · **Early draft:**
-`SentCamapignsClickData (1).json`, `SentCamapignsReportData (1).json` ·
+`SentCamapignsClickData.json`, `SentCamapignsReportData.json` ·
 **Blocks:** A
 
 | Column | Type | Example | Was |
@@ -532,8 +532,7 @@ campaigns.
 
 A path holds **only the IDs** of its parts, never their content.
 
-PK `trainingPathId` · **Early draft:** `TrainingPath.json` (the three copies
-are identical) · **Blocks:** A, D
+PK `trainingPathId` · **Early draft:** `TrainingPath.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -553,8 +552,7 @@ are identical) · **Blocks:** A, D
 
 ### 1.14 `training-videos`
 
-PK `trainingVideoId` · **Early draft:** `TrainingVideos.json` (a superset of
-the `(1)` copy) · **Blocks:** A, D
+PK `trainingVideoId` · **Early draft:** `TrainingVideos.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -589,8 +587,7 @@ PK `packageId` · **Early draft:** none · **Blocks:** A, D
 
 ### 1.16 `training-quizzes`
 
-PK `trainingQuizId` · **Early draft:** `TrainingQuiz.json` (a superset of the
-`(1)` copy) · **Blocks:** A, D
+PK `trainingQuizId` · **Early draft:** `TrainingQuiz.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -615,8 +612,7 @@ The certificate's HTML lives in the table. The pictures it uses live in
 `certificate-media/`. A person's issued certificate is **not** a stored file:
 it's this template rendered with the facts on their assignment (§1.18).
 
-PK `trainingCertificateId` · **Early draft:** `TrainingCertificate.json`
-(a superset of the `(1)` copy) · **Blocks:** A, D
+PK `trainingCertificateId` · **Early draft:** `TrainingCertificate.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -684,7 +680,7 @@ refreshed whenever those change.
 
 PK `userEmail` · GSI `userId-index` (`userId`) · GSI
 `department-index` (`department` + `userEmail`) · **Early draft:**
-`MasterUserData (1).json` · **Blocks:** A, D
+`MasterUserData.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -852,7 +848,7 @@ cheaper than a table and gives the same result.
 
 | `index.json` field | Type | Example | Was |
 |---|---|---|---|
-| `coverImageId` | string | `CovImg-00001` | `CoverImageID` (`CoverImageCatalogue (1).json`), `id` (`imageCatalogue.json`) |
+| `coverImageId` | string | `CovImg-00001` | `CoverImageID` (`CoverImageCatalogue.json`), `id` (`imageCatalogue.json`) |
 | `title` | string | `Password Verification` | `title` (`imageCatalogue.json`) |
 | `tags` | string | `phishing, credential, sso`: what the picker searches | `CoverImageTags` |
 | `key` | string | `cover-image-catalogue/CovImg-00001.png` | `CoverImagePng` / `image` (local paths) |
@@ -1057,23 +1053,23 @@ one shaded box. Every label shows the table's key and the IDs it points at.
 
 | File | Becomes | Note |
 |---|---|---|
-| `ScenariosData (1).json` | `scenarios` | |
-| `LandingPageCatalogues (1).json` | `landing-page-catalogue` | |
-| `CampaignsData (2).json` | `campaigns` (+ 2 `Drafted` rows → `campaigns-drafts`) | |
-| `SentCamapignsClickData (1).json` | `campaign-outcome` | merged |
-| `SentCamapignsReportData (1).json` | `campaign-outcome` | merged |
+| `ScenariosData.json` | `scenarios` | |
+| `LandingPageCatalogues.json` | `landing-page-catalogue` | |
+| `CampaignsData.json` | `campaigns` (+ 2 `Drafted` rows → `campaigns-drafts`) | |
+| `SentCamapignsClickData.json` | `campaign-outcome` | merged |
+| `SentCamapignsReportData.json` | `campaign-outcome` | merged |
 | `AnnouncementData.json` | `announcement-templates` | old format: scenario bodies under `ANC-` IDs |
-| `TrainingPath.json`, `(1)`, `(2)` | `training-paths` | the three are identical |
-| `TrainingVideos.json` | `training-videos` | `(1)` is a subset |
-| `TrainingQuiz.json` | `training-quizzes` | `(1)` is a subset |
-| `TrainingCertificate.json` | `training-certificates` | `(1)` is a subset |
+| `TrainingPath.json` | `training-paths` | |
+| `TrainingVideos.json` | `training-videos` | |
+| `TrainingQuiz.json` | `training-quizzes` | |
+| `TrainingCertificate.json` | `training-certificates` | |
 | `TrainingAllocationData.json` | `training-assignments` | |
-| `MyTrainingData.json`, `(1)` | `training-assignments` | identical older copies of the allocation file |
-| `MasterUserData (1).json` | `master-user-database` | |
+| `MyTrainingData.json` | `training-assignments` | an older, smaller version of the allocation file |
+| `MasterUserData.json` | `master-user-database` | |
 | `UserDLsData.json` | `userlists-data` + `userlists-recipient-wise` | each `EMailIDs` entry becomes one row |
 | `EmailIDsAndDomains.json` | `sender-identities` | |
 | `GamificationData.json` | `gamification-rules` (`DEFAULT` row) | event rows become columns |
-| `CoverImageCatalogue (1).json`, `imageCatalogue.json` | `cover-image-catalogue/index.json` | merged; `title` comes from the second |
+| `CoverImageCatalogue.json`, `imageCatalogue.json` | `cover-image-catalogue/index.json` | merged; `title` comes from the second |
 
 ## A.2 Fields that aren't a column of their own
 
