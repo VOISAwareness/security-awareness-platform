@@ -1,36 +1,25 @@
 import React from "react";
-import { Award, Settings, Check } from "lucide-react";
+import { Award, Settings, Check, Download } from "lucide-react";
 
 import { CertificateThumbnail } from "../shared/CertificateThumbnail";
 import { useUserType } from "@/UserTypeContext/UserTypeContext";
 import { CARD_THEME_COLORS, getDynamicButtonBg } from "../utility/colorHelpers";
+import { exportCertificateAsPdf, resolveCertificateUserName } from "../../../../services/certificateExport";
 
 export const TrainingCertificateCard = ({
   certificate,
   isDark,
   onPreview,
   onEdit,
+  onExport,
   isSelected = false,
   onSelect,
 }) => {
   const userContext = useUserType?.() || {};
-  const loggedInName = React.useMemo(() => {
-    if (userContext.user?.UserName) return userContext.user.UserName;
-    try {
-      const activeUser = localStorage.getItem("voisshield_active_user");
-      if (activeUser) {
-        const parsed = JSON.parse(activeUser);
-        if (parsed?.UserName) return parsed.UserName;
-      }
-      const currentUser = localStorage.getItem("voisshield_current_user");
-      if (currentUser) {
-        const parsed = JSON.parse(currentUser);
-        if (parsed?.UserName) return parsed.UserName;
-      }
-    } catch { /* ignore */ }
-    return "Abhay H S";
-
-  }, [userContext.user]);
+  const loggedInName = React.useMemo(
+    () => resolveCertificateUserName(userContext.user),
+    [userContext.user],
+  );
 
   const lightBg = CARD_THEME_COLORS.certificate.parentBg;
   const lightBorder = CARD_THEME_COLORS.certificate.border;
@@ -51,7 +40,7 @@ export const TrainingCertificateCard = ({
       }`}
     >
       {/* overlay ID badge */}
-      <div className="relative w-[calc(100%+2px)] h-[141px] rounded-t-3xl overflow-hidden bg-slate-950 border-b border-black/5 dark:border-black/5 flex items-center justify-center p-3.5 flex-shrink-0 -mt-[1px] -mx-[1px]">
+      <div className="relative w-[calc(100%+2px)] h-[141px] rounded-t-3xl overflow-hidden bg-slate-950 border-b border-black/5 dark:border-black/5 flex items-center justify-center p-2 flex-shrink-0 -mt-[1px] -mx-[1px]">
         <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[8.5px] font-black font-mono-tech bg-white text-slate-800 shadow-md z-20 uppercase tracking-wider flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
           {certificate.TrainingCertificateID}
@@ -98,6 +87,22 @@ export const TrainingCertificateCard = ({
                 <Settings className="w-3.5 h-3.5 hover:rotate-45 transition-transform duration-300" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onExport) {
+                  onExport(certificate);
+                } else {
+                  exportCertificateAsPdf(certificate, { userName: loggedInName });
+                }
+              }}
+              className="h-8 w-8 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/20 dark:hover:bg-white/15 border border-black/5 dark:border-white/5 text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer transition-colors"
+              title="Export Certificate"
+              aria-label="Export Certificate"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={(e) => {

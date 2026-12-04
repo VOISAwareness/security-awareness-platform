@@ -34,7 +34,7 @@ export const TrainingLandingPage = () => {
             setActiveTab("paths");
           }}
           squareBgClass="bg-[#E5E6FF] dark:bg-[#1E1F45]"
-          squareTitle={<>Training<br />Path</>}
+          squareTitle={<>Training<br />Path & Courses</>}
           squareSubtitle="Training Paths needed to run campaigns"
           squareImage={tiltedPathIcon}
           title="Create New / Track Created Training Paths"
