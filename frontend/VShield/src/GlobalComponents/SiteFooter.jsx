@@ -47,9 +47,7 @@ export default function SiteFooter({ active = null, className = "" }) {
                 <span className="text-white dark:text-slate-900">.</span>
               </span>
             </div>
-            {/* capitals, like the page's section headings: in lowercase the
-                h rises above the T in every face, so caps keep the tops level */}
-            <p className="m-0 font-black uppercase whitespace-nowrap text-[40px] sm:text-[58px] lg:text-[68px] leading-[0.9] tracking-tighter">
+            <p className="m-0 font-black whitespace-nowrap text-[40px] sm:text-[58px] lg:text-[68px] leading-[0.95] tracking-tighter">
               Think <span style={GRADIENT_TEXT}>twice.</span>
             </p>
           </div>

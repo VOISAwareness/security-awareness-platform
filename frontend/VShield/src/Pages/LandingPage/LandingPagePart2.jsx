@@ -20,23 +20,23 @@ import SiteFooter from "../../GlobalComponents/SiteFooter";
 // 🎛️ CONTROLLERS: Quick adjust variables for Size, Spacing, Speed & Globe Colors
 // =========================================================================
 const VarDepthCarouselAnimationSpeed = 500; // Transition speed in ms
-const VarCardWidth = 330; // Card width in px
-const VarCardHeight = 410; // Card height in px
-const VarCardSpread = 74; // Symmetrical lateral spread in px
+const VarCardWidth = 360; // Card width in px
+const VarCardHeight = 440; // Card height in px
+const VarCardSpread = 45; // Symmetrical lateral spread in px
 const VarCardDepth = 160; // 3D Z-depth between cards in px
 const VarShowCarouselControls = false; // Removed arrow buttons
-const VarShowCarouselIndicators = true; // Show bottom dots
+const VarShowCarouselIndicators = false; // No dots under the cards
 
 // 🌐 GLOBE SURFACE (NON-CONTINENT OCEANS) & CONTINENT DOT COLOR CONTROLLERS
 // DARK MODE: White-dominant globe surface with opposite dark/black continent dots
 const VarDarkModeGlobeSurfaceColor = [255, 255, 255]; // Dominant white non-continent globe surface
 const VarDarkModeGlobeContinentColor = [20, 24, 32]; // Opposite dark continent dots
-const VarDarkModeGlobeColorOpacity = 0.98; // Surface opacity (0.1 - 1.0)
+const VarDarkModeGlobeColorOpacity = 1; // Surface opacity (0.1 - 1.0)
 
 // LIGHT MODE: Black-dominant globe surface with opposite white continent dots
-const VarLightModeGlobeSurfaceColor = [18, 22, 28]; // Dominant black non-continent globe surface
+const VarLightModeGlobeSurfaceColor = [7, 9, 14]; // the carousel cards' black (#07090e)
 const VarLightModeGlobeContinentColor = [255, 255, 255]; // Opposite white continent dots
-const VarLightModeGlobeColorOpacity = 0.95; // Surface opacity (0.1 - 1.0)
+const VarLightModeGlobeColorOpacity = 1; // Surface opacity (0.1 - 1.0)
 
 // 10 CAPABILITIES DATA
 const rawCapabilities = [
@@ -139,49 +139,68 @@ const cyberArcs = [
 // =========================================================================
 const NextGenCyberGlobe = ({ isDark }) => {
   const canvasRef = useRef(null);
-  const [rotation, setRotation] = useState({ phi: 0.6, theta: 0.28 });
+  const [rotation, setRotation] = useState({ phi: -0.35, theta: 0.32 });
   const [activeLocations, setActiveLocations] = useState([]);
   const [dotsData, setDotsData] = useState([]);
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0, phi: 0, theta: 0 });
 
-  // Load and sample true landmass points from World Map
+  // Sample the land from a real world map (Natural Earth 1:110m, bundled with
+  // the app as world-atlas and loaded only when the globe mounts), so the
+  // continents, and the office markers on them, sit where they really are.
   useEffect(() => {
     let isMounted = true;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src =
-      'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 180" width="360" height="180"><rect width="360" height="180" fill="white"/><g fill="black"><path d="M72,25 Q85,15 110,20 Q145,18 165,30 Q170,45 155,55 Q130,55 120,40 Z"/><path d="M170,30 Q210,25 250,35 Q290,45 300,70 Q280,95 240,85 Q210,65 190,50 Z"/><path d="M185,55 Q215,65 240,75 Q260,95 245,115 Q230,105 210,80 Z"/><path d="M180,75 Q215,80 225,110 Q210,150 190,140 Q175,110 170,85 Z"/><path d="M40,35 Q75,25 90,50 Q85,85 55,90 Q40,65 35,45 Z"/><path d="M60,95 Q85,95 90,120 Q80,165 60,155 Q50,125 55,100 Z"/><path d="M280,120 Q320,115 330,140 Q310,160 275,150 Z"/><path d="M172,40 Q178,35 180,48 Q174,52 172,40 Z"/><path d="M225,65 Q238,70 235,90 Q220,85 225,65 Z"/></g></svg>';
 
-    img.onload = () => {
-      const offCanvas = document.createElement("canvas");
-      offCanvas.width = 360;
-      offCanvas.height = 180;
-      const offCtx = offCanvas.getContext("2d");
-      offCtx.drawImage(img, 0, 0);
-      const imgData = offCtx.getImageData(0, 0, 360, 180).data;
-
+    const sample = (isLandAt) => {
       const sampled = [];
-      for (let lat = -75; lat <= 75; lat += 2.8) {
+      for (let lat = -60; lat <= 78; lat += 2.4) {
         const latRad = (lat * Math.PI) / 180;
-        const count = Math.floor(Math.cos(latRad) * 90);
+        const count = Math.floor(Math.cos(latRad) * 110);
         if (count <= 0) continue;
-
         for (let i = 0; i < count; i++) {
           const lon = -180 + (i * 360) / count;
-          const px = Math.floor(((lon + 180) / 360) * 360);
-          const py = Math.floor(((90 - lat) / 180) * 180);
-          const idx = (py * 360 + px) * 4;
-
-          const isLand = imgData[idx] < 128;
-          if (isLand || Math.random() < 0.03) {
-            sampled.push({ lat, lon, isLand });
-          }
+          const isLand = isLandAt(lat, lon);
+          if (isLand) sampled.push({ lat, lon, isLand });
         }
       }
-
-      if (isMounted) setDotsData(sampled);
+      return sampled;
     };
+
+    (async () => {
+      try {
+        const [{ geoEquirectangular, geoPath }, { feature }, land] =
+          await Promise.all([
+            import("d3-geo"),
+            import("topojson-client"),
+            import("world-atlas/land-110m.json"),
+          ]);
+        // paint the land on a 720x360 equirectangular map, then read it back
+        const W = 720;
+        const H = 360;
+        const off = document.createElement("canvas");
+        off.width = W;
+        off.height = H;
+        const ctx = off.getContext("2d", { willReadFrequently: true });
+        const projection = geoEquirectangular()
+          .scale(W / (2 * Math.PI))
+          .translate([W / 2, H / 2]);
+        const topo = land.default || land;
+        ctx.fillStyle = "#000";
+        ctx.beginPath();
+        geoPath(projection, ctx)(feature(topo, topo.objects.land));
+        ctx.fill();
+        const data = ctx.getImageData(0, 0, W, H).data;
+        const isLandAt = (lat, lon) => {
+          const x = Math.min(W - 1, Math.floor(((lon + 180) / 360) * W));
+          const y = Math.min(H - 1, Math.floor(((90 - lat) / 180) * H));
+          return data[(y * W + x) * 4 + 3] > 128;
+        };
+        if (isMounted) setDotsData(sample(isLandAt));
+      } catch {
+        // no map (e.g. a test environment without canvas): a plain globe
+        if (isMounted) setDotsData([]);
+      }
+    })();
 
     return () => {
       isMounted = false;
@@ -282,13 +301,16 @@ const NextGenCyberGlobe = ({ isDark }) => {
       0,
       `rgba(${sR}, ${sG}, ${sB}, ${surfaceOpacity})`,
     );
+    // a soft edge shade; the white (dark theme) globe keeps close to the
+    // white cards beside it, as the black one does to the black cards
+    const [edge1, edge2] = isDark ? [8, 22] : [30, 60];
     sphereShading.addColorStop(
       0.85,
-      `rgba(${Math.max(0, sR - 30)}, ${Math.max(0, sG - 30)}, ${Math.max(0, sB - 30)}, ${surfaceOpacity * 0.95})`,
+      `rgba(${Math.max(0, sR - edge1)}, ${Math.max(0, sG - edge1)}, ${Math.max(0, sB - edge1)}, ${surfaceOpacity})`,
     );
     sphereShading.addColorStop(
       1,
-      `rgba(${Math.max(0, sR - 60)}, ${Math.max(0, sG - 60)}, ${Math.max(0, sB - 60)}, ${surfaceOpacity})`,
+      `rgba(${Math.max(0, sR - edge2)}, ${Math.max(0, sG - edge2)}, ${Math.max(0, sB - edge2)}, ${surfaceOpacity})`,
     );
 
     ctx.fillStyle = sphereShading;
@@ -437,7 +459,7 @@ const NextGenCyberGlobe = ({ isDark }) => {
 
   return (
     <div
-      className="relative w-full max-w-[460px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
+      className="relative w-full max-w-[580px] aspect-square flex items-center justify-center my-auto select-none cursor-grab active:cursor-grabbing"
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
@@ -483,7 +505,7 @@ const NextGenCyberGlobe = ({ isDark }) => {
       </div>
 
       {/* Outer Orbit Hologram Ring */}
-      <div className="absolute inset-0 rounded-full border border-dashed border-[#E60000]/25 animate-[spin_40s_linear_infinite] pointer-events-none scale-105" />
+      <div className="absolute inset-0 rounded-full border border-dashed border-[#E60000]/25 animate-[spin_40s_linear_infinite] pointer-events-none scale-[0.92]" />
     </div>
   );
 };
@@ -545,16 +567,16 @@ const LandingPagePart2 = () => {
       {/* UNIFIED CONTAINER: LIGHT = WHITE, DARK = #232323          */}
       {/* ========================================================= */}
       <div className="max-w-[1600px] w-full mx-auto rounded-[10px] bg-white dark:bg-[#232323] border border-slate-200 dark:border-white/10 shadow-sm px-6 py-8 sm:px-8 sm:py-5 lg:px-10 lg:py-8 transition-colors duration-500">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
           {/* LEFT SIDE: DEPTH CAROUSEL CAPABILITIES CARDS */}
-          <div className="lg:col-span-6 flex flex-col gap-4 ">
+          <div className="lg:col-span-6 flex flex-col gap-6">
             <div>
-              <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 leading-snug transition-colors duration-300 -mt-4 pl-4">
+              <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 leading-[1.05] transition-colors duration-300 pl-4">
                 Immersive Phishing Simulation &amp; Campaign Management Tool
               </h2>
             </div>
 
-            <div className="w-full h-[450px] relative overflow-hidden rounded-xl bg-slate-100/70 dark:bg-black/50 border border-slate-200/80 dark:border-white/5 p-1 transition-colors duration-500">
+            <div className="w-full h-[500px] relative overflow-hidden rounded-xl bg-slate-100/70 dark:bg-black/50 border border-slate-200/80 dark:border-white/5 p-1 transition-colors duration-500">
               <DepthCarousel
                 items={carouselItems}
                 cardWidth={VarCardWidth}
@@ -564,7 +586,7 @@ const LandingPagePart2 = () => {
                 spread={VarCardSpread}
                 tilt={20}
                 perspective={1200}
-                visibleCards={3}
+                visibleCards={2}
                 falloff={0.2}
                 blur={3}
                 tint={isDark ? "#cbd5e1" : "#05060a"}
@@ -579,10 +601,10 @@ const LandingPagePart2 = () => {
           </div>
 
           {/* RIGHT SIDE: 3D DOTTED GLOBE ANIMATION */}
-          <div className="lg:col-span-6 flex flex-col items-center justify-center">
+          <div className="lg:col-span-6 flex flex-col items-center">
             {/* Header above the globe, with room for the globe's country labels */}
-            <div className="relative w-full text-center select-none mb-8 sm:mb-10 z-0">
-              <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 transition-colors duration-300">
+            <div className="relative w-full text-center select-none z-0">
+              <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black uppercase tracking-tighter text-slate-900/90 dark:text-white/90 leading-[1.05] transition-colors duration-300">
                 ACROSS GLOBAL
                 <br />
                 <span className="relative inline-block">
@@ -592,8 +614,11 @@ const LandingPagePart2 = () => {
               </h2>
             </div>
 
-            {/* 3D Dotted Canvas Globe Container */}
-            <NextGenCyberGlobe isDark={isDark} />
+            {/* the globe fills the space beside the carousel, a little below
+                the heading so its ring and labels clear it */}
+            <div className="flex-1 w-full flex items-center justify-center">
+              <NextGenCyberGlobe isDark={isDark} />
+            </div>
           </div>
         </div>
       </div>

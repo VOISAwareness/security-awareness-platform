@@ -31,13 +31,15 @@ import { SUPPORT_EMAIL } from "../../appConfig";
 // =========================================================================
 export const VarLandingPageScale = 1.0;
 
-// "Book a demo" writes to the team with the subject filled in (no booking
-// system yet; when there is one, this is the only place to change).
-const DEMO_REQUEST_HREF = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
-  "VOIS Shield demo request",
-)}&body=${encodeURIComponent(
-  "Hello AIDA team,\n\nI'd like a demo of VOIS Shield.\n\nName:\nTeam / department:\nPreferred dates and times:\n\nThank you.",
-)}`;
+// "Book a demo" opens a new Teams meeting with the AIDA team already invited
+// and the subject and agenda filled in: the visitor picks a time and sends it.
+// (Teams' own link for this; with a Microsoft Bookings page, link to that
+// instead - this is the only place to change.)
+const DEMO_REQUEST_HREF = `https://teams.microsoft.com/l/meeting/new?${new URLSearchParams({
+  subject: "VOIS Shield demo",
+  attendees: SUPPORT_EMAIL,
+  content: "Hello AIDA team, I'd like a demo of VOIS Shield.",
+}).toString().replace(/\+/g, "%20")}`;
 
 const LandingPage = () => {
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -262,7 +264,7 @@ const LandingPage = () => {
               {/* LEFT: Text & SSO */}
               <div className="w-full lg:pr-8">
                 <div className="mb-6">
-                  <h1 className="text-xl lg:text-[72px] xl:text-[84px] min-[1800px]:text-[104px] font-bold font-voda tracking-tighter transition-colors leading-none">
+                  <h1 className="text-xl lg:text-[60px] xl:text-[68px] min-[1800px]:text-[84px] font-bold font-voda tracking-tighter transition-colors leading-none">
                     <span className="text-slate-900 dark:text-white">VOIS</span>
                     <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#E60000] to-[#990099]">
                       Shield
@@ -278,13 +280,13 @@ const LandingPage = () => {
                   </span>
                 </div>
 
-                <h2 className="text-2xl lg:text-[30px] xl:text-[34px] min-[1800px]:text-[42px] font-display font-semibold text-slate-900 dark:text-white tracking-tight mb-5 transition-colors leading-[1.2]">
+                <h2 className="text-2xl lg:text-[26px] xl:text-[29px] min-[1800px]:text-[35px] font-display font-semibold text-slate-900 dark:text-white tracking-tight mb-5 transition-colors leading-[1.2]">
                   Next-generation human firewall{" "}
                   <br className="hidden lg:block" /> & security awareness
                   matrix.
                 </h2>
 
-                <p className="font-display text-xs lg:text-[15px] min-[1800px]:text-[18px] text-slate-600 dark:text-slate-400 leading-relaxed mb-10 max-w-lg xl:max-w-xl min-[1800px]:max-w-2xl transition-colors tracking-wide">
+                <p className="font-display text-xs lg:text-[14px] min-[1800px]:text-[16px] text-slate-600 dark:text-slate-400 leading-relaxed mb-10 max-w-lg xl:max-w-xl min-[1800px]:max-w-2xl transition-colors tracking-wide">
                   Equip your workforce with the knowledge to identify and
                   neutralize cyber threats. Our intelligent platform delivers
                   targeted simulations, comprehensive training, and real-time
@@ -293,7 +295,7 @@ const LandingPage = () => {
 
                 <button
                   onClick={() => setShowLoginModal(true)}
-                  className="w-full sm:w-auto px-6 py-2.5 lg:px-7 lg:py-3 min-[1800px]:px-9 min-[1800px]:py-4 rounded-[8px] bg-[#0B1121] dark:bg-white text-white dark:text-[#0B1121] font-semibold text-[12px] lg:text-[14px] min-[1800px]:text-[16px] tracking-wide hover:shadow-[0_10px_30px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_10px_30px_rgba(255,255,255,0.2)] hover:-translate-y-1 transition-all duration-300 flex items-center justify-center gap-3 group border border-transparent dark:border-white/20"
+                  className="w-full sm:w-auto px-6 py-2.5 lg:px-6 lg:py-3 min-[1800px]:px-8 min-[1800px]:py-3.5 rounded-[8px] bg-[#0B1121] dark:bg-white text-white dark:text-[#0B1121] font-semibold text-[12px] lg:text-[13px] min-[1800px]:text-[15px] tracking-wide hover:shadow-[0_10px_30px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_10px_30px_rgba(255,255,255,0.2)] hover:-translate-y-1 transition-all duration-300 flex items-center justify-center gap-3 group border border-transparent dark:border-white/20"
                 >
                   <svg
                     className="w-3.5 h-4"
@@ -315,7 +317,7 @@ const LandingPage = () => {
                 {/* framed to the shield: the picture is 1400x781 with the shield
                     in its middle 39%, so a 3:4 box with object-cover trims the
                     empty sides and the shield sits flush with the right edge */}
-                <div className="relative w-full max-w-[290px] xl:max-w-[330px] min-[1800px]:max-w-[420px] aspect-[3/4]">
+                <div className="relative w-full max-w-[240px] xl:max-w-[275px] min-[1800px]:max-w-[340px] aspect-[3/4]">
                 <motion.div
                   initial={{ x: "-50%" }}
                   animate={{
@@ -425,6 +427,8 @@ const LandingPage = () => {
 
                     <a
                       href={DEMO_REQUEST_HREF}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
                       className="group inline-flex items-center gap-3 pl-5 pr-2 py-2 min-[1800px]:pl-7 min-[1800px]:pr-2.5 min-[1800px]:py-2.5 rounded-full bg-white dark:bg-[#0B1121] text-[#0B1121] dark:text-white font-bold text-[13px] min-[1800px]:text-[16px] tracking-wide no-underline shadow-md hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(230,0,0,0.25)] transition-all duration-300"
                     >
