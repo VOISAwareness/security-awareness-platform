@@ -11,7 +11,7 @@ only, meaning what the running app reads and writes.
 | Status | **Design, agreed 3–4 Dec 2026. Not built.** |
 | Replaces | the free-tier layout described in `docs/database.md` (what exists today) |
 | Store count | **24 DynamoDB tables** and **13 S3 folders** |
-| Source material | the hand-made JSONs in `frontend/VShield/src/DummyData/IntendedData/` (mapped field by field in [Appendix A](#appendix-a-from-the-old-jsons-to-v2)) |
+| Starting point | early draft JSONs: first thoughts on the data, not a source of truth. This document is the design; where they differ, this document wins. [Appendix A](#appendix-a-from-the-early-drafts-to-v2) shows how their fields were carried over. |
 | Out of scope | semi-operational stores (`settings`, `notification-reads`), AD security groups for access control, the event and audit trail, and reporting data. They stay as they are and are named here only where V2 depends on them. |
 
 > **Count note.** We first listed 24 tables and added `training-paths` (25).
@@ -52,7 +52,7 @@ prefix, `counter#<prefix>` in the existing `settings` table), so no two records
 can get the same ID. All counters have 5 digits, except users, who keep the
 6-digit `VSLD-` display ID.
 
-| Record | Format | Example | Was in the JSONs |
+| Record | Format | Example | In the early drafts |
 |---|---|---|---|
 | Scenario | `SC-00000` | `SC-00001` | `SC-001` |
 | Campaign | `CMP-00000` | `CMP-00001` | `CAMP-001` |
@@ -93,7 +93,7 @@ can get the same ID. All counters have 5 digits, except users, who keep the
 
 ### 0.4 Standard fields: no record without who and when
 
-Your JSONs carried `CreatedBy`, `LastModified` and similar fields on only some
+The early draft JSONs carried `CreatedBy`, `LastModified` and similar fields on only some
 files. V2 puts the same set on every table, so no record is ever missing who
 changed it or when. Each table states which blocks it carries.
 
@@ -271,14 +271,14 @@ presigned URL or through CloudFront.
 An unfinished scenario: the editor's session state. It has the shared drafts
 shape from §0.5, and its `formState` holds §1.2's columns. Its pictures go to
 `scenario-media/<draftId>/`.
-**Source JSON:** none.
+**Early draft:** none.
 
 ### 1.2 `scenarios`: reusable phishing lures
 
 A ready-to-use lure: the email, the browser page a click opens, and which
 landing page and training path follow. Campaigns start from one.
 
-PK `scenarioId` · **Source JSON:** `ScenariosData (1).json` · **Blocks:** A, D
+PK `scenarioId` · **Early draft:** `ScenariosData (1).json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -304,11 +304,11 @@ PK `scenarioId` · **Source JSON:** `ScenariosData (1).json` · **Blocks:** A, D
 ### 1.3 `landing-page-catalogue-drafts`
 
 An unfinished landing page. It has the shared drafts shape (§0.5), and its
-`formState` holds §1.4's columns. **Source JSON:** none.
+`formState` holds §1.4's columns. **Early draft:** none.
 
 ### 1.4 `landing-page-catalogue`: the page after a person is caught
 
-PK `landingPageId` · **Source JSON:** `LandingPageCatalogues (1).json` · **Blocks:** A, D
+PK `landingPageId` · **Early draft:** `LandingPageCatalogues (1).json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -328,12 +328,12 @@ PK `landingPageId` · **Source JSON:** `LandingPageCatalogues (1).json` · **Blo
 
 An unfinished campaign. It has the shared drafts shape (§0.5), and its
 `formState` holds §1.6's columns. The two `Drafted` campaigns in
-`CampaignsData (2).json` belong here. **Source JSON:** those two rows.
+`CampaignsData (2).json` belong here. **Early draft:** those two rows.
 
 ### 1.6 `campaigns`: one phishing simulation
 
 PK `campaignId` · GSI `status-startAt-index` (`status` + `startAt`) ·
-**Source JSON:** `CampaignsData (2).json` · **Blocks:** A, P
+**Early draft:** `CampaignsData (2).json` · **Blocks:** A, P
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -395,7 +395,7 @@ of the platform then updates only its own columns:
 
 PK `campaignId` · SK `recipientEmail` · GSI `trackingToken-index`
 (`trackingToken`) · GSI `recipientEmail-sentAt-index` (`recipientEmail` +
-`sentAt`: one person's history) · **Source JSON:**
+`sentAt`: one person's history) · **Early draft:**
 `SentCamapignsClickData (1).json`, `SentCamapignsReportData (1).json` ·
 **Blocks:** A
 
@@ -434,7 +434,7 @@ assignment: `COMPLETED`/`PASSED` → `YES`; not finished before `dueAt` →
 ### 1.8 `announcement-templates-drafts`
 
 An unfinished template. It has the shared drafts shape (§0.5), and its
-`formState` holds §1.9's columns. **Source JSON:** none.
+`formState` holds §1.9's columns. **Early draft:** none.
 
 ### 1.9 `announcement-templates`: reusable real communications
 
@@ -442,7 +442,7 @@ The announcement equivalent of a scenario: a real (not simulated) message to
 reuse. Email only; there's no browser page and no training step here (the path
 is chosen at roll-out).
 
-PK `templateId` · **Source JSON:** `AnnouncementData.json` (an old format,
+PK `templateId` · **Early draft:** `AnnouncementData.json` (an old format,
 see Appendix A) · **Blocks:** A, D
 
 | Column | Type | Example | Was |
@@ -464,12 +464,12 @@ see Appendix A) · **Blocks:** A, D
 ### 1.10 `announcement-rollout-drafts`
 
 An unfinished roll-out. It has the shared drafts shape (§0.5), and its
-`formState` holds §1.11's columns. **Source JSON:** none.
+`formState` holds §1.11's columns. **Early draft:** none.
 
 ### 1.11 `announcement-rollout`: one sending of an announcement
 
 PK `rolloutId` · GSI `status-startAt-index` (`status` + `startAt`) ·
-**Source JSON:** none (designed from the agreed roll-out wizard) · **Blocks:** A, P
+**Early draft:** none (designed from the agreed roll-out wizard) · **Blocks:** A, P
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -506,7 +506,7 @@ There's no report button on a real announcement, so this table stores only
 sending and acknowledgement, per announcement per person.
 
 PK `rolloutId` · SK `recipientEmail` · GSI `trackingToken-index` · GSI
-`recipientEmail-sentAt-index` · **Source JSON:** none · **Blocks:** A
+`recipientEmail-sentAt-index` · **Early draft:** none · **Blocks:** A
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -532,7 +532,7 @@ campaigns.
 
 A path holds **only the IDs** of its parts, never their content.
 
-PK `trainingPathId` · **Source JSON:** `TrainingPath.json` (the three copies
+PK `trainingPathId` · **Early draft:** `TrainingPath.json` (the three copies
 are identical) · **Blocks:** A, D
 
 | Column | Type | Example | Was |
@@ -553,7 +553,7 @@ are identical) · **Blocks:** A, D
 
 ### 1.14 `training-videos`
 
-PK `trainingVideoId` · **Source JSON:** `TrainingVideos.json` (a superset of
+PK `trainingVideoId` · **Early draft:** `TrainingVideos.json` (a superset of
 the `(1)` copy) · **Blocks:** A, D
 
 | Column | Type | Example | Was |
@@ -570,7 +570,7 @@ the `(1)` copy) · **Blocks:** A, D
 
 ### 1.15 `training-packages`: SCORM / HTML5 courses
 
-PK `packageId` · **Source JSON:** none · **Blocks:** A, D
+PK `packageId` · **Early draft:** none · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -589,7 +589,7 @@ PK `packageId` · **Source JSON:** none · **Blocks:** A, D
 
 ### 1.16 `training-quizzes`
 
-PK `trainingQuizId` · **Source JSON:** `TrainingQuiz.json` (a superset of the
+PK `trainingQuizId` · **Early draft:** `TrainingQuiz.json` (a superset of the
 `(1)` copy) · **Blocks:** A, D
 
 | Column | Type | Example | Was |
@@ -615,7 +615,7 @@ The certificate's HTML lives in the table. The pictures it uses live in
 `certificate-media/`. A person's issued certificate is **not** a stored file:
 it's this template rendered with the facts on their assignment (§1.18).
 
-PK `trainingCertificateId` · **Source JSON:** `TrainingCertificate.json`
+PK `trainingCertificateId` · **Early draft:** `TrainingCertificate.json`
 (a superset of the `(1)` copy) · **Blocks:** A, D
 
 | Column | Type | Example | Was |
@@ -637,7 +637,7 @@ roll-out with `ACK_AND_TRAINING`, or starts a path voluntarily.
 PK `userEmail` · SK `assignmentId` · GSI `source-index` (`sourceId` +
 `userEmail`: everyone assigned from one campaign) · GSI
 `path-assignedAt-index` (`trainingPathId` + `assignedAt`) ·
-**Source JSON:** `TrainingAllocationData.json` (`MyTrainingData.json` is an
+**Early draft:** `TrainingAllocationData.json` (`MyTrainingData.json` is an
 older copy of it) · **Blocks:** A
 
 | Column | Type | Example | Was |
@@ -683,7 +683,7 @@ scores are a **cache** that can be rebuilt from `campaign-outcome`,
 refreshed whenever those change.
 
 PK `userEmail` · GSI `userId-index` (`userId`) · GSI
-`department-index` (`department` + `userEmail`) · **Source JSON:**
+`department-index` (`department` + `userEmail`) · **Early draft:**
 `MasterUserData (1).json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
@@ -716,7 +716,7 @@ document. No role column is stored here.
 
 ### 1.20 `userlists-data`: one recipient list
 
-PK `userListId` · **Source JSON:** `UserDLsData.json` · **Blocks:** A, D
+PK `userListId` · **Early draft:** `UserDLsData.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -742,7 +742,7 @@ Only the link. Name, department and everything else are looked up in
 `master-user-database`.
 
 PK `userListId` · SK `email` · GSI `email-index` (`email` + `userListId`:
-every list a person is on) · **Source JSON:** `UserDLsData.json`
+every list a person is on) · **Early draft:** `UserDLsData.json`
 (`EMailIDs`) · **Blocks:** A
 
 | Column | Type | Example | Was |
@@ -757,7 +757,7 @@ stored, so every member can be looked up.
 
 ### 1.22 `sender-identities`: allowed "from" addresses
 
-PK `senderIdentityId` · GSI `email-index` (`email`) · **Source JSON:**
+PK `senderIdentityId` · GSI `email-index` (`email`) · **Early draft:**
 `EmailIDsAndDomains.json` · **Blocks:** A, D
 
 | Column | Type | Example | Was |
@@ -798,7 +798,7 @@ One row per scope, with the events as columns, so a row reads straight across:
 - **Roll-outs use acknowledged,** plus trained and evaluated only when training
   is attached.
 
-PK `scopeId` · **Source JSON:** `GamificationData.json` (one row per event,
+PK `scopeId` · **Early draft:** `GamificationData.json` (one row per event,
 turned into columns) · **Blocks:** A
 
 | Column | Type | Example | Was |
@@ -823,7 +823,7 @@ correction is a new row that reverses the old one. Totals on
 `master-user-database` are only a cache of this table.
 
 PK `userEmail` · SK `entryId` · GSI `source-index` (`sourceId` +
-`userEmail`) · **Source JSON:** none · **Blocks:** A
+`userEmail`) · **Early draft:** none · **Blocks:** A
 
 | Column | Type | Example | Was |
 |---|---|---|---|
@@ -1051,7 +1051,7 @@ one shaded box. Every label shows the table's key and the IDs it points at.
 
 ---
 
-# Appendix A. From the old JSONs to V2
+# Appendix A. From the early drafts to V2
 
 ## A.1 Which file became which table
 
