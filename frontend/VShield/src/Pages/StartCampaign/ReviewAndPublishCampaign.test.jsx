@@ -66,13 +66,16 @@ describe("Start New Campaign: Review & Publish previews", () => {
     expect(screen.queryByTitle("Click to view the browser page")).not.toBeInTheDocument();
   });
 
-  test("a campaign with a browser page can show it", () => {
+  test("a campaign with a browser page shows it full screen, as the employee's browser does", () => {
     draftState.draft = { ...BASE, browserPageHtml: "<p>Sign in to continue</p>" };
     render(<ReviewAndPublishCampaign />);
     fireEvent.click(screen.getByTitle("Click to view the browser page"));
-    expect(screen.getByText("Page 2 · Browser page")).toBeInTheDocument();
-    expect(screen.getByText("Sign in to continue")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Close browser page"));
-    expect(screen.queryByText("Page 2 · Browser page")).not.toBeInTheDocument();
+    const preview = screen.getByRole("dialog", { name: "Browser page preview" });
+    expect(preview).toHaveClass("fixed", "inset-0");
+    const frame = screen.getByTitle("Browser page preview");
+    expect(frame).toHaveAttribute("sandbox", "");
+    expect(frame.getAttribute("srcdoc")).toContain("Sign in to continue");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Browser page preview" })).not.toBeInTheDocument();
   });
 });

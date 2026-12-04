@@ -79,6 +79,7 @@ import { createPortal } from "react-dom";
 import HtmlCodeEditor from "../../../../GlobalComponents/HtmlCodeEditor";
 import Toast from "../../../../GlobalComponents/Toast";
 import EmailPreviewModal from "./EmailPreviewModal";
+import BrowserPagePreview from "./BrowserPagePreview";
 import { canRedo, canUndo, moveTo, newHistory, recordStep } from "../../../../services/pageHistory";
 import {
   DRAG_START_PX,
@@ -158,7 +159,6 @@ import {
   PHISH_LINK,
   dropBrowserLinks,
   isBlankHtml,
-  previewDocument,
   toBrowserPageHtml,
   PERSONAL_FX,
 } from "../../../../services/simulationPages";
@@ -1490,9 +1490,8 @@ const EmailBodyRichTextEditor = ({
       // Escape closes the topmost layer: a dialog, the text being typed in,
       // a part of a group (back to the group), the selection, full screen.
       if (e.key === "Escape") {
-        if (emailPreview.open) return; // the preview closes itself
-        if (showBrowserPreview) setShowBrowserPreview(false);
-        else if (actionConfigModal.open) setActionConfigModal(CLOSED_ACTION_MODAL);
+        if (emailPreview.open || showBrowserPreview) return; // the previews close themselves
+        if (actionConfigModal.open) setActionConfigModal(CLOSED_ACTION_MODAL);
         else if (showNewPageModal) setShowNewPageModal(false);
         else if (showShortcuts) setShowShortcuts(false);
         else if (showLinkMenu || showTextColorMenu) {
@@ -6734,36 +6733,6 @@ const EmailBodyRichTextEditor = ({
     );
   };
 
-  // The browser page full screen, as the employee's browser shows it. A
-  // sandboxed frame: nothing on it runs, and nothing can be submitted.
-  const renderBrowserPreview = () => {
-    if (!showBrowserPreview || typeof document === "undefined") return null;
-    const html = pagesRef.current.find((p) => p.id === BROWSER_PAGE_ID)?.html || "";
-    const doc = previewDocument(html, { background: "#f3f4f6", padding: "0" });
-
-    return createPortal(
-      <div className="fixed inset-0 z-[2147483647] bg-white">
-        <iframe
-          title="Browser page preview"
-          sandbox=""
-          srcDoc={doc}
-          className="block h-full w-full border-0 bg-white"
-        />
-        {/* The page fills the screen; only a small close control floats over it. */}
-        <button
-          type="button"
-          onClick={() => setShowBrowserPreview(false)}
-          className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-black/70 px-3 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-sm hover:bg-black/85 cursor-pointer"
-          title="Close preview (Esc)"
-        >
-          <X className="h-3.5 w-3.5" />
-          Close
-        </button>
-      </div>,
-      document.body,
-    );
-  };
-
   // Workspace Renderer (Ensuring seamless rounded outer edges in both compact & full views)
   const renderEditorWorkspace = (expanded = false) => {
     return (
@@ -7095,7 +7064,12 @@ const EmailBodyRichTextEditor = ({
 
       {renderActionModal()}
       {renderNewPageTemplateModal()}
-      {renderBrowserPreview()}
+      {showBrowserPreview && (
+        <BrowserPagePreview
+          html={pagesRef.current.find((p) => p.id === BROWSER_PAGE_ID)?.html || ""}
+          onClose={() => setShowBrowserPreview(false)}
+        />
+      )}
       {emailPreview.open && (
       <EmailPreviewModal
         open

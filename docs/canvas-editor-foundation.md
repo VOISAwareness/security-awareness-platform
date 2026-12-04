@@ -343,6 +343,9 @@ scenario (`campaignWizard.scenarioContent`) and saved on the campaign draft as
   it and reports that copy once through onChange; the step remembers it, so
   an untouched template body is replaced without asking, and the author's own
   edits get "Replace the email body?".
+- Review & Publish previews like Create Scenario's review: the email in the
+  mail client preview (`EmailPreviewModal`), the browser page full screen
+  (`BrowserPagePreview`, shared with the editor's own page 2 preview).
 
 For a **non-simulation editor** (Certificate, generic Landing page) you keep the
 canvas (§2–§7) and replace this layer with your own notion of "what the output
