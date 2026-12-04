@@ -1037,7 +1037,9 @@ def is_announcement(recipient):
 ACK_THEN_PACKAGE = "package"  # assign the link's path, open its player (older links)
 ACK_THEN_PATH = "path"  # assign the path, open My Training
 ACK_THEN_MY_SPACE = "myspace"  # open My Space
+ACK_THEN_COURSES = "courses"  # open My Space at its courses (the Explore section)
 MY_SPACE_PATH = "/my-space"
+MY_SPACE_COURSES_PATH = "/my-space#courses"  # MySpace.jsx scrolls to it
 
 
 def ack_request(event):
@@ -1045,7 +1047,7 @@ def ack_request(event):
     query = event.get("queryStringParameters") or {}
     then = str(query.get("then") or "").strip().lower()
     path_id = str(query.get("path") or "").strip()
-    if then not in (ACK_THEN_PACKAGE, ACK_THEN_PATH, ACK_THEN_MY_SPACE):
+    if then not in (ACK_THEN_PACKAGE, ACK_THEN_PATH, ACK_THEN_MY_SPACE, ACK_THEN_COURSES):
         return "", ""
     return then, path_id if then in (ACK_THEN_PACKAGE, ACK_THEN_PATH) else ""
 
@@ -1208,8 +1210,8 @@ def acknowledge_page(event, recipient, tracking_token, context):
 
 def acknowledge(event, recipient, context):
     """POST /ack/{token}[?then=...]: note it (until the roll-out ends), then do
-    what the On-Click asked: a thank-you, the path's player, My Training, or
-    My Space."""
+    what the On-Click asked: a thank-you, the path's player, My Training,
+    My Space, or My Space's courses."""
     now = utc_timestamp()
     if ack_closed(recipient, now):
         print(json.dumps({"message": "Acknowledgement after the roll-out ended", "campaignId": recipient["campaignId"],
@@ -1222,6 +1224,8 @@ def acknowledge(event, recipient, context):
     target = ""
     if then == ACK_THEN_MY_SPACE:
         target = app_url(MY_SPACE_PATH)
+    elif then == ACK_THEN_COURSES:
+        target = app_url(MY_SPACE_COURSES_PATH)
     elif then in (ACK_THEN_PACKAGE, ACK_THEN_PATH) and assign_announcement_path(recipient, path_id, now):
         target = app_url(
             f"{MY_TRAINING_PATH}/details/{quote(path_id, safe='')}" if then == ACK_THEN_PACKAGE else MY_TRAINING_PATH

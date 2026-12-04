@@ -6404,7 +6404,7 @@ const EmailBodyRichTextEditor = ({
     );
   };
 
-  // An announcement's three On-Click options; the points for the two that
+  // An announcement's On-Click options; the points for the two that
   // carry them. The training path is chosen in the roll-out's next step.
   const renderAnnouncementActionOptions = () => {
     const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");

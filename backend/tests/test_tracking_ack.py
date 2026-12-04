@@ -226,6 +226,12 @@ def test_my_space_redirect_and_nothing_but_the_app(mod, db, monkeypatch):
     assert hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "myspace"})["statusCode"] == 200
 
 
+def test_courses_redirect_opens_my_space_at_its_courses(mod, db):
+    res = hit(mod, "POST /ack/{trackingToken}", "act-token", {"then": "courses"})
+    assert res["statusCode"] == 302 and res["headers"]["Location"] == "https://vshield.example.com/my-space#courses"
+    assert row(db, "R3")["acknowledged"] == "Yes" and assignments(db, "cy@x.example") == []
+
+
 def test_after_the_rollout_ends_a_click_no_longer_counts(mod, db):
     res = hit(mod, "POST /ack/{trackingToken}", "late-token", {"then": "path", "path": "TP-7"})
     assert res["statusCode"] == 200 and "has ended" in res["body"]
@@ -233,7 +239,7 @@ def test_after_the_rollout_ends_a_click_no_longer_counts(mod, db):
     assert assignments(db, "di@x.example") == [] and events(db, "ANR-001") == []
 
 
-@pytest.mark.parametrize("query", [None, {"then": "path"}, {"then": "myspace"}, {"then": "package", "path": "TP-7"}])
+@pytest.mark.parametrize("query", [None, {"then": "path"}, {"then": "myspace"}, {"then": "courses"}, {"then": "package", "path": "TP-7"}])
 def test_after_the_end_no_on_click_captures_anything(mod, db, query):
     # the roll-out's own path too: a late press never assigns it
     _rollout_person(db, "R9", ackClosesAt="2020-01-01T00:00:00Z", ackTrainingMandatory=True, ackTrainingDays=3)

@@ -269,10 +269,12 @@ swap in its own semantics layer, `services/announcementActions.js`:
 
 - No browser page (no `onBrowserPageChange`), and every email element may
   carry an On-Click.
-- The On-Click has three options, each registering the acknowledgement first:
+- The On-Click has four options, each registering the acknowledgement first:
   only that; attach a training path (assigned, then My Training); redirect to
-  My Space. Each is a `{{ackLink}}` link: `{{ackLink}}`, `?then=path`,
-  `?then=myspace`. announcement-sender makes it each person's
+  My Space; redirect to the courses section (My Space scrolled to "Explore
+  More About VOIS Cyber Security and Awareness", `/my-space#courses`). Each is
+  a `{{ackLink}}` link: `{{ackLink}}`, `?then=path`, `?then=myspace`,
+  `?then=courses`. announcement-sender makes it each person's
   `GET /ack/{token}`; the tracking Lambda records it and redirects. (Links
   saved earlier may read `?then=package&path=<id>` or `?then=path&path=<id>`;
   both still work, and read as "attach a training path".)

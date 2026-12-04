@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import MySpacePart2 from "./MySpacePart2";
 import { useUserType } from "../../UserTypeContext/UserTypeContext";
 import {
@@ -1209,6 +1209,20 @@ function useFillScreen(enabled) {
   return [ref, enabled ? extra : 0];
 }
 
+// An announcement's "Redirect to Courses Section" On-Click opens
+// /my-space#courses (backend/tracking): once the first screen has its
+// height, bring the Explore bar, where the courses start, to the top.
+const COURSES_ANCHOR = "courses";
+
+function useScrollToCourses(ref) {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash !== `#${COURSES_ANCHOR}`) return undefined;
+    const frame = requestAnimationFrame(() => ref.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    return () => cancelAnimationFrame(frame);
+  }, [hash, ref]);
+}
+
 // ==========================================
 // 4. MAIN MY SPACE PAGE COMPONENT
 // ==========================================
@@ -1222,6 +1236,8 @@ const MySpace = () => {
   const standing = useMyStanding();
   const achievements = achievementsFor(standing);
   const [showAchievements, setShowAchievements] = useState(false);
+  const coursesRef = useRef(null);
+  useScrollToCourses(coursesRef);
 
   return (
     <>
@@ -1314,6 +1330,8 @@ const MySpace = () => {
         {/* ── BOTTOM FULL-WIDTH STATIC EXPLORE BAR ───────────────────────────────── */}
         {/* ========================================================================= */}
         <div
+          id={COURSES_ANCHOR}
+          ref={coursesRef}
           className={`w-full h-[40px] flex-shrink-0 px-5 rounded-xl border flex items-center justify-between transition-colors duration-300 shadow-md select-none ${
             isDark
               ? "bg-white text-[#0B1121] border-slate-200"

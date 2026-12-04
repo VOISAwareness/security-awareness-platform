@@ -17,8 +17,8 @@ import {
   wantsTrainingPath,
 } from "./announcementActions.js";
 
-test("there are the three On-Click options, each registering the acknowledgement", () => {
-  assert.deepEqual(ANNOUNCEMENT_ACTIONS.map((a) => a.id), ["ack", "ack-path", "ack-myspace"]);
+test("there are the four On-Click options, each registering the acknowledgement", () => {
+  assert.deepEqual(ANNOUNCEMENT_ACTIONS.map((a) => a.id), ["ack", "ack-path", "ack-myspace", "ack-courses"]);
   assert.ok(ANNOUNCEMENT_ACTIONS.every((a) => a.label.includes("Register Acknowledgement")));
   assert.ok(isAnnouncementAction("ack-path") && !isAnnouncementAction("landing"));
   assert.ok(!isAnnouncementAction("ack-package"));
@@ -30,6 +30,7 @@ test("each action writes the link the sender and tracking read (no path on it)",
   assert.equal(ackLink("ack"), ACK_LINK);
   assert.equal(ackLink("ack-myspace"), "{{ackLink}}?then=myspace");
   assert.equal(ackLink("ack-path"), "{{ackLink}}?then=path");
+  assert.equal(ackLink("ack-courses"), "{{ackLink}}?then=courses");
   assert.equal(ackLink("nonsense"), ACK_LINK);
 });
 
@@ -40,6 +41,7 @@ test("a link reads back as its action; older links keep their path", () => {
   // the retired "Launch Training Package" now attaches its path
   assert.deepEqual(parseAckLink("{{ackLink}}?then=package&path=TP%209"), { action: "ack-path", pathId: "TP 9" });
   assert.deepEqual(parseAckLink("{{ackLink}}?then=myspace&path=TP-1"), { action: "ack-myspace", pathId: "" });
+  assert.deepEqual(parseAckLink("{{ackLink}}?then=courses"), { action: "ack-courses", pathId: "" });
   assert.equal(parseAckLink("{{phishLink}}"), null);
   assert.equal(parseAckLink("https://x.example/?{{ackLink}}"), null);
   assert.equal(parseAckLink(""), null);
@@ -56,6 +58,7 @@ test("an announcement needs an acknowledgement On-Click", () => {
 test("the training step is wanted only for Attach Training Path", () => {
   assert.equal(wantsTrainingPath('<a href="{{ackLink}}">a</a>'), false);
   assert.equal(wantsTrainingPath('<a href="{{ackLink}}?then=myspace">a</a>'), false);
+  assert.equal(wantsTrainingPath('<a href="{{ackLink}}?then=courses">a</a>'), false);
   assert.equal(wantsTrainingPath('<a href="{{ackLink}}?then=path">a</a>'), true);
   assert.equal(wantsTrainingPath("<a href='{{ackLink}}?then=package&amp;path=TP-2'>a</a>"), true);
   assert.equal(legacyPathIn('<a href="{{ackLink}}?then=path">a</a>'), "");
