@@ -839,9 +839,11 @@ const EmailBodyRichTextEditor = ({
   // the acknowledgement (services/announcementActions.js), with
   // announcement templates and elements in place of the phishing ones.
   mode = "simulation",
-  // For an editor placed in half of the page (a two-column step): collapsed,
-  // the ribbon keeps to its first row; expanded, every tool shows.
-  oneRowRibbon = false,
+  // For an editor placed in half of the page (a two-column step). Collapsed:
+  // the ribbon keeps to its first row, Templates only when expanded, and the
+  // frame takes the height its column leaves it (the page sets that, never
+  // the design: a long one scrolls inside the canvas). Expanded: as ever.
+  halfWidth = false,
 }) => {
   const isAnnouncement = mode === "announcement";
   const fxParameters = isAnnouncement ? ANNOUNCEMENT_FX_PARAMETERS : FX_PARAMETERS;
@@ -855,7 +857,7 @@ const EmailBodyRichTextEditor = ({
   const [rawHtmlCode, setRawHtmlCode] = useState(value || "");
   const [isExpanded, setIsExpanded] = useState(false);
 
-  // Collapsed, a half-width editor's ribbon (oneRowRibbon) keeps to its
+  // Collapsed, a half-width editor's ribbon (halfWidth) keeps to its
   // first row: the tools that wrap onto a second row are hidden (not
   // clipped, which would cut off the first row's drop-down menus) until the
   // editor is expanded, where every tool shows. Measured again when the
@@ -872,7 +874,7 @@ const EmailBodyRichTextEditor = ({
         delete k.dataset.collapsedHidden;
       }
     });
-    if (isExpanded || !oneRowRibbon || !kids.length) return;
+    if (isExpanded || !halfWidth || !kids.length) return;
     const firstTop = kids[0].offsetTop;
     kids.forEach((k) => {
       if (k.offsetTop > firstTop + 2) {
@@ -880,7 +882,7 @@ const EmailBodyRichTextEditor = ({
         k.style.display = "none";
       }
     });
-  }, [isExpanded, oneRowRibbon]);
+  }, [isExpanded, halfWidth]);
   useLayoutEffect(() => {
     fitCollapsedTools();
   });
@@ -4654,7 +4656,8 @@ const EmailBodyRichTextEditor = ({
         )}
       </div>
 
-      {/* Email Body Library Dropdown */}
+      {/* Email Body Library Dropdown: in a half-width editor, only expanded */}
+      {(!halfWidth || isExpanded) && (
       <div ref={bodyMenuRef} className="relative flex-shrink-0">
         <button
           type="button"
@@ -4730,6 +4733,7 @@ const EmailBodyRichTextEditor = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Canvas Background Color */}
       <div ref={canvasBgRef} className="relative flex-shrink-0">
@@ -6745,7 +6749,7 @@ const EmailBodyRichTextEditor = ({
         className={`
           w-full rounded-2xl border border-[#202127] dark:border-white/10 bg-[#202127] dark:bg-white
           shadow-xs flex flex-col relative z-20 overflow-visible
-          ${expanded ? "h-[calc(100vh-80px)]" : "h-[220px] max-h-[220px]"}
+          ${expanded ? "h-[calc(100vh-80px)]" : halfWidth ? "min-h-[140px] flex-1" : "h-[220px] max-h-[220px]"}
         `}
       >
         {renderToolbar()}
@@ -7034,7 +7038,7 @@ const EmailBodyRichTextEditor = ({
       `}</style>
 
       {!isExpanded && (
-        <div className={`w-full min-w-0 ${className}`}>
+        <div className={`w-full min-w-0 ${halfWidth ? "flex min-h-0 flex-1 flex-col" : ""} ${className}`}>
           {renderEditorWorkspace(false)}
         </div>
       )}

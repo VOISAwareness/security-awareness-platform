@@ -231,22 +231,33 @@ page; `isLaidOut` guards against re-converting.
   their parts; per-row show/hide (`data-hidden`), double-click rename
   (`data-item-name`), drag to reorder or move into/out of a group.
 
-### 7a. The ribbon: one row in a half-width editor (`oneRowRibbon`)
+### 7a. An editor in half of the page (`halfWidth`)
 
 Where a page places the editor in half its width (a two-column wizard step,
 the other column holding recipients), the full ribbon would wrap onto several
-rows and crowd the canvas. Such a page passes `oneRowRibbon`:
+rows and a fixed 220px frame would push the page past the screen. Such a page
+passes `halfWidth`. Collapsed:
 
-- **Collapsed:** the ribbon shows only its first row of tools, the starting
-  items that fit the width. The tools that would wrap are hidden
-  (`display:none`, not clipped, so the first row's drop-down menus still open)
-  and measured again whenever the ribbon's width changes (`fitCollapsedTools`).
-  The page controls on the right (HTML, Expand) always show.
-- **Expanded:** every tool shows, as in a full-width editor.
+- **One-row ribbon:** only the starting tools that fit the first row show.
+  The tools that would wrap are hidden (`display:none`, not clipped, so the
+  first row's drop-down menus still open) and measured again whenever the
+  ribbon's width changes (`fitCollapsedTools`). The controls on the right
+  (HTML, Expand) always show.
+- **No Templates:** the Templates menu is left off the collapsed ribbon. It
+  is on the ribbon once expanded. (There is no separate email body library
+  anywhere: Templates is the one place to start from a design.)
+- **Height set by the page, never by the design:** the frame takes the
+  height its column leaves it (`flex-1`, at least 140px) instead of a fixed
+  220px. The page gives it that room as the last `flex-1 min-h-0` child of
+  its column, inside a screen-high shell that does not scroll. A long design
+  scrolls inside the canvas and never makes the frame, the column or the page
+  taller.
+
+Expanded, it is the full-screen editor with every tool, as for any editor.
 
 Today: Start New Campaign → Campaign Email and Announcement Roll out →
 Email. Full-width editors (Create Scenario, Create Announcement template)
-leave it off and always show the whole ribbon.
+leave it off: the whole ribbon, Templates, and the fixed 220px frame.
 
 ---
 
@@ -322,7 +333,7 @@ swap in its own semantics layer, `services/announcementActions.js`:
   then, for the two that carry points, the acknowledgement points (Save
   Points), which start at +30 (`DEFAULT_ACK_POINTS`).
 - The Roll out → Email step places the editor in half of the page, so it
-  sets `oneRowRibbon` (§7a); the create template step is full width and
+  sets `halfWidth` (§7a); the create template step is full width and
   shows the whole ribbon.
 - Ids: templates ANT-00001, roll-outs ANC-00001 (reference-api); both
   wizards show the next one read-only (`GET /announcements` nextIds).
@@ -355,11 +366,9 @@ scenario (`campaignWizard.scenarioContent`) and saved on the campaign draft as
   subject and recipient checks.
 - The subject matches Create Scenario: required, three rows that scroll, one
   line only, fx from `SUBJECT_FX` (no links).
-- The campaign-only **Email Body Library** (every template's body, most used
-  first) sits beside the Email Body label. The canvas lays out HTML handed to
-  it and reports that copy once through onChange; the step remembers it, so
-  an untouched template body is replaced without asking, and the author's own
-  edits get "Replace the email body?".
+- It sits in half of the page beside the recipients, so it sets `halfWidth`
+  (§7a): a one-row ribbon, Templates only when expanded, and a frame that
+  fills its column. The step has no email body library of its own.
 - Review & Publish previews like Create Scenario's review: the email in the
   mail client preview (`EmailPreviewModal`), the browser page full screen
   (`BrowserPagePreview`, shared with the editor's own page 2 preview).

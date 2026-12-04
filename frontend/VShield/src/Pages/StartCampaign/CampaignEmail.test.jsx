@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom";
 
 import CampaignEmail from "./CampaignEmail";
-import scenariosJson from "../Scenarios/ScenariosData.json";
 
 const { navigate, update, flush, draftState, editorProps } = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -84,7 +83,7 @@ describe("Start New Campaign: Campaign Email", () => {
     render(<CampaignEmail />);
     const props = editorProps.current;
     expect(props.mode).toBeUndefined(); // simulation, as on Create Scenario
-    expect(props.oneRowRibbon).toBe(true); // half of the page: a one-row ribbon until expanded
+    expect(props.halfWidth).toBe(true); // half of the page: one-row ribbon, no Templates and filling its slot until expanded
     expect(props.value).toContain("Verify");
     expect(props.browserPage).toBe("<p>Sign in</p>");
     expect(props.previewMeta).toEqual({ senderName: "IT", senderEmail: "it@x.example", subject: "Password expiry" });
@@ -141,30 +140,9 @@ describe("Start New Campaign: Campaign Email", () => {
     expect(saved).toMatchObject({ emailBody: LAID_OUT(BASE.emailBody), browserPageHtml: "", emailSubject: "Password expiry" });
   });
 
-  // The library's bodies come from the bundled scenarios here (the API sends none).
-  const bodies = [...new Set(scenariosJson.scenarios.map((sc) => sc.emailBody).filter(Boolean))];
-  const openLibrary = () => fireEvent.click(screen.getByTitle("Use an email body from the library"));
-  const otherBody = (current) => {
-    const items = screen.getAllByRole("menuitem");
-    return items.find((item) => !item.querySelector("svg")) || items.find((item) => item.textContent !== current);
-  };
-
-  test("a template's body the canvas laid out but nobody edited is replaced without asking", () => {
-    draftState.draft = { ...BASE, emailBody: bodies[0] };
+  test("there is no Email Body Library: templates are on the canvas ribbon when expanded", () => {
     render(<CampaignEmail />);
-    openLibrary();
-    fireEvent.click(otherBody());
-    expect(screen.queryByText("Replace the email body?")).not.toBeInTheDocument();
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ emailBodySourceId: expect.any(String) }));
-  });
-
-  test("the author's own edits are kept unless they agree to replace them", () => {
-    draftState.draft = { ...BASE, emailBody: bodies[0] };
-    render(<CampaignEmail />);
-    fireEvent.change(screen.getByLabelText("Email Body Editor"), { target: { value: `<p>My own words</p>${TRAP}` } });
-    openLibrary();
-    fireEvent.click(otherBody());
-    expect(screen.getByText("Replace the email body?")).toBeInTheDocument();
-    expect(update).not.toHaveBeenCalledWith(expect.objectContaining({ emailBodySourceId: expect.any(String) }));
+    expect(screen.queryByTitle("Use an email body from the library")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Email Body Library/)).not.toBeInTheDocument();
   });
 });

@@ -1,16 +1,12 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useUserType } from '../../UserTypeContext/UserTypeContext';
-import { Check, ChevronDown, RotateCw, Search, FileText, X } from 'lucide-react';
+import { Check, ChevronDown, RotateCw, Search, X } from 'lucide-react';
 import { CAMPAIGN_STEPS } from './ChooseAScenario';
 import { api } from '../../services/api';
 import { useCampaignDraft } from '../../services/useCampaignDraft';
-import { currentActor } from '../../services/identity';
-import { scenariosForViewer } from '../../services/scenarioOwnership';
 import { IN_WIZARD } from '../../services/campaignWizard';
-import { TOP_COUNT, bodyKey, bodySnippet, emailBodyOptions, sameBody } from '../../services/emailBodies';
 import { noVerifiedSender, senderChoices } from '../../services/campaignSenders';
-import DraftDialog from '../../GlobalComponents/DraftDialog';
 import userDLsJson from '../UserDLs/UserDLsData.json';
 import scenariosJsonData from '../Scenarios/ScenariosData.json';
 import { usePeopleByEmail, usePeopleSearch } from '../../services/people';
@@ -90,24 +86,6 @@ const CURRENT_STEP_NUMBER = 3; // Step 3: Campaign Email
 // The body's fx are the canvas's own.
 const FX_PARAMETERS = SUBJECT_FX;
 
-// The editor holds a body as the browser parsed it into a <div>: a full page
-// loses its wrappers, attributes are re-quoted, <br/> becomes <br>, and so on.
-// Both sides are put through that same parse before they are compared, in an
-// inert document, so nothing in a body loads or runs. Parses are kept: the
-// Email Body menu compares every body each time it renders.
-const parsedBodies = new Map();
-const asInEditor = (html) => {
- const source = String(html ?? '');
- if (!parsedBodies.has(source)) {
-  if (parsedBodies.size > 200) parsedBodies.clear();
-  const box = document.implementation.createHTMLDocument('').createElement('div');
-  box.innerHTML = source;
-  parsedBodies.set(source, box.innerHTML);
- }
- return parsedBodies.get(source);
-};
-const isSameBody = (a, b) => sameBody(asInEditor(a), asInEditor(b));
-
 // A big list's first members are enough for its rates; its department and
 // location breakdowns come whole with the list (recipient-ingest counts them).
 const MEMBER_LOOKUP_MAX = 1000;
@@ -177,40 +155,6 @@ const CampaignEmail = () => {
    active = false;
   };
  }, []);
-
- // Email bodies offered beside "fx": every template's body, most used first.
- // The bundled scenarios stand in until the API answers, and if it cannot.
- const [libraryScenarios, setLibraryScenarios] = useState(null);
- const [libraryCampaigns, setLibraryCampaigns] = useState([]);
-
- useEffect(() => {
-  let active = true;
-  api.scenarios
-   .list({ viewer: currentActor() })
-   .then((rows) => {
-    // An older API sends every row, unannotated: keep what this person may see.
-    const visible = scenariosForViewer(rows, currentActor());
-    if (active && visible.length) setLibraryScenarios(visible);
-   })
-   .catch(() => {
-    /* keep the bundled scenarios */
-   });
-  api.campaigns
-   .list()
-   .then((rows) => {
-    if (active && Array.isArray(rows)) setLibraryCampaigns(rows);
-   })
-   .catch(() => {
-    /* no usage counts: the bodies are still offered, in template order */
-   });
-  return () => {
-   active = false;
-  };
- }, []);
-
- const libraryTemplates = libraryScenarios || scenariosJsonData?.scenarios || [];
- // Bodies the editor would show the same way are offered once.
- const bodyLibrary = emailBodyOptions(libraryTemplates, libraryCampaigns, { keyOf: (html) => bodyKey(asInEditor(html)) });
 
  // Recipient lists come from the API, so a list uploaded on the User Lists screen
  // is immediately targetable here. UserDLsData.json stays as the fallback while
@@ -338,11 +282,6 @@ const CampaignEmail = () => {
    : seedText(draft.browserPageHtml, isStartFresh ? '' : (matchedScenario?.browserPageHtml || ''));
 
  const [showSubjectFxMenu, setShowSubjectFxMenu] = useState(false);
- const [showBodyMenu, setShowBodyMenu] = useState(false);
- // The editor's body when the library menu opened, to mark the one in use.
- const [bodyAtMenuOpen, setBodyAtMenuOpen] = useState('');
- // A library body waiting on "Replace the email body?".
- const [pendingBody, setPendingBody] = useState(null);
 
  const subjectInputRef = useRef(null);
  const subjectFxRef = useRef(null);
@@ -370,10 +309,6 @@ const CampaignEmail = () => {
  // Click outside listeners to close menus
  useEffect(() => {
   const handleClickOutside = (e) => {
-   // The email body library: its button or the menu itself.
-   if (!e.target.closest?.('[data-editor-menu="body"]')) {
-    setShowBodyMenu(false);
-   }
    if (subjectFxRef.current && !subjectFxRef.current.contains(e.target)) {
     setShowSubjectFxMenu(false);
    }
@@ -466,48 +401,10 @@ const CampaignEmail = () => {
   }
  };
 
- // The body handed to the canvas from outside (the draft's, or a library
- // body) and the canvas's laid-out copy of it, which it reports once through
- // onChange: while the editor shows that copy, the body is unedited.
- const bodyOriginRef = useRef(null);
- const laidOut = (html) => /\bvshield-page\b/.test(String(html || ''));
- const originFor = (raw) => ({ raw, laidOut: laidOut(raw) ? raw : null });
  const handleEmailBodyChange = (html) => {
-  if (!bodyOriginRef.current) bodyOriginRef.current = originFor(initialContent);
-  if (bodyOriginRef.current.laidOut === null) bodyOriginRef.current.laidOut = html;
   setEmailBody(html);
   setErrorMsg('');
   update({ emailBody: html });
- };
- // The body as chosen: the outside body while the canvas shows it unedited.
- const bodyAsChosen = () => {
-  const origin = bodyOriginRef.current || originFor(initialContent);
-  return emailBody === origin.laidOut || isSameBody(emailBody, origin.raw) ? origin.raw : emailBody;
- };
-
- // Copy a library body into this campaign. The template it came from is
- // never written; `emailBodySourceId` only feeds the "most used" ranking.
- const applyEmailBody = (option) => {
-  bodyOriginRef.current = originFor(option.html);
-  setEmailBody(option.html);
-  update({ emailBody: option.html, emailBodySourceId: option.id });
-  setPendingBody(null);
- };
-
- // Ask first only when the editor holds the user's own work: an empty editor,
- // or one showing a template's (or a library) body unchanged, loses nothing.
- const chooseEmailBody = (option) => {
-  setShowBodyMenu(false);
-  const current = bodyAsChosen();
-  if (isSameBody(current, option.html)) return;
-  const hasContent = Boolean(bodySnippet(current)) || /<(img|table)\b/i.test(current);
-  const isTemplateBody = [...libraryTemplates.map((t) => t.emailBody), ...bodyLibrary.options.map((o) => o.html)]
-   .some((html) => html && isSameBody(html, current));
-  if (hasContent && !isTemplateBody) {
-   setPendingBody(option);
-   return;
-  }
-  applyEmailBody(option);
  };
 
  // Switching user list automatically resets the loaded state
@@ -981,74 +878,10 @@ const CampaignEmail = () => {
 
          {/* Email Body Rich Canvas */}
          <div className="flex flex-col gap-0.5 flex-1 min-h-0">
-          <div className="flex items-center justify-between mt-1 mb-2">
-           <label className="text-[12.5px] font-bold text-slate-900 dark:text-white">
-            Email Body{' '}
-            <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
-           </label>
-
-           {/* Email body library: start from a template's body */}
-           <div data-editor-menu="body" className="relative flex-shrink-0">
-            <button
-             type="button"
-             onClick={() => {
-              setBodyAtMenuOpen(bodyAsChosen());
-              setShowBodyMenu((open) => !open);
-             }}
-             aria-haspopup="menu"
-             aria-expanded={showBodyMenu}
-             className="px-2 py-0.5 rounded-2xl bg-black dark:bg-white hover:brightness-110 text-white dark:text-black text-[9px] font-bold shadow-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
-             title="Use an email body from the library"
-            >
-             <FileText className="w-2.5 h-2.5" />
-             <span>Email Body Library</span>
-             <ChevronDown className="w-2.5 h-2.5" />
-            </button>
-
-            {showBodyMenu && (
-             <div
-              role="menu"
-              aria-label="Email bodies"
-              style={{ position: 'absolute', top: '100%', right: 0, zIndex: 9999 }}
-              className="mt-1 w-72 max-h-64 overflow-y-auto rounded-xl bg-[#1A1C23] border border-white/20 p-1 shadow-2xl flex flex-col gap-0.5 text-left"
-             >
-              <span className="text-[7.5px] font-mono-tech uppercase text-slate-400 px-2 py-0.5 font-bold">
-               {bodyLibrary.limited
-                ? `Top ${TOP_COUNT} most used · ${bodyLibrary.total} in library`
-                : 'Email bodies · most used first'}
-              </span>
-              {bodyLibrary.options.length === 0 && (
-               <span className="px-2 py-2 text-[9px] text-slate-400">No email bodies in the library yet.</span>
-              )}
-              {bodyLibrary.options.map((option) => {
-               const inEditor = isSameBody(option.html, bodyAtMenuOpen);
-               return (
-                <button
-                 key={option.id}
-                 type="button"
-                 role="menuitem"
-                 onClick={() => chooseEmailBody(option)}
-                 className={`p-1.5 px-2 rounded-lg text-left flex flex-col gap-0.5 cursor-pointer transition-colors ${
-                  inEditor ? 'bg-white/10' : 'hover:bg-white/10'
-                 }`}
-                >
-                 <span className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1 min-w-0">
-                   {inEditor && <Check className="w-2.5 h-2.5 text-[#8ED973] flex-shrink-0" />}
-                   <span className="text-[9.5px] font-bold text-white truncate">{option.name}</span>
-                  </span>
-                  <span className="text-[8px] font-mono-tech text-slate-400 flex-shrink-0">
-                   {option.uses ? `${option.uses} ${option.uses === 1 ? 'campaign' : 'campaigns'}` : 'Not used yet'}
-                  </span>
-                 </span>
-                 <span className="text-[8px] text-slate-400 truncate">{option.snippet}</span>
-                </button>
-               );
-              })}
-             </div>
-            )}
-           </div>
-          </div>
+          <label className="text-[12.5px] mt-1 mb-2 font-bold text-slate-900 dark:text-white">
+           Email Body{' '}
+           <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
+          </label>
 
           {/* The Scenario editor's canvas: the email and its optional browser page */}
           {/* Mounted once the draft is here, so it opens on the campaign's own email. */}
@@ -1065,7 +898,7 @@ const CampaignEmail = () => {
            previewMeta={{ senderName, senderEmail: senderEmailId, subject: emailSubject }}
            placeholder="Type your email body here..."
            minHeight={200}
-           oneRowRibbon
+           halfWidth
           />
           )}
          </div>
@@ -1536,20 +1369,6 @@ const CampaignEmail = () => {
       />
     )}
 
-    {/* Picking a library body over the user's own edits asks first. */}
-    <DraftDialog
-     open={Boolean(pendingBody)}
-     isDark={isDark}
-     tone="warning"
-     zIndex={2147483647}
-     title="Replace the email body?"
-     body="The editor has your own changes. Using this body replaces them, and they are not kept. The template itself is not changed."
-     detail={pendingBody ? `Email body: ${pendingBody.name}` : ''}
-     primaryLabel="Replace"
-     onPrimary={() => pendingBody && applyEmailBody(pendingBody)}
-     secondaryLabel="Keep mine"
-     onSecondary={() => setPendingBody(null)}
-    />
    </div>
   </>
  );

@@ -788,7 +788,7 @@ const AnnouncementsCampaignEmail = () => {
                       placeholder="Type your email body here..."
                       minHeight={200}
                       mode="announcement"
-                      oneRowRibbon
+                      halfWidth
                       previewMeta={{
                         senderName: announcementSenderName,
                         senderEmail: announcementSenderEmailId,
