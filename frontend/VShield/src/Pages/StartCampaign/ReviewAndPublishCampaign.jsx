@@ -34,6 +34,9 @@ import { useSaveCampaignAsDraft } from '../../services/useSaveCampaignAsDraft';
 import { testRecipientEmails, usesTestRecipients } from '../../services/testRecipients';
 import Toast from '../../GlobalComponents/Toast';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
+import EmailPreviewModal from '../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal';
+import BrowserPagePreview from '../Scenarios/CreateNewScenario/EmailDetailsTab/BrowserPagePreview';
+import { isBlankHtml } from '../../services/simulationPages';
 import { formatDate as formatAppDate, formatDateTime as formatAppDateTime } from '../../shared/dateTime';
 
 // =========================================================================
@@ -163,6 +166,9 @@ const ReviewAndPublishCampaign = () => {
   const senderEmailId = draft.senderEmailId || matchedScenario?.senderEmailId || 'no-reply.vodafonepasswordnotification.com';
   const emailSubject = draft.emailSubject || matchedScenario?.emailSubject || '@UserName, your Vodafone account password has expired';
   const emailBody = draft.emailBody || matchedScenario?.emailBody || '<p>Dear Employee, please verify your credentials immediately to prevent mailbox disruption.</p>';
+  // Page 2, the browser page an email element can open (step 3).
+  const browserPageHtml = draft.browserPageHtml || '';
+  const hasBrowserPage = !isBlankHtml(browserPageHtml);
 
   // Recipient List — the draft now only carries selectedListId, so the summary is
   // resolved against the server's user lists. The bundled JSON stays as a fallback
@@ -307,6 +313,7 @@ const ReviewAndPublishCampaign = () => {
 
   // Modals
   const [showEmailModal, setShowEmailModal] = useState(false);
+  const [showBrowserPage, setShowBrowserPage] = useState(false);
   const [showLandingModal, setShowLandingModal] = useState(false);
   const [showUserListModal, setShowUserListModal] = useState(false);
   const [publishSuccessModal, setPublishSuccessModal] = useState(false);
@@ -802,6 +809,21 @@ const ReviewAndPublishCampaign = () => {
                     <Eye className="w-3.5 h-3.5 text-white/80" />
                   </div>
 
+                  {/* Page 2, when the campaign has one (as on Create Scenario's review) */}
+                  {hasBrowserPage && (
+                    <div
+                      onClick={() => setShowBrowserPage(true)}
+                      className="w-full h-9 px-3 rounded-xl bg-black dark:bg-[#121418] text-white flex items-center justify-between cursor-pointer hover:bg-black/90 active:scale-[0.99] transition-all shadow-xs"
+                      title="Click to view the browser page"
+                    >
+                      <div className="flex flex-col text-left leading-tight">
+                        <span className="text-[10px] font-bold">Browser Page</span>
+                        <span className="text-[8px] text-white/70">Page 2, which marks the employee compromised</span>
+                      </div>
+                      <Eye className="w-3.5 h-3.5 text-white/80" />
+                    </div>
+                  )}
+
                   {/* A test campaign goes only to its own email IDs (step 3). */}
                   {usesTestRecipients(draft) ? (
                   <div className="flex flex-col gap-1">
@@ -1061,39 +1083,26 @@ const ReviewAndPublishCampaign = () => {
         {/* ========================================================================= */}
         {/* ── 🌟 MODAL 1: SIMULATED EMAIL BODY PREVIEW                               */}
         {/* ========================================================================= */}
-        {showEmailModal &&
-          typeof document !== 'undefined' &&
-          createPortal(
-            <div className="fixed inset-0 z-[2147483646] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-              <div className="w-full max-w-2xl bg-white dark:bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl border border-white/20 flex flex-col">
-                <div className="px-5 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between bg-slate-100 dark:bg-[#121418]">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                    Simulated Email Payload Preview
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowEmailModal(false)}
-                    className="p-1 rounded text-slate-400 hover:text-black dark:hover:text-white cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="p-4 overflow-y-auto max-h-[60vh] bg-slate-50 dark:bg-black/50 text-left">
-                  <div
-                    className="bg-white p-5 rounded-xl shadow-xs border border-slate-200 text-slate-900"
-                    dangerouslySetInnerHTML={{
-                      __html: (emailBody || '')
-                        .replace(/{{userName}}/g, DEMO_USER.name)
-                        .replace(/{{userEmailID}}/g, DEMO_USER.email)
-                        .replace(/{{department}}/g, 'AI & Data Analytics')
-                        .replace(/{{phishLink}}/g, '#training')
-                    }}
-                  />
-                </div>
-              </div>
-            </div>,
-            document.body
-          )}
+        {/* The mail client preview Create Scenario and the canvas use
+            (EmailPreviewModal): the inbox with its reading pane and the
+            message opened in its own window, as the employee meets it. The
+            body is a sandboxed frame, so nothing in it runs. */}
+        {showEmailModal && (
+          <EmailPreviewModal
+            open
+            onClose={() => setShowEmailModal(false)}
+            html={emailBody}
+            senderName={senderName}
+            senderEmail={senderEmailId}
+            subject={emailSubject}
+          />
+        )}
+
+        {/* Page 2 full screen, as the employee's browser shows it (as on
+            Create Scenario's review and in the editor). */}
+        {showBrowserPage && hasBrowserPage && (
+          <BrowserPagePreview html={browserPageHtml} onClose={() => setShowBrowserPage(false)} />
+        )}
 
         {/* ========================================================================= */}
         {/* ── 🌟 MODAL 2: FULLSCREEN LIVE LANDING PAGE PREVIEW                       */}

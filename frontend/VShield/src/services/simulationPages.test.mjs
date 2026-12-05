@@ -8,6 +8,8 @@ import {
   emailOpensBrowserPage,
   previewDocument,
   previewHtml,
+  PREVIEW_ACK_URL,
+  PREVIEW_TRAINING_URL,
   simulationProblem,
   toBrowserPageHtml,
 } from './simulationPages.js';
@@ -100,4 +102,16 @@ test('previewSubject fills sample values and drops links', async () => {
   assert.equal(previewSubject('Hi @UserName (@UserDepartment) @PhishLink', { recipient: r, date: d }), 'Hi Alex Morgan ()');
   assert.equal(previewSubject('@UserDepartment', { recipient: { department: 'Finance' }, date: d }), 'Finance');
   assert.equal(previewSubject('Due @CurrentDate', { recipient: r, date: d }), 'Due 27 Nov 2026');
+});
+
+test("a preview's acknowledgement links point at a sample address, never at the app", () => {
+  const out = previewHtml('<a href="{{ackLink}}?then=courses">I acknowledge</a><a href="{{ ackLink }}">Got it</a>');
+  assert.equal(
+    out,
+    `<a href="${PREVIEW_ACK_URL}?then=courses">I acknowledge</a><a href="${PREVIEW_ACK_URL}">Got it</a>`,
+  );
+});
+
+test("a preview's My Training links point at a sample address, never at the app", () => {
+  assert.equal(previewHtml('<a href="{{trainingLink}}">Go</a>'), `<a href="${PREVIEW_TRAINING_URL}">Go</a>`);
 });

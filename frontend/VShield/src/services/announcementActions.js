@@ -5,6 +5,8 @@
  *   ack           nothing more (a thank-you page)
  *   ack-path      assigns the roll-out's training path and opens My Training
  *   ack-myspace   opens My Space in the app
+ *   ack-courses   opens My Space at its courses ("Explore More About VOIS
+ *                 Cyber Security and Awareness")
  *
  * The path is not on the link: the roll-out wizard's "Attach Training Path"
  * step chooses it (with Mandatory and its expiry) and the roll-out row keeps
@@ -15,6 +17,7 @@
  *   {{ackLink}}
  *   {{ackLink}}?then=path
  *   {{ackLink}}?then=myspace
+ *   {{ackLink}}?then=courses
  *
  * Links saved before then may still read ?then=package&path=<id> or
  * ?then=path&path=<id>: both read as ack-path, and their path is offered as
@@ -52,6 +55,14 @@ export const ANNOUNCEMENT_ACTIONS = [
     label: 'Register Acknowledgement & Redirect to My Space Page on Application',
     desc: 'Records it, then opens My Space in VOIS Shield.',
     then: 'myspace',
+    points: false,
+    training: false,
+  },
+  {
+    id: 'ack-courses',
+    label: 'Register Acknowledgement & Redirect to Courses Section',
+    desc: 'Records it, then opens My Space at "Explore More About VOIS Cyber Security and Awareness".',
+    then: 'courses',
     points: false,
     training: false,
   },
@@ -156,12 +167,4 @@ export function ackPointsIn(html) {
 /** What the roll-out's acknowledgement is worth: the email's On-Click, else `fallback`, else 0. */
 export function rolloutAckPoints(html, fallback) {
   return ackPointsIn(html) ?? cleanAckPoints(fallback);
-}
-
-/** The email as the preview shows it: acknowledgement links go nowhere. */
-export function previewAckHtml(html) {
-  return String(html || '').replace(
-    /(\bhref\s*=\s*)("[^"]*\{\{\s*ackLink\s*\}\}[^"]*"|'[^']*\{\{\s*ackLink\s*\}\}[^']*')/gi,
-    '$1"#"',
-  );
 }

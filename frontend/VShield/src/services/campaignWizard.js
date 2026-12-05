@@ -286,6 +286,7 @@ export function templatePatch(scenario, draft = {}, previous = null) {
     landingPageName: '',
     landingPageContent: '',
     landingPageAttachedByUser: false,
+    landingPageEdited: false,
     trainingPathName: '',
     trainingPathAttachedByUser: false,
     // The new template's body replaces any body picked from the library.

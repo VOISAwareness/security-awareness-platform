@@ -79,6 +79,7 @@ import { createPortal } from "react-dom";
 import HtmlCodeEditor from "../../../../GlobalComponents/HtmlCodeEditor";
 import Toast from "../../../../GlobalComponents/Toast";
 import EmailPreviewModal from "./EmailPreviewModal";
+import BrowserPagePreview from "./BrowserPagePreview";
 import { canRedo, canUndo, moveTo, newHistory, recordStep } from "../../../../services/pageHistory";
 import {
   DRAG_START_PX,
@@ -142,6 +143,20 @@ import {
   parseAckLink,
 } from "../../../../services/announcementActions";
 import {
+  LANDING_ACTIONS,
+  isLandingAction,
+  landingAction,
+  landingLink,
+  parseLandingLink,
+} from "../../../../services/landingActions";
+import {
+  LANDING_ELEMENTS,
+  LANDING_FX,
+  LANDING_TEMPLATES,
+  landingElementHtml,
+} from "../../../LandingPageCatalogue/landingMaterials";
+import { splitCanvasBg } from "../../../../services/landingHtml";
+import {
   ANNOUNCEMENT_ELEMENTS,
   ANNOUNCEMENT_FX,
   ANNOUNCEMENT_TEMPLATES,
@@ -158,7 +173,6 @@ import {
   PHISH_LINK,
   dropBrowserLinks,
   isBlankHtml,
-  previewDocument,
   toBrowserPageHtml,
   PERSONAL_FX,
 } from "../../../../services/simulationPages";
@@ -205,6 +219,36 @@ const FX_PARAMETERS = [
 // An announcement's fx: only the name (announcement-sender fills @UserName;
 // nothing else is known about the person when it is sent), and no phish link.
 const ANNOUNCEMENT_FX_PARAMETERS = ANNOUNCEMENT_FX;
+
+// The On-Click of the modes that are not a phishing simulation: the options,
+// the link each writes, and how a link is read back. A simulation (the
+// default mode) has its own phishing / browser page / compromise actions.
+const ACTION_SETS = {
+  // An announcement email: each option registers the acknowledgement.
+  announcement: {
+    actions: ANNOUNCEMENT_ACTIONS,
+    byId: announcementAction,
+    linkFor: ackLink,
+    parse: parseAckLink,
+    isAction: isAnnouncementAction,
+    defaultId: "ack",
+    intro: "Every option registers the person\u2019s acknowledgement first. Then:",
+    none: "No On-Click set yet. Select a button (e.g. \"I acknowledge\") and set its On-Click so people can register their acknowledgement.",
+    cleared: "On Click cleared. This element no longer registers anything.",
+  },
+  // A landing page (Landing Page Catalogue): one option, My Training.
+  landing: {
+    actions: LANDING_ACTIONS,
+    byId: landingAction,
+    linkFor: landingLink,
+    parse: parseLandingLink,
+    isAction: isLandingAction,
+    defaultId: "my-training",
+    intro: "What happens when the person clicks it:",
+    none: "No On-Click set yet. Select a button (e.g. \"Go to My Training\") and set its On-Click to \"Redirect to My Training Page\".",
+    cleared: "On Click cleared. This element no longer opens anything.",
+  },
+};
 
 const PRESET_COLORS = [
   "#E60000",
@@ -834,14 +878,31 @@ const EmailBodyRichTextEditor = ({
   disabled = false,
   minHeight = 300,
   className = "",
-  // "simulation" (a scenario's phishing email, the default) or
+  // "simulation" (a scenario's phishing email, the default),
   // "announcement": an email with no browser page, whose On-Click registers
   // the acknowledgement (services/announcementActions.js), with
-  // announcement templates and elements in place of the phishing ones.
+  // announcement templates and elements in place of the phishing ones, or
+  // "landing": a landing page (Landing Page Catalogue), one 1280px page whose
+  // On-Click opens My Training (services/landingActions.js), with landing
+  // templates and elements (LandingPageCatalogue/landingMaterials.js).
   mode = "simulation",
+  // For an editor placed in half of the page (a two-column step). Collapsed:
+  // the ribbon keeps to its first row, Templates only when expanded, and the
+  // frame takes the height its column leaves it (the page sets that, never
+  // the design: a long one scrolls inside the canvas). Expanded: as ever.
+  halfWidth = false,
+  // Collapsed, the frame takes the height its container leaves it (at least
+  // 140px) instead of a fixed 220px. A half-width editor always does.
+  fillHeight = false,
 }) => {
   const isAnnouncement = mode === "announcement";
-  const fxParameters = isAnnouncement ? ANNOUNCEMENT_FX_PARAMETERS : FX_PARAMETERS;
+  const isLanding = mode === "landing";
+  const actionSet = ACTION_SETS[mode] || null;
+  const fillsHeight = fillHeight || halfWidth;
+  const fxParameters = isAnnouncement ? ANNOUNCEMENT_FX_PARAMETERS : isLanding ? LANDING_FX : FX_PARAMETERS;
+  // A landing page is one browser-sized page; a simulation's page 2 is too.
+  const kindOf = (pageId) => (isLanding || pageId === BROWSER_PAGE_ID ? "browser" : "email");
+  const pageLabel = (pageId) => (isLanding ? "Landing page" : PAGE_LABELS[pageId]);
   const editorRef = useRef(null);
   const workspaceRef = useRef(null);
   const imageInputRef = useRef(null);
@@ -852,10 +913,11 @@ const EmailBodyRichTextEditor = ({
   const [rawHtmlCode, setRawHtmlCode] = useState(value || "");
   const [isExpanded, setIsExpanded] = useState(false);
 
-  // Collapsed, the announcement editor's ribbon keeps to its first row: the
-  // tools that wrap onto a second row are hidden (not clipped, which would
-  // cut off the first row's drop-down menus) until the editor is expanded,
-  // where every tool shows. Measured again when the ribbon's width changes.
+  // Collapsed, a half-width editor's ribbon (halfWidth) keeps to its
+  // first row: the tools that wrap onto a second row are hidden (not
+  // clipped, which would cut off the first row's drop-down menus) until the
+  // editor is expanded, where every tool shows. Measured again when the
+  // ribbon's width changes.
   const toolsRowRef = useRef(null);
   const toolsWidthRef = useRef(0);
   const fitCollapsedTools = useCallback(() => {
@@ -868,7 +930,7 @@ const EmailBodyRichTextEditor = ({
         delete k.dataset.collapsedHidden;
       }
     });
-    if (isExpanded || mode !== "announcement" || !kids.length) return;
+    if (isExpanded || !halfWidth || !kids.length) return;
     const firstTop = kids[0].offsetTop;
     kids.forEach((k) => {
       if (k.offsetTop > firstTop + 2) {
@@ -876,7 +938,7 @@ const EmailBodyRichTextEditor = ({
         k.style.display = "none";
       }
     });
-  }, [isExpanded, mode]);
+  }, [isExpanded, halfWidth]);
   useLayoutEffect(() => {
     fitCollapsedTools();
   });
@@ -935,8 +997,8 @@ const EmailBodyRichTextEditor = ({
   const pasteCountRef = useRef(0);
   // The page drawn at this scale so its whole width fits the editor.
   const [canvasFit, setCanvasFit] = useState(1);
-  const [pageHeightPx, setPageHeightPx] = useState(PAGE_MIN_HEIGHT.email);
-  const [pageWidthPx, setPageWidthPx] = useState(PAGE_WIDTH.email);
+  const [pageHeightPx, setPageHeightPx] = useState(PAGE_MIN_HEIGHT[isLanding ? "browser" : "email"]);
+  const [pageWidthPx, setPageWidthPx] = useState(PAGE_WIDTH[isLanding ? "browser" : "email"]);
   const [showPageSizeMenu, setShowPageSizeMenu] = useState(false);
   const pageSizeMenuRef = useRef(null);
   const [showOnclicksMenu, setShowOnclicksMenu] = useState(false);
@@ -1136,7 +1198,7 @@ const EmailBodyRichTextEditor = ({
       const restoredPage = pageOf(editorRef.current);
       if (restoredPage) {
         setPageHeightPx(restoredPage.offsetHeight);
-        setPageWidthPx(restoredPage.offsetWidth || PAGE_WIDTH.email);
+        setPageWidthPx(restoredPage.offsetWidth || PAGE_WIDTH[kindOf(currentPageIdRef.current)]);
       }
       setRawHtmlCode(restored);
       emitToParent(restored);
@@ -1154,14 +1216,14 @@ const EmailBodyRichTextEditor = ({
   const handleUndo = useCallback(() => {
     const h = historiesRef.current[currentPageIdRef.current];
     if (h && restoreHistoryStep(h.index - 1)) {
-      showToast(`Undo (${PAGE_LABELS[currentPageIdRef.current]})`, "info");
+      showToast(`Undo (${pageLabel(currentPageIdRef.current)})`, "info");
     }
   }, [restoreHistoryStep, showToast]);
 
   const handleRedo = useCallback(() => {
     const h = historiesRef.current[currentPageIdRef.current];
     if (h && restoreHistoryStep(h.index + 1)) {
-      showToast(`Redo (${PAGE_LABELS[currentPageIdRef.current]})`, "info");
+      showToast(`Redo (${pageLabel(currentPageIdRef.current)})`, "info");
     }
   }, [restoreHistoryStep, showToast]);
 
@@ -1490,9 +1552,8 @@ const EmailBodyRichTextEditor = ({
       // Escape closes the topmost layer: a dialog, the text being typed in,
       // a part of a group (back to the group), the selection, full screen.
       if (e.key === "Escape") {
-        if (emailPreview.open) return; // the preview closes itself
-        if (showBrowserPreview) setShowBrowserPreview(false);
-        else if (actionConfigModal.open) setActionConfigModal(CLOSED_ACTION_MODAL);
+        if (emailPreview.open || showBrowserPreview) return; // the previews close themselves
+        if (actionConfigModal.open) setActionConfigModal(CLOSED_ACTION_MODAL);
         else if (showNewPageModal) setShowNewPageModal(false);
         else if (showShortcuts) setShowShortcuts(false);
         else if (showLinkMenu || showTextColorMenu) {
@@ -1653,6 +1714,9 @@ const EmailBodyRichTextEditor = ({
     if (isAnnouncement) {
       return ANNOUNCEMENT_TEMPLATES.map((t) => ({ ...t, snippet: getBodySnippet(t.html) }));
     }
+    if (isLanding) {
+      return LANDING_TEMPLATES.map((t) => ({ ...t, snippet: getBodySnippet(t.html) }));
+    }
     const list = [];
     const rawList = scenariosJsonData?.scenarios || scenariosJsonData?.default?.scenarios || [];
     if (Array.isArray(rawList)) {
@@ -1681,7 +1745,7 @@ const EmailBodyRichTextEditor = ({
     });
 
     return list;
-  }, [isAnnouncement]);
+  }, [isAnnouncement, isLanding]);
 
   // The browser page's own templates: sign-in and 2FA screens.
   const browserPageTemplates = useMemo(
@@ -1884,7 +1948,7 @@ const EmailBodyRichTextEditor = ({
     const page = pageOf(editorRef.current);
     if (page) {
       setPageHeightPx(page.offsetHeight);
-      setPageWidthPx(page.offsetWidth || PAGE_WIDTH.email);
+      setPageWidthPx(page.offsetWidth || PAGE_WIDTH[kindOf(currentPageIdRef.current)]);
       setCanvasBgColor(page.style.backgroundColor || "#FFFFFF");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2097,7 +2161,7 @@ const EmailBodyRichTextEditor = ({
     const page = pageOf(editorRef.current);
     if (page) {
       setPageHeightPx(page.offsetHeight);
-      setPageWidthPx(page.offsetWidth || PAGE_WIDTH.email);
+      setPageWidthPx(page.offsetWidth || PAGE_WIDTH[kindOf(currentPageIdRef.current)]);
       setCanvasBgColor(page.style.backgroundColor || "#FFFFFF");
     }
     emitChange(html);
@@ -2118,7 +2182,7 @@ const EmailBodyRichTextEditor = ({
     if (!page || !layerItems(page).length) {
       replaceCurrentPage(laidOut);
       showToast(
-        isAnnouncement
+        actionSet
           ? `Applied "${option.name}". Its button has no On Click yet: select the button and set one.`
           : `Applied "${option.name}". Double-click a panel to select its parts.`,
         "success",
@@ -2155,7 +2219,7 @@ const EmailBodyRichTextEditor = ({
     selectItems(added);
     showToast(
       `Added "${option.name}" on top of the page. Drag it into place; Ctrl+G groups it, Ctrl+[ sends it back.${
-        isAnnouncement ? " Its button has no On Click yet." : ""
+        actionSet ? " Its button has no On Click yet." : ""
       }`,
       "success",
     );
@@ -2377,12 +2441,12 @@ const EmailBodyRichTextEditor = ({
       return;
     }
     const marker = `vshield-link-${Date.now()}`;
-    if (isAnnouncement) {
-      const ackAction = announcementAction(action) || announcementAction("ack");
+    if (actionSet) {
+      const ackAction = actionSet.byId(action) || actionSet.byId(actionSet.defaultId);
       document.execCommand("createLink", false, marker);
       let made = null;
       editor.querySelectorAll(`a[href="${marker}"]`).forEach((a) => {
-        a.setAttribute("href", ackLink(ackAction.id));
+        a.setAttribute("href", actionSet.linkFor(ackAction.id));
         a.setAttribute("data-action", ackAction.id);
         if (!a.style.color) a.style.color = "#0563C1";
         if (!a.style.textDecoration) a.style.textDecoration = "underline";
@@ -2675,6 +2739,16 @@ const EmailBodyRichTextEditor = ({
     if (disabled || rawHtmlMode) return;
 
     const elemId = `elem-${Date.now()}`;
+    if (isLanding) {
+      insertCanvasItem(landingElementHtml(elementId, elemId));
+      showToast(
+        elementId === "training-cta"
+          ? "Element inserted. Set its button's On Click to \"Redirect to My Training Page\"."
+          : "Element inserted. Double-click to edit its text.",
+        "success",
+      );
+      return;
+    }
     if (isAnnouncement) {
       insertCanvasItem(announcementElementHtml(elementId, elemId));
       showToast(
@@ -2809,7 +2883,7 @@ const EmailBodyRichTextEditor = ({
   // fit the editor, with every item at its own place on its own layer, as
   // on a Power BI report page.
   // =================================================================
-  const pageKind = () => (currentPageIdRef.current === BROWSER_PAGE_ID ? "browser" : "email");
+  const pageKind = () => kindOf(currentPageIdRef.current);
   const pageEl = () => pageOf(editorRef.current);
   // The page's own size (Page size menu), saved on it; else the default.
   const currentPageWidth = () =>
@@ -3016,20 +3090,31 @@ const EmailBodyRichTextEditor = ({
   // A page made for the old flowing canvas (a template, an older scenario)
   // is laid out as items once, where they were seen.
   const ensurePageHtml = (html, pageId = currentPageIdRef.current, width = null, { fresh = false } = {}) => {
-    const kind = pageId === BROWSER_PAGE_ID ? "browser" : "email";
+    const kind = kindOf(pageId);
     const pageWidth = width || PAGE_WIDTH[kind];
     // Older fx tags carried their purple tint inline, so it was sent too:
     // now a class the editor alone styles.
     let out = String(html || "").replace(LEGACY_FX_SPAN, '<span class="vshield-fx">');
     if (!isLaidOut(out)) {
+      // A page from the catalogue's earlier editor: its background colour was
+      // a wrapper round the page, and is now the page's own.
+      let background = "";
+      if (isLanding) {
+        const split = splitCanvasBg(out);
+        if (split.bg) {
+          out = split.html;
+          background = split.bg;
+        }
+      }
       if (EMPTY_HTML_VALUES.includes(out.trim().toLowerCase()) || isBlankHtml(out)) {
-        out = emptyPageHtml(pageWidth, PAGE_MIN_HEIGHT[kind]);
+        out = emptyPageHtml(pageWidth, PAGE_MIN_HEIGHT[kind], background);
       } else {
         const marked = out.includes(ITEM_CLASS) ? out : componentizeTemplateHtml(out);
         out = layoutPageHtml(marked, {
           width: pageWidth,
           minHeight: PAGE_MIN_HEIGHT[kind],
           textStyle: CANVAS_TEXT_STYLE,
+          background,
         });
       }
     }
@@ -3924,15 +4009,15 @@ const EmailBodyRichTextEditor = ({
     if (!activeElement?.element) return;
     const onBrowser = currentPageIdRef.current === BROWSER_PAGE_ID;
     const el = activeElement.element;
-    if (isAnnouncement) {
+    if (actionSet) {
       const href = (el.tagName === "A" ? el : el.querySelector("a"))?.getAttribute("href");
-      const parsed = parseAckLink(href);
+      const parsed = actionSet.parse(href);
       const fromAttr = el.getAttribute("data-action");
       const own = el.getAttribute("data-ack-points");
       setActionConfigModal({
         open: true,
         element: el,
-        actionType: parsed?.action || (isAnnouncementAction(fromAttr) ? fromAttr : "ack"),
+        actionType: parsed?.action || (actionSet.isAction(fromAttr) ? fromAttr : actionSet.defaultId),
         points: own != null ? cleanAckPoints(own) : currentAckPoints(),
         stage: "action",
       });
@@ -3991,8 +4076,8 @@ const EmailBodyRichTextEditor = ({
   // value for the announcement (an acknowledgement scores once), so every
   // On-Click that carries them is kept at the same number.
   const saveAnnouncementAction = (targetEl) => {
-    const action = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
-    const url = ackLink(action.id);
+    const action = actionSet.byId(actionConfigModal.actionType) || actionSet.byId(actionSet.defaultId);
+    const url = actionSet.linkFor(action.id);
     const points = cleanAckPoints(actionConfigModal.points);
     targetEl.setAttribute("data-action", action.id);
     targetEl.setAttribute("data-url", url);
@@ -4031,16 +4116,16 @@ const EmailBodyRichTextEditor = ({
     clearElementAction(targetEl);
     setActionConfigModal(CLOSED_ACTION_MODAL);
     synchroniseEditorValue();
-    showToast("On Click cleared. This element no longer registers anything.", "info");
+    showToast(actionSet.cleared, "info");
   };
 
   const saveActionConfig = () => {
     const targetEl = actionConfigModal.element || activeElement?.element;
     if (!targetEl) return;
-    if (isAnnouncement) {
+    if (actionSet) {
       // First Save: the action. One that carries points asks for them next
       // (the second Save); the others are saved now.
-      const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+      const chosen = actionSet.byId(actionConfigModal.actionType) || actionSet.byId(actionSet.defaultId);
       if (chosen.points && actionConfigModal.stage !== "points") {
         setActionConfigModal((prev) => ({ ...prev, actionType: chosen.id, stage: "points" }));
         return;
@@ -4120,7 +4205,7 @@ const EmailBodyRichTextEditor = ({
         disabled={disabled || rawHtmlMode || !historyState.canUndo}
         onClick={handleUndo}
         className="p-1 rounded hover:bg-white/10 cursor-pointer text-slate-300 dark:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
-        title={`Undo on the ${PAGE_LABELS[currentPageId].toLowerCase()} (Ctrl+Z)`}
+        title={`Undo on the ${pageLabel(currentPageId).toLowerCase()} (Ctrl+Z)`}
       >
         <RotateCcw className="h-3 w-3" />
       </button>
@@ -4129,7 +4214,7 @@ const EmailBodyRichTextEditor = ({
         disabled={disabled || rawHtmlMode || !historyState.canRedo}
         onClick={handleRedo}
         className="p-1 rounded hover:bg-white/10 cursor-pointer text-slate-300 dark:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
-        title={`Redo on the ${PAGE_LABELS[currentPageId].toLowerCase()} (Ctrl+Y)`}
+        title={`Redo on the ${pageLabel(currentPageId).toLowerCase()} (Ctrl+Y)`}
       >
         <RotateCw className="h-3 w-3" />
       </button>
@@ -4359,8 +4444,8 @@ const EmailBodyRichTextEditor = ({
             <span className="px-2 py-0.5 font-mono-tech text-[7.5px] font-bold uppercase text-slate-400">
               Selected words open...
             </span>
-            {(isAnnouncement
-              ? ANNOUNCEMENT_ACTIONS.map((a) => [a.id, a.label, a.desc])
+            {(actionSet
+              ? actionSet.actions.map((a) => [a.id, a.label, a.desc])
               : currentPageId === BROWSER_PAGE_ID
               ? [["training", "Mark compromised", "Records a compromise, then shows the landing page"]]
               : hasBrowserPage
@@ -4619,7 +4704,13 @@ const EmailBodyRichTextEditor = ({
             setShowCanvasBgMenu(false);
           }}
           className={subtleToolbarBtnClass}
-          title={isAnnouncement ? "Insert ready-made announcement blocks" : "Insert Pre-Built Phishing Banner & Lure Blocks"}
+          title={
+            isAnnouncement
+              ? "Insert ready-made announcement blocks"
+              : isLanding
+                ? "Insert ready-made landing page blocks"
+                : "Insert Pre-Built Phishing Banner & Lure Blocks"
+          }
         >
           <ShieldAlert className="h-3 w-3 text-amber-400" />
           <span>Elements</span>
@@ -4627,9 +4718,9 @@ const EmailBodyRichTextEditor = ({
         {showElementsMenu && (
           <div className="absolute left-0 top-full z-[9999] mt-1 flex w-60 flex-col gap-0.5 rounded-xl border border-white/20 bg-[#1A1C23] p-1 text-left shadow-2xl vshield-canvas-scroll max-h-64 overflow-y-auto">
             <span className="px-2 py-0.5 font-mono-tech text-[7.5px] font-bold uppercase text-slate-400">
-              {isAnnouncement ? "Announcement Components" : "Phishing Lure Components"}
+              {isAnnouncement ? "Announcement Components" : isLanding ? "Landing Page Components" : "Phishing Lure Components"}
             </span>
-            {(isAnnouncement ? ANNOUNCEMENT_ELEMENTS : PHISHING_ELEMENTS).map((el) => (
+            {(isAnnouncement ? ANNOUNCEMENT_ELEMENTS : isLanding ? LANDING_ELEMENTS : PHISHING_ELEMENTS).map((el) => (
               <button
                 key={el.id}
                 type="button"
@@ -4651,7 +4742,8 @@ const EmailBodyRichTextEditor = ({
         )}
       </div>
 
-      {/* Email Body Library Dropdown */}
+      {/* Email Body Library Dropdown: in a half-width editor, only expanded */}
+      {(!halfWidth || isExpanded) && (
       <div ref={bodyMenuRef} className="relative flex-shrink-0">
         <button
           type="button"
@@ -4683,7 +4775,7 @@ const EmailBodyRichTextEditor = ({
             className="absolute left-0 top-full mt-1 w-64 max-h-64 overflow-y-auto vshield-canvas-scroll rounded-xl bg-[#1A1C23] border border-white/20 p-1 shadow-2xl flex flex-col gap-0.5 text-left z-[9999]"
           >
             <span className="text-[7.5px] font-mono-tech uppercase text-slate-400 px-2 py-0.5 font-bold">
-              {currentPageId === BROWSER_PAGE_ID ? "Browser Page Templates" : "Email Body Templates"}
+              {currentPageId === BROWSER_PAGE_ID ? "Browser Page Templates" : isLanding ? "Landing Page Templates" : "Email Body Templates"}
             </span>
             {(currentPageId === BROWSER_PAGE_ID ? browserPageTemplates : emailBodyTemplates).map((option, index, list) => {
               const heading =
@@ -4727,6 +4819,7 @@ const EmailBodyRichTextEditor = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Canvas Background Color */}
       <div ref={canvasBgRef} className="relative flex-shrink-0">
@@ -4801,7 +4894,7 @@ const EmailBodyRichTextEditor = ({
             className="absolute left-0 top-full z-[9999] mt-1 flex w-64 flex-col gap-1 rounded-xl border border-white/20 bg-[#1A1C23] p-2 text-left shadow-2xl"
           >
             <span className="text-[7.5px] font-mono-tech font-bold uppercase text-slate-400">Page width</span>
-            {PAGE_WIDTH_PRESETS[currentPageId === BROWSER_PAGE_ID ? "browser" : "email"].map(([w, label]) => (
+            {PAGE_WIDTH_PRESETS[kindOf(currentPageId)].map(([w, label]) => (
               <button
                 key={w}
                 type="button"
@@ -4943,7 +5036,7 @@ const EmailBodyRichTextEditor = ({
         : pagesRef.current.find((p) => p.id === pageId)?.html || "";
     storePages(pagesRef.current.map((p) => (p.id === pageId ? { ...p, html } : p)));
     setShowPagesMenu(false);
-    if (pageId === BROWSER_PAGE_ID) setShowBrowserPreview(true);
+    if (pageId === BROWSER_PAGE_ID || isLanding) setShowBrowserPreview(true);
     else setEmailPreview({ open: true, html });
   };
 
@@ -4953,8 +5046,8 @@ const EmailBodyRichTextEditor = ({
       onClick={() => openPreview()}
       className={subtleToolbarBtnClass}
       title={
-        currentPageId === BROWSER_PAGE_ID
-          ? "Preview the browser page full screen"
+        currentPageId === BROWSER_PAGE_ID || isLanding
+          ? `Preview the ${isLanding ? "landing" : "browser"} page full screen`
           : "Preview the email as the employee sees it in their inbox"
       }
     >
@@ -5064,12 +5157,13 @@ const EmailBodyRichTextEditor = ({
     landing: "Landing page (Oops)",
     page: "Open browser page",
     ...Object.fromEntries(ANNOUNCEMENT_ACTIONS.map((a) => [a.id, a.label])),
+    ...Object.fromEntries(LANDING_ACTIONS.map((a) => [a.id, a.label])),
   };
   const configuredActionItems = () => {
     const page = pageEl();
     if (!page) return [];
-    const wanted = isAnnouncement
-      ? ANNOUNCEMENT_ACTIONS.map((a) => a.id)
+    const wanted = actionSet
+      ? actionSet.actions.map((a) => a.id)
       : pageKind() === "browser" ? ["training"] : ["landing", "page"];
     const all = [...page.querySelectorAll("[data-action]")].filter((el) =>
       wanted.includes(el.getAttribute("data-action")),
@@ -5114,14 +5208,14 @@ const EmailBodyRichTextEditor = ({
             className="absolute right-0 top-full z-[9999] mt-1 flex w-72 flex-col gap-1 rounded-xl border border-white/20 bg-[#1A1C23] p-2 text-left shadow-2xl"
           >
             <span className="px-1 text-[7.5px] font-mono-tech font-bold uppercase text-slate-400">
-              Configured On-Clicks · {onBrowser ? "Browser page" : "Email"}
+              Configured On-Clicks · {onBrowser ? "Browser page" : isLanding ? "Landing page" : "Email"}
             </span>
             {items.length === 0 ? (
               <p className="px-1 py-2 text-[9.5px] leading-snug text-slate-400">
                 {onBrowser
                   ? "No On-Click set yet. Select the submit button (Next, Submit, Confirm...) and set its On-Click to \"Mark compromised\"."
-                  : isAnnouncement
-                    ? "No On-Click set yet. Select a button (e.g. \"I acknowledge\") and set its On-Click so people can register their acknowledgement."
+                  : actionSet
+                    ? actionSet.none
                     : "No On-Click set yet. Select the phishing button or a link and set its On-Click action."}
               </p>
             ) : (
@@ -6300,7 +6394,7 @@ const EmailBodyRichTextEditor = ({
                 onClick={openActionModal}
                 className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-white text-[9px] font-bold cursor-pointer ${
                   ["training", "landing", "page"].includes(el.getAttribute("data-action")) ||
-                  isAnnouncementAction(el.getAttribute("data-action"))
+                  Boolean(actionSet?.isAction(el.getAttribute("data-action")))
                     ? "bg-emerald-600 hover:bg-emerald-700"
                     : "bg-blue-600 hover:bg-blue-700"
                 }`}
@@ -6404,16 +6498,14 @@ const EmailBodyRichTextEditor = ({
     );
   };
 
-  // An announcement's three On-Click options; the points for the two that
+  // An announcement's On-Click options; the points for the two that
   // carry them. The training path is chosen in the roll-out's next step.
   const renderAnnouncementActionOptions = () => {
-    const chosen = announcementAction(actionConfigModal.actionType) || announcementAction("ack");
+    const chosen = actionSet.byId(actionConfigModal.actionType) || actionSet.byId(actionSet.defaultId);
     return (
       <div className="flex flex-col gap-2 text-xs">
-        <p className="text-[10px] text-slate-400">
-          Every option registers the person&apos;s acknowledgement first. Then:
-        </p>
-        {ANNOUNCEMENT_ACTIONS.map((a) => (
+        <p className="text-[10px] text-slate-400">{actionSet.intro}</p>
+        {actionSet.actions.map((a) => (
           <label
             key={a.id}
             className={`flex items-start gap-2 cursor-pointer p-2.5 rounded-lg border ${
@@ -6485,7 +6577,7 @@ const EmailBodyRichTextEditor = ({
             </button>
           </div>
 
-          {isAnnouncement ? (
+          {actionSet ? (
             actionConfigModal.stage === "points" ? renderAckPointsStep() : renderAnnouncementActionOptions()
           ) : currentPageId === BROWSER_PAGE_ID ? (
             <div className="flex flex-col gap-2 text-xs">
@@ -6596,7 +6688,7 @@ const EmailBodyRichTextEditor = ({
                 Back
               </button>
             )}
-            {isAnnouncement && actionConfigModal.stage !== "points" && (
+            {actionSet && actionConfigModal.stage !== "points" && (
               <button
                 type="button"
                 onClick={clearAnnouncementAction}
@@ -6734,36 +6826,6 @@ const EmailBodyRichTextEditor = ({
     );
   };
 
-  // The browser page full screen, as the employee's browser shows it. A
-  // sandboxed frame: nothing on it runs, and nothing can be submitted.
-  const renderBrowserPreview = () => {
-    if (!showBrowserPreview || typeof document === "undefined") return null;
-    const html = pagesRef.current.find((p) => p.id === BROWSER_PAGE_ID)?.html || "";
-    const doc = previewDocument(html, { background: "#f3f4f6", padding: "0" });
-
-    return createPortal(
-      <div className="fixed inset-0 z-[2147483647] bg-white">
-        <iframe
-          title="Browser page preview"
-          sandbox=""
-          srcDoc={doc}
-          className="block h-full w-full border-0 bg-white"
-        />
-        {/* The page fills the screen; only a small close control floats over it. */}
-        <button
-          type="button"
-          onClick={() => setShowBrowserPreview(false)}
-          className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-black/70 px-3 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-sm hover:bg-black/85 cursor-pointer"
-          title="Close preview (Esc)"
-        >
-          <X className="h-3.5 w-3.5" />
-          Close
-        </button>
-      </div>,
-      document.body,
-    );
-  };
-
   // Workspace Renderer (Ensuring seamless rounded outer edges in both compact & full views)
   const renderEditorWorkspace = (expanded = false) => {
     return (
@@ -6772,7 +6834,7 @@ const EmailBodyRichTextEditor = ({
         className={`
           w-full rounded-2xl border border-[#202127] dark:border-white/10 bg-[#202127] dark:bg-white
           shadow-xs flex flex-col relative z-20 overflow-visible
-          ${expanded ? "h-[calc(100vh-80px)]" : "h-[220px] max-h-[220px]"}
+          ${expanded ? "h-[calc(100vh-80px)]" : fillsHeight ? "min-h-[140px] flex-1" : "h-[220px] max-h-[220px]"}
         `}
       >
         {renderToolbar()}
@@ -6813,7 +6875,7 @@ const EmailBodyRichTextEditor = ({
                 value={rawHtmlCode}
                 disabled={disabled}
                 onChange={handleRawHtmlCode}
-                ariaLabel={currentPageId === BROWSER_PAGE_ID ? "Browser page HTML" : "Email body HTML"}
+                ariaLabel={currentPageId === BROWSER_PAGE_ID ? "Browser page HTML" : isLanding ? "Landing page HTML" : "Email body HTML"}
                 pictureFix={{
                   isMissing: isMissingPicture,
                   onUpload: startPictureReplace,
@@ -7061,7 +7123,7 @@ const EmailBodyRichTextEditor = ({
       `}</style>
 
       {!isExpanded && (
-        <div className={`w-full min-w-0 ${className}`}>
+        <div className={`w-full min-w-0 ${fillsHeight ? "flex min-h-0 flex-1 flex-col" : ""} ${className}`}>
           {renderEditorWorkspace(false)}
         </div>
       )}
@@ -7095,7 +7157,12 @@ const EmailBodyRichTextEditor = ({
 
       {renderActionModal()}
       {renderNewPageTemplateModal()}
-      {renderBrowserPreview()}
+      {showBrowserPreview && (
+        <BrowserPagePreview
+          html={pagesRef.current.find((p) => p.id === (isLanding ? EMAIL_PAGE_ID : BROWSER_PAGE_ID))?.html || ""}
+          onClose={() => setShowBrowserPreview(false)}
+        />
+      )}
       {emailPreview.open && (
       <EmailPreviewModal
         open

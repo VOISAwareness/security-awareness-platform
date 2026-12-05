@@ -5,7 +5,6 @@ import { useUserType } from '../../UserTypeContext/UserTypeContext';
 import Toast from '../../GlobalComponents/Toast';
 import {
   Plus,
-  ArrowLeft,
   Eye,
   X,
   Edit3,
@@ -15,15 +14,26 @@ import {
 import LandingPageCatalogues from './LandingPageCatalogues.json';
 import { api } from '../../services/api';
 import LandingPageDesigner from './LandingPageDesigner';
-import LandingPageRichTextEditor from './LandingPageRichTextEditor';
+import EmailBodyRichTextEditor from '../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor';
+import CanvasPageThumbnail from './CanvasPageThumbnail';
+import FittedPageFrame from '../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame';
+import { isLaidOut } from '../../services/canvasLayout';
+import { adoptLegacyTrainingLinks, previewLandingHtml } from '../../services/landingActions';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 import { APP_URL } from '../../appConfig';
 import {
   MAX_LANDING_BYTES,
-  exportLandingHtml,
   landingBytes,
+  sanitizeLandingHtml,
   splitCanvasBg
 } from '../../services/landingHtml';
+
+// The page as it is saved and served: the canvas's own clean HTML, with
+// anything that could run script taken out.
+const landingForSave = (html) => sanitizeLandingHtml(html || '');
+// A saved page on its way into the canvas: script stripped, and the earlier
+// editor's training buttons read as the My Training On-Click.
+const landingForCanvas = (html) => adoptLegacyTrainingLinks(sanitizeLandingHtml(html || ''));
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS
@@ -115,10 +125,14 @@ const LandingPageCatalogue = () => {
   const [editorId, setEditorId] = useState(null);
   const [pageName, setPageName] = useState('');
   const [pageDescription, setPageDescription] = useState('');
-  const [isEditorExpanded, setIsEditorExpanded] = useState(false);
+  // The canvas has its own full-screen mode; this page no longer expands it.
+  const isEditorExpanded = false;
 
   // Persistent HTML Ref ensuring canvas content survives portal unmounts / expand toggles
   const activeHtmlRef = useRef('');
+  // The canvas lays out a page that is not laid out yet and reports that copy
+  // once: it becomes the baseline, so opening a page is never a change.
+  const awaitingLayoutRef = useRef(false);
   // The page as it was opened, to tell whether leaving would lose changes.
   const editorBaselineRef = useRef({ name: '', description: '', html: '' });
   // One save at a time (a double click must not create two pages).
@@ -170,8 +184,8 @@ const LandingPageCatalogue = () => {
     setEditorId(null);
     setPageName('');
     setPageDescription('');
-    setIsEditorExpanded(false);
     activeHtmlRef.current = '';
+    awaitingLayoutRef.current = true;
     setEditorHtml('');
     editorBaselineRef.current = { name: '', description: '', html: '' };
     setCurrentView(VIEW_EDITOR);
@@ -179,12 +193,12 @@ const LandingPageCatalogue = () => {
 
   // Open Editor for Modifying Existing
   const handleOpenEdit = (item) => {
-    const content = getItemContent(item);
+    const content = landingForCanvas(getItemContent(item));
     setEditorId(getItemId(item));
     setPageName(getItemName(item));
     setPageDescription(getItemDesc(item));
-    setIsEditorExpanded(false);
     activeHtmlRef.current = content;
+    awaitingLayoutRef.current = !isLaidOut(content);
     setEditorHtml(content);
     editorBaselineRef.current = {
       name: getItemName(item),
@@ -197,18 +211,23 @@ const LandingPageCatalogue = () => {
   const hasUnsavedChanges = () => {
     const base = editorBaselineRef.current;
     if (pageName !== base.name || pageDescription !== base.description) return true;
-    // Compared as saved: the editor hands back its editable form of the
-    // same page (on blur, expand), which must not count as a change.
-    const asSaved = (html) => exportLandingHtml(html || '', { appUrl: APP_URL });
-    return asSaved(activeHtmlRef.current) !== asSaved(base.html);
+    return landingForSave(activeHtmlRef.current) !== landingForSave(base.html);
   };
 
-  // Back to the gallery, but never silently throw away unsaved work.
-  const handleBackToGallery = () => {
+  // Where "Back" returns to: the page that opened the designer (Create
+  // Scenario's Attach Outcomes, Start New Campaign's Landing Page step),
+  // else the gallery. Never silently throws away unsaved work.
+  const returnTo = location.state?.returnTo || '';
+  const returnState = location.state?.returnState || null;
+  const handleBack = () => {
     if (
       hasUnsavedChanges() &&
       !window.confirm('You have unsaved changes to this landing page. Leave without saving?')
     ) {
+      return;
+    }
+    if (returnTo) {
+      navigate(returnTo, returnState ? { state: returnState } : undefined);
       return;
     }
     setCurrentView(VIEW_GALLERY);
@@ -227,11 +246,6 @@ const LandingPageCatalogue = () => {
         console.error(e);
         showToast('Could not delete landing page. Please try again.', 'error');
       });
-  };
-
-  // Toggle Expand Safely without losing canvas content
-  const handleToggleExpand = () => {
-    setIsEditorExpanded((prev) => !prev);
   };
 
   // Initial trigger for Save: opens the choice dialogue
@@ -258,7 +272,7 @@ const LandingPageCatalogue = () => {
     }
 
     // What is saved and previewed is the page as a phished person gets it.
-    const exportedHtml = exportLandingHtml(htmlContent, { appUrl: APP_URL });
+    const exportedHtml = landingForSave(htmlContent);
     const bytes = landingBytes(exportedHtml);
     if (bytes > MAX_LANDING_BYTES) {
       showToast(
@@ -281,7 +295,7 @@ const LandingPageCatalogue = () => {
     if (savingRef.current) return;
     const htmlContent =
       stagedHtmlForPreview ||
-      exportLandingHtml(activeHtmlRef.current || editorHtml || '', { appUrl: APP_URL });
+      landingForSave(activeHtmlRef.current || editorHtml || '');
     const savedName = pageName.trim();
 
     const request = editorId
@@ -313,7 +327,6 @@ const LandingPageCatalogue = () => {
           setCatalogues((prev) => [saved, ...prev]);
           showToast("Created '" + (saved?.LandingPageID || '') + "' successfully!", 'success');
         }
-        setIsEditorExpanded(false);
         setPageName('');
         setPageDescription('');
         setEditorId(null);
@@ -322,15 +335,15 @@ const LandingPageCatalogue = () => {
         editorBaselineRef.current = { name: '', description: '', html: '' };
         setCurrentView(VIEW_GALLERY);
 
-        // Back to the scenario wizard, with the new page attached, when this
-        // page was designed from there ("Design a new one").
-        const returnToScenario = location.state?.returnToScenario;
-        const returnTo = location.state?.returnTo;
-        if (!editorId && returnToScenario && returnTo) {
+        // Back where the designer was opened from, with the new page
+        // attached: the scenario wizard ("Design a new one") or the
+        // campaign's Landing Page step ("Create New One").
+        if (!editorId && returnTo) {
           navigate(returnTo, {
             replace: true,
             state: {
-              landingPageCreatedFromScenario: true,
+              ...(returnState || {}),
+              landingPageCreatedFromScenario: Boolean(location.state?.returnToScenario),
               createdLandingPage: saved
             }
           });
@@ -465,30 +478,26 @@ const LandingPageCatalogue = () => {
         </div>
       )}
 
-      {/* ── 2. ULTIMATE ADVANCED CAPABILITIES CANVAS CONTAINER ── */}
-      <LandingPageRichTextEditor
-        value={String(editorHtml)}
-        onChange={(html) => {
-          setEditorHtml(html);
-          activeHtmlRef.current = html;
-        }}
-        fullHeight
-        isExpanded={Boolean(isEditorExpanded)}
-        onToggleExpand={() => handleToggleExpand()}
-      />
+      {/* ── 2. THE CANVAS: the Scenario editor in its landing page mode ── */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <EmailBodyRichTextEditor
+          value={String(editorHtml)}
+          onChange={(html) => {
+            if (awaitingLayoutRef.current) {
+              awaitingLayoutRef.current = false;
+              editorBaselineRef.current = { ...editorBaselineRef.current, html };
+            }
+            setEditorHtml(html);
+            activeHtmlRef.current = html;
+          }}
+          mode="landing"
+          fillHeight
+          placeholder="Design the landing page, or start from Templates..."
+        />
+      </div>
 
       {/* ── 3. BOTTOM BUTTONS (With BACK button to the left of SAVE when expanded) ── */}
       <div className="flex items-center justify-center gap-3 pt-0.5 flex-shrink-0">
-        {isEditorExpanded && (
-          <button
-            type="button"
-            onClick={() => handleToggleExpand()}
-            className="px-6 py-1.5 rounded-md bg-slate-700 hover:bg-slate-800 text-white font-voda font-bold text-xs uppercase tracking-wider shadow-sm transition-all cursor-pointer flex items-center gap-1.5 hover:scale-105 active:scale-95"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 stroke-[2.5]" />
-            Back
-          </button>
-        )}
 
         <button
           type="button"
@@ -524,14 +533,14 @@ const LandingPageCatalogue = () => {
               {currentView === VIEW_EDITOR && (
                 <button
                   type="button"
-                  onClick={() => handleBackToGallery()}
+                  onClick={() => handleBack()}
                   className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${
                     isDark
                       ? "bg-black/80 text-white border border-white/10"
                       : "bg-white/90 text-black"
                   } cursor-pointer transition-all scale-100 active:scale-98`}
                 >
-                  Back to Landing Page Catalogue
+                  Back
                 </button>
               )}
             </h1>
@@ -610,6 +619,9 @@ const LandingPageCatalogue = () => {
                   >
                     {/* Center-Aligned HTML Canvas */}
                     <div className="absolute inset-0 w-full h-full pointer-events-none select-none overflow-hidden z-0">
+                      {isLaidOut(getItemContent(item)) ? (
+                        <CanvasPageThumbnail html={getItemContent(item)} title={getItemName(item)} />
+                      ) : (
                       <iframe
                         title={getItemName(item)}
                         srcDoc={
@@ -634,6 +646,7 @@ const LandingPageCatalogue = () => {
                         }}
                         sandbox="allow-same-origin"
                       />
+                      )}
                     </div>
 
                     {/* Top Floating Overlays */}
@@ -828,25 +841,10 @@ const LandingPageCatalogue = () => {
               </div>
 
               {/* 100% Full Browser Viewport Preview */}
-              <iframe
-                title="Landing Page Preview"
-                // No script from the page may run in the app's origin.
-                sandbox=""
-                srcDoc={
-                  '<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><style>html,body{margin:0;padding:0;width:100%;min-height:100vh;}</style></head><body>' +
-                  getItemContent(previewModalItem) +
-                  '</body></html>'
-                }
-                style={{
-                  width: '100vw',
-                  height: '100vh',
-                  border: 'none',
-                  margin: 0,
-                  padding: 0,
-                  display: 'block',
-                  backgroundColor: '#ffffff'
-                }}
-              />
+              <div style={{ width: "100vw", height: "100vh" }}>
+                {/* Scaled to the screen width like the canvas: never scrolls sideways. */}
+                <FittedPageFrame html={previewLandingHtml(getItemContent(previewModalItem), APP_URL)} title="Landing Page Preview" background="#ffffff" />
+              </div>
             </div>,
             document.body
           )}

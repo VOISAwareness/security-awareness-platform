@@ -1,0 +1,156 @@
+import { useEffect } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import "@testing-library/jest-dom";
+
+import LandingPageDetails from "./LandingPageDetails";
+
+const { navigate, update, flush, draftState, editorProps, locationState, landingApi } = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  update: vi.fn(),
+  flush: vi.fn(() => Promise.resolve()),
+  draftState: { draft: null },
+  editorProps: { current: null },
+  locationState: { current: null },
+  landingApi: { list: vi.fn(), update: vi.fn() },
+}));
+
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => navigate,
+  useLocation: () => ({ pathname: "/start-campaign/landing-page", state: locationState.current }),
+}));
+vi.mock("../../UserTypeContext/UserTypeContext", () => ({ useUserType: () => ({ isDark: false }) }));
+vi.mock("../../services/api", () => ({ api: { landingPages: landingApi } }));
+vi.mock("../../services/useCampaignDraft", () => ({
+  useCampaignDraft: () => ({ draft: draftState.draft, update, flush, loading: false }),
+}));
+vi.mock("../../services/useSaveCampaignAsDraft", () => ({
+  useSaveCampaignAsDraft: () => ({ saveAsDraft: vi.fn(), saving: false }),
+}));
+vi.mock("../../GlobalComponents/PageLoading", () => ({ default: () => null }));
+vi.mock("../../GlobalComponents/Toast", () => ({
+  default: ({ message }) => <div role="alert">{message}</div>,
+}));
+vi.mock("../../shared/SharedStyles", () => ({ PAGE_SCALE: 1 }));
+vi.mock("../LandingPageCatalogue/CanvasPageThumbnail", () => ({ default: () => null }));
+
+// The shared canvas (tested on its own): like it, it reports its laid-out
+// copy of HTML handed in from outside once, then the author's edits.
+const LAID_OUT = (html) => `<div class="vshield-page">${html}</div>`;
+vi.mock("../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor", () => ({
+  default: function MockCanvas(props) {
+    editorProps.current = props;
+    const { value, onChange } = props;
+    useEffect(() => {
+      if (!/vshield-page/.test(value)) onChange(LAID_OUT(value));
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [value]);
+    return <textarea aria-label="Landing Page Canvas" value={value} onChange={(e) => onChange(e.target.value)} />;
+  },
+}));
+
+const PAGES = [
+  { LandingPageID: "LP-001", LandingPageName: "Caught", LandingPageContent: "<p>Caught</p>" },
+  { LandingPageID: "LP-002", LandingPageName: "Oops", LandingPageContent: "<p>Oops</p>" },
+];
+const BASE = { campaignId: "CMP-1", scenarioId: "start-fresh", isStartFresh: true };
+
+const pressNext = () => fireEvent.click(screen.getByRole("button", { name: /next/i }));
+const canvas = () => screen.findByLabelText("Landing Page Canvas");
+
+describe("Start New Campaign: Landing Page", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    draftState.draft = { ...BASE };
+    locationState.current = null;
+    landingApi.list.mockResolvedValue(PAGES);
+    landingApi.update.mockImplementation((id, patch) => Promise.resolve({ LandingPageID: id, ...patch }));
+  });
+
+  test("the canvas is the Landing Page Catalogue's editor, filling the step", async () => {
+    render(<LandingPageDetails />);
+    await canvas();
+    expect(editorProps.current.mode).toBe("landing");
+    expect(editorProps.current.fillHeight).toBe(true);
+    expect(editorProps.current.value).toContain("Caught");
+    expect(screen.getByText("LP-001")).toBeInTheDocument();
+  });
+
+  test("the header says edits here update the stored landing page", async () => {
+    render(<LandingPageDetails />);
+    await canvas();
+    expect(screen.getByRole("note")).toHaveTextContent(/update the saved landing page LP-001 in the catalogue/);
+  });
+
+  test("a page restored from the draft opens as the draft has it", async () => {
+    draftState.draft = { ...BASE, landingPageId: "LP-002", landingPageContent: "<p>Mine</p>" };
+    render(<LandingPageDetails />);
+    expect((await canvas()).value).toContain("Mine");
+  });
+
+  test("an untouched page goes on without changing the stored page", async () => {
+    render(<LandingPageDetails />);
+    await canvas();
+    pressNext();
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/start-campaign/training", expect.anything()));
+    expect(landingApi.update).not.toHaveBeenCalled();
+  });
+
+  test("an edited page overwrites the stored landing page with its id on Next", async () => {
+    render(<LandingPageDetails />);
+    fireEvent.change(await canvas(), { target: { value: '<div class="vshield-page"><p>Edited</p></div>' } });
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ landingPageEdited: true }));
+    pressNext();
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/start-campaign/training", expect.anything()));
+    expect(landingApi.update).toHaveBeenCalledWith("LP-001", {
+      LandingPageContent: expect.stringContaining("Edited"),
+    });
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ landingPageId: "LP-001", landingPageEdited: false })
+    );
+  });
+
+  test("edits kept on the draft from an earlier visit are still written back", async () => {
+    draftState.draft = { ...BASE, landingPageId: "LP-002", landingPageContent: "<p>Mine</p>", landingPageEdited: true };
+    render(<LandingPageDetails />);
+    await canvas();
+    pressNext();
+    await waitFor(() => expect(landingApi.update).toHaveBeenCalledWith("LP-002", expect.anything()));
+  });
+
+  test("a failed overwrite holds the step and says so", async () => {
+    landingApi.update.mockRejectedValue(new Error("down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<LandingPageDetails />);
+    fireEvent.change(await canvas(), { target: { value: '<div class="vshield-page"><p>Edited</p></div>' } });
+    pressNext();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Could not update landing page LP-001/);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  test("Create New One opens the catalogue designer, which returns here", async () => {
+    render(<LandingPageDetails />);
+    await canvas();
+    fireEvent.click(screen.getByTitle("Design a Fresh Landing Page in Catalogue"));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith("/landing-page-catalogue", {
+        state: expect.objectContaining({
+          createNew: true,
+          returnTo: "/start-campaign/landing-page",
+          returnState: { fromWizard: true },
+        }),
+      })
+    );
+  });
+
+  test("a page just created in the catalogue arrives attached", async () => {
+    locationState.current = {
+      fromWizard: true,
+      createdLandingPage: { LandingPageID: "LP-003", LandingPageName: "Fresh", LandingPageContent: "<p>Fresh</p>" },
+    };
+    render(<LandingPageDetails />);
+    await waitFor(() => expect(screen.getByText("LP-003")).toBeInTheDocument());
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ landingPageId: "LP-003", landingPageEdited: false }));
+    expect(navigate).toHaveBeenCalledWith("/start-campaign/landing-page", { replace: true, state: { fromWizard: true } });
+  });
+});

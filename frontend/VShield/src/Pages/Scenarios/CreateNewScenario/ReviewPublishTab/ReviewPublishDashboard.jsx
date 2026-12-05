@@ -19,6 +19,7 @@ import { DEMO_USER } from "../../../../appConfig";
 import { EMAIL_TYPES, MOTIVATORS, TARGET_AUDIENCES, labelFor } from "../../../../services/scenarioOptions";
 import { isBlankHtml } from "../../../../services/simulationPages";
 import EmailPreviewModal from "../EmailDetailsTab/EmailPreviewModal";
+import BrowserPagePreview from "../EmailDetailsTab/BrowserPagePreview";
 // ============================================================
 // REVIEW CARD THEMES
 // ============================================================
@@ -1017,37 +1018,7 @@ const ReviewPublishDashboard = ({ formData }) => {
           client preview has no place for. Links and fields are inert here, as
           on the served page nothing typed is ever sent. */}
       {showBrowserPage && hasBrowserPage && (
-        <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6">
-          <div className="w-full max-w-2xl max-h-[85vh] bg-white dark:bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl border border-white/20 flex flex-col">
-            <div className="px-5 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between bg-slate-100 dark:bg-[#121418]">
-              <div className="flex items-center gap-2">
-                <Eye className="w-4 h-4 text-slate-600 dark:text-white/70" />
-
-                <span className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                  Page 2 · Browser page
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowBrowserPage(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 sm:p-5 overflow-y-auto max-h-[70vh] bg-slate-50 dark:bg-black/40 custom-light-scrollbar">
-              <span className="block mb-1.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Submitting it marks the employee compromised, then shows the landing page
-              </span>
-              <div
-                className="pointer-events-none select-none bg-white rounded-xl shadow-xs border border-slate-200 dark:border-white/10 p-5 text-[10px] text-slate-900 leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: formData.browserPageHtml }}
-              />
-            </div>
-          </div>
-        </div>
+        <BrowserPagePreview html={formData.browserPageHtml} onClose={() => setShowBrowserPage(false)} />
       )}
 
       {/* =====================================================
