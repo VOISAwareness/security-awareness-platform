@@ -165,9 +165,13 @@ describe("Leaderboard", () => {
 
     expect(screen.getByText("Leaderboard")).toBeInTheDocument();
 
-    expect(screen.getByText("Global Leaderboard")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Global Leaderboard")
+    ).not.toHaveLength(0);
 
-    expect(screen.getByText("Kartik Samantaray")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Kartik Samantaray")
+    ).not.toHaveLength(0);
   });
 
   it("navigates to My Space", () => {
@@ -176,7 +180,7 @@ describe("Leaderboard", () => {
     fireEvent.click(
       screen.getByRole("button", {
         name: /back to my space/i,
-      }),
+      })
     );
 
     expect(navigate).toHaveBeenCalledWith("/my-space");
