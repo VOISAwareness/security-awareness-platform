@@ -324,8 +324,12 @@ export function decideScenarioEditorOpening(
   if (editing?.draft) return { id: editing.id, resume: editing.draft, rev: editing.rev || 0, offer: null, deferred: null };
   const id = reusableId || newDraftId();
   if (startFresh || editId) return { id, resume: null, rev: 0, offer: null, deferred: null };
+  // Asked about once, like "Continue your campaign?": closing the question
+  // answers it too, so it isn't asked again here after being closed on the
+  // Scenarios page (that was the repeated dialog). `deferred` stays in the
+  // result's shape, always null.
   const offer = scenarioDraftToOffer(defaults, actor, current);
-  return { id, resume: null, rev: 0, offer, deferred: offer ? null : deferredScenarioDraft(defaults, actor, current) };
+  return { id, resume: null, rev: 0, offer, deferred: null };
 }
 
 /** decideScenarioEditorOpening() over the drafts kept in this browser. */

@@ -8,6 +8,7 @@ import {
 import { useIsDarkMode } from "../../components/modals/helpers";
 import { nowInAppZone } from '../../../../shared/dateTime';
 
+import Overlay from '../../../../GlobalComponents/Overlay';
 export const CreateNewVideos = ({
   onSave,
   onClose,
@@ -236,11 +237,11 @@ export const CreateNewVideos = ({
   }
 
   return (
-    <div className={`fixed inset-0 z-50 backdrop-blur-xl flex items-center justify-center p-4 transition-all duration-300 ${
+    <Overlay className={`backdrop-blur-xl flex items-center justify-center p-4 transition-all duration-300 ${
       isDark ? "bg-slate-950/45" : "bg-slate-500/15"
     }`}>
       {uploaderContent}
-    </div>
+    </Overlay>
   );
 };
 

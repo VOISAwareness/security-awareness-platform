@@ -29,6 +29,7 @@ import CoverImageDropzone from "../../../CoverImageCatalogue/CoverImageDropzone"
 import { coverImageUrl, useCovers } from "../../../../services/coverCatalogue";
 import { catalogueCoverName } from "../../../../services/scenarioMapper";
 
+import Overlay from '../../../../GlobalComponents/Overlay';
 export const CreateNewTrainingPath = ({
   videos,
   quizzes,
@@ -907,10 +908,10 @@ export const CreateNewTrainingPath = ({
     }
 
     return (
-      <div className={`fixed inset-0 z-50 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto transition-all duration-300 ${
+      <Overlay className={`backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto transition-all duration-300 ${
         isDark ? "bg-slate-950/45" : "bg-slate-500/15"
       }`}>
         {wizardContent}
-      </div>
+      </Overlay>
     );
   };

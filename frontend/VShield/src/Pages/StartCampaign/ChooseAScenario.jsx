@@ -37,11 +37,12 @@ import ViewTabs from '../../GlobalComponents/ViewTabs';
 import ScenarioCardBody from '../../GlobalComponents/ScenarioCardBody';
 import chooseAScenarioStartFresh from '../../assets/ChooseAScenarioStartFresh.png';
 import draftArt from '../../assets/CreateNewOneStartNewCampaign.png';
-import { DEMO_USER } from '../../appConfig';
 import PageLoading from '../../GlobalComponents/PageLoading';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
 
+import Overlay from '../../GlobalComponents/Overlay';
+import FittedPageFrame from "../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame";
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
 // =========================================================================
@@ -765,7 +766,7 @@ const ChooseAScenario = () => {
         {/* ── 🌟 FULL SCENARIO SPECIFICATIONS MODAL                                 */}
         {/* ========================================================================= */}
         {detailModalItem && (
-          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <Overlay onClose={() => { setDetailModalItem(null); setPreviewEmailHtml(null); }} className="bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
             {(() => {
               const modalTheme =
                 detailModalItem._theme ||
@@ -851,7 +852,7 @@ const ChooseAScenario = () => {
                       </div>
                       <div>
                         <strong>Landing Page Id: </strong>
-                        <span className="font-mono-tech">{detailModalItem.landingPageId || 'LP-001'}</span>
+                        <span className="font-mono-tech">{detailModalItem.landingPageId || 'None'}</span>
                       </div>
                       <div>
                         <strong>Sender Name: </strong>
@@ -859,7 +860,7 @@ const ChooseAScenario = () => {
                       </div>
                       <div>
                         <strong>Training Id: </strong>
-                        <span className="font-mono-tech">{detailModalItem.trainingId || 'TP-005'}</span>
+                        <span className="font-mono-tech">{detailModalItem.trainingId || 'None'}</span>
                       </div>
                       <div className="sm:col-span-2">
                         <strong>Email Subject: </strong>
@@ -913,7 +914,7 @@ const ChooseAScenario = () => {
                 </div>
               );
             })()}
-          </div>
+          </Overlay>
         )}
 
         {/* ========================================================================= */}
@@ -934,7 +935,7 @@ const ChooseAScenario = () => {
               : previewEmailHtml;
 
           return (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
+            <Overlay onClose={() => setPreviewEmailHtml(null)} className="bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
               <div
                 style={{
                   backgroundColor: isDark ? previewTheme.bgDark : previewTheme.bgLight,
@@ -954,20 +955,15 @@ const ChooseAScenario = () => {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="p-4 overflow-y-auto max-h-[60vh] bg-black/5 dark:bg-black/40">
-                  <div
-                    className="bg-white p-5 rounded-xl shadow-xs border border-slate-200 text-slate-900 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-bold [&_h3]:mb-2 [&_p]:mb-2.5 [&_p]:leading-relaxed [&_a]:text-[#E60000] [&_a]:underline [&_a]:font-semibold"
-                    dangerouslySetInnerHTML={{
-                      __html: String(rawHtml || '')
-                        .replace(/{{userName}}/g, DEMO_USER.name)
-                        .replace(/{{email}}/g, DEMO_USER.email)
-                        .replace(/{{department}}/g, 'AI & Data Analytics')
-                        .replace(/{{phishLink}}/g, '#training')
-                    }}
-                  />
+                <div className="p-4 bg-black/5 dark:bg-black/40">
+                  {/* the email in a sealed frame: its own styles can't reach the
+                      app, nothing in it runs, and sample values fill the fx */}
+                  <div className="h-[60vh] rounded-xl overflow-hidden border border-slate-200 bg-white shadow-xs">
+                    <FittedPageFrame html={String(rawHtml || "")} title="Email preview" background="#ffffff" />
+                  </div>
                 </div>
               </div>
-            </div>
+            </Overlay>
           );
         })()}
       </div>

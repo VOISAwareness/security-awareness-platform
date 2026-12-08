@@ -27,6 +27,8 @@ import { currentActor } from "../../services/identity";
 import DraftDialog from "../../GlobalComponents/DraftDialog";
 import { Toast } from "../../GlobalComponents/Toast";
 import { coverImageUrl, useCovers } from "../../services/coverCatalogue";
+import Overlay from '../../GlobalComponents/Overlay';
+import FittedPageFrame from "../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame";
 // Templates and user lists from the backend (services/announcements.js),
 // kept in objects shaped like the sample files they replace.
 const AnnouncamentScenariosJsonData = announcementTemplatesLive;
@@ -1203,7 +1205,7 @@ const Announcement = () => {
             {/* ── 🌟 FULL SCENARIO SPECIFICATIONS MODAL                                 */}
             {/* ========================================================================= */}
             {detailModalItem && (
-              <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <Overlay onClose={() => { setDetailModalItem(null); setPreviewEmailHtml(null); }} className="bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
                 {(() => {
                   const difficultyTheme =
                     DIFFICULTY_THEMES[detailModalItem.announcementDifficulty] ||
@@ -1344,14 +1346,14 @@ const Announcement = () => {
                     </div>
                   );
                 })()}
-              </div>
+              </Overlay>
             )}
 
             {/* ========================================================================= */}
             {/* ── 🌟 SIMULATED EMAIL BODY PREVIEW POPUP MODAL                            */}
             {/* ========================================================================= */}
             {previewEmailHtml && (
-              <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
+              <Overlay onClose={() => setPreviewEmailHtml(null)} className="bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
                 <div className="w-full max-w-2xl bg-white dark:bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl border border-white/20 flex flex-col">
                   <div className="px-5 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between bg-slate-100 dark:bg-[#121418]">
                     <span className="text-xs font-bold text-slate-900 dark:text-white uppercase">
@@ -1365,20 +1367,15 @@ const Announcement = () => {
                       <X className="w-4 h-4" />
                     </button>
                   </div>
-                  <div className="p-4 overflow-y-auto max-h-[60vh] bg-slate-50 dark:bg-black/50">
-                    <div
-                      className="bg-white p-5 rounded-xl shadow-xs border border-slate-200"
-                      dangerouslySetInnerHTML={{
-                        __html: previewEmailHtml
-                          .replace(/{{userName}}/g, "Abhay H S")
-                          .replace(/{{email}}/g, "abhay.hs1@vodafone.com")
-                          .replace(/{{department}}/g, "AI & Data Analytics")
-                          .replace(/{{phishLink}}/g, "#training"),
-                      }}
-                    />
+                  <div className="p-4 bg-black/5 dark:bg-black/40">
+                    {/* the email in a sealed frame: its own styles can't reach the
+                        app, nothing in it runs, and sample values fill the fx */}
+                    <div className="h-[60vh] rounded-xl overflow-hidden border border-slate-200 bg-white shadow-xs">
+                      <FittedPageFrame html={String(previewEmailHtml || "")} title="Email preview" background="#ffffff" />
+                    </div>
                   </div>
                 </div>
-              </div>
+              </Overlay>
             )}
             {/* ================================================= */}
             {/* FILTER PANEL */}
