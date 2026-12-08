@@ -36,13 +36,17 @@ vi.mock("../LandingPageCatalogue/CanvasPageThumbnail", () => ({ default: () => n
 
 // The shared canvas (tested on its own): like it, it reports its laid-out
 // copy of HTML handed in from outside once, then the author's edits.
+const laidOut = { current: false };
 const LAID_OUT = (html) => `<div class="vshield-page">${html}</div>`;
 vi.mock("../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor", () => ({
   default: function MockCanvas(props) {
     editorProps.current = props;
     const { value, onChange } = props;
     useEffect(() => {
-      if (!/vshield-page/.test(value)) onChange(LAID_OUT(value));
+      if (!/vshield-page/.test(value)) {
+        onChange(LAID_OUT(value));
+        laidOut.current = true;
+      }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [value]);
     return <textarea aria-label="Landing Page Canvas" value={value} onChange={(e) => onChange(e.target.value)} />;
@@ -57,10 +61,20 @@ const BASE = { campaignId: "CMP-1", scenarioId: "start-fresh", isStartFresh: tru
 
 const pressNext = () => fireEvent.click(screen.getByRole("button", { name: /next/i }));
 const canvas = () => screen.findByLabelText("Landing Page Canvas");
+// The step takes the first thing the canvas reports for a page handed in from
+// outside as the canvas's own layout of it, not as an edit. So an edit made
+// before that report would be swallowed (and the test would see no update): wait
+// until the canvas has reported its layout.
+const laidOutCanvas = async () => {
+  const el = await canvas();
+  await waitFor(() => expect(laidOut.current).toBe(true));
+  return el;
+};
 
 describe("Start New Campaign: Landing Page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    laidOut.current = false;
     draftState.draft = { ...BASE };
     locationState.current = null;
     landingApi.list.mockResolvedValue(PAGES);
@@ -98,7 +112,7 @@ describe("Start New Campaign: Landing Page", () => {
 
   test("an edited page overwrites the stored landing page with its id on Next", async () => {
     render(<LandingPageDetails />);
-    fireEvent.change(await canvas(), { target: { value: '<div class="vshield-page"><p>Edited</p></div>' } });
+    fireEvent.change(await laidOutCanvas(), { target: { value: '<div class="vshield-page"><p>Edited</p></div>' } });
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ landingPageEdited: true }));
     pressNext();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/start-campaign/training", expect.anything()));
@@ -122,7 +136,7 @@ describe("Start New Campaign: Landing Page", () => {
     landingApi.update.mockRejectedValue(new Error("down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(<LandingPageDetails />);
-    fireEvent.change(await canvas(), { target: { value: '<div class="vshield-page"><p>Edited</p></div>' } });
+    fireEvent.change(await laidOutCanvas(), { target: { value: '<div class="vshield-page"><p>Edited</p></div>' } });
     pressNext();
     expect(await screen.findByRole("alert")).toHaveTextContent(/Could not update landing page LP-001/);
     expect(navigate).not.toHaveBeenCalled();
