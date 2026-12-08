@@ -38,9 +38,10 @@ const EPHEMERAL_FIELDS = new Set(['coverImage']);
 const OPEN_FLAG = /^is[A-Z]\w*Open$/;
 
 // Fields whose value means the author has done some work worth offering back.
-// Defaults (the pre-filled email body) do not count.
+// Defaults (the pre-filled email body) do not count, and nor does the scenario
+// ID: a new scenario is handed the next free one as it opens, so an ID alone
+// is not something the author entered.
 const MEANINGFUL_FIELDS = [
-  'scenarioId',
   'scenarioName',
   'description',
   'type',

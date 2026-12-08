@@ -110,6 +110,14 @@ test('a blank or default-only form is not worth offering back', () => {
   assert.equal(isMeaningfulDraft(null, DEFAULTS), false);
 });
 
+test('the scenario ID a new scenario is handed as it opens is not work', () => {
+  assert.equal(isMeaningfulDraft(buildDraft({ ...blankForm, scenarioId: 'SC-001' }, 0), DEFAULTS), false);
+  assert.equal(
+    isMeaningfulDraft(buildDraft({ ...blankForm, scenarioId: 'SC-001', scenarioName: 'Benefits lure' }, 0), DEFAULTS),
+    true
+  );
+});
+
 test('real work, an edited body, an attachment or a later step is worth offering', () => {
   const cases = [
     { scenarioName: 'Benefits lure' },
