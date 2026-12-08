@@ -35,7 +35,7 @@ import { fromDraft, toDraftFormData } from './scenarioDraft.js';
 
 export const RESUME_ASKED_KEY = 'voisshield_resume_asked';
 export const MAX_ENTRIES = 50;
-const KINDS = new Set(['campaign', 'scenario']);
+const KINDS = new Set(['campaign', 'scenario', 'landingPage']);
 
 const text = (v) => (v === null || v === undefined ? '' : String(v));
 

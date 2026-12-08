@@ -378,12 +378,50 @@ def test_pack_and_unpack_round_trip(mod):
     assert mod.unpack_draft_form(None) == {"formData": {}, "edit": None}
 
 
-def test_every_draft_route_is_wired_in_terraform():
+def test_every_draft_route_is_wired_in_terraform(mod):
     tf = (REPO / "infra" / "terraform" / "reference_api.tf").read_text()
     routes = set(re.findall(r'"((?:GET|PUT|POST|DELETE) /[^"]+)"', tf))
+    # every draft route the Lambda answers, for both editors
+    assert set(mod.DRAFT_ROUTES) <= routes
     assert {
         "GET /scenario-drafts",
-        "GET /scenario-drafts/{id}",
-        "PUT /scenario-drafts/{id}",
-        "DELETE /scenario-drafts/{id}",
-    } <= routes
+        "GET /landing-page-drafts",
+        "PUT /landing-page-drafts/{id}",
+        "DELETE /landing-page-drafts/{id}",
+    } <= set(mod.DRAFT_ROUTES)
+
+
+# --- landing page drafts: the same table and rules, kept apart ------------------
+
+
+def test_landing_page_drafts_round_trip_with_their_own_ids(api):
+    body = save_body(form={"pageName": "Blue alert", "html": "<div>Hi</div>"}, tab=0)
+    status, data = call(api, "PUT /landing-page-drafts/{id}", draft_id="LD-abc123", body=body)
+    assert status == 200 and data["data"]["rev"] == 1
+    status, data = call(api, "GET /landing-page-drafts/{id}", draft_id="LD-abc123", owner=ALICE)
+    assert status == 200
+    assert data["data"]["formData"] == {"pageName": "Blue alert", "html": "<div>Hi</div>"}
+
+
+def test_each_editor_lists_only_its_own_drafts(api):
+    call(api, "PUT /scenario-drafts/{id}", draft_id="SD-one", body=save_body())
+    call(api, "PUT /landing-page-drafts/{id}", draft_id="LD-one", body=save_body(tab=0))
+    _, scenarios = call(api, "GET /scenario-drafts", owner=ALICE)
+    _, pages = call(api, "GET /landing-page-drafts", owner=ALICE)
+    assert [d["draftId"] for d in scenarios["data"]] == ["SD-one"]
+    assert [d["draftId"] for d in pages["data"]] == ["LD-one"]
+
+
+@pytest.mark.parametrize(
+    "route, draft_id",
+    [("PUT /landing-page-drafts/{id}", "SD-one"), ("PUT /scenario-drafts/{id}", "LD-one")],
+)
+def test_an_editor_cannot_write_the_other_editors_ids(api, route, draft_id):
+    status, _ = call(api, route, draft_id=draft_id, body=save_body(tab=0))
+    assert status == 400
+
+
+def test_a_landing_page_draft_has_one_step(api):
+    call(api, "PUT /landing-page-drafts/{id}", draft_id="LD-step", body=save_body(tab=3))
+    _, data = call(api, "GET /landing-page-drafts/{id}", draft_id="LD-step", owner=ALICE)
+    assert data["data"]["activeTab"] == 0

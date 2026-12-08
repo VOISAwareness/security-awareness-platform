@@ -335,10 +335,16 @@ def cover_key_from_url(value):
 #             published onto S when its owner publishes it (and only then).
 # The handler only does I/O; every rule lives in the pure helpers below.
 
+# Landing pages follow the same rules (a template, someone's draft, their
+# published page, a copy, a revision); the helpers below take the entity.
+SCENARIO_ENTITY = {"table": "scenarios", "id": "scenarioId", "noun": "scenario"}
+LANDING_ENTITY = {"table": "landing-pages", "id": "LandingPageID", "noun": "landing page"}
+
 # Kept from the original when a revision's content is published onto it.
 PUBLISH_KEPT_FIELDS = frozenset(
     {
         "scenarioId",
+        "LandingPageID",
         "createdBy",
         "CreatedOn",
         "copyOf",
@@ -354,7 +360,7 @@ PUBLISH_KEPT_FIELDS = frozenset(
 SHARE_MARK_FIELDS = frozenset({"sharedAt", "sharedBy"})
 # A PUT can't change who owns a row, where it came from, or whether it was deleted.
 PUT_LOCKED_FIELDS = frozenset(
-    {"scenarioId", "createdBy", "copyOf", "revisionOf", "publishedAt", "deletedAt", "deletedBy"}
+    {"scenarioId", "LandingPageID", "createdBy", "copyOf", "revisionOf", "publishedAt", "deletedAt", "deletedBy"}
     | SHARE_MARK_FIELDS
 )
 # Set only by DELETE of a shared scenario (see deleted_scenario).
@@ -423,7 +429,7 @@ def is_shared(row):
     return scenario_kind(row) == "own" and bool(row.get("sharedAt"))
 
 
-def visible_scenarios(rows, viewer):
+def visible_scenarios(rows, viewer, entity=SCENARIO_ENTITY):
     """The rows `viewer` may see, each annotated (response only) with
     ownership, isShared and replaces. The viewer's pending revision stands in
     for their own shared scenario -- for them alone. Their copies are listed
@@ -431,7 +437,8 @@ def visible_scenarios(rows, viewer):
     never hidden. Published revisions are hidden, and so are deleted scenarios
     and the pending revisions of one."""
     viewer = parse_identity(viewer)
-    deleted = {str(r.get("scenarioId")) for r in rows if is_deleted(r)}
+    idk = entity["id"]
+    deleted = {str(r.get(idk)) for r in rows if is_deleted(r)}
     rows = [
         r
         for r in rows
@@ -449,7 +456,7 @@ def visible_scenarios(rows, viewer):
 
     visible = []
     for row in rows:
-        kind, sid = scenario_kind(row), str(row.get("scenarioId"))
+        kind, sid = scenario_kind(row), str(row.get(idk))
         shared, replaces = is_shared(row), None
         if kind == "template":
             ownership = "template"
@@ -483,7 +490,7 @@ def merged_revision(rev, original):
     return {**original, **content}
 
 
-def clean_scenario_input(body):
+def clean_scenario_input(body, entity=SCENARIO_ENTITY):
     """A POST body as it may be stored: response-only fields, publishedAt, the
     published mark and the deleted mark dropped (only the publishes / DELETE
     set them; a duplicate of a published scenario starts as a draft),
@@ -506,8 +513,9 @@ def clean_scenario_input(body):
         ref = "" if ref is None else str(ref).strip()
         if ref:
             item[attr] = ref
-    if item.get("copyOf") and str(item.get("scenarioId") or "").strip() == item["copyOf"]:
-        del item["scenarioId"]
+    idk = entity["id"]
+    if item.get("copyOf") and str(item.get(idk) or "").strip() == item["copyOf"]:
+        del item[idk]
     if "CoverImageID" in item:
         item["CoverImageID"] = cover_key_from_url(item["CoverImageID"])
     return item
@@ -526,18 +534,19 @@ def scenario_update(existing, body):
     return {**existing, **updates}
 
 
-def create_refusal(item, rows, referenced_ids):
+def create_refusal(item, rows, referenced_ids, entity=SCENARIO_ENTITY):
     """Why a POST of `item` (already cleaned) can't go ahead, as an error
     response, or None."""
+    idk, noun = entity["id"], entity["noun"]
     copy_of, revision_of = item.get("copyOf"), item.get("revisionOf")
     if copy_of and revision_of:
-        return err(400, "A scenario can be a copy or a revision, not both")
+        return err(400, f"A {noun} can be a copy or a revision, not both")
     if not revision_of:
         # A typed id (a new scenario's, or the one the editor gave a copy) that
         # an old campaign used would inherit its history (see
         # next_scenario_id). A revision's id is the API's, so it never gets here.
-        if str(item.get("scenarioId") or "") in referenced_ids:
-            return err(409, "That scenario ID was used by an earlier campaign; choose another")
+        if str(item.get(idk) or "") in referenced_ids:
+            return err(409, f"That {noun} ID was used by an earlier campaign; choose another")
         if not copy_of:
             return None
     author = item.get("createdBy")
@@ -545,7 +554,7 @@ def create_refusal(item, rows, referenced_ids):
         return err(400, "createdBy is required for a copy or a revision")
     target_id = copy_of or revision_of
     target = next(
-        (r for r in rows if str(r.get("scenarioId")) == target_id and not is_deleted(r)), None
+        (r for r in rows if str(r.get(idk)) == target_id and not is_deleted(r)), None
     )
     shared = bool(target) and is_shared(target)
     owner = parse_identity((target or {}).get("createdBy"))
@@ -553,11 +562,11 @@ def create_refusal(item, rows, referenced_ids):
         if not target or not (
             scenario_kind(target) == "template" or (shared and owner != author)
         ):
-            return err(400, "copyOf must be a template or someone else's shared scenario")
+            return err(400, f"copyOf must be a template or someone else's shared {noun}")
         # Each edit of a template is a version of its own: no limit per person.
         return None
     if not shared or owner != author:
-        return err(400, "revisionOf must be one of your own shared scenarios")
+        return err(400, f"revisionOf must be one of your own shared {noun}s")
     # One pending revision per scenario and person.
     existing = next(
         (
@@ -574,37 +583,38 @@ def create_refusal(item, rows, referenced_ids):
         return err(
             409,
             f"You already have a pending revision of {target_id}",
-            existingId=existing.get("scenarioId"),
+            existingId=existing.get(idk),
         )
     return None
 
 
-def modify_refusal(row, actor, action):
+def modify_refusal(row, actor, action, entity=SCENARIO_ENTITY):
     """Why `actor` can't PUT (action "edit") or DELETE ("delete") this row, as
     an error response, or None when they can. A draft or copy a campaign used
     may still be deleted: campaigns keep their own copy of the content, and
     next_scenario_id / create_refusal never hand the id out again. The owner
     may delete a published scenario too (see deleted_scenario): others can no
     longer pick it, and the campaigns that used it keep their own copy."""
+    noun = entity["noun"]
     actor = parse_identity(actor)
     if not actor:
         return err(400, "actor is required")
     if is_deleted(row):
-        return err(404, "Scenario not found")
+        return err(404, f"{noun.capitalize()} not found")
     kind = scenario_kind(row)
     if kind == "template":
         if action == "edit":
             return err(403, "Templates can't be edited. Make a copy instead.")
         return err(403, "Templates can't be deleted")
     if parse_identity(row.get("createdBy")) != actor:
-        return err(403, f"Only the scenario's creator can {action} it")
+        return err(403, f"Only the {noun}'s creator can {action} it")
     # A published revision backs its original's content.
     if kind == "revision" and row.get("publishedAt"):
         return err(409, "Published revisions are kept for campaign history")
     if action == "edit" and is_shared(row):
         return err(
             409,
-            "This scenario is published, so editing it creates a revision instead",
+            f"This {noun} is published, so editing it creates a revision instead",
         )
     return None
 
@@ -638,18 +648,19 @@ def load_campaign_refs():
     return campaign_scenario_refs(scan_all("campaigns", ProjectionExpression="scenarioId, ScenarioID"))
 
 
-def write_revision(tbl, revision, original, merged, context=None):
+def write_revision(tbl, revision, original, merged, context=None, entity=SCENARIO_ENTITY):
     """Write a revision's content onto its original, then stamp the revision
     with publishedAt. Returns the stamp, or None when the original changed
     hands, was deleted, or a write failed (the revision stays pending).
     Stamped last, so a failure in between can simply be published again."""
-    rev_id, orig_id = revision["scenarioId"], original["scenarioId"]
+    idk = entity["id"]
+    rev_id, orig_id = revision[idk], original[idk]
     try:
         # Only onto the original as read: still there, same owner.
         tbl.put_item(
             Item=merged,
             ConditionExpression=(
-                "attribute_exists(scenarioId) AND createdBy = :by AND attribute_not_exists(deletedAt)"
+                f"attribute_exists({idk}) AND createdBy = :by AND attribute_not_exists(deletedAt)"
             ),
             ExpressionAttributeValues={":by": original["createdBy"]},
         )
@@ -660,9 +671,9 @@ def write_revision(tbl, revision, original, merged, context=None):
     published_at = datetime.now(UTC).isoformat()
     try:
         tbl.update_item(
-            Key={"scenarioId": rev_id},
+            Key={idk: rev_id},
             UpdateExpression="SET publishedAt = :at",
-            ConditionExpression="attribute_exists(scenarioId) AND attribute_not_exists(publishedAt)",
+            ConditionExpression=f"attribute_exists({idk}) AND attribute_not_exists(publishedAt)",
             ExpressionAttributeValues={":at": published_at},
         )
     except ClientError as e:
@@ -672,51 +683,53 @@ def write_revision(tbl, revision, original, merged, context=None):
             code = e.response.get("Error", {}).get("Code")
             log(context, "Revision stamp failed", revisionId=rev_id, scenarioId=orig_id, code=code)
             return None
-    log(context, "Scenario revision published", revisionId=rev_id, scenarioId=orig_id)
+    log(context, f"{entity['noun'].capitalize()} revision published", revisionId=rev_id, recordId=orig_id)
     return published_at
 
 
-def publish_refusal(row, actor, rows):
+def publish_refusal(row, actor, rows, entity=SCENARIO_ENTITY):
     """Why `actor` can't publish this row (POST /scenarios/{id}/publish), as
     an error response, or None. Only a row's creator publishes it: their
     draft, their old-style copy (which becomes a scenario of its own), or
     their pending revision of their own published scenario."""
+    idk, noun = entity["id"], entity["noun"]
     actor = parse_identity(actor)
     if not actor:
         return err(400, "actor is required")
     if not row or is_deleted(row):
-        return err(404, "Scenario not found")
+        return err(404, f"{noun.capitalize()} not found")
     kind = scenario_kind(row)
     if kind == "template":
         return err(409, "Templates are already visible to everyone")
     if parse_identity(row.get("createdBy")) != actor:
-        return err(403, "Only the scenario's creator can publish it")
+        return err(403, f"Only the {noun}'s creator can publish it")
     if kind != "revision":
         return None
     if row.get("publishedAt"):
         return err(409, "These changes are already published")
-    original = next((r for r in rows if str(r.get("scenarioId")) == str(row["revisionOf"])), None)
+    original = next((r for r in rows if str(r.get(idk)) == str(row["revisionOf"])), None)
     if (
         not original
         or is_deleted(original)
         or scenario_kind(original) != "own"
         or parse_identity(original.get("createdBy")) != actor
     ):
-        return err(409, "The scenario these changes were made to is no longer yours to publish")
+        return err(409, f"The {noun} these changes were made to is no longer yours to publish")
     return None
 
 
-def publish_scenario(row, actor, rows, context=None):
+def publish_scenario(row, actor, rows, context=None, entity=SCENARIO_ENTITY):
     """Publish a row publish_refusal allowed. A draft or copy is marked
     shared (sharedAt, sharedBy; a copy also stops being one); a revision's
     content goes onto its original now. Returns (status, response body)."""
-    tbl = table("scenarios")
+    idk, noun = entity["id"], entity["noun"]
+    tbl = table(entity["table"])
     actor = parse_identity(actor)
     if scenario_kind(row) == "revision":
-        original = next(r for r in rows if str(r.get("scenarioId")) == str(row["revisionOf"]))
+        original = next(r for r in rows if str(r.get(idk)) == str(row["revisionOf"]))
         merged = merged_revision(row, original)
-        if not write_revision(tbl, row, original, merged, context):
-            return err(409, "The scenario changed while publishing. Reload and try again.")
+        if not write_revision(tbl, row, original, merged, context, entity):
+            return err(409, f"The {noun} changed while publishing. Reload and try again.")
         return ok({**merged, "ownership": "mine", "isShared": True, "replaces": None})
     if row.get("sharedAt"):
         return ok(row)  # published already: nothing to do
@@ -725,20 +738,20 @@ def publish_scenario(row, actor, rows, context=None):
     try:
         # Only the row as read: still there, still theirs, not deleted.
         tbl.update_item(
-            Key={"scenarioId": row["scenarioId"]},
+            Key={idk: row[idk]},
             UpdateExpression=expression,
             ConditionExpression=(
-                "attribute_exists(scenarioId) AND createdBy = :by AND attribute_not_exists(deletedAt)"
+                f"attribute_exists({idk}) AND createdBy = :by AND attribute_not_exists(deletedAt)"
             ),
             ExpressionAttributeValues={":at": now, ":by": actor},
         )
     except ClientError as e:
         if conditional_failed(e):
-            return err(409, "The scenario changed while publishing. Reload and try again.")
+            return err(409, f"The {noun} changed while publishing. Reload and try again.")
         raise
     published = {k: v for k, v in row.items() if k != "copyOf"}
     published.update(sharedAt=now, sharedBy=actor)
-    log(context, "Scenario published", scenarioId=row["scenarioId"])
+    log(context, f"{noun.capitalize()} published", recordId=row[idk])
     return ok({**published, "ownership": "mine", "isShared": True, "replaces": None})
 
 
@@ -756,18 +769,21 @@ def publish_scenario(row, actor, rows, context=None):
 # `owner` is client-asserted, like `viewer` and `actor` above, until sign-in
 # exists: it keeps honest users apart but is not a security boundary.
 
+# Two editors keep drafts here, in one table (no new table per editor): each
+# kind has its own routes and its own id prefix, and its list returns only
+# its own rows. ids: prefix + base36 time + random ("SD-saved-before" is the
+# scenario editor's fixed id for a draft from before drafts were listed).
+DRAFT_KINDS = {
+    "scenario-drafts": {"prefix": "SD-", "last_step": 3, "label": "Scenario"},  # four steps, 0-3
+    "landing-page-drafts": {"prefix": "LD-", "last_step": 0, "label": "Landing page"},  # one designer
+}
 DRAFT_ROUTES = frozenset(
-    {
-        "GET /scenario-drafts",
-        "GET /scenario-drafts/{id}",
-        "PUT /scenario-drafts/{id}",
-        "DELETE /scenario-drafts/{id}",
-    }
+    f"{method} /{base}{tail}"
+    for base in DRAFT_KINDS
+    for method, tail in (("GET", ""), ("GET", "/{id}"), ("PUT", "/{id}"), ("DELETE", "/{id}"))
 )
-# The editor's ids: "SD-" + base36 time + random, or the fixed "SD-saved-before".
-DRAFT_ID_RE = re.compile(r"SD-[A-Za-z0-9_-]{1,64}")
 DRAFT_VERSION = 1
-DRAFT_LAST_STEP = 3  # the editor's four steps, 0-3
+DRAFT_LAST_STEP = DRAFT_KINDS["scenario-drafts"]["last_step"]
 # Before compression. Well past any real form; bounds the work one request can ask for.
 MAX_DRAFT_FORM_BYTES = 4 * 1024 * 1024
 # The Drafts card: names, the step, a small cover picture. Every list returns it.
@@ -808,19 +824,30 @@ def compact_json(value):
     return json.dumps(value, cls=DecimalEncoder, separators=(",", ":"), ensure_ascii=False)
 
 
-def is_draft_id(value):
-    return isinstance(value, str) and DRAFT_ID_RE.fullmatch(value) is not None
+def draft_kind_of(route):
+    """The DRAFT_KINDS entry a draft route is for ("GET /landing-page-drafts/{id}" ...)."""
+    base = route.split(" ", 1)[1].strip("/").split("/", 1)[0]
+    return DRAFT_KINDS[base]
 
 
-def draft_step(value):
-    """The editor step a draft was on, kept within the editor's four steps."""
+def is_draft_id(value, kind=None):
+    prefix = (kind or DRAFT_KINDS["scenario-drafts"])["prefix"]
+    return (
+        isinstance(value, str)
+        and value.startswith(prefix)
+        and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value[len(prefix):]) is not None
+    )
+
+
+def draft_step(value, last_step=DRAFT_LAST_STEP):
+    """The editor step a draft was on, kept within the editor's steps."""
     if isinstance(value, bool):
         return 0
     try:
         step = int(value)
     except (TypeError, ValueError, OverflowError):
         return 0
-    return min(max(step, 0), DRAFT_LAST_STEP)
+    return min(max(step, 0), last_step)
 
 
 def draft_form_bytes(form_data, edit):
@@ -853,7 +880,7 @@ def draft_summary_json(summary):
     return text if len(text.encode("utf-8")) <= MAX_DRAFT_SUMMARY_BYTES else None
 
 
-def parse_draft_save(body):
+def parse_draft_save(body, last_step=DRAFT_LAST_STEP):
     """A PUT /scenario-drafts/{id} body, checked: (fields, None) or (None, problem)."""
     if not isinstance(body, dict):
         return None, "Body must be a JSON object"
@@ -891,14 +918,14 @@ def parse_draft_save(body):
         "baseRev": base_rev,
         "saveId": save_id,
         "savedAt": saved_at,
-        "activeTab": draft_step(draft.get("activeTab")),
+        "activeTab": draft_step(draft.get("activeTab"), last_step),
         "formData": form_data,
         "edit": edit,
         "summary": summary,
     }, None
 
 
-def draft_listing(row):
+def draft_listing(row, last_step=DRAFT_LAST_STEP):
     """What the Drafts list shows of a stored row: never the form."""
     try:
         summary = json.loads(row.get("summary") or "{}")
@@ -910,7 +937,7 @@ def draft_listing(row):
         "savedAt": row.get("savedAt", ""),
         "updatedAt": row.get("updatedAt", ""),
         "version": row.get("version", DRAFT_VERSION),
-        "activeTab": draft_step(row.get("activeTab")),
+        "activeTab": draft_step(row.get("activeTab"), last_step),
         "summary": summary if isinstance(summary, dict) else {},
     }
 
@@ -930,8 +957,9 @@ def newest_drafts_first(listings):
     )
 
 
-def save_scenario_draft(draft_id, body, context):
-    fields, problem = parse_draft_save(body)
+def save_scenario_draft(draft_id, body, context, kind=None):
+    kind = kind or DRAFT_KINDS["scenario-drafts"]
+    fields, problem = parse_draft_save(body, kind["last_step"])
     if problem:
         return err(400, problem)
     summary = draft_summary_json(fields["summary"])
@@ -939,7 +967,7 @@ def save_scenario_draft(draft_id, body, context):
         return err(400, f"summary is too large (limit {MAX_DRAFT_SUMMARY_BYTES // 1024} KB)")
     raw = draft_form_bytes(fields["formData"], fields["edit"])
     if len(raw) > MAX_DRAFT_FORM_BYTES:
-        log(context, "Scenario draft too large", draftId=draft_id, bytes=len(raw))
+        log(context, f"{kind['label']} draft too large", draftId=draft_id, bytes=len(raw))
         return size_error(len(raw))
     packed = pack_draft_form(raw)
 
@@ -958,7 +986,7 @@ def save_scenario_draft(draft_id, body, context):
     }
     size = len(compact_json(item).encode("utf-8")) + len(packed)
     if size > MAX_ITEM_BYTES:
-        log(context, "Scenario draft too large", draftId=draft_id, bytes=size)
+        log(context, f"{kind['label']} draft too large", draftId=draft_id, bytes=size)
         return size_error(size)
     item["body"] = packed
 
@@ -983,7 +1011,7 @@ def save_scenario_draft(draft_id, body, context):
         ).get("Item")
         log(
             context,
-            "Scenario draft save conflict",
+            f"{kind['label']} draft save conflict",
             draftId=draft_id,
             baseRev=base_rev,
             currentRev=int(current.get("rev", 0)) if current else None,
@@ -998,27 +1026,33 @@ def save_scenario_draft(draft_id, body, context):
 
 
 def scenario_drafts(route, event, params, context):
-    """GET (list / one), PUT and DELETE /scenario-drafts; see the notes above."""
+    """GET (list / one), PUT and DELETE /scenario-drafts and
+    /landing-page-drafts; see the notes above."""
+    kind = draft_kind_of(route)
+    method, path = route.split(" ", 1)
+    one = path.endswith("/{id}")
     try:
-        if route == "PUT /scenario-drafts/{id}":
+        if method == "PUT":
             draft_id = params.get("id", "")
-            if not is_draft_id(draft_id):
+            if not is_draft_id(draft_id, kind):
                 return err(400, "Not a draft id")
             try:
                 body = parse_body(event)
             except ValueError:
                 return err(400, "Body must be valid JSON")
-            return save_scenario_draft(draft_id, body, context)
+            return save_scenario_draft(draft_id, body, context, kind)
 
         owner = parse_identity((event.get("queryStringParameters") or {}).get("owner"))
         if not owner:
             return err(400, "owner is required")
 
-        if route == "GET /scenario-drafts":
+        if method == "GET" and not one:
             tbl = drafts_table()
             rows = []
             kwargs = {
-                "KeyConditionExpression": Key("owner").eq(owner),
+                # only this editor's drafts: they share the table, not the list
+                "KeyConditionExpression": Key("owner").eq(owner)
+                & Key("draftId").begins_with(kind["prefix"]),
                 "ConsistentRead": True,
                 **projection(DRAFT_LISTING_ATTRS),
             }
@@ -1028,19 +1062,19 @@ def scenario_drafts(route, event, params, context):
                 if not resp.get("LastEvaluatedKey"):
                     break
                 kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
-            listings = newest_drafts_first([draft_listing(row) for row in rows])
+            listings = newest_drafts_first([draft_listing(row, kind["last_step"]) for row in rows])
             return ok(listings, count=len(listings))
 
         draft_id = params.get("id", "")
-        if not is_draft_id(draft_id):
+        if not is_draft_id(draft_id, kind):
             return err(400, "Not a draft id")
         key = {"owner": owner, "draftId": draft_id}
 
-        if route == "GET /scenario-drafts/{id}":
+        if method == "GET":
             row = drafts_table().get_item(Key=key, ConsistentRead=True).get("Item")
             if not row:
                 return err(404, "Draft not found")
-            return ok({**draft_listing(row), **unpack_draft_form(row.get("body"))})
+            return ok({**draft_listing(row, kind["last_step"]), **unpack_draft_form(row.get("body"))})
 
         # DELETE: done whether or not there was a row, so a retried delete is fine.
         drafts_table().delete_item(Key=key)
@@ -1050,7 +1084,7 @@ def scenario_drafts(route, event, params, context):
         code = e.response.get("Error", {}).get("Code", "")
         if code not in THROTTLED_CODES:
             raise
-        log(context, "Scenario drafts throttled", route=route, code=code)
+        log(context, f"{kind['label']} drafts throttled", route=route, code=code)
         return err(
             503,
             "Drafts are busy right now; your work is kept in this browser and saved shortly",
@@ -3820,7 +3854,6 @@ def notifications(route, event, context):
 
 # routeKey -> table name for simple "list all" GETs
 LIST_ROUTES = {
-    "GET /landing-pages": "landing-pages",
     "GET /user-lists": "user-lists",
     "GET /gamification-rules": "gamification-rules",
     "GET /training/paths": "training-paths",
@@ -4085,6 +4118,18 @@ def handle(event, context):
             items = [sign_cover(i) for i in items]
             return ok(items, count=len(items))
 
+        if route == "GET /landing-pages":
+            items = scan_all("landing-pages")
+            # The same rules as scenarios: with a viewer, the templates, their
+            # own pages (drafts too) and everyone's published pages; without
+            # one, every page but deleted ones, as before.
+            viewer = parse_identity((event.get("queryStringParameters") or {}).get("viewer"))
+            if viewer:
+                items = visible_scenarios(items, viewer, LANDING_ENTITY)
+            else:
+                items = [i for i in items if not is_deleted(i)]
+            return ok(items, count=len(items))
+
         if route == "GET /users":
             qs = event.get("queryStringParameters") or {}
             role = str(qs.get("role") or "").strip()
@@ -4162,7 +4207,12 @@ def handle(event, context):
                 raise
             return ok(resp["Attributes"])
 
-        # --- landing-pages CRUD (catalogue screen) ---
+        # --- landing-pages (catalogue screen): the scenario rules --------
+        # A page without createdBy is a template (the seeded catalogue and
+        # pages made before ownership): everyone sees it, nobody edits it,
+        # Clone makes a copy. A person's own page is private until they
+        # publish it; once published it is edited through a revision, and
+        # deleting it keeps it (marked) for the scenarios that point at it.
         if route == "POST /landing-pages":
             body = parse_body(event)
             if not body.get("LandingPageName"):
@@ -4170,13 +4220,21 @@ def handle(event, context):
             oversize = landing_too_large(body.get("LandingPageContent"))
             if oversize:
                 return landing_size_error(oversize)
-            item = dict(body)
-            item.setdefault(
-                "CreatedDate", datetime.now(UTC).strftime("%d/%m/%Y %I:%M %p")
-            )
+            item = clean_scenario_input(body, LANDING_ENTITY)
+            # only a copy or a revision is checked against the page it names
+            rows = scan_all("landing-pages") if item.get("copyOf") or item.get("revisionOf") else []
+            refusal = create_refusal(item, rows, set(), LANDING_ENTITY)
+            if refusal:
+                return refusal
+            created = datetime.now(UTC).strftime("%d/%m/%Y %I:%M %p")
+            if item.get("copyOf") or item.get("revisionOf"):
+                item["CreatedDate"] = created  # never the copied page's date
+            item.setdefault("CreatedDate", created)
             item.setdefault("LandingPageDescription", "")
             item.setdefault("LandingPageContent", "")
-            chosen_id = bool(item.get("LandingPageID"))
+            chosen_id = bool(item.get("LandingPageID")) and not item.get("revisionOf")
+            if item.get("revisionOf"):
+                item.pop("LandingPageID", None)
             # Continue the LP-00N sequence the catalogue already uses. The
             # write is conditional so two people creating at once never
             # overwrite each other's page; a lost race takes the next number.
@@ -4201,15 +4259,74 @@ def handle(event, context):
             existing = get_one("landing-pages", {"LandingPageID": params["id"]})
             if not existing:
                 return err(404, "Landing page not found")
-            merged = {**existing, **body, "LandingPageID": params["id"]}
+            refusal = modify_refusal(existing, body.get("actor"), "edit", LANDING_ENTITY)
+            if refusal:
+                return refusal
+            merged = scenario_update(existing, body)
             oversize = landing_too_large(merged.get("LandingPageContent"))
             if oversize:
                 return landing_size_error(oversize)
-            table("landing-pages").put_item(Item=merged)
+            try:
+                table("landing-pages").put_item(
+                    Item=merged,
+                    ConditionExpression="attribute_exists(LandingPageID) AND attribute_not_exists(publishedAt)",
+                )
+            except ClientError as e:
+                if conditional_failed(e):
+                    return err(409, "Landing page changed while saving. Reload and try again.")
+                raise
             return ok(merged)
 
+        if route == "POST /landing-pages/{id}/publish":
+            body = parse_body(event)
+            rows = scan_all("landing-pages")
+            row = next((r for r in rows if str(r.get("LandingPageID")) == params["id"]), None)
+            refusal = publish_refusal(row, body.get("actor"), rows, LANDING_ENTITY)
+            if refusal:
+                return refusal
+            return publish_scenario(row, body.get("actor"), rows, context, LANDING_ENTITY)
+
         if route == "DELETE /landing-pages/{id}":
-            table("landing-pages").delete_item(Key={"LandingPageID": params["id"]})
+            existing = get_one("landing-pages", {"LandingPageID": params["id"]})
+            if not existing or is_deleted(existing):
+                return respond(204, {"data": None})
+            actor = (event.get("queryStringParameters") or {}).get("actor")
+            refusal = modify_refusal(existing, actor, "delete", LANDING_ENTITY)
+            if refusal:
+                return refusal
+            if is_shared(existing):
+                # Scenarios may point at it: marked deleted, not removed, so
+                # they still resolve it; its pending revisions go with it.
+                marked = deleted_scenario(existing, actor, datetime.now(UTC).isoformat())
+                try:
+                    table("landing-pages").put_item(
+                        Item=marked,
+                        ConditionExpression="attribute_exists(LandingPageID) AND attribute_not_exists(deletedAt)",
+                    )
+                except ClientError as e:
+                    if not conditional_failed(e):
+                        raise
+                    return respond(204, {"data": None})
+                for rev in revisions_to_discard(scan_all("landing-pages"), params["id"]):
+                    try:
+                        table("landing-pages").delete_item(
+                            Key={"LandingPageID": rev["LandingPageID"]},
+                            ConditionExpression="attribute_not_exists(publishedAt)",
+                        )
+                    except ClientError as e:
+                        if not conditional_failed(e):
+                            raise
+                log(context, "landing_page.deleted_shared", landingPageId=params["id"])
+                return respond(204, {"data": None})
+            try:
+                table("landing-pages").delete_item(
+                    Key={"LandingPageID": params["id"]},
+                    ConditionExpression="attribute_not_exists(publishedAt)",
+                )
+            except ClientError as e:
+                if conditional_failed(e):
+                    return err(409, "Published revisions are kept for scenario history")
+                raise
             return respond(204, {"data": None})
 
         # --- scenarios CRUD (authoring wizard) ---
