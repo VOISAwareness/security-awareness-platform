@@ -21,7 +21,10 @@ import useLayoutScale from './useLayoutScale';
 // `className` is the backdrop's look (colour, blur, padding, alignment); its
 // position and stacking are set here.
 
+// Open overlays, newest last, and the page's own overflow from before the
+// first one opened (restored when the last one closes, in whatever order).
 const stack = [];
+let pageOverflow = '';
 
 export default function Overlay({
   onClose,
@@ -53,7 +56,7 @@ export default function Overlay({
     window.addEventListener('keydown', onKey);
 
     const body = document.body;
-    const previousOverflow = body.style.overflow;
+    if (stack.length === 1) pageOverflow = body.style.overflow;
     body.style.overflow = 'hidden';
 
     const returnFocus = document.activeElement;
@@ -69,7 +72,7 @@ export default function Overlay({
       window.removeEventListener('keydown', onKey);
       const at = stack.indexOf(me);
       if (at >= 0) stack.splice(at, 1);
-      if (!stack.length) body.style.overflow = previousOverflow;
+      if (!stack.length) body.style.overflow = pageOverflow;
       if (returnFocus && typeof returnFocus.focus === 'function' && document.contains(returnFocus)) {
         returnFocus.focus({ preventScroll: true });
       }
