@@ -19,6 +19,7 @@ import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 
 import { catalogLive, checkAnswer, myTrainingLive } from "../../../../services/myTraining";
 
+import Overlay from '../../../../GlobalComponents/Overlay';
 // The signed-in person's trainings and the training catalogue, from the
 // backend (services/myTraining.js, updated in place once loaded).
 const trainingAllocationData = myTrainingLive;
@@ -917,16 +918,13 @@ function QuizSession({
       {/* Finish confirmation modal */}
 
       {showConfirmation && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4"
+        <Overlay
+          onClose={() => setShowConfirmation(false)}
+          labelledBy="tq-confirm-title"
+          className="flex items-center justify-center overflow-y-auto p-4"
           style={{ backgroundColor: t.modalOverlay }}
-          role="presentation"
-          onClick={() => setShowConfirmation(false)}
         >
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tq-confirm-title"
             onClick={(event) => event.stopPropagation()}
             className="w-full max-w-md rounded-2xl border p-5 shadow-2xl sm:p-6"
             style={{
@@ -974,7 +972,7 @@ function QuizSession({
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

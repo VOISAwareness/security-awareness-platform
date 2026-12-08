@@ -28,6 +28,7 @@ import EmailIDsLightIcon from "../../assets/EmailIDsAndDomainsAssets/EmailIDsAnd
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 import { nowInAppZone } from '../../shared/dateTime';
 
+import Overlay from '../../GlobalComponents/Overlay';
 // =========================================================================
 // 🎛️ SCALE CONTROL & BRAND CONSTANTS
 // =========================================================================
@@ -845,7 +846,7 @@ const EmailIDsAndDomains = () => {
         {/* ========================================================================= */}
         <AnimatePresence>
           {editingItem && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none">
+            <Overlay className="flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none">
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -930,7 +931,7 @@ const EmailIDsAndDomains = () => {
                   </button>
                 </div>
               </motion.div>
-            </div>
+            </Overlay>
           )}
         </AnimatePresence>
 

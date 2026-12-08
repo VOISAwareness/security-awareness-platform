@@ -42,7 +42,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api as defaultApi } from './api.js';
 import { currentActor } from './identity.js';
-import { markAsked, markDeferred, scenarioContentVersion } from './resumePrompt.js';
+import { markAsked, scenarioContentVersion } from './resumePrompt.js';
 import { buildDraft, draftSummary, fromDraft, isMeaningfulDraft, sameDraftContent } from './scenarioDraft.js';
 import {
   dropSentScenarioDraft,
@@ -287,11 +287,12 @@ export function useScenarioDraft({ formData, activeTab, defaults, opening, edit 
   const canSave =
     !offer && isMeaningfulDraft(buildDraft(formData, activeTab, new Date(0), edit), defaults);
 
-  // "Not now": still the scenario in progress, and still undecided.
+  // Closing the question answers it, as for campaigns: the draft stays as it
+  // is under Drafts and isn't offered again until its content changes.
   const notNow = useCallback(() => {
     if (!offer) return;
-    markDeferred('scenario', offer.id, scenarioContentVersion(offer.draft), actor);
-    setDeferred(offer);
+    markAsked('scenario', offer.id, scenarioContentVersion(offer.draft), actor);
+    setDeferred(null);
     setOffer(null);
     setOfferOnChange(false);
   }, [offer, actor]);

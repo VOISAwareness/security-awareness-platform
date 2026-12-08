@@ -19,6 +19,7 @@ import { useOptionalTraining } from "../../TrainingContext";
 import quizTemplateUrl from "@/assets/Training(LMS)/samples/Quiz Template - Awareness App.xlsx?url";
 import Toast from "../../../../GlobalComponents/Toast";
 
+import Overlay from '../../../../GlobalComponents/Overlay';
 // Helper to safely extract clean text string from various ExcelJS cell value formats
 const extractCellText = (cellVal) => {
   if (cellVal == null) return "";
@@ -1457,12 +1458,12 @@ export const CreateNewQuiz = ({
   }
 
   return (
-    <div className={`fixed inset-0 z-50 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto transition-all duration-300 ${
+    <Overlay className={`backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto transition-all duration-300 ${
       isDark ? "bg-slate-950/45" : "bg-slate-500/15"
     }`}>
       {creatorContent}
       {toastElement}
-    </div>
+    </Overlay>
   );
 };
 

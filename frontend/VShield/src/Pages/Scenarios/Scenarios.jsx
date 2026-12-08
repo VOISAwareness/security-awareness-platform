@@ -27,7 +27,6 @@ import {
   clonePayload,
   scenariosForViewer,
 } from "../../services/scenarioOwnership";
-import { DEMO_USER } from "../../appConfig";
 import { TYPE_NAMES } from "../../services/campaignTypes";
 import { MOTIVATORS, TARGET_AUDIENCES, namesOf } from "../../services/scenarioOptions";
 import DraftDialog from "../../GlobalComponents/DraftDialog";
@@ -43,7 +42,7 @@ import {
   resolveInProgress,
   scenarioDraftsUnavailable,
 } from "../../services/scenarioDraftSync";
-import { markAsked, markDeferred, wasAsked } from "../../services/resumePrompt";
+import { markAsked, wasAsked } from "../../services/resumePrompt";
 import DraftCards from "../../GlobalComponents/DraftCards";
 import draftArt from "../../assets/CreateNewOneStartNewCampaign.png";
 import ScenarioCardBody from "../../GlobalComponents/ScenarioCardBody";
@@ -53,6 +52,8 @@ import PageLoading from "../../GlobalComponents/PageLoading";
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
 
+import Overlay from '../../GlobalComponents/Overlay';
+import FittedPageFrame from "./CreateNewScenario/EmailDetailsTab/FittedPageFrame";
 // Covers come from the catalogue (services/coverCatalogue.js), the one
 // source of truth for them; useCovers() below reads it.
 const getScenarioImage = coverImageUrl;
@@ -609,12 +610,10 @@ const Scenarios = () => {
     if (inProgress) markAsked("scenario", inProgress.id, inProgress.version);
     setResumePromptOpen(false);
   };
-  // Closed without an answer ("not now"): not asked again on the way back
-  // here, but the editor asks again once a new scenario is started.
-  const notNowResumePrompt = () => {
-    if (inProgress) markDeferred("scenario", inProgress.id, inProgress.version);
-    setResumePromptOpen(false);
-  };
+  // Closing it (✕, Esc, a click outside) answers it too, as on Start New
+  // Campaign: the draft stays under Drafts and isn't asked about again, here
+  // or in the editor, until its content changes.
+  const notNowResumePrompt = answerResumePrompt;
 
   const continueDraft = (id, from = "drafts") =>
     navigate(`/new-scenario?draft=${encodeURIComponent(id)}`, {
@@ -1417,7 +1416,7 @@ const Scenarios = () => {
             {/* ── 🌟 FULL SCENARIO SPECIFICATIONS MODAL                                 */}
             {/* ========================================================================= */}
             {detailModalItem && (
-              <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <Overlay onClose={() => { setDetailModalItem(null); setPreviewEmailHtml(null); }} className="bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
                 {(() => {
                   const themeKey =
                     detailModalItem._themeKey ||
@@ -1519,7 +1518,7 @@ const Scenarios = () => {
                           <div>
                             <strong>Landing Page Id: </strong>
                             <span className="font-mono-tech">
-                              {detailModalItem.landingPageId || "LP-001"}
+                              {detailModalItem.landingPageId || "None"}
                             </span>
                           </div>
                           <div>
@@ -1529,7 +1528,7 @@ const Scenarios = () => {
                           <div>
                             <strong>Training Id: </strong>
                             <span className="font-mono-tech">
-                              {detailModalItem.trainingId || "TP-005"}
+                              {detailModalItem.trainingId || "None"}
                             </span>
                           </div>
                           <div className="sm:col-span-2">
@@ -1637,7 +1636,7 @@ const Scenarios = () => {
                     </div>
                   );
                 })()}
-              </div>
+              </Overlay>
             )}
 
             {/* ========================================================================= */}
@@ -1665,7 +1664,7 @@ const Scenarios = () => {
                   : previewEmailHtml;
 
               return (
-                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
+                <Overlay onClose={() => setPreviewEmailHtml(null)} className="bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
                   <div
                     style={{
                       backgroundColor: isDark
@@ -1689,20 +1688,15 @@ const Scenarios = () => {
                         <X className="w-4 h-4" />
                       </button>
                     </div>
-                    <div className="p-4 overflow-y-auto max-h-[60vh] bg-black/5 dark:bg-black/40">
-                      <div
-                        className="bg-white p-5 rounded-xl shadow-xs border border-slate-200 text-slate-900 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-bold [&_h3]:mb-2 [&_p]:mb-2.5 [&_p]:leading-relaxed [&_a]:text-[#E60000] [&_a]:underline [&_a]:font-semibold"
-                        dangerouslySetInnerHTML={{
-                          __html: String(rawHtml || "")
-                            .replace(/{{userName}}/g, DEMO_USER.name)
-                            .replace(/{{email}}/g, DEMO_USER.email)
-                            .replace(/{{department}}/g, "AI & Data Analytics")
-                            .replace(/{{phishLink}}/g, "#training"),
-                        }}
-                      />
+                    <div className="p-4 bg-black/5 dark:bg-black/40">
+                      {/* the email in a sealed frame: its own styles can't reach the
+                          app, nothing in it runs, and sample values fill the fx */}
+                      <div className="h-[60vh] rounded-xl overflow-hidden border border-slate-200 bg-white shadow-xs">
+                        <FittedPageFrame html={String(rawHtml || "")} title="Email preview" background="#ffffff" />
+                      </div>
                     </div>
                   </div>
-                </div>
+                </Overlay>
               );
             })()}
             {/* ================================================= */}

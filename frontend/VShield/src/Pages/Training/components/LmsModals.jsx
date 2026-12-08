@@ -11,6 +11,7 @@ import {
 } from "./modals/Modals";
 import { PathwaySequencePlayerModal } from "./modals/PathwaySequencePlayerModal";
 
+import Overlay from '../../../GlobalComponents/Overlay';
 export const LmsModals = () => {
   const {
     isDark,
@@ -98,9 +99,9 @@ export const LmsModals = () => {
 
       {/* Standalone package player modal */}
       {launchStandalonePkg && (
-        <div
-          onClick={() => setLaunchStandalonePkg(null)}
-          className="fixed inset-0 z-50 backdrop-blur-2xl bg-black/60 flex items-center justify-center p-4 text-left cursor-pointer"
+        <Overlay
+          onClose={() => setLaunchStandalonePkg(null)}
+          className="backdrop-blur-2xl bg-black/60 flex items-center justify-center p-4 text-left cursor-pointer"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -125,7 +126,7 @@ export const LmsModals = () => {
               <PackageFrame pkg={launchStandalonePkg} />
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {/* Toast Feedback Notification */}

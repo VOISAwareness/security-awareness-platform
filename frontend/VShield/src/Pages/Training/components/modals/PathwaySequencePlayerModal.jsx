@@ -4,6 +4,7 @@ import { Layers, X, Play, HelpCircle, Award, Check, UploadCloud, Download } from
 import PackageFrame from "../PackageFrame";
 import { ScaledCertificateFrame } from "../shared/ScaledCertificateFrame";
 import { useUserType } from "@/UserTypeContext/UserTypeContext";
+import Overlay from '../../../../GlobalComponents/Overlay';
 import {
   exportCertificateAsPdf,
   resolveCertificateHtml,
@@ -475,12 +476,12 @@ export const PathwaySequencePlayerModal = ({
   }
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 backdrop-blur-2xl bg-black/60 flex items-center justify-center p-4 text-left cursor-pointer transition-all duration-300"
+    <Overlay
+      onClose={onClose}
+      className="backdrop-blur-2xl bg-black/60 flex items-center justify-center p-4 text-left cursor-pointer transition-all duration-300"
     >
       {content}
-    </div>
+    </Overlay>
   );
 };
 

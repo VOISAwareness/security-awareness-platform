@@ -152,21 +152,23 @@ test('editor opening: no id -> a new draft, with the one in progress offered', (
   assert.equal(o.offer.id, 'SD-2');
 });
 
-test('editor opening: a scenario put off with "not now" is held back until the first change', () => {
+test('editor opening: a scenario whose question was closed is not offered again, nor held back', () => {
+  // Closing "Continue your scenario?" on the Scenarios page used to hold the
+  // draft back and ask again in the editor: the question came up twice.
   const d = draft('Put off', '2026-10-02T10:00:00Z');
   saveScenarioDraft('SD-2', d, A);
   setActiveScenarioDraftId('SD-2', A);
-  markDeferred('scenario', 'SD-2', scenarioContentVersion(d), A);
+  markDeferred('scenario', 'SD-2', scenarioContentVersion(d), A); // closed before this change
   const o = scenarioEditorOpening({ defaults: DEFAULTS }, A);
   assert.equal(o.offer, null);
-  assert.equal(o.deferred.id, 'SD-2');
-  // Answered for good: nothing held back.
-  markAsked('scenario', 'SD-2', scenarioContentVersion(d), A);
-  assert.equal(scenarioEditorOpening({ defaults: DEFAULTS }, A).deferred, null);
-  // Opening a draft directly, or "Start new", holds nothing back either.
-  markDeferred('scenario', 'SD-2', scenarioContentVersion(d), A);
-  assert.equal(scenarioEditorOpening({ startFresh: true, defaults: DEFAULTS }, A).deferred, null);
-  assert.equal(scenarioEditorOpening({ requestedId: 'SD-2', defaults: DEFAULTS }, A).deferred, null);
+  assert.equal(o.deferred, null);
+  markAsked('scenario', 'SD-2', scenarioContentVersion(d), A); // closed now
+  const again = scenarioEditorOpening({ defaults: DEFAULTS }, A);
+  assert.deepEqual([again.offer, again.deferred], [null, null]);
+  // A change to it since is worth asking about once more.
+  const changed = draft('Put off, then changed', '2026-10-02T11:00:00Z');
+  saveScenarioDraft('SD-2', changed, A);
+  assert.equal(scenarioEditorOpening({ defaults: DEFAULTS }, A).offer.id, 'SD-2');
 });
 
 test('editor opening: just chose "Start new" -> nothing offered', () => {
