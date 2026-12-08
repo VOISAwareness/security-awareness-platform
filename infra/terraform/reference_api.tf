@@ -211,6 +211,7 @@ locals {
     "POST /landing-pages",
     "PUT /landing-pages/{id}",
     "DELETE /landing-pages/{id}",
+    "POST /landing-pages/{id}/publish",
     "GET /user-lists",
     "GET /user-lists/{id}/members",
     "GET /user-lists/{id}",
@@ -268,6 +269,11 @@ locals {
     "GET /scenario-drafts/{id}",
     "PUT /scenario-drafts/{id}",
     "DELETE /scenario-drafts/{id}",
+    # The landing page designer's drafts: the same table, ids "LD-".
+    "GET /landing-page-drafts",
+    "GET /landing-page-drafts/{id}",
+    "PUT /landing-page-drafts/{id}",
+    "DELETE /landing-page-drafts/{id}",
     # Levels and points (tables.tf: points_ledger; points_engine.tf writes it).
     "GET /standing",
     "GET /levels",

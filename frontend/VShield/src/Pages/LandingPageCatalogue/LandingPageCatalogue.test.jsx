@@ -1,112 +1,56 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom";
 
 import LandingPageCatalogue from "./LandingPageCatalogue";
 import { useUserType } from "../../UserTypeContext/UserTypeContext";
+import { landingPageDraftSync } from "../../services/landingPageDrafts";
 
-/* =========================================================
-   MOCK FUNCTIONS
-========================================================= */
+const ALICE = "alice@example.test";
 
-const {
-  mockList,
-  mockCreate,
-  mockUpdate,
-  mockRemove,
-  mockNavigate,
-  mockUseLocation,
-} = vi.hoisted(() => ({
-  mockList: vi.fn(),
-  mockCreate: vi.fn(),
-  mockUpdate: vi.fn(),
-  mockRemove: vi.fn(),
-  mockNavigate: vi.fn(),
-  mockUseLocation: vi.fn(),
-}));
-
-vi.mock("react-router-dom", async () => {
-  const actual = await vi.importActual("react-router-dom");
-
-  return {
-    ...actual,
-
-    useNavigate: () => mockNavigate,
-
-    useLocation: () => mockUseLocation(),
-  };
-});
-
-vi.mock("../../UserTypeContext/UserTypeContext", () => ({
-  useUserType: vi.fn(),
-}));
-
-vi.mock("../../services/api", () => ({
+const { api } = vi.hoisted(() => ({
   api: {
     landingPages: {
-      list: mockList,
-      create: mockCreate,
-      update: mockUpdate,
-      remove: mockRemove,
+      list: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      publish: vi.fn(),
+      remove: vi.fn(),
+    },
+    landingPageDrafts: {
+      list: vi.fn(),
+      get: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
     },
   },
 }));
 
-vi.mock("../../appConfig", () => ({
-  APP_URL: "http://localhost",
-}));
-
-vi.mock("../../shared/SharedStyles", () => ({
-  PAGE_SCALE: 1,
-}));
-
+vi.mock("../../services/api", () => ({ api }));
+vi.mock("../../services/identity", () => ({ currentActor: () => "alice@example.test" }));
+vi.mock("../../UserTypeContext/UserTypeContext", () => ({ useUserType: vi.fn() }));
+vi.mock("../../appConfig", () => ({ APP_URL: "http://localhost" }));
+vi.mock("../../shared/SharedStyles", () => ({ PAGE_SCALE: 1 }));
 vi.mock("../../services/landingHtml", () => ({
   MAX_LANDING_BYTES: 102400,
-
-  sanitizeLandingHtml: (html) => `<main>${html}</main>`,
-
+  sanitizeLandingHtml: (html) => html,
   landingBytes: () => 1000,
-
-  splitCanvasBg: (html) => ({
-    bg: "#ffffff",
-    html,
-  }),
+  splitCanvasBg: (html) => ({ bg: "#ffffff", html }),
 }));
-
 vi.mock("./LandingPageCatalogues.json", () => ({
-  default: {
-    landingPages: [
-      {
-        LandingPageID: "LP-999",
-
-        LandingPageName: "Fallback Page",
-
-        LandingPageDescription: "Fallback Description",
-
-        LandingPageContent: "<div>Fallback</div>",
-
-        CreatedDate: "30-Nov-2026",
-      },
-    ],
-  },
+  default: { landingPages: [{ LandingPageID: "LP-999", LandingPageName: "Fallback Page", LandingPageContent: "<p>f</p>" }] },
 }));
-
 vi.mock("../../GlobalComponents/Toast", () => ({
-  default: ({ message, title, onClose }) => (
-    <div role="alert">
+  default: ({ message, title }) => (
+    <div role="status">
       {title && <span>{title}</span>}
-
       <span>{message}</span>
-
-      <button type="button" onClick={onClose}>
-        Close Toast
-      </button>
     </div>
   ),
 }));
-
-// The shared canvas (tested on its own) as a plain textarea, showing the
-// mode it was opened in.
+// The shared canvas (tested on its own) as a plain textarea, showing its mode.
 vi.mock("../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor", () => ({
   default: ({ value, onChange, mode, fillHeight }) => (
     <textarea
@@ -118,456 +62,290 @@ vi.mock("../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor"
     />
   ),
 }));
-
-vi.mock("./LandingPageDesigner", () => ({
-  default: ({
-    currentView,
-    VIEW_EDITOR,
-    renderEditorContent,
-    showSaveChoiceModal,
-    handleCommitSubmit,
-  }) => (
-    <>
-      {currentView === VIEW_EDITOR && (
-        <div data-testid="editor">{renderEditorContent()}</div>
-      )}
-
-      {showSaveChoiceModal && (
-        <div role="dialog" aria-label="Save Landing Page">
-          <button type="button" onClick={handleCommitSubmit}>
-            Confirm Save
-          </button>
-        </div>
-      )}
-    </>
-  ),
+vi.mock("./CanvasPageThumbnail", () => ({ default: () => <div /> }));
+vi.mock("../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame", () => ({
+  default: ({ title }) => <div title={title} />,
 }));
 
-const getPageNameInput = () => {
-  const elements =
-    screen.getAllByPlaceholderText("Type here");
-
-  return elements.find(
-    (element) =>
-      element.tagName.toLowerCase() === "input"
-  );
-};
-
-const getPageDescriptionInput = () => {
-  const elements =
-    screen.getAllByPlaceholderText("Type here");
-
-  return elements.find(
-    (element) =>
-      element.tagName.toLowerCase() === "textarea"
-  );
-};
-
-const getHtmlEditor = () => {
-  return screen.getByRole("textbox", {
-    name: /landing page html/i,
-  });
-};
-
-const pages = [
-  {
-    LandingPageID: "LP-001",
-
-    LandingPageName: "Microsoft Login",
-
-    LandingPageDescription: "Microsoft phishing page",
-
-    LandingPageContent: "<div>Microsoft Page</div>",
-
-    CreatedDate: "01-Nov-2026",
-  },
-
-  {
-    LandingPageID: "LP-002",
-
-    LandingPageName: "HR Portal",
-
-    LandingPageDescription: "HR simulation page",
-
-    LandingPageContent: "<div>HR Page</div>",
-
-    CreatedDate: "02-Nov-2026",
-  },
+const ROWS = [
+  { LandingPageID: "LP-001", LandingPageName: "Microsoft Login", LandingPageContent: "<p>a</p>", ownership: "template" },
+  { LandingPageID: "LP-002", LandingPageName: "HR Portal", LandingPageContent: "<p>b</p>", ownership: "mine", isShared: false, createdBy: ALICE },
+  { LandingPageID: "LP-003", LandingPageName: "Payroll Notice", LandingPageContent: "<p>c</p>", ownership: "mine", isShared: true, createdBy: ALICE },
+  { LandingPageID: "LP-004", LandingPageName: "Bob's Page", LandingPageContent: "<p>d</p>", ownership: "shared", isShared: true, createdBy: "bob@example.test" },
 ];
 
-const createdPage = {
-  LandingPageID: "LP-003",
-
-  LandingPageName: "New Landing Page",
-
-  LandingPageDescription: "New Description",
-
-  LandingPageContent: "<html><div>New HTML</div></html>",
-
-  CreatedDate: "30-Nov-2026",
+let where;
+const track = (location) => {
+  where = location;
 };
+function Where() {
+  const location = useLocation();
+  useEffect(() => track(location), [location]);
+  return null;
+}
 
-const renderPage = () => {
-  return render(<LandingPageCatalogue />);
-};
-
-const waitForPages = async () => {
-  await waitFor(() => {
-    expect(screen.getByText("Microsoft Login")).toBeInTheDocument();
-  });
-};
-
-const openCreate = async () => {
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: /create new/i,
-    }),
+const renderAt = (entry = "/landing-page-catalogue") =>
+  render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/landing-page-catalogue" element={<><LandingPageCatalogue /><Where /></>} />
+        <Route path="*" element={<Where />} />
+      </Routes>
+    </MemoryRouter>
   );
 
-  expect(await screen.findByTestId("editor")).toBeInTheDocument();
+const card = async (name) => (await screen.findByText(name)).closest('[data-testid="landing-card"]');
+
+// The drafts routes as the server keeps them: what is saved is listed and read back.
+let serverDrafts;
+const fakeDraftServer = () => {
+  serverDrafts = new Map();
+  api.landingPageDrafts.list.mockImplementation(async () =>
+    [...serverDrafts.values()].map(({ draftId, rev, savedAt, summary }) => ({ draftId, rev, savedAt, summary }))
+  );
+  api.landingPageDrafts.get.mockImplementation(async (id) => {
+    const row = serverDrafts.get(id);
+    if (!row) throw Object.assign(new Error("Draft not found"), { status: 404 });
+    return row;
+  });
+  api.landingPageDrafts.save.mockImplementation(async (id, body) => {
+    const row = {
+      draftId: id,
+      rev: body.baseRev + 1,
+      saveId: body.saveId,
+      savedAt: body.draft.savedAt,
+      activeTab: 0,
+      version: 1,
+      summary: body.summary,
+      formData: body.draft.formData,
+      edit: body.draft.edit || null,
+    };
+    serverDrafts.set(id, row);
+    return { draftId: id, rev: row.rev, saveId: row.saveId, savedAt: row.savedAt };
+  });
+  api.landingPageDrafts.remove.mockImplementation(async (id) => {
+    serverDrafts.delete(id);
+    return null;
+  });
 };
 
-describe("LandingPageCatalogue", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  landingPageDraftSync.resetScenarioDraftSync();
+  useUserType.mockReturnValue({ isDark: false });
+  api.landingPages.list.mockResolvedValue(ROWS);
+  fakeDraftServer();
+});
 
-    useUserType.mockReturnValue({
-      isDark: false,
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-      user: {
-        role: "Admin",
-      },
-    });
-
-    mockUseLocation.mockReturnValue({
-      pathname: "/landing-page-catalogue",
-
-      state: null,
-    });
-
-    mockList.mockResolvedValue(pages);
-
-    mockCreate.mockResolvedValue(createdPage);
-
-    mockUpdate.mockResolvedValue(pages[0]);
-
-    mockRemove.mockResolvedValue({
-      success: true,
-    });
-
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-
-    vi.spyOn(window, "prompt").mockReturnValue("New Landing Page");
+describe("LandingPageCatalogue: the gallery", () => {
+  test("lists the pages this person may see, asking as them", async () => {
+    renderAt();
+    expect(await screen.findByText("Microsoft Login")).toBeInTheDocument();
+    expect(api.landingPages.list).toHaveBeenCalledWith(ALICE);
   });
 
-  test("loads landing pages", async () => {
-    renderPage();
+  test("each card offers what its owner rules allow", async () => {
+    renderAt();
+    const template = await card("Microsoft Login");
+    expect(within(template).getByRole("button", { name: "Clone LP-001" })).toBeInTheDocument();
+    expect(within(template).queryByRole("button", { name: /Edit LP-001/ })).toBeNull();
+    expect(within(template).queryByRole("button", { name: /Delete/ })).toBeNull();
 
-    await waitForPages();
+    const mine = await card("HR Portal");
+    expect(within(mine).getByRole("button", { name: "Edit LP-002" })).toBeInTheDocument();
+    expect(within(mine).getByRole("button", { name: "Publish LP-002" })).toBeInTheDocument();
+    expect(within(mine).getByRole("button", { name: "Delete LP-002" })).toBeInTheDocument();
 
-    expect(mockList).toHaveBeenCalledTimes(1);
+    const published = await card("Payroll Notice");
+    expect(within(published).getByRole("button", { name: "Edit LP-003" })).toBeInTheDocument();
+    expect(within(published).queryByRole("button", { name: /Publish/ })).toBeNull();
 
-    expect(screen.getByText("Microsoft Login")).toBeInTheDocument();
+    const others = await card("Bob's Page");
+    expect(within(others).getByRole("button", { name: "Clone LP-004" })).toBeInTheDocument();
+    expect(within(others).getByText(/Published by Bob/)).toBeInTheDocument();
+  });
 
+  test("searches by name", async () => {
+    renderAt();
+    await screen.findByText("Microsoft Login");
+    fireEvent.change(screen.getByLabelText("Search landing pages"), { target: { value: "hr" } });
     expect(screen.getByText("HR Portal")).toBeInTheDocument();
+    expect(screen.queryByText("Microsoft Login")).toBeNull();
   });
 
-  test("searches landing pages", async () => {
-    renderPage();
+  test("Publish shares a page of one's own", async () => {
+    api.landingPages.publish.mockResolvedValue({});
+    renderAt();
+    fireEvent.click(within(await card("HR Portal")).getByRole("button", { name: "Publish LP-002" }));
+    await waitFor(() => expect(api.landingPages.publish).toHaveBeenCalledWith("LP-002", ALICE));
+  });
 
-    await waitForPages();
+  test("Clone makes a page of one's own and opens it in the designer", async () => {
+    api.landingPages.create.mockResolvedValue({ LandingPageID: "LP-010", LandingPageName: "Microsoft Login", createdBy: ALICE, ownership: "mine" });
+    renderAt();
+    fireEvent.click(within(await card("Microsoft Login")).getByRole("button", { name: "Clone LP-001" }));
+    await waitFor(() =>
+      expect(api.landingPages.create).toHaveBeenCalledWith({
+        LandingPageName: "Microsoft Login",
+        LandingPageDescription: "",
+        LandingPageContent: "<p>a</p>",
+        createdBy: ALICE,
+      })
+    );
+    await waitFor(() => expect(where.search).toBe("?edit=LP-010"));
+  });
 
-    const searchInput = getPageNameInput();
+  test("deleting a published page asks first, as its owner", async () => {
+    api.landingPages.remove.mockResolvedValue(null);
+    renderAt();
+    fireEvent.click(within(await card("Payroll Notice")).getByRole("button", { name: "Delete LP-003" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(/won't be able to pick this landing page/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Yes, delete" }));
+    await waitFor(() => expect(api.landingPages.remove).toHaveBeenCalledWith("LP-003", ALICE));
+    await waitFor(() => expect(screen.queryByText("Payroll Notice")).toBeNull());
+  });
 
-    fireEvent.change(searchInput, {
-      target: {
-        value: "HR",
-      },
+  test("previews a page and closes it", async () => {
+    renderAt();
+    const row = await card("Microsoft Login");
+    fireEvent.click(within(row).getByRole("button", { name: /Preview/ }));
+    expect(screen.getByTitle("Landing Page Preview")).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("Close Preview"));
+    expect(screen.queryByTitle("Landing Page Preview")).toBeNull();
+  });
+
+  test("shows the bundled samples when the API can't be reached", async () => {
+    api.landingPages.list.mockRejectedValue(new Error("offline"));
+    renderAt();
+    expect(await screen.findByText("Fallback Page")).toBeInTheDocument();
+    expect(screen.getByText(/Could not reach the server/)).toBeInTheDocument();
+  });
+});
+
+describe("LandingPageCatalogue: the designer and its drafts", () => {
+  const typeName = (name) => fireEvent.change(screen.getByLabelText(/Landing\s*Page Name/), { target: { value: name } });
+  const typeHtml = (html) => fireEvent.change(screen.getByLabelText("Landing Page HTML"), { target: { value: html } });
+
+  test("Create New opens the shared canvas in its landing page mode", async () => {
+    renderAt();
+    fireEvent.click(await screen.findByRole("button", { name: /Create New/ }));
+    const canvas = await screen.findByLabelText("Landing Page HTML");
+    expect(canvas).toHaveAttribute("data-mode", "landing");
+    expect(canvas).toHaveAttribute("data-fill-height", "yes");
+    expect(where.search).toBe("?new=1");
+  });
+
+  test("Save makes a new page of the author's own, private until published", async () => {
+    api.landingPages.create.mockResolvedValue({ LandingPageID: "LP-011", LandingPageName: "Prize Draw" });
+    renderAt("/landing-page-catalogue?new=1");
+    await screen.findByLabelText("Landing Page HTML");
+    typeName("Prize Draw");
+    typeHtml("<div>Win</div>");
+    fireEvent.click(screen.getByRole("button", { name: "SAVE" }));
+    fireEvent.click(await screen.findByText("Submit"));
+    await waitFor(() =>
+      expect(api.landingPages.create).toHaveBeenCalledWith({
+        LandingPageName: "Prize Draw",
+        LandingPageDescription: "",
+        LandingPageContent: "<div>Win</div>",
+        createdBy: ALICE,
+      })
+    );
+    await waitFor(() => expect(where.search).toBe(""));
+  });
+
+  test("editing one's published page saves unpublished changes (a revision)", async () => {
+    api.landingPages.create.mockResolvedValue({ LandingPageID: "LP-012", revisionOf: "LP-003" });
+    renderAt("/landing-page-catalogue?edit=LP-003");
+    expect(await screen.findByDisplayValue("Payroll Notice")).toBeInTheDocument();
+    typeHtml("<p>c v2</p>");
+    fireEvent.click(screen.getByRole("button", { name: "SAVE CHANGES" }));
+    fireEvent.click(await screen.findByText("Submit"));
+    await waitFor(() =>
+      expect(api.landingPages.create).toHaveBeenCalledWith(
+        expect.objectContaining({ revisionOf: "LP-003", createdBy: ALICE, LandingPageContent: "<p>c v2</p>" })
+      )
+    );
+  });
+
+  test("editing one's unpublished page saves onto it, as its owner", async () => {
+    api.landingPages.update.mockResolvedValue({ LandingPageID: "LP-002", LandingPageName: "HR Portal 2" });
+    renderAt("/landing-page-catalogue?edit=LP-002");
+    await screen.findByDisplayValue("HR Portal");
+    typeName("HR Portal 2");
+    fireEvent.click(screen.getByRole("button", { name: "SAVE" }));
+    fireEvent.click(await screen.findByText("Submit"));
+    await waitFor(() =>
+      expect(api.landingPages.update).toHaveBeenCalledWith(
+        "LP-002",
+        expect.objectContaining({ LandingPageName: "HR Portal 2" }),
+        ALICE
+      )
+    );
+  });
+
+  test("work left unsaved waits under Drafts and is offered back once", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const first = renderAt("/landing-page-catalogue?new=1");
+    await screen.findByLabelText("Landing Page HTML");
+    typeName("Half done");
+    typeHtml("<p>wip</p>");
+    await act(async () => {
+      vi.advanceTimersByTime(600); // the browser copy is written
     });
+    first.unmount();
 
-    expect(screen.getByText("HR Portal")).toBeInTheDocument();
-
-    expect(screen.queryByText("Microsoft Login")).not.toBeInTheDocument();
+    renderAt();
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Continue your landing page?");
+    expect(dialog).toHaveTextContent("Half done");
+    // Closing it answers it: not asked again on the next visit.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("tab", { name: /Drafts/ }));
+    expect(await screen.findByText("Half done")).toBeInTheDocument();
   });
 
-  test("opens Create New editor", async () => {
-    renderPage();
-
-    await waitForPages();
-
-    await openCreate();
-
-    expect(screen.getByTestId("editor")).toBeInTheDocument();
-
-    expect(screen.getByText("LP-003")).toBeInTheDocument();
-
-    expect(
-      screen.getByRole("button", {
-        name: /^back$/i,
-      }),
-    ).toBeInTheDocument();
-  });
-
-  test("opens existing landing page for editing", async () => {
-    renderPage();
-
-    await waitForPages();
-
-    fireEvent.click(screen.getAllByTitle("Edit in Designer")[0]);
-
-    expect(screen.getByTestId("editor")).toBeInTheDocument();
-
-    expect(screen.getByDisplayValue("Microsoft Login")).toBeInTheDocument();
-
-    expect(
-      screen.getByDisplayValue("Microsoft phishing page"),
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByRole("textbox", {
-        name: /landing page html/i,
-      }),
-    ).toHaveValue("<main><div>Microsoft Page</div></main>"); // script stripped on the way in
-  });
-
-  test("the designer is the shared canvas in its landing page mode, filling the page", async () => {
-    renderPage();
-    await waitForPages();
-    fireEvent.click(screen.getAllByTitle("Edit in Designer")[0]);
-    const editor = screen.getByRole("textbox", { name: /landing page html/i });
-    expect(editor).toHaveAttribute("data-mode", "landing");
-    expect(editor).toHaveAttribute("data-fill-height", "yes");
-  });
-
-  test("a page from the earlier editor opens with its training button as the My Training On-Click", async () => {
-    mockList.mockResolvedValue([
-      {
-        ...pages[0],
-        LandingPageContent:
-          '<div class="vshield-custom-btn" data-action="training" data-url="/my-training"><a href="https://app.example/my-training" target="_top" onclick="return false;">Go</a></div>',
-      },
-    ]);
-    renderPage();
-    await waitForPages();
-    fireEvent.click(screen.getAllByTitle("Edit in Designer")[0]);
-    const value = screen.getByRole("textbox", { name: /landing page html/i }).value;
-    expect(value).toContain('data-action="my-training"');
-    expect(value).toContain('href="{{trainingLink}}"');
-    expect(value).not.toContain("onclick");
-  });
-
-  test("a canvas page that is opened and left untouched has no unsaved changes", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    renderPage();
-    await waitForPages();
-    fireEvent.click(screen.getAllByTitle("Edit in Designer")[0]);
-    // the canvas reports its laid-out copy of the page once, on opening
-    fireEvent.change(screen.getByRole("textbox", { name: /landing page html/i }), {
-      target: { value: '<div class="vshield-page"><div>Microsoft Page</div></div>' },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /back/i }));
-    expect(confirm).not.toHaveBeenCalled();
-    confirm.mockRestore();
-  });
-
-  test("Back is labelled Back and, opened from the gallery, returns to it", async () => {
-    renderPage();
-    await waitForPages();
-    fireEvent.click(screen.getAllByTitle("Edit in Designer")[0]);
-    const back = screen.getByRole("button", { name: /^back$/i });
-    fireEvent.click(back);
-    expect(mockNavigate).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("editor")).not.toBeInTheDocument();
-  });
-
-  test("Back returns to Create Scenario when the designer was opened from there", async () => {
-    mockUseLocation.mockReturnValue({
-      pathname: "/landing-page-catalogue",
-      state: { createNew: true, returnToScenario: true, returnTo: "/create-scenario/new/outcomes?draft=SD-1" },
-    });
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /^back$/i }));
-    expect(mockNavigate).toHaveBeenCalledWith("/create-scenario/new/outcomes?draft=SD-1", undefined);
-  });
-
-  test("Back returns to the campaign's Landing Page step, still in the wizard", async () => {
-    mockUseLocation.mockReturnValue({
-      pathname: "/landing-page-catalogue",
-      state: { createNew: true, returnTo: "/start-campaign/landing-page", returnState: { fromWizard: true } },
-    });
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /^back$/i }));
-    expect(mockNavigate).toHaveBeenCalledWith("/start-campaign/landing-page", { state: { fromWizard: true } });
+  test("Save as draft keeps the work and lands on Drafts", async () => {
+    renderAt("/landing-page-catalogue?new=1");
+    await screen.findByLabelText("Landing Page HTML");
+    typeName("Parked page");
+    typeHtml("<p>later</p>");
+    fireEvent.click(screen.getByRole("button", { name: /Save as draft/ }));
+    expect(await screen.findByText(/saved as a draft/)).toBeInTheDocument();
+    expect(await screen.findByText("Parked page")).toBeInTheDocument();
+    expect(api.landingPages.create).not.toHaveBeenCalled();
   });
 
   test("a page created from the campaign goes back to it, attached", async () => {
-    mockUseLocation.mockReturnValue({
+    api.landingPages.create.mockResolvedValue({ LandingPageID: "LP-020", LandingPageName: "From campaign" });
+    renderAt({
       pathname: "/landing-page-catalogue",
       state: { createNew: true, returnTo: "/start-campaign/landing-page", returnState: { fromWizard: true } },
     });
-    renderPage();
-    await screen.findByTestId("editor");
-    fireEvent.change(getHtmlEditor(), { target: { value: "<div>New HTML</div>" } });
-    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
-    fireEvent.click(screen.getByRole("button", { name: /confirm save/i }));
-    await waitFor(() =>
-      expect(mockNavigate).toHaveBeenCalledWith("/start-campaign/landing-page", {
-        replace: true,
-        state: { fromWizard: true, landingPageCreatedFromScenario: false, createdLandingPage: createdPage },
-      })
+    await screen.findByLabelText("Landing Page HTML");
+    typeName("From campaign");
+    typeHtml("<p>x</p>");
+    fireEvent.click(screen.getByRole("button", { name: "SAVE" }));
+    fireEvent.click(await screen.findByText("Submit"));
+    await waitFor(() => expect(where.pathname).toBe("/start-campaign/landing-page"));
+    expect(where.state).toEqual(
+      expect.objectContaining({ fromWizard: true, createdLandingPage: { LandingPageID: "LP-020", LandingPageName: "From campaign" } })
     );
   });
 
-  test("opens and closes preview", async () => {
-    renderPage();
-
-    await waitForPages();
-
-    fireEvent.click(
-      screen.getAllByRole("button", {
-        name: /preview/i,
-      })[0],
-    );
-
-    expect(screen.getByTitle("Landing Page Preview")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTitle("Close Preview"));
-
-    expect(screen.queryByTitle("Landing Page Preview")).not.toBeInTheDocument();
-  });
-
-  test("deletes landing page", async () => {
-    renderPage();
-
-    await waitForPages();
-
-    fireEvent.click(screen.getAllByTitle("Delete Landing Page")[0]);
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /confirm delete/i,
-      }),
-    );
-
-    await waitFor(() => {
-      expect(mockRemove).toHaveBeenCalledWith("LP-001");
+  test("Back returns to where the designer was opened from", async () => {
+    renderAt({
+      pathname: "/landing-page-catalogue",
+      state: { createNew: true, returnTo: "/create-scenario/new/outcomes", returnState: { fromScenario: true } },
     });
-
-    expect(screen.queryByText("Microsoft Login")).not.toBeInTheDocument();
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Deleted LP-001");
-  });
-
-  test("creates a landing page", async () => {
-    renderPage();
-
-    await waitForPages();
-
-    // Open Create editor
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /create new/i,
-      }),
-    );
-
-    expect(await screen.findByTestId("editor")).toBeInTheDocument();
-
-    // Get fields
-    const nameInput = getPageNameInput();
-
-    const descriptionInput = getPageDescriptionInput();
-
-    const htmlEditor = getHtmlEditor();
-
-    expect(nameInput).toBeTruthy();
-    expect(descriptionInput).toBeTruthy();
-    expect(htmlEditor).toBeInTheDocument();
-
-    // Fill Page Name
-    fireEvent.change(nameInput, {
-      target: {
-        value: "New Landing Page",
-      },
-    });
-
-    // Fill Description
-    fireEvent.change(descriptionInput, {
-      target: {
-        value: "New Description",
-      },
-    });
-
-    // Fill HTML
-    fireEvent.change(htmlEditor, {
-      target: {
-        value: "<div>New HTML</div>",
-      },
-    });
-
-    expect(nameInput).toHaveValue("New Landing Page");
-
-    expect(descriptionInput).toHaveValue("New Description");
-
-    expect(htmlEditor).toHaveValue("<div>New HTML</div>");
-
-    // Click SAVE
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^save$/i,
-      }),
-    );
-
-    // Save confirmation should open
-    expect(
-      screen.getByRole("dialog", {
-        name: /save landing page/i,
-      }),
-    ).toBeInTheDocument();
-
-    // Confirm
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /confirm save/i,
-      }),
-    );
-
-    // Check API
-    await waitFor(() => {
-      expect(mockCreate).toHaveBeenCalledTimes(1);
-    });
-
-    expect(mockCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        LandingPageName: "New Landing Page",
-
-        LandingPageDescription: "New Description",
-
-        LandingPageContent: expect.stringContaining("New HTML"),
-      }),
-    );
-
-    // New page should appear in gallery
-    expect(await screen.findByText("New Landing Page")).toBeInTheDocument();
-
-    // Success Toast
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Created 'LP-003' successfully!",
-    );
-  });
-
-  test("shows fallback pages when API fails", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    mockList.mockRejectedValueOnce(new Error("Server unavailable"));
-
-    renderPage();
-
-    expect(await screen.findByText("Fallback Page")).toBeInTheDocument();
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      /could not reach the server/i,
-    );
-
-    consoleSpy.mockRestore();
+    await screen.findByLabelText("Landing Page HTML");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(where.pathname).toBe("/create-scenario/new/outcomes"));
   });
 });

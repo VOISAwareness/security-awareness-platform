@@ -1005,12 +1005,20 @@ useEffect(() => {
         if (createdLandingRef.current?.html === landing.html) {
           landingPageId = createdLandingRef.current.id;
         } else {
+          // A page of the author's own, published at once: the scenario
+          // names it, and everyone who uses the scenario must be able to
+          // pick it too. Only its author can change it later.
           const page = await api.landingPages.create({
             LandingPageName: `${formData.scenarioName || formData.scenarioId} landing page`,
             LandingPageDescription: `Created with scenario ${formData.scenarioId}.`,
             LandingPageContent: landing.html,
+            createdBy: viewer,
           });
           landingPageId = page?.LandingPageID || "";
+          if (landingPageId) {
+            // Unpublished is still usable by the author; publishing can be retried from the catalogue.
+            await api.landingPages.publish(landingPageId, viewer).catch((e) => console.warn("Landing page not published", e));
+          }
           if (landingPageId)
             createdLandingRef.current = {
               html: landing.html,

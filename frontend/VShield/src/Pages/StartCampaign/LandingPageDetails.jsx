@@ -5,6 +5,7 @@ import { useUserType } from '../../UserTypeContext/UserTypeContext';
 import { Check, Info, X, ArrowRight } from 'lucide-react';
 import { CAMPAIGN_STEPS } from './ChooseAScenario';
 import { api } from '../../services/api';
+import { currentActor } from '../../services/identity';
 import { useCampaignDraft } from '../../services/useCampaignDraft';
 import { IN_WIZARD } from '../../services/campaignWizard';
 import Toast from '../../GlobalComponents/Toast';
@@ -101,8 +102,10 @@ const LandingPageDetails = () => {
 
   useEffect(() => {
     let active = true;
+    // What this person may pick: the templates, their own pages and
+    // everyone's published ones (the catalogue's rules).
     api.landingPages
-      .list()
+      .list(currentActor())
       .then((rows) => {
         if (!active) return;
         setCatalogues(
@@ -292,22 +295,10 @@ const LandingPageDetails = () => {
 
     setSaving(true);
     try {
-      // Edits made here overwrite the stored landing page with this id.
-      const stored = catalogues.find((c) => getItemId(c) === landingPageId);
-      if (isEdited() && stored) {
-        try {
-          const saved = await api.landingPages.update(landingPageId, { LandingPageContent: finalHtml });
-          setCatalogues((prev) =>
-            prev.map((c) => (getItemId(c) === landingPageId ? { ...c, ...(saved || {}), LandingPageContent: finalHtml } : c))
-          );
-          editedRef.current = false;
-        } catch (e) {
-          console.error(e);
-          const reason = e?.status && e.status < 500 && e.message ? e.message : 'Please try again.';
-          showError('Could not update landing page ' + landingPageId + '. ' + reason, 'Not Saved');
-          return;
-        }
-      }
+      // Edits made here stay with this campaign (landingPageContent, which
+      // the tracking page serves first): the catalogue page is never changed
+      // from a campaign, as scenarios are never changed from one.
+      if (isEdited()) editedRef.current = false;
       update({ ...landingPatch(), landingPageContent: finalHtml });
       // Make sure the debounced save has landed before the next step reads the draft.
       await flush();

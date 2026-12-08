@@ -929,11 +929,14 @@ def test_landing_page_create_never_overwrites_a_page_taken_in_a_race(mod, monkey
 
 
 def test_landing_page_over_the_served_size_is_refused(mod, monkeypatch):
-    fake = _FakeLandingPages([{"LandingPageID": "LP-001", "LandingPageName": "A"}])
+    fake = _FakeLandingPages([{"LandingPageID": "LP-001", "LandingPageName": "A", "createdBy": "alice@example.test"}])
     big = "x" * (mod.MAX_LANDING_BYTES + 1)
     status, body = _landing(mod, monkeypatch, fake, "POST /landing-pages", {"LandingPageName": "B", "LandingPageContent": big})
     assert status == 413 and "too large" in body["error"]["message"].lower()
-    status, _ = _landing(mod, monkeypatch, fake, "PUT /landing-pages/{id}", {"LandingPageContent": big}, "LP-001")
+    status, _ = _landing(
+        mod, monkeypatch, fake, "PUT /landing-pages/{id}",
+        {"LandingPageContent": big, "actor": "alice@example.test"}, "LP-001",
+    )
     assert status == 413 and "LandingPageContent" not in fake.rows["LP-001"]
 
 

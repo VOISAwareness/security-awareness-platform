@@ -242,13 +242,40 @@ export const api = {
       }));
     },
   },
+  // Landing pages follow the scenario rules (reference-api): with a viewer,
+  // list() is the templates, their own pages (drafts too) and everyone's
+  // published pages; update / publish / remove act as `actor`, and only a
+  // page's creator may. A published page is changed through a revision
+  // (create({ revisionOf })), a template through a copy (create({ copyOf })).
   landingPages: {
-    list: () => request('/landing-pages'),
+    list: (viewer) =>
+      request(viewer ? `/landing-pages?viewer=${encodeURIComponent(viewer)}` : '/landing-pages'),
     create: (item) => request('/landing-pages', { method: 'POST', body: item }),
-    update: (id, patch) =>
-      request(`/landing-pages/${encodeURIComponent(id)}`, { method: 'PUT', body: patch }),
-    remove: (id) =>
-      request(`/landing-pages/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    update: (id, patch, actor) =>
+      request(`/landing-pages/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: actor ? { ...patch, actor } : patch,
+      }),
+    publish: (id, actor) =>
+      request(`/landing-pages/${encodeURIComponent(id)}/publish`, { method: 'POST', body: { actor } }),
+    remove: (id, actor) =>
+      request(
+        `/landing-pages/${encodeURIComponent(id)}${actor ? `?actor=${encodeURIComponent(actor)}` : ''}`,
+        { method: 'DELETE' }
+      ),
+  },
+  // The landing page designer's drafts, as scenarioDrafts (same server table,
+  // ids "LD-"); see landingPageDrafts.js.
+  landingPageDrafts: {
+    list: (owner) => request(`/landing-page-drafts?owner=${encodeURIComponent(owner || '')}`),
+    get: (id, owner) =>
+      request(`/landing-page-drafts/${encodeURIComponent(id)}?owner=${encodeURIComponent(owner || '')}`),
+    save: (id, body, { keepalive = false } = {}) =>
+      request(`/landing-page-drafts/${encodeURIComponent(id)}`, { method: 'PUT', body, keepalive }),
+    remove: (id, owner) =>
+      request(`/landing-page-drafts/${encodeURIComponent(id)}?owner=${encodeURIComponent(owner || '')}`, {
+        method: 'DELETE',
+      }),
   },
   userLists: {
     list: () => request('/user-lists'),

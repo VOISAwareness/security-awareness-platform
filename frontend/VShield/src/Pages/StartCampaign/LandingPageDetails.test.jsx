@@ -110,36 +110,34 @@ describe("Start New Campaign: Landing Page", () => {
     expect(landingApi.update).not.toHaveBeenCalled();
   });
 
-  test("an edited page overwrites the stored landing page with its id on Next", async () => {
+  test("an edited page stays with the campaign: the catalogue page is never changed", async () => {
     render(<LandingPageDetails />);
     fireEvent.change(await laidOutCanvas(), { target: { value: '<div class="vshield-page"><p>Edited</p></div>' } });
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ landingPageEdited: true }));
     pressNext();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/start-campaign/training", expect.anything()));
-    expect(landingApi.update).toHaveBeenCalledWith("LP-001", {
-      LandingPageContent: expect.stringContaining("Edited"),
-    });
+    expect(landingApi.update).not.toHaveBeenCalled();
     expect(update).toHaveBeenLastCalledWith(
-      expect.objectContaining({ landingPageId: "LP-001", landingPageEdited: false })
+      expect.objectContaining({ landingPageId: "LP-001", landingPageContent: expect.stringContaining("Edited") })
     );
   });
 
-  test("edits kept on the draft from an earlier visit are still written back", async () => {
+  test("edits kept on the draft from an earlier visit go on with the campaign, not the catalogue", async () => {
     draftState.draft = { ...BASE, landingPageId: "LP-002", landingPageContent: "<p>Mine</p>", landingPageEdited: true };
     render(<LandingPageDetails />);
     await canvas();
     pressNext();
-    await waitFor(() => expect(landingApi.update).toHaveBeenCalledWith("LP-002", expect.anything()));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/start-campaign/training", expect.anything()));
+    expect(landingApi.update).not.toHaveBeenCalled();
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ landingPageContent: expect.stringContaining("Mine") }));
   });
 
-  test("a failed overwrite holds the step and says so", async () => {
-    landingApi.update.mockRejectedValue(new Error("down"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+  test("the picker lists what this person may pick", async () => {
+    localStorage.setItem("voisshield_active_user", JSON.stringify({ email: "Alice@Example.test" }));
     render(<LandingPageDetails />);
-    fireEvent.change(await laidOutCanvas(), { target: { value: '<div class="vshield-page"><p>Edited</p></div>' } });
-    pressNext();
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Could not update landing page LP-001/);
-    expect(navigate).not.toHaveBeenCalled();
+    await canvas();
+    expect(landingApi.list).toHaveBeenCalledWith("alice@example.test");
+    localStorage.removeItem("voisshield_active_user");
   });
 
   test("Create New One opens the catalogue designer, which returns here", async () => {
