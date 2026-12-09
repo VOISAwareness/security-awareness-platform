@@ -26,6 +26,8 @@ import { Toast } from "../../GlobalComponents/Toast";
 import { coverImageUrl, useCovers } from "../../services/coverCatalogue";
 import Overlay from '../../GlobalComponents/Overlay';
 import FittedPageFrame from "../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame";
+import ScenarioCardBody from "../../GlobalComponents/ScenarioCardBody";
+import { PAGE_SCALE } from "../../shared/SharedStyles";
 import {
   GalleryFilters,
   GallerySearch,
@@ -50,7 +52,6 @@ const INTENSITY_COLORS = {
 // =========================================================================
 // 🎛️ SCALE CONTROL VARIABLES
 // =========================================================================
-const VarMySpaceScale = 0.94;
 const VarOverallRoundednessScale = 0.5;
 
 const VODAFONE_FONT_STYLE = `
@@ -88,6 +89,10 @@ const SEARCH_MODES = [
   { id: "id", label: "Search by ID", placeholder: "Type a template ID" },
   { id: "title", label: "Search by Title", placeholder: "Type a template title" },
 ];
+
+// The narrowest a card may be: the same as the Scenarios gallery, so the
+// cards there and here share one size (both are 270px tall).
+const ANNOUNCEMENT_CARD_MIN_WIDTH = 240;
 
 const CARD_BACKGROUND_THEMES = [
   {
@@ -353,8 +358,8 @@ const Announcement = () => {
     <>
       <style>{VODAFONE_FONT_STYLE}</style>
       <div
-        style={{ zoom: VarMySpaceScale }}
-        className="w-full max-w-[1780px] mx-auto p-3 sm:p-3.5 -mt-2 select-none font-sans flex flex-col gap-2.5 h-[calc(108vh-0px)] overflow-hidden"
+        style={{ zoom: PAGE_SCALE }}
+        className="w-full max-w-[2560px] mx-auto p-3 sm:p-3.5 -mt-2 select-none font-sans flex flex-col gap-2.5 h-full overflow-hidden"
       >
         {/* ================================================= */}
         {/* PAGE HEADER */}
@@ -380,10 +385,10 @@ const Announcement = () => {
             grid's <main> carried its own separate background) */}
         {/* ================================================= */}
         <div
-          className={`w-full flex-1 min-h-0 rounded-2xl border transition-colors duration-300 overflow-hidden p-4 sm:p-5 flex flex-col gap-3 ${
+          className={`relative w-full flex-1 min-h-0 rounded-xl border transition-colors duration-300 overflow-hidden p-4 sm:p-5 flex flex-col gap-3 ${
             isDark
-              ? "bg-[#0F1015] border-white/10"
-              : "bg-white border-slate-200"
+              ? "bg-[#15161a] border-white/10 shadow-xl"
+              : "bg-white border-slate-200 shadow-sm"
           }`}
         >
           {/* ================================================= */}
@@ -520,7 +525,9 @@ const Announcement = () => {
                     No announcements found.
                   </div>
                 ) : (
-                  <div className="flex-1 min-h-0 overflow-y-auto pr-3 items-start flex flex-wrap gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
+                  <div
+                    style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${ANNOUNCEMENT_CARD_MIN_WIDTH}px, 1fr))` }}
+                    className="flex-1 min-h-0 overflow-y-auto pr-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
                     {filteredAnnouncements.map((scenario, cardIndex) => {
                       const dotColor =
                         INTENSITY_COLORS[scenario.intensityColor] ||
@@ -586,11 +593,6 @@ const Announcement = () => {
       overflow-hidden
       select-none
       w-full
-      sm:w-[calc(50%-8px)]
-      md:w-[calc(33.333%-11px)]
-      lg:w-[calc(25%-12px)]
-      min-w-[230px]
-      max-w-[320px]
       h-[270px]
       shadow-2xs
       p-4
@@ -631,30 +633,17 @@ const Announcement = () => {
                           {/* ================================================= */}
                           {/* CONTENT */}
                           {/* ================================================= */}
-                          <div className="flex flex-col gap-1.5 text-left z-10 max-w-[70%]">
-                            {/* Title */}
-                            <h3 className="text-[13.5px] font-black text-slate-950 dark:text-white leading-tight tracking-tight">
-                              {scenario.announcementScenarioName}
-                            </h3>
-
-                            {/* Description */}
-                            {scenario.announcementDescription && (
-                              <p className="mt-2 text-[9.5px] leading-[1.25] text-slate-700 dark:text-white/70">
-                                <span className="font-bold">Description:</span>{" "}
-                                {scenario.announcementDescription}
-                              </p>
-                            )}
-
-                            <div className="text-[9.5px] font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                              Type: {scenario.announcementCampaignType}
-                            </div>
-                          </div>
+                          <ScenarioCardBody
+                            name={scenario.announcementScenarioName}
+                            description={scenario.announcementDescription}
+                            type={scenario.announcementCampaignType}
+                          />
 
                           {/* ================================================= */}
                           {/* IMAGE — BOTTOM RIGHT */}
                           {/* ================================================= */}
                           {resolvedImageSrc && (
-                            <div className="absolute -right-[10%] -bottom-[10%] w-[130px] h-[130px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
+                            <div className="absolute -right-[10%] -bottom-[10%] w-[135px] h-[135px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
                               <img
                                 src={resolvedImageSrc}
                                 alt={scenario.announcementScenarioName}
@@ -670,7 +659,7 @@ const Announcement = () => {
                           {/* ================================================= */}
                           {/* BOTTOM ACTIONS — EDIT + DELETE */}
                           {/* ================================================= */}
-                          <div className="absolute left-2 bottom-4 flex items-center gap-1.5 z-20">
+                          <div className="absolute left-4 bottom-4 flex items-center gap-1.5 z-20">
                             {/* Edit */}
                             {/* Edit */}
                             <button
