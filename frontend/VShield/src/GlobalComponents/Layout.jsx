@@ -75,10 +75,10 @@ export const TRANSITION_CONFIG = {
 // The Announcement item's second level: a flyout beside the docked sidebar on
 // wide windows, listed under the item in the slide-in menu on narrow ones.
 const ANNOUNCEMENT_SUB_ITEMS = [
-  { label: 'Announcements', to: '/announcements' },
+  { label: 'Announcement Templates', to: '/announcements' },
   { label: 'Create new template', to: '/new-announcement' },
   { label: 'Request & Approvals', to: '/announcements/approvals' },
-  { label: 'All Announcements', to: '/announcements/history' }
+  { label: 'Announcements', to: '/announcements/history' }
 ];
 
 // The Training (LMS) item's second level: matches the 4 tabs in the Training hub.
