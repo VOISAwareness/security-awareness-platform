@@ -1,0 +1,19 @@
+--------------------Use This Prompt to Generate Images for Application Icons----------------------------------------
+
+A 3D subtle claymorphic icon centered on a solid pure white background. Minimalist, tactile, smooth matte clay plasticine texture with soft bevels, rendered in Blender Cycles and Octane, studio lighting, ambient occlusion, subtle soft drop shadows.
+_Number_of_Icons_ Icons are needed side by side:
+Topic of icons
+"Icon 1 Name" - an Icon representing the term "Icon 1 Name" for Saas (color tone combination _use_hex_code_here_single_or_multiple) 
+"Icon 2 Name" - an Icon representing the term "Icon 1 Name" for Saas (color tone combination _use_hex_code_here)
+"Icon 3 Name" - an Icon representing the term "Icon 1 Name" for Saas (color tone combination _use_hex_code_here)
+Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated vector-style 3D render, no text, no background clutter --ar 16:9 --v 6.1 --style raw
+
+-------Use This in Latest available Nano Banana Non-Pro Models------
+Model: Nano Banana Latest (Non-Pro)
+Thinking Level: High or Medium
+Media Resolution: High
+Aspect ratio: Auto
+Output resolution: 4K or 8k
+Task: Generate and edit
+Output format: Png
+Background: Transparent
