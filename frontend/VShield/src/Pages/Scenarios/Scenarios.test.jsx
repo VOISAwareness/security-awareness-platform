@@ -185,6 +185,19 @@ describe("Scenarios", () => {
     },
   });
 
+  it("labels a published card For all and an unpublished one Only for you, instead of Created on", async () => {
+    mocks.list.mockResolvedValue([scenario, { ...newer, createdBy: "user1" }]);
+    render(<Scenarios />);
+    await screen.findByText("Fake Invoice");
+
+    expect(screen.getByText("For all")).toBeInTheDocument();
+    expect(screen.getByText("Only for you")).toHaveAttribute(
+      "title",
+      "Can be made available for all after Publishing",
+    );
+    expect(screen.queryByText(/Created on/)).not.toBeInTheDocument();
+  });
+
   it("gives Drafts the search and creation-date sort, the scenario card size and the draft art, but no Filters", async () => {
     mocks.locationState = { view: "drafts" };
     mocks.drafts = [

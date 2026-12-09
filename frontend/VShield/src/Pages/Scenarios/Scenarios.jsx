@@ -41,6 +41,7 @@ import {
 } from "../../services/scenarioDraftSync";
 import { markAsked, wasAsked } from "../../services/resumePrompt";
 import DraftCards from "../../GlobalComponents/DraftCards";
+import VisibilityLabel from "../../GlobalComponents/VisibilityLabel";
 import draftArt from "../../assets/DraftImages/EmailBodyDraftImage.png";
 import ScenarioCardBody from "../../GlobalComponents/ScenarioCardBody";
 import ViewTabs from "../../GlobalComponents/ViewTabs";
@@ -928,7 +929,8 @@ const Scenarios = () => {
                             </div>
 
                             <div className="flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-slate-300">
-                              <span className="whitespace-nowrap">Created on: {scenario.CreatedOn}</span>
+                              {/* Published (no Publish left to do) is for all. */}
+                              <VisibilityLabel forAll={!actions.publishKind} />
                               <button
                                 type="button"
                                 onClick={(e) => {

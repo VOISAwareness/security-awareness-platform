@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { ArrowRight, Clock3, FilePenLine, Trash2 } from 'lucide-react';
+import { ArrowRight, FilePenLine, Trash2 } from 'lucide-react';
 
 import { NEUTRAL_DRAFT_THEME } from './draftTheme';
-import { formatDate, formatDateTime, formatTime } from '../shared/dateTime';
+import VisibilityLabel from './VisibilityLabel';
+import { formatDateTime } from '../shared/dateTime';
 
-// "1 Oct, 9:00 AM BST" on the card (one line, beside the id; on a narrow card
-// just "1 Oct"); full date on hover. UK time (shared/dateTime.js).
-const savedDay = (iso) => formatDate(iso).replace(/ \d{4}$/, '');
-const savedTime = (iso) => formatTime(iso);
+// When it was last saved, in UK time (shared/dateTime.js): on hover of a badge.
 const savedFull = (iso) => formatDateTime(iso);
 
 // The Drafts view shared by Scenarios and Start New Campaign. Each card is laid
@@ -17,7 +15,9 @@ const savedFull = (iso) => formatDateTime(iso);
 //   { id, code, title, description, savedAt, step, stepCount, stepName,
 //     inProgress, busy, theme, image, imageClassName, photo,
 //     badge, note, continueLabel, canContinue }
-// Optional: `badge` { label, tone: 'amber' | 'rose' } beside the id; `note`
+// Top right, like the template cards: an eye and "Only for you" (a draft is
+// seen by no one else until it is published).
+// Optional: `badge` { label, tone: 'amber' | 'rose' } beside it; `note`
 // { label, text } in place of the description (e.g. what an approver asked
 // for); `continueLabel` for the button; `canContinue: false` leaves only
 // Delete (a send that failed).
@@ -93,38 +93,27 @@ const DraftCards = ({
             }`}
           >
             {info.inProgress && <span className="sr-only">The draft you were last working on.</span>}
-            {/* Top bar: id pill (left) + when it was saved (right). The date
-                keeps its size and the id takes the rest, cut short only when
-                it is very long; on a narrow card the time of day gives way
-                first (a container query on this bar's own width). */}
-            <div className="flex items-center justify-between gap-2 mb-1.5 z-10 [container-type:inline-size]">
+            {/* Top bar: id pill (left) + who can see it, and any badge
+                (right). Those keep their size and the id takes the rest, cut
+                short only when it is very long. */}
+            <div className="flex items-center justify-between gap-2 mb-1.5 z-10">
               <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold bg-white/90 dark:bg-black/60 shadow-2xs text-slate-900 dark:text-white min-w-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-slate-400 flex-shrink-0" />
                 <span className="truncate" title={info.code || undefined}>{info.code || 'No ID yet'}</span>
               </div>
-              {/* A badge (sent back, failed) takes the date's place; the date
-                  stays on hover. */}
-              {info.badge ? (
-                <span
-                  data-draft-badge={info.badge.label}
-                  title={info.savedAt ? `Saved ${savedFull(info.savedAt)}` : undefined}
-                  className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide whitespace-nowrap ${BADGE_TONES[info.badge.tone] || BADGE_TONES.amber}`}
-                >
-                  {info.badge.label}
-                </span>
-              ) : info.savedAt && (
-                <span
-                  title={`Saved ${savedFull(info.savedAt)}`}
-                  className="inline-flex items-center gap-1 flex-shrink-0 text-[10px] font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap"
-                >
-                  <Clock3 className="w-3 h-3 flex-shrink-0" aria-hidden="true" />
-                  <span className="sr-only">Saved </span>
-                  <span>
-                    {savedDay(info.savedAt)}
-                    <span className="[@container(max-width:260px)]:hidden">, {savedTime(info.savedAt)}</span>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <VisibilityLabel forAll={false} />
+                {/* Sent back, failed: beside it; when it was saved on hover. */}
+                {info.badge && (
+                  <span
+                    data-draft-badge={info.badge.label}
+                    title={info.savedAt ? `Saved ${savedFull(info.savedAt)}` : undefined}
+                    className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide whitespace-nowrap ${BADGE_TONES[info.badge.tone] || BADGE_TONES.amber}`}
+                  >
+                    {info.badge.label}
                   </span>
-                </span>
-              )}
+                )}
+              </div>
             </div>
 
             {/* Title, description, where it was left: fixed heights (two

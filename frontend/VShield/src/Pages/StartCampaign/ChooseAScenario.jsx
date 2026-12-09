@@ -12,7 +12,7 @@ import { api } from '../../services/api';
 import { openCampaignDraft, parkCampaignDraft, useCampaignDraft } from '../../services/useCampaignDraft';
 import { useCampaigns } from '../../services/useCampaigns';
 import { currentActor } from '../../services/identity';
-import { campaignChoices, cardActions } from '../../services/scenarioOwnership';
+import { cardActions, scenariosForViewer } from '../../services/scenarioOwnership';
 import { campaignContentVersions, markAsked, wasAsked } from '../../services/resumePrompt';
 import {
   BACK_TO_STEP_1,
@@ -32,6 +32,7 @@ import {
 import DraftDialog from '../../GlobalComponents/DraftDialog';
 import Toast from '../../GlobalComponents/Toast';
 import DraftCards from '../../GlobalComponents/DraftCards';
+import VisibilityLabel from '../../GlobalComponents/VisibilityLabel';
 import { NEUTRAL_DRAFT_THEME } from '../../GlobalComponents/draftTheme';
 import ViewTabs from '../../GlobalComponents/ViewTabs';
 import ScenarioCardBody from '../../GlobalComponents/ScenarioCardBody';
@@ -223,7 +224,7 @@ const ChooseAScenario = () => {
       // Saved on this step (Choose a scenario), which is this page, so going
       // "there" would change nothing. With its scenario already chosen it goes
       // on at Details & settings; a draft stays out of Create New, which lists
-      // only published scenarios. Without one, its scenario is still to pick.
+      // the scenarios to pick from. Without one, its scenario is still to pick.
       if (camp?.scenarioId) {
         route = routeForStep(2);
       } else {
@@ -316,30 +317,19 @@ const ChooseAScenario = () => {
   useEffect(() => {
     let active = true;
     const viewer = currentActor();
-    const apply = (rows, originals = []) => {
+    // Every scenario the Scenarios gallery lists for this person, published
+    // or not (each card says who can see it): their own unpublished ones and
+    // unpublished changes too, in place of what they change.
+    const apply = (rows) => {
       if (!active) return;
       setScenariosLoading(false);
-      // Only finished, published scenarios (campaignChoices); drafts stay under
-      // Scenarios -> Drafts until they are published.
-      const { rows: published } = campaignChoices(rows, viewer);
-      const list = normaliseScenarios([...published, ...originals]);
+      const list = normaliseScenarios(scenariosForViewer(rows, viewer));
       setScenariosList(list);
       setSelectedScenarioId((prev) => prev || list[0]?.scenarioId || '');
     };
-    // Where the person has unpublished changes to a scenario they published,
-    // the list holds the changes; the published version is read on its own.
-    const originalsOf = (rows) =>
-      Promise.all(
-        campaignChoices(rows, viewer).missing.map((id) =>
-          api.scenarios
-            .get(id)
-            .then((row) => (row && !row.deletedAt ? { ...row, ownership: 'mine', isShared: true } : null))
-            .catch(() => null)
-        )
-      ).then((found) => found.filter(Boolean));
     api.scenarios
       .list({ viewer })
-      .then(async (rows) => apply(rows, await originalsOf(rows)))
+      .then(apply)
       .catch(async (e) => {
         console.error('Failed to load scenarios', e);
         apply(scenariosJsonData?.scenarios || []);
@@ -357,12 +347,15 @@ const ChooseAScenario = () => {
   const [searchMode, setSearchMode] = useState('id');
   const [sortDirection, setSortDirection] = useState('desc');
   const [mineOnly, setMineOnly] = useState(false);
+  const [unpublishedOnly, setUnpublishedOnly] = useState(false);
   const [filters, setFilters] = useState(NO_FILTERS);
   const searchText = search.trim().toLowerCase();
 
   const visibleScenarios = useMemo(() => {
     const listed = scenariosList.filter((scenario) => {
-      if (mineOnly && !MY_OWNERSHIPS.has(cardActions(scenario, viewer).ownership)) return false;
+      const actions = cardActions(scenario, viewer);
+      if (mineOnly && !MY_OWNERSHIPS.has(actions.ownership)) return false;
+      if (unpublishedOnly && !actions.publishKind) return false;
       const picked = (key, value) => !filters[key].length || filters[key].includes(value);
       return (
         picked('campaign', scenario.campaignType) &&
@@ -377,7 +370,7 @@ const ChooseAScenario = () => {
       idOf: (scenario) => scenario.scenarioId,
       direction: sortDirection,
     });
-  }, [scenariosList, mineOnly, filters, searchText, searchMode, sortDirection, viewer]);
+  }, [scenariosList, mineOnly, unpublishedOnly, filters, searchText, searchMode, sortDirection, viewer]);
 
   const filterSection = (id, title, accent) => ({
     id,
@@ -604,7 +597,7 @@ const ChooseAScenario = () => {
 
           {/* ── DOCKED CONTINUOUS STEPPER STRIP ── */}
           <div
-            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default ${
+            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default border-b-[0.5px] ${
               isDark ? 'border-white/10 bg-[#12141A]' : 'border-slate-200/90 bg-white'
             }`}
           >
@@ -672,9 +665,13 @@ const ChooseAScenario = () => {
                 isDark={isDark}
                 onClearAll={() => {
                   setMineOnly(false);
+                  setUnpublishedOnly(false);
                   setFilters(NO_FILTERS);
                 }}
-                toggles={[{ id: 'mine', label: 'Created by Me', checked: mineOnly, onChange: setMineOnly }]}
+                toggles={[
+                  { id: 'mine', label: 'Created by Me', checked: mineOnly, onChange: setMineOnly },
+                  { id: 'unpublished', label: 'Not Published Yet', checked: unpublishedOnly, onChange: setUnpublishedOnly },
+                ]}
                 sections={[
                   filterSection('campaign', 'Campaign Type', '#e60000'),
                   filterSection('motivator', 'Motivator', '#7C3AED'),
@@ -780,7 +777,7 @@ const ChooseAScenario = () => {
                     isSelected ? 'ring-1 ring-[#e66565]' : ''
                   }`}
                 >
-                  {/* Top Bar: Pill Badge (Left) + Created on & Expand Button (Right) */}
+                  {/* Top Bar: Pill Badge (Left) + who can see it & Expand Button (Right) */}
                   <div className="flex items-center justify-between mb-1.5 z-10">
                     {/* ID Badge with red dot */}
                     <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold bg-white/90 dark:bg-black/60 shadow-2xs text-slate-900 dark:text-white">
@@ -788,9 +785,9 @@ const ChooseAScenario = () => {
                       <span className="whitespace-nowrap">{scenario.scenarioId}</span>
                     </div>
 
-                    {/* Created on & Expand Button */}
+                    {/* Who can see it (published: for all) & Expand Button */}
                     <div className="flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-slate-300">
-                      <span className="whitespace-nowrap">Created on: {scenario.CreatedOn}</span>
+                      <VisibilityLabel forAll={!actions.publishKind} />
                       <button
                         type="button"
                         onClick={(e) => {

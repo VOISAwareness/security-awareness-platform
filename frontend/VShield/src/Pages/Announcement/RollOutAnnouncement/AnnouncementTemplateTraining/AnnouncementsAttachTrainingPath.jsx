@@ -177,7 +177,7 @@ const AnnouncementsAttachTrainingPath = () => {
           }`}
         >
           <div
-            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default ${
+            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default border-b-[0.5px] ${
               isDark ? "bg-[#12141A]" : "bg-white"
             }`}
           >
