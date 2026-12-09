@@ -37,12 +37,42 @@ import ViewTabs from '../../GlobalComponents/ViewTabs';
 import ScenarioCardBody from '../../GlobalComponents/ScenarioCardBody';
 import chooseAScenarioStartFresh from '../../assets/ChooseAScenarioStartFresh.png';
 import draftArt from '../../assets/DraftImages/EmailBodyDraftImage.png';
+import { GalleryFilters, GallerySearch, GallerySortButton } from '../../GlobalComponents/GalleryToolbar';
+import { sortByCreated, toggleOption } from '../../shared/gallery';
+import { TYPE_NAMES } from '../../services/campaignTypes';
+import { MOTIVATORS, TARGET_AUDIENCES, namesOf } from '../../services/scenarioOptions';
 import PageLoading from '../../GlobalComponents/PageLoading';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
 
 import Overlay from '../../GlobalComponents/Overlay';
 import FittedPageFrame from "../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame";
+// The toolbar: the Scenarios page's search (by ID or title), creation-date
+// sort and Filters. A draft card is the size of the template cards beside
+// it: at least 260px wide on both tabs (both are 270px tall).
+const CARD_MIN_WIDTH = 260;
+const SEARCH_MODES = {
+  all: [
+    { id: 'id', label: 'Search by ID', placeholder: 'Type a scenario ID' },
+    { id: 'title', label: 'Search by Title', placeholder: 'Type a scenario title' },
+  ],
+  drafts: [
+    { id: 'id', label: 'Search by ID', placeholder: 'Type a campaign ID' },
+    { id: 'title', label: 'Search by Title', placeholder: 'Type a campaign title' },
+  ],
+};
+// The viewer's own rows (scenarioOwnership.js), for "Created by Me".
+const MY_OWNERSHIPS = new Set(['mine', 'myCopy', 'myRevision']);
+const FILTER_OPTIONS = {
+  campaign: TYPE_NAMES,
+  motivator: namesOf(MOTIVATORS),
+  audience: namesOf(TARGET_AUDIENCES),
+  difficulty: ['Low', 'Medium', 'High'],
+};
+const NO_FILTERS = { campaign: [], motivator: [], audience: [], difficulty: [] };
+const searchMatches = (text, mode, id, title) =>
+  !text || String((mode === 'id' ? id : title) || '').toLowerCase().includes(text);
+
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
 // =========================================================================
@@ -247,6 +277,8 @@ const ChooseAScenario = () => {
         ...s,
         difficulty: s.difficulty || 'Medium',
         CreatedOn: s.CreatedOn || s.createdDate || '2-Jan-26',
+        // The row's own date, for the sort ("2-Jan-26" above is display only).
+        _createdOn: s.CreatedOn || s.createdDate || '',
         CoverImageID: s.CoverImageID || `CovImg-${String(idx + 1).padStart(3, '0')}.png`
       }));
 
@@ -317,6 +349,45 @@ const ChooseAScenario = () => {
     };
   }, []);
 
+  // ---------------------------------------------------
+  // Toolbar: search, sort (newest first) and filters. Start Fresh is not a
+  // template, so it stays first whatever is searched or filtered.
+  // ---------------------------------------------------
+  const [search, setSearch] = useState('');
+  const [searchMode, setSearchMode] = useState('id');
+  const [sortDirection, setSortDirection] = useState('desc');
+  const [mineOnly, setMineOnly] = useState(false);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const searchText = search.trim().toLowerCase();
+
+  const visibleScenarios = useMemo(() => {
+    const listed = scenariosList.filter((scenario) => {
+      if (mineOnly && !MY_OWNERSHIPS.has(cardActions(scenario, viewer).ownership)) return false;
+      const picked = (key, value) => !filters[key].length || filters[key].includes(value);
+      return (
+        picked('campaign', scenario.campaignType) &&
+        picked('motivator', scenario.motivator) &&
+        picked('audience', scenario.targetAudience) &&
+        picked('difficulty', scenario.difficulty) &&
+        searchMatches(searchText, searchMode, scenario.scenarioId, scenario.scenarioName || scenario.title)
+      );
+    });
+    return sortByCreated(listed, {
+      dateOf: (scenario) => scenario._createdOn,
+      idOf: (scenario) => scenario.scenarioId,
+      direction: sortDirection,
+    });
+  }, [scenariosList, mineOnly, filters, searchText, searchMode, sortDirection, viewer]);
+
+  const filterSection = (id, title, accent) => ({
+    id,
+    title,
+    accent,
+    options: FILTER_OPTIONS[id],
+    selected: filters[id],
+    onChange: (option) => setFilters((f) => ({ ...f, [id]: toggleOption(f[id], option) })),
+  });
+
   const [detailModalItem, setDetailModalItem] = useState(null);
   const [previewEmailHtml, setPreviewEmailHtml] = useState(null);
 
@@ -337,6 +408,7 @@ const ChooseAScenario = () => {
         String(c.campaignDescription || '').trim() ||
         (c.scenarioName ? `Template: ${c.scenarioName}` : ''),
       savedAt: c.updatedAt || c.createdAt,
+      createdAt: c.createdAt || c.updatedAt,
       step,
       stepCount: 6,
       stepName: stepName(step),
@@ -347,6 +419,11 @@ const ChooseAScenario = () => {
       ...DRAFT_CARD_EXTRAS[draftKind(c)](c),
     };
   });
+  // The same search and creation-date sort as the templates.
+  const visibleDrafts = sortByCreated(
+    draftItems.filter((d) => searchMatches(searchText, searchMode, d.code, d.title)),
+    { dateOf: (d) => d.createdAt, idOf: (d) => d.code, direction: sortDirection }
+  );
 
   // Coming back to the wizard from outside it: offer to continue the user's own
   // campaign, left part-way, rather than silently dropping them on step 1.
@@ -574,10 +651,46 @@ const ChooseAScenario = () => {
             })}
           </div>
 
+          {/* ── TOOLBAR: search, sort and (Create New only) Filters, right-aligned,
+              as on the Scenarios page; the Filters panel floats over the cards. */}
+          <div className="relative z-30 flex flex-wrap items-center justify-end gap-2.5 flex-shrink-0 px-4 sm:px-3 pt-3">
+            <GallerySearch
+              value={search}
+              onChange={setSearch}
+              modes={SEARCH_MODES[view]}
+              mode={searchMode}
+              onModeChange={setSearchMode}
+              isDark={isDark}
+            />
+            <GallerySortButton
+              direction={sortDirection}
+              onToggle={() => setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'))}
+              isDark={isDark}
+            />
+            {view === 'all' && (
+              <GalleryFilters
+                isDark={isDark}
+                onClearAll={() => {
+                  setMineOnly(false);
+                  setFilters(NO_FILTERS);
+                }}
+                toggles={[{ id: 'mine', label: 'Created by Me', checked: mineOnly, onChange: setMineOnly }]}
+                sections={[
+                  filterSection('campaign', 'Campaign Type', '#e60000'),
+                  filterSection('motivator', 'Motivator', '#7C3AED'),
+                  filterSection('audience', 'Target Audience', '#16A34A'),
+                  filterSection('difficulty', 'Difficulty', '#F59E0B'),
+                ]}
+              />
+            )}
+          </div>
+
           {/* ── 3. GALLERY CARDS: SQUARISH PROPORTIONS & RESOLVED COVER IMAGE ── */}
           {view === 'all' ? (
           <>
-          <div className="vs-view-fade flex-1 min-h-0 overflow-y-auto p-4 sm:p-3 pr-3 mt-1 mb-3 grid gap-4 content-start [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
+          <div
+            style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${CARD_MIN_WIDTH}px, 1fr))` }}
+            className="vs-view-fade flex-1 min-h-0 overflow-y-auto p-4 sm:p-3 pr-3 mt-1 mb-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
             
             {/* 🌟 START FRESH CARD (FIRST IN THE GALLERY) */}
             <div
@@ -649,7 +762,7 @@ const ChooseAScenario = () => {
             </div>
 
             {/* SCENARIOS LIST */}
-            {scenariosList.map((scenario) => {
+            {visibleScenarios.map((scenario) => {
               const theme = DIFFICULTY_THEMES[scenario.difficulty] || DIFFICULTY_THEMES.Low;
               const isSelected = selectedScenarioId === scenario.scenarioId;
               const resolvedImageSrc = getScenarioImage(scenario.CoverImageID);
@@ -746,12 +859,17 @@ const ChooseAScenario = () => {
                 <span role="alert" className="mb-2 text-[10px] font-bold text-[#E60000]">{draftsError}</span>
               )}
               <DraftCards
-                items={draftItems}
+                items={visibleDrafts}
+                minCardWidth={CARD_MIN_WIDTH}
                 loading={draftsLoading}
                 isDark={isDark}
                 onContinue={continueCampaignDraft}
                 onDelete={deleteCampaignDraft}
-                emptyText="A campaign you start and leave before submitting is kept here."
+                emptyText={
+                  searchText && draftItems.length
+                    ? 'No drafts match your search.'
+                    : 'A campaign you start and leave before submitting is kept here.'
+                }
               />
             </div>
           )}
