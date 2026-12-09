@@ -391,6 +391,46 @@ describe("Announcement Page", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/announcements/history");
   });
 
+  /* START COMPLETE FRESH */
+
+  test("shows the Start Complete Fresh card first, even when nothing matches", () => {
+    renderPage();
+
+    expect(screen.getByText("No Template Needed")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("Type a template ID"), {
+      target: { value: "nothing-matches" },
+    });
+
+    expect(screen.getByText("No Template Needed")).toBeInTheDocument();
+    expect(screen.getByText("No announcements found.")).toBeInTheDocument();
+  });
+
+  test("Let's Go starts a blank roll-out, clearing a template's fields", () => {
+    localStorage.setItem(
+      "voisshield_active_announcement_draft",
+      JSON.stringify({
+        announcementScenarioId: "ANN-001",
+        announcementEmailSubject: "Phishing Alert",
+        announcementEmailBody: "<p>Hello</p>",
+        editingRolloutId: "ANC-009",
+      }),
+    );
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /let's go/i }));
+
+    const draft = JSON.parse(
+      localStorage.getItem("voisshield_active_announcement_draft"),
+    );
+    expect(draft.isStartFresh).toBe(true);
+    expect(draft.announcementScenarioId).toBe("start-fresh");
+    expect(draft.announcementEmailSubject).toBeUndefined();
+    expect(draft.announcementEmailBody).toBeUndefined();
+    expect(draft.editingRolloutId).toBeUndefined();
+    expect(mockNavigate).toHaveBeenCalledWith("/announcements/details");
+  });
+
   /* TEST 11: USE THIS */
 
   test("navigates to details when Use This is clicked", () => {

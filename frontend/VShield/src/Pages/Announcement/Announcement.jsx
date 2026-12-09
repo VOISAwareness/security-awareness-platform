@@ -34,6 +34,10 @@ import {
   GallerySortButton,
 } from "../../GlobalComponents/GalleryToolbar";
 import { sortByCreated, toggleOption } from "../../shared/gallery";
+import startFreshImage from "../../assets/ChooseAScenarioStartFresh.png";
+
+// The roll-out steps read this id as "no template" (as Start Campaign does).
+const START_FRESH_ID = "start-fresh";
 // Templates and user lists from the backend (services/announcements.js),
 // kept in objects shaped like the sample files they replace.
 const AnnouncamentScenariosJsonData = announcementTemplatesLive;
@@ -313,6 +317,45 @@ const Announcement = () => {
   };
 
   // ---------------------------------------------------
+  // Start Complete Fresh: a roll-out from no template. The steps read
+  // "start-fresh" as a blank start (no template's sender, subject, email or
+  // description is filled in); anything a template put in the draft is cleared.
+  // ---------------------------------------------------
+  const handleStartFresh = () => {
+    try {
+      const existingDraft = localStorage.getItem(
+        "voisshield_active_announcement_draft",
+      );
+      const draftObj = existingDraft ? JSON.parse(existingDraft) : {};
+      const freshDraft = {
+        ...draftObj,
+        editingRolloutId: undefined, // a new roll-out, never a left-over edit
+        isStartFresh: true,
+        announcementScenarioId: START_FRESH_ID,
+        announcementScenarioName: "Start Fresh",
+        announcementCampaignTitle: undefined,
+        announcementCampaignDescription: undefined,
+        announcementCampaignType: undefined,
+        announcementTargetAudience: undefined,
+        announcementDifficulty: undefined,
+        announcementSenderEmailId: undefined,
+        announcementSenderName: undefined,
+        announcementEmailSubject: undefined,
+        announcementEmailBody: undefined,
+        announcementAcknowledged: undefined,
+        announcementCoverImageID: undefined,
+      };
+      localStorage.setItem(
+        "voisshield_active_announcement_draft",
+        JSON.stringify(freshDraft),
+      );
+    } catch (e) {
+      console.error(e);
+    }
+    navigate("/announcements/details");
+  };
+
+  // ---------------------------------------------------
   // Card actions — wire these up to your real edit/clone/delete flows
   // ---------------------------------------------------
   // Edit opens the template form filled in with this template (the stored
@@ -516,18 +559,91 @@ const Announcement = () => {
             {/* ================================================= */}
             <div className="flex-1 min-w-0 flex flex-col">
               <main className="relative flex-1 rounded-[8px] overflow-hidden flex flex-col">
-                {filteredAnnouncements.length === 0 ? (
-                  <div
-                    className={`h-[250px] flex items-center justify-center font-bold text-sm ${
-                      isDark ? "text-white" : "text-[#0B1121]"
-                    }`}
-                  >
-                    No announcements found.
-                  </div>
-                ) : (
-                  <div
+                <div
                     style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${ANNOUNCEMENT_CARD_MIN_WIDTH}px, 1fr))` }}
                     className="flex-1 min-h-0 overflow-y-auto pr-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
+                    {/* START FRESH CARD: first in the gallery, as on Start
+                        Campaign step 1; search and filters leave it in place. */}
+                    <div
+                      onClick={handleStartFresh}
+                      className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col justify-between overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${
+                        isDark
+                          ? "bg-white text-black border-slate-200"
+                          : "bg-black text-white border-black/20"
+                      }`}
+                    >
+                      {/* Top Bar: "No Template Needed" Badge with Green Dot */}
+                      <div className="flex items-center justify-between mb-1.5 z-10">
+                        <div
+                          className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[9px] font-bold shadow-2xs ${
+                            isDark ? "bg-black/95 text-white/90" : "bg-white/95 text-black/90"
+                          }`}
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] inline-block flex-shrink-0" />
+                          <span>No Template Needed</span>
+                        </div>
+                      </div>
+
+                      {/* Title & Description */}
+                      <div className="flex flex-col gap-1.5 text-left z-10 max-w-[70%]">
+                        <h3 className="text-[15px] font-black leading-tight tracking-tight">
+                          Start Complete
+                          <br />
+                          Fresh
+                        </h3>
+
+                        <p
+                          className={`text-[9.5px] font-medium line-clamp-8 leading-relaxed ${
+                            isDark ? "text-black/80" : "text-white/80"
+                          }`}
+                        >
+                          <strong className={isDark ? "text-black" : "text-white"}>
+                            Description:{" "}
+                          </strong>
+                          Start with a completely blank announcement without a predefined template. Write your own sender details, subject and message, then choose who receives it and whether a training path is attached.
+                        </p>
+                      </div>
+
+                      {/* Bottom Left "Let's Go ->" Button */}
+                      <div className="pt-2 z-10 flex items-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStartFresh();
+                          }}
+                          className={`px-3.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${
+                            isDark
+                              ? "bg-black/95 hover:bg-black/90 text-white border-black/20"
+                              : "bg-white/95 hover:bg-white/90 text-black border-white/20"
+                          }`}
+                        >
+                          <span>Let's Go</span>
+                          <ArrowRight className="w-3 h-3 stroke-[2.5]" />
+                        </button>
+                      </div>
+
+                      {/* 3D Asset: attached to the walls, cropped ~5% bottom and right */}
+                      <div className="absolute -right-[5%] -bottom-[5%] w-[115px] h-[115px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
+                        <img
+                          src={startFreshImage}
+                          alt="Start Fresh"
+                          className="w-full h-full object-contain filter drop-shadow-md"
+                          loading="eager"
+                        />
+                      </div>
+                    </div>
+
+                    {filteredAnnouncements.length === 0 && (
+                      <div
+                        className={`h-[270px] flex items-center justify-center font-bold text-sm ${
+                          isDark ? "text-white" : "text-[#0B1121]"
+                        }`}
+                      >
+                        No announcements found.
+                      </div>
+                    )}
+
                     {filteredAnnouncements.map((scenario, cardIndex) => {
                       const dotColor =
                         INTENSITY_COLORS[scenario.intensityColor] ||
@@ -766,7 +882,6 @@ const Announcement = () => {
                       );
                     })}
                   </div>
-                )}
               </main>
             </div>
             {/* ========================================================================= */}

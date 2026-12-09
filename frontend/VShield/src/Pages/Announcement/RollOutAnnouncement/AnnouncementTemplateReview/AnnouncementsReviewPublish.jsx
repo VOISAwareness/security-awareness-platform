@@ -145,13 +145,18 @@ const AnnouncementsReviewPublish = () => {
   // Base background for L-shapes
   const lCardBg = isDark ? "#1C1E24" : "#F1F5F7";
 
-  // Scenario fallback data
-  const matchedScenario =
-    (announcamentScenariosJsonData?.announcement || []).find(
-      (s) => s.announcementScenarioId === draft.announcementScenarioId,
-    ) ||
-    announcamentScenariosJsonData?.announcement?.[0] ||
-    {};
+  // Scenario fallback data: none on Start Complete Fresh, so an empty field
+  // stays empty rather than showing (and sending) a template's text.
+  const isStartFresh =
+    draft.announcementScenarioId === "start-fresh" ||
+    Boolean(draft.isStartFresh);
+  const matchedScenario = isStartFresh
+    ? {}
+    : (announcamentScenariosJsonData?.announcement || []).find(
+        (s) => s.announcementScenarioId === draft.announcementScenarioId,
+      ) ||
+      announcamentScenariosJsonData?.announcement?.[0] ||
+      {};
 
   // Selected values
 
