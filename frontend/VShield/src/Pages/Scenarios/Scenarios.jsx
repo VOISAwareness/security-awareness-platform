@@ -139,13 +139,16 @@ const emotions = namesOf(MOTIVATORS);
 
 const targetAudiences = namesOf(TARGET_AUDIENCES);
 
+// The viewer's own rows (scenarioOwnership.js), for "Created by Me".
+const MY_OWNERSHIPS = new Set(["mine", "myCopy", "myRevision"]);
+
 // The levels a scenario is given (a scenario without one shows as Medium).
 const difficulties = ["Low", "Medium", "High"];
 
 // Search by ID first: people mostly look a scenario up by its SC- number.
 const SEARCH_MODES = [
   { id: "id", label: "Search by ID", placeholder: "Type a scenario ID" },
-  { id: "name", label: "Search by Name", placeholder: "Type a scenario name" },
+  { id: "title", label: "Search by Title", placeholder: "Type a scenario title" },
 ];
 
 // =====================================================
@@ -163,6 +166,8 @@ const Scenarios = () => {
   const [selectedEmotions, setSelectedEmotions] = useState([]);
   const [selectedAudiences, setSelectedAudiences] = useState([]);
   const [selectedDifficulties, setSelectedDifficulties] = useState([]);
+  const [mineOnly, setMineOnly] = useState(false);
+  const [unpublishedOnly, setUnpublishedOnly] = useState(false);
   const [searchMode, setSearchMode] = useState(SEARCH_MODES[0].id);
   // Newest first; the Sort button flips it.
   const [sortDirection, setSortDirection] = useState("desc");
@@ -415,6 +420,17 @@ const Scenarios = () => {
     (scenario) => !editingIds.has(String(scenario.scenarioId)),
   );
 
+  // Created by Me: the viewer's own scenarios, copies and pending changes.
+  // Not Published Yet: those still waiting on Publish (their card offers it).
+  if (mineOnly || unpublishedOnly) {
+    listed = listed.filter((scenario) => {
+      const actions = cardActions(scenario._row, viewer);
+      if (mineOnly && !MY_OWNERSHIPS.has(actions.ownership)) return false;
+      if (unpublishedOnly && !actions.publishKind) return false;
+      return true;
+    });
+  }
+
   // Empty selection = no filter applied for that row (show everything)
   if (selectedCampaignTypes.length > 0) {
     listed = listed.filter((scenario) =>
@@ -463,6 +479,9 @@ const Scenarios = () => {
   search,
   searchMode,
   sortDirection,
+  mineOnly,
+  unpublishedOnly,
+  viewer,
   scenariosList,
   editingIds,
   selectedCampaignTypes,
@@ -679,42 +698,41 @@ const Scenarios = () => {
           {/* ================================================= */}
           {/* TOOLBAR */}
           {/* ================================================= */}
-          {/* Create New and the search on the left; sort and the Filters
-              panel (it floats over the cards) on the right, templates only. */}
-          <div className="relative z-30 flex flex-wrap items-center justify-between gap-2.5 flex-shrink-0 -mt-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Link to="/new-scenario">
-                <button
-                  type="button"
-                  className={`h-[30px] pl-3 pr-2.5 rounded-lg text-[10px] font-voda font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer ${
-                    isDark
-                      ? "bg-white text-[#0B1121] hover:bg-slate-200"
-                      : "bg-[#06080D] text-white hover:bg-slate-800"
+          {/* Create New, search, sort and Filters, right-aligned in that
+              order; sort and Filters (its panel floats over the cards) on the
+              All Scenarios tab only. */}
+          <div className="relative z-30 flex flex-wrap items-center justify-end gap-2.5 flex-shrink-0 -mt-2">
+            <Link to="/new-scenario">
+              <button
+                type="button"
+                className={`h-[30px] pl-3 pr-2.5 rounded-lg text-[10px] font-voda font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer ${
+                  isDark
+                    ? "bg-white text-[#0B1121] hover:bg-slate-200"
+                    : "bg-[#06080D] text-white hover:bg-slate-800"
+                }`}
+              >
+                CREATE NEW
+                <span
+                  className={`w-[18px] h-[18px] rounded-md flex items-center justify-center ${
+                    isDark ? "bg-[#0B1121]/10" : "bg-white/15"
                   }`}
                 >
-                  CREATE NEW
-                  <span
-                    className={`w-[18px] h-[18px] rounded-md flex items-center justify-center ${
-                      isDark ? "bg-[#0B1121]/10" : "bg-white/15"
-                    }`}
-                  >
-                    <Plus className="w-3 h-3" strokeWidth={3} />
-                  </span>
-                </button>
-              </Link>
+                  <Plus className="w-3 h-3" strokeWidth={3} />
+                </span>
+              </button>
+            </Link>
 
-              <GallerySearch
-                value={search}
-                onChange={setSearch}
-                modes={SEARCH_MODES}
-                mode={searchMode}
-                onModeChange={setSearchMode}
-                isDark={isDark}
-              />
-            </div>
+            <GallerySearch
+              value={search}
+              onChange={setSearch}
+              modes={SEARCH_MODES}
+              mode={searchMode}
+              onModeChange={setSearchMode}
+              isDark={isDark}
+            />
 
             {view === "all" && (
-              <div className="flex items-center gap-2.5">
+              <>
                 <GallerySortButton
                   direction={sortDirection}
                   onToggle={() =>
@@ -725,11 +743,27 @@ const Scenarios = () => {
                 <GalleryFilters
                   isDark={isDark}
                   onClearAll={() => {
+                    setMineOnly(false);
+                    setUnpublishedOnly(false);
                     setSelectedCampaignTypes([]);
                     setSelectedEmotions([]);
                     setSelectedAudiences([]);
                     setSelectedDifficulties([]);
                   }}
+                  toggles={[
+                      {
+                        id: "mine",
+                        label: "Created by Me",
+                        checked: mineOnly,
+                        onChange: setMineOnly,
+                      },
+                      {
+                        id: "unpublished",
+                        label: "Not Published Yet",
+                        checked: unpublishedOnly,
+                        onChange: setUnpublishedOnly,
+                      },
+                    ]}
                   sections={[
                     {
                       id: "campaign",
@@ -769,7 +803,7 @@ const Scenarios = () => {
                     },
                   ]}
                 />
-              </div>
+              </>
             )}
           </div>
 

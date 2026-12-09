@@ -37,19 +37,21 @@ vi.mock("../../services/identity", () => ({
 
 vi.mock("../../services/scenarioOwnership", () => ({
   DELETE_KINDS: {},
-  PUBLISH_KINDS: {},
+  PUBLISH_KINDS: { publish: { label: "Publish", hint: "", busy: "Publishing" } },
   clonePayload: vi.fn(),
 
   scenariosForViewer: (rows) => rows,
 
-  cardActions: () => ({
+  // A row of user1's own is an unpublished draft; anything else a template.
+  cardActions: (row) => ({
     canEdit: false,
     canClone: true,
-    ownership: "template",
+    ...(row?.createdBy === "user1"
+      ? { ownership: "mine", publishKind: "publish" }
+      : { ownership: "template", publishKind: null }),
     badge: "Template",
     badgeHint: "",
     deleteKind: null,
-    publishKind: null,
   }),
 }));
 
@@ -174,7 +176,7 @@ describe("Scenarios", () => {
     expect(screen.getByText("No scenarios found.")).toBeInTheDocument();
   });
 
-  it("searches by ID by default and by name when chosen", async () => {
+  it("searches by ID by default and by title when chosen", async () => {
     mocks.list.mockResolvedValue([scenario, newer]);
     render(<Scenarios />);
     await screen.findByText("Fake Invoice");
@@ -185,7 +187,7 @@ describe("Scenarios", () => {
     expect(screen.getByText("No scenarios found.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Search by: Search by ID/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Search by Name" }));
+    fireEvent.click(screen.getByRole("button", { name: "Search by Title" }));
     expect(screen.getByText("Parcel Delivery")).toBeInTheDocument();
     expect(screen.queryByText("Fake Invoice")).not.toBeInTheDocument();
   });
@@ -214,5 +216,32 @@ describe("Scenarios", () => {
 
     expect(screen.getByText("Parcel Delivery")).toBeInTheDocument();
     expect(screen.queryByText("Fake Invoice")).not.toBeInTheDocument();
+  });
+
+  it("keeps only the viewer's unpublished scenarios when both checkboxes are ticked", async () => {
+    mocks.list.mockResolvedValue([scenario, { ...newer, createdBy: "user1" }]);
+    render(<Scenarios />);
+    await screen.findByText("Fake Invoice");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    fireEvent.click(screen.getByLabelText("Created by Me"));
+    expect(screen.queryByText("Fake Invoice")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Not Published Yet"));
+    expect(screen.getByText("Parcel Delivery")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.getByText("Fake Invoice")).toBeInTheDocument();
+  });
+
+  it("opens one filter section at a time", async () => {
+    render(<Scenarios />);
+    await screen.findByText("Fake Invoice");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    const section = (name) => screen.getByRole("button", { name: new RegExp(name) });
+    expect(section("Campaign Type")).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(section("Motivator"));
+    expect(section("Motivator")).toHaveAttribute("aria-expanded", "true");
+    expect(section("Campaign Type")).toHaveAttribute("aria-expanded", "false");
   });
 });
