@@ -36,7 +36,7 @@ import { NEUTRAL_DRAFT_THEME } from '../../GlobalComponents/draftTheme';
 import ViewTabs from '../../GlobalComponents/ViewTabs';
 import ScenarioCardBody from '../../GlobalComponents/ScenarioCardBody';
 import chooseAScenarioStartFresh from '../../assets/ChooseAScenarioStartFresh.png';
-import draftArt from '../../assets/CreateNewOneStartNewCampaign.png';
+import draftArt from '../../assets/DraftImages/EmailBodyDraftImage.png';
 import PageLoading from '../../GlobalComponents/PageLoading';
 import { PAGE_SCALE } from '../../shared/SharedStyles';
 import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
@@ -90,10 +90,6 @@ const DRAFT_CARD_EXTRAS = {
     canContinue: false,
   }),
 };
-
-// Campaign drafts show the Scenarios drafts' art, turned from orange to blue,
-// so the two kinds of draft match without being mistaken for each other.
-const CAMPAIGN_DRAFT_ART_TINT = 'hue-rotate-[200deg]';
 
 // "Start Complete Fresh" goes through the same path as a scenario card.
 const START_FRESH = { scenarioId: START_FRESH_ID, scenarioName: 'Start Fresh' };
@@ -327,8 +323,8 @@ const ChooseAScenario = () => {
   const findScenario = (scenarioId) =>
     scenariosList.find((s) => s.scenarioId === scenarioId) || null;
 
-  // A draft card takes the colour of the template it came from, and the draft
-  // art of the Scenarios Drafts tab, tinted blue for campaigns.
+  // A draft card takes the colour of the template it came from, and the one
+  // draft art the Scenarios Drafts tab shows too.
   const draftItems = myDrafts.map((c) => {
     const step = savedStep(c);
     const fresh = Boolean(c.isStartFresh) || c.scenarioId === START_FRESH_ID;
@@ -348,7 +344,6 @@ const ChooseAScenario = () => {
       busy: draftAction === c.campaignId,
       theme: template ? DIFFICULTY_THEMES[template.difficulty] || DIFFICULTY_THEMES.Low : NEUTRAL_DRAFT_THEME,
       image: draftArt,
-      imageClassName: CAMPAIGN_DRAFT_ART_TINT,
       ...DRAFT_CARD_EXTRAS[draftKind(c)](c),
     };
   });

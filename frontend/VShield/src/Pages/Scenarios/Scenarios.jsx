@@ -41,7 +41,7 @@ import {
 } from "../../services/scenarioDraftSync";
 import { markAsked, wasAsked } from "../../services/resumePrompt";
 import DraftCards from "../../GlobalComponents/DraftCards";
-import draftArt from "../../assets/CreateNewOneStartNewCampaign.png";
+import draftArt from "../../assets/DraftImages/EmailBodyDraftImage.png";
 import ScenarioCardBody from "../../GlobalComponents/ScenarioCardBody";
 import ViewTabs from "../../GlobalComponents/ViewTabs";
 import {
@@ -49,7 +49,7 @@ import {
   GallerySearch,
   GallerySortButton,
 } from "../../GlobalComponents/GalleryToolbar";
-import { sortByCreated, toggleOption } from "../../shared/gallery";
+import { draftCreatedAt, sortByCreated, toggleOption } from "../../shared/gallery";
 import { SCENARIO_DRAFT_DEFAULTS } from "./scenarioDraftDefaults";
 import PageLoading from "../../GlobalComponents/PageLoading";
 import { PAGE_SCALE } from '../../shared/SharedStyles';
@@ -144,6 +144,10 @@ const MY_OWNERSHIPS = new Set(["mine", "myCopy", "myRevision"]);
 
 // The levels a scenario is given (a scenario without one shows as Medium).
 const difficulties = ["Low", "Medium", "High"];
+
+// The narrowest a card may be; both tabs use it, so a draft card is the size
+// of the scenario cards beside it (both are 270px tall).
+const SCENARIO_CARD_MIN_WIDTH = 240;
 
 // Search by ID first: people mostly look a scenario up by its SC- number.
 const SEARCH_MODES = [
@@ -293,12 +297,11 @@ const Scenarios = () => {
     setDrafts((list) => list.filter((d) => d.id !== id));
     if (inProgress?.id === id) setInProgress(null);
   };
-  // Drafts take the same rotating card colours as the templates, and show
-  // their cover: catalogue art in the corner, an uploaded photo framed, and
-  // the "new design" art while no cover has been picked yet.
+  // Drafts take the same rotating card colours as the templates. Every draft
+  // shows the one draft art: a cover picked in the builder appears only once
+  // the scenario is saved and leaves the Drafts tab.
   const draftItems = drafts.map((d, i) => {
     const info = d.summary;
-    const uploaded = info.coverSource === "upload";
     return {
       ...info,
       id: d.id,
@@ -307,18 +310,27 @@ const Scenarios = () => {
       title: info.editing ? `Editing: ${info.editing.name}` : info.name,
       inProgress: d.id === inProgress?.id,
       theme: DIFFICULTY_THEMES[THEME_CYCLE[i % THEME_CYCLE.length]],
-      image: uploaded ? "" : info.cover || draftArt,
-      photo: uploaded ? info.cover : "",
+      image: draftArt,
+      photo: "",
     };
   });
+  // The same search (by ID or by title) and creation-date sort as the
+  // scenarios; a draft's creation date is read from its id.
   const searchText = search.trim().toLowerCase();
-  const visibleDrafts = searchText
-    ? draftItems.filter((d) =>
-        [d.title, d.code, d.description].some((v) =>
-          v.toLowerCase().includes(searchText),
-        ),
-      )
-    : draftItems;
+  const visibleDrafts = sortByCreated(
+    searchText
+      ? draftItems.filter((d) =>
+          String((searchMode === "id" ? d.code : d.title) || "")
+            .toLowerCase()
+            .includes(searchText),
+        )
+      : draftItems,
+    {
+      dateOf: (d) => draftCreatedAt(d.id, d.savedAt),
+      idOf: (d) => d.code || d.id,
+      direction: sortDirection,
+    },
+  );
   const userContext = useUserType?.() || {};
 
   // Theme check
@@ -699,8 +711,8 @@ const Scenarios = () => {
           {/* TOOLBAR */}
           {/* ================================================= */}
           {/* Create New, search, sort and Filters, right-aligned in that
-              order; sort and Filters (its panel floats over the cards) on the
-              All Scenarios tab only. */}
+              order; Filters (its panel floats over the cards) on the All
+              Scenarios tab only. */}
           <div className="relative z-30 flex flex-wrap items-center justify-end gap-2.5 flex-shrink-0 -mt-2">
             <Link to="/new-scenario">
               <button
@@ -731,15 +743,16 @@ const Scenarios = () => {
               isDark={isDark}
             />
 
+            <GallerySortButton
+              direction={sortDirection}
+              onToggle={() =>
+                setSortDirection((d) => (d === "asc" ? "desc" : "asc"))
+              }
+              isDark={isDark}
+            />
+
             {view === "all" && (
               <>
-                <GallerySortButton
-                  direction={sortDirection}
-                  onToggle={() =>
-                    setSortDirection((d) => (d === "asc" ? "desc" : "asc"))
-                  }
-                  isDark={isDark}
-                />
                 <GalleryFilters
                   isDark={isDark}
                   onClearAll={() => {
@@ -825,6 +838,7 @@ const Scenarios = () => {
                       isDark={isDark}
                       onContinue={(id) => continueDraft(id)}
                       onDelete={deleteDraft}
+                      minCardWidth={SCENARIO_CARD_MIN_WIDTH}
                       emptyText="A scenario you start and leave before saving is kept here."
                     />
                   </>
@@ -837,7 +851,9 @@ const Scenarios = () => {
                     No scenarios found.
                   </div>
                 ) : (
-                  <div className="flex-1 min-h-0 overflow-y-auto pr-3 grid gap-4 content-start [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
+                  <div
+                    style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${SCENARIO_CARD_MIN_WIDTH}px, 1fr))` }}
+                    className="flex-1 min-h-0 overflow-y-auto pr-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
                     {filteredScenarios.map((scenario, cardIndex) => {
                       const dotColor =
                         INTENSITY_COLORS[scenario.intensityColor] ||

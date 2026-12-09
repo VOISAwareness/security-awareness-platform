@@ -43,3 +43,18 @@ export function sortByCreated(rows, { dateOf, idOf = () => '', direction = 'desc
 /** One filter's checkbox list: the option in or out of `selected`. */
 export const toggleOption = (selected, option) =>
   selected.includes(option) ? selected.filter((x) => x !== option) : [...selected, option];
+
+// A draft id is its prefix, the time it was made in base 36 (eight digits
+// until 2059), then random characters: "SD-mg8x2k1a7f3q0b" (draftKit/draftList.js).
+const DRAFT_ID_TIME = /^[A-Z]+-([0-9a-z]{8})[0-9a-z]{6}$/;
+const EARLIEST_DRAFT = Date.UTC(2020, 0, 1);
+
+/**
+ * When a draft was first made, as an ISO stamp, read from its id; `fallback`
+ * (its last save) for an id made some other way.
+ */
+export function draftCreatedAt(id, fallback = '') {
+  const m = DRAFT_ID_TIME.exec(String(id ?? ''));
+  const ms = m ? parseInt(m[1], 36) : NaN;
+  return ms >= EARLIEST_DRAFT && ms <= Date.now() + 864e5 ? new Date(ms).toISOString() : fallback;
+}
