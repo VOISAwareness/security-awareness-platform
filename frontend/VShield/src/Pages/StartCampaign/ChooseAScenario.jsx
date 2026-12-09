@@ -646,7 +646,13 @@ const ChooseAScenario = () => {
 
           {/* ── TOOLBAR: search, sort and (Create New only) Filters, right-aligned,
               as on the Scenarios page; the Filters panel floats over the cards. */}
-          <div className="relative z-30 flex flex-wrap items-center justify-end gap-2.5 flex-shrink-0 px-4 sm:px-3 pt-3">
+          {/* Trial: a full-width light grey bar behind the buttons (light mode only). */}
+          <div className="relative z-30 flex-shrink-0 px-4 sm:px-3 pt-3">
+          <div
+            className={`flex flex-wrap items-center justify-end gap-2.5 ${
+              isDark ? '' : 'rounded-lg bg-[#F1F3F6] px-2.5 py-2'
+            }`}
+          >
             <GallerySearch
               value={search}
               onChange={setSearch}
@@ -680,6 +686,7 @@ const ChooseAScenario = () => {
                 ]}
               />
             )}
+          </div>
           </div>
 
           {/* ── 3. GALLERY CARDS: SQUARISH PROPORTIONS & RESOLVED COVER IMAGE ── */}
