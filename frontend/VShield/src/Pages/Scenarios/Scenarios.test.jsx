@@ -5,6 +5,8 @@ import Scenarios from "./Scenarios";
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   list: vi.fn(),
+  locationState: null,
+  drafts: [],
 }));
 
 vi.mock("react-router-dom", () => ({
@@ -12,7 +14,7 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => mocks.navigate,
   useLocation: () => ({
     pathname: "/scenarios",
-    state: null,
+    state: mocks.locationState,
   }),
 }));
 
@@ -58,18 +60,18 @@ vi.mock("../../services/scenarioOwnership", () => ({
 vi.mock("../../services/scenarioDraftSync", () => ({
   canSyncDrafts: () => false,
   scenarioDraftsUnavailable: () => true,
-  keptScenarioDrafts: () => [],
+  keptScenarioDrafts: () => mocks.drafts,
   inProgressAmong: () => null,
   editedScenarioIds: () => new Set(),
   resolveInProgress: () => Promise.resolve(null),
 
   loadScenarioDraftsTab: () => ({
     listed: Promise.resolve({
-      items: [],
+      items: mocks.drafts,
       ok: true,
     }),
     sent: Promise.resolve({
-      items: [],
+      items: mocks.drafts,
       ok: true,
     }),
   }),
@@ -112,7 +114,15 @@ vi.mock("../../GlobalComponents/DraftDialog", () => ({
 }));
 
 vi.mock("../../GlobalComponents/DraftCards", () => ({
-  default: () => null,
+  default: ({ items, minCardWidth }) => (
+    <ul data-min-card-width={minCardWidth}>
+      {items.map((d) => (
+        <li key={d.id} data-image={d.image}>
+          {d.title}
+        </li>
+      ))}
+    </ul>
+  ),
 }));
 
 vi.mock("../../GlobalComponents/PageLoading", () => ({
@@ -156,6 +166,61 @@ describe("Scenarios", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.list.mockResolvedValue([scenario]);
+    mocks.locationState = null;
+    mocks.drafts = [];
+  });
+
+  // Two drafts, made a day apart (their ids carry when they were made); the
+  // older one was saved last.
+  const draft = (id, made, name, savedAt) => ({
+    id: `SD-${Date.UTC(2026, 11, made).toString(36)}abcd01`,
+    summary: {
+      scenarioId: id,
+      name,
+      description: "",
+      savedAt,
+      step: 1,
+      stepCount: 4,
+      stepName: "Template Details",
+    },
+  });
+
+  it("labels a published card For all and an unpublished one Only for you, instead of Created on", async () => {
+    mocks.list.mockResolvedValue([scenario, { ...newer, createdBy: "user1" }]);
+    render(<Scenarios />);
+    await screen.findByText("Fake Invoice");
+
+    expect(screen.getByText("For all")).toBeInTheDocument();
+    expect(screen.getByText("Only for you")).toHaveAttribute(
+      "title",
+      "Can be made available for all after Publishing",
+    );
+    expect(screen.queryByText(/Created on/)).not.toBeInTheDocument();
+  });
+
+  it("gives Drafts the search and creation-date sort, the scenario card size and the draft art, but no Filters", async () => {
+    mocks.locationState = { view: "drafts" };
+    mocks.drafts = [
+      draft("SC-101", 1, "Older draft", "2026-12-09T10:00:00Z"),
+      draft("SC-102", 2, "Newer draft", "2026-12-03T10:00:00Z"),
+    ];
+    render(<Scenarios />);
+
+    const titles = () => screen.getAllByRole("listitem").map((n) => n.textContent);
+    await waitFor(() => expect(titles()).toEqual(["Newer draft", "Older draft"]));
+    expect(screen.queryByRole("button", { name: /Filters/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("list").dataset.minCardWidth).toBe("240");
+    for (const item of screen.getAllByRole("listitem")) {
+      expect(item.dataset.image).toMatch(/EmailBodyDraftImage/);
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /Sort By Creation Date/ }));
+    expect(titles()).toEqual(["Older draft", "Newer draft"]);
+
+    fireEvent.change(screen.getByPlaceholderText("Type a scenario ID"), {
+      target: { value: "sc-102" },
+    });
+    expect(titles()).toEqual(["Newer draft"]);
   });
 
   it("renders scenario", async () => {
