@@ -18,7 +18,7 @@ import { announcementTemplatesLive, saveRollout, updateRollout, useAnnouncementD
 const announcamentScenariosJsonData = announcementTemplatesLive;
 const userDLsJson = userListsLive;
 import { wantsTrainingPath } from "../../../../services/announcementActions";
-import { expiryText, rolloutSteps, stepNumber } from "../../../../services/announcementTraining";
+import { expiryText, rolloutMissing, rolloutSteps, stepNumber } from "../../../../services/announcementTraining";
 import initialLandingCatalogues from "../../../LandingPageCatalogue/LandingPageCatalogues.json";
 import gamificationCardLogo from "../../../../assets/GamificationCardLogoStartNewCamapignScreen.png";
 import { PAGE_SCALE } from '../../../../shared/SharedStyles';
@@ -293,9 +293,18 @@ const AnnouncementsReviewPublish = () => {
 
   // Publish the roll-out, or send it for approval: saved to the backend.
   const [publishError, setPublishError] = useState("");
+  const [publishErrorTitle, setPublishErrorTitle] = useState("Publish Failed");
 
   const submitRollout = async (submit) => {
     if (isPublishing) return;
+    // Every required field, even when a step was opened directly.
+    const missing = rolloutMissing(draft, needsTraining);
+    if (missing) {
+      setPublishErrorTitle("Input Required");
+      setPublishError(missing.message);
+      return;
+    }
+    setPublishErrorTitle("Publish Failed");
     if (needsTraining && draft.training !== "Yes") {
       setPublishError("Attach the training path first (step 3: Attach Training Path).");
       return;
@@ -330,7 +339,7 @@ const AnnouncementsReviewPublish = () => {
         <Toast
           message={publishError}
           type="error"
-          title="Publish Failed"
+          title={publishErrorTitle}
           onClose={() => setPublishError("")}
         />
       )}
@@ -453,12 +462,12 @@ const AnnouncementsReviewPublish = () => {
           {/* ========================================================================= */}
           {/* ── 3. WORKSPACE: STRICT 2x2 GRID (STANDARDIZED FONT HIERARCHY)           */}
           {/* ========================================================================= */}
-          <div className="flex-1 min-h-0 overflow-y-auto custom-light-scrollbar p-3.5 sm:p-4 flex flex-col">
-            <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-4 pb-2">
+          <div className="flex-1 min-h-0 overflow-y-auto custom-light-scrollbar p-3 flex flex-col">
+            <div className="w-full flex-1 grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* ═══════════════════════════════════════════════════════════════ */}
               {/* 🌟 ROW 1, COL 1: SCENARIO & CAMPAIGN DETAILS                   */}
               {/* ═══════════════════════════════════════════════════════════════ */}
-              <div className="relative flex flex-col min-h-[440px]">
+              <div className="relative flex flex-col h-full min-h-0">
                 {/* 1. Isolated Soft Purple Capsule (#ECE8FF) */}
                 <div
                   className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
@@ -517,7 +526,7 @@ const AnnouncementsReviewPublish = () => {
                 {/* 4. Continuous Bottom Base */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-full flex-1 rounded-tl-xl rounded-b-lg p-3 sm:p-4 flex flex-col justify-between gap-2.5 z-10"
+                  className="w-full flex-1 min-h-0 rounded-tl-xl rounded-b-lg p-3 flex flex-col justify-between gap-2 z-10"
                 >
                   {/* Scenario Name */}
                   <div className="flex flex-col gap-0.5">
@@ -560,7 +569,7 @@ const AnnouncementsReviewPublish = () => {
                       Announcement Description
                     </label>
                     <div
-                      className={`w-full flex-1 min-h-[85px] p-2.5 rounded-xl shadow-2xs text-[10px] font-medium leading-relaxed overflow-y-auto custom-light-scrollbar ${
+                      className={`w-full flex-1 min-h-[60px] p-2.5 rounded-xl shadow-2xs text-[10px] font-medium leading-relaxed overflow-y-auto custom-light-scrollbar ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"
@@ -575,7 +584,7 @@ const AnnouncementsReviewPublish = () => {
               {/* ═══════════════════════════════════════════════════════════════ */}
               {/* 🌟 ROW 1, COL 2: DATE & GAMIFICATION SETTINGS                 */}
               {/* ═══════════════════════════════════════════════════════════════ */}
-              <div className="relative flex flex-col min-h-[440px]">
+              <div className="relative flex flex-col h-full min-h-0">
                 {/* 1. Isolated Soft Pink/Lilac Capsule */}
                 <div
                   className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
@@ -635,7 +644,7 @@ const AnnouncementsReviewPublish = () => {
                 {/* 4. Continuous Bottom Base */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-full flex-1 rounded-tl-xl rounded-b-lg p-3 sm:p-4 flex flex-col justify-between gap-2.5 z-10"
+                  className="w-full flex-1 min-h-0 rounded-tl-xl rounded-b-lg p-3 flex flex-col justify-between gap-2 z-10"
                 >
                   {/* End Time */}
                   <div className="flex flex-col gap-1">
@@ -657,7 +666,7 @@ const AnnouncementsReviewPublish = () => {
 
                   {/* Gamification Points 3D Card */}
                   <div
-                    className="relative w-full rounded-2xl p-3.5 text-white overflow-hidden shadow-xs select-none min-h-[195px] flex-1"
+                    className="relative w-full rounded-2xl p-3.5 text-white overflow-hidden shadow-xs select-none min-h-[140px] flex-1"
                     style={{
                       background:
                         "linear-gradient(135deg, #7E87C8 0%, #A294D8 50%, #C9A9E8 100%)",
@@ -710,7 +719,7 @@ const AnnouncementsReviewPublish = () => {
               {/* ═══════════════════════════════════════════════════════════════ */}
               {/* 🌟 ROW 2, COL 1: EMAIL ID & RECIPIENT LIST                     */}
               {/* ═══════════════════════════════════════════════════════════════ */}
-              <div className="relative flex flex-col h-full min-h-[440px]">
+              <div className="relative flex flex-col h-full min-h-0">
                 {/* 1. Isolated Black Capsule */}
                 <div
                   className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
@@ -767,7 +776,7 @@ const AnnouncementsReviewPublish = () => {
                 {/* 4. Continuous Bottom Base */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-full flex-1 rounded-tl-xl rounded-b-lg p-3 sm:p-4 flex flex-col justify-between gap-2.5 z-10"
+                  className="w-full flex-1 min-h-0 rounded-tl-xl rounded-b-lg p-3 flex flex-col justify-between gap-2 z-10"
                 >
                   {/* Sender Email ID */}
                   <div className="flex flex-col gap-0.5">
@@ -791,13 +800,15 @@ const AnnouncementsReviewPublish = () => {
                       Email Subject
                     </label>
                     <div
-                      className={`w-full min-h-[46px] px-3 py-2 rounded-xl flex items-start shadow-2xs text-[10.5px] font-medium leading-snug line-clamp-2 ${
+                      title={emailSubject}
+                      className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"
                       }`}
                     >
-                      {emailSubject}
+                      {/* one line, as the email step keeps it; the whole subject on hover */}
+                      <span className="truncate">{emailSubject}</span>
                     </div>
                   </div>
 
@@ -833,26 +844,28 @@ const AnnouncementsReviewPublish = () => {
                     </div>
 
                     <div
-                      className={`w-full p-2.5 rounded-xl shadow-2xs flex flex-col justify-between gap-1.5 ${
+                      className={`w-full px-2.5 py-2 rounded-xl shadow-2xs flex flex-col justify-between gap-1 ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"
                       }`}
                     >
-                      <div>
+                      {/* the list and its id */}
+                      <div className="flex items-center justify-between gap-2 min-w-0">
                         <h5 className="text-[10.5px] font-bold leading-tight truncate">
                           {activeUserList.name}
                         </h5>
-                        <p className="text-[8.5px] font-mono-tech text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                          {activeUserList.subText || activeUserList.id}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-white/5">
-                        <span className="text-[8.5px] font-mono-tech font-bold text-slate-500 dark:text-slate-400">
+                        <span className="flex-shrink-0 text-[8.5px] font-mono-tech font-bold text-slate-500 dark:text-slate-400">
                           {activeUserList.id}
                         </span>
-                        <div className="flex items-center gap-1">
+                      </div>
+
+                      {/* its address or note, and its type */}
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-white/5 min-w-0">
+                        <span className="text-[8.5px] font-mono-tech text-slate-500 dark:text-slate-400 truncate">
+                          {activeUserList.subText}
+                        </span>
+                        <div className="flex items-center gap-1 flex-shrink-0">
                           <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
                           <span className="text-[8.5px] font-medium text-slate-700 dark:text-slate-300">
                             {activeUserList.type}

@@ -8,6 +8,7 @@ import {
   expiryPreview,
   expiryText,
   isoToUsDate,
+  rolloutMissing,
   rolloutSteps,
   stepNumber,
   trainingFields,
@@ -82,4 +83,24 @@ test("the 'Training Expiration Date will be' line", () => {
   assert.equal(expiryPreview({ expireType: "DAYS", expireDays: "1" }, "").text, "1 day after each person acknowledges");
   assert.equal(expiryPreview({ expireType: "DAYS", expireDays: "0" }, end).text, "Not set yet");
   assert.equal(expiryPreview({}, end).text, "Not set yet");
+});
+
+test("rolloutMissing names the first required field a draft lacks, and its step", () => {
+  const full = {
+    announcementCampaignTitle: "T",
+    announcementCampaignDescription: "D",
+    announcementStartTime: "2027-01-01T09:00",
+    announcementEndTime: "2027-01-02T09:00",
+    announcementSenderEmailId: "a@b.com",
+    announcementSenderName: "Security",
+    announcementEmailSubject: "S",
+    selectedListId: "L1",
+  };
+  assert.equal(rolloutMissing(full), null);
+  assert.equal(rolloutMissing({ ...full, announcementCampaignTitle: "  " }).label, "Announcement Title");
+  const name = rolloutMissing({ ...full, announcementSenderName: "" });
+  assert.equal(name.step, "/announcements/email");
+  assert.match(name.message, /Sender Name is required \(step 2: Announcement Email Template\)/);
+  assert.equal(rolloutMissing({ ...full, selectedListId: "" }, true).label, "Recipient list");
+  assert.equal(rolloutMissing(null).label, "Announcement Title");
 });

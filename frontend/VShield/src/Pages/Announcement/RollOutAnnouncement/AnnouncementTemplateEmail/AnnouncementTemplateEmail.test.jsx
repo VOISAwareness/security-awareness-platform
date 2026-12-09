@@ -252,6 +252,22 @@ describe("AnnouncementsCampaignEmail", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  test("Sender Name is required", () => {
+    renderPage();
+
+    chooseSender("security@vodafone.com");
+    fireEvent.change(screen.getByLabelText("Sender Name"), {
+      target: { value: "   " },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Please specify a Sender Name",
+    );
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   test("selects and loads recipient list", async () => {
     renderPage();
 

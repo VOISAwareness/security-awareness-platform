@@ -364,6 +364,10 @@ const AnnouncementsCampaignEmail = () => {
       setErrorMsg("Please specify a Sender Email ID");
       return;
     }
+    if (!announcementSenderName.trim()) {
+      setErrorMsg("Please specify a Sender Name");
+      return;
+    }
     if (!announcementEmailSubject.trim()) {
       setErrorMsg("Please specify an Email Subject");
       return;
@@ -480,7 +484,7 @@ const AnnouncementsCampaignEmail = () => {
       {/* Screen Shell */}
       <div
         style={{ zoom: PAGE_SCALE }}
-        className="w-full max-w-[2560px] mx-auto p-3 sm:p-3.5 -mt-2 select-none font-sans flex flex-col gap-2.5 h-[calc(109.5vh-0px)] overflow-hidden"
+        className="w-full max-w-[2560px] mx-auto p-3 sm:p-3.5 -mt-2 select-none font-sans flex flex-col gap-2.5 h-full overflow-hidden"
       >
         {/* ========================================================================= */}
         {/* ── 1. TOP HEADER BAR: "Start New Campaign"                                */}
@@ -577,7 +581,7 @@ const AnnouncementsCampaignEmail = () => {
               {/* ═══════════════════════════════════════════════════════════════ */}
               {/* 👈 LEFT COLUMN: SENDER EMAIL INFO & COMPACT RICH EDITOR    */}
               {/* ═══════════════════════════════════════════════════════════════ */}
-              <div className="relative flex flex-col h-full min-h-[420px]">
+              <div className="relative flex flex-col h-full min-h-0">
                 {/* 🌟 1. Truly Isolated Capsule */}
                 <div
                   className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
@@ -610,12 +614,13 @@ const AnnouncementsCampaignEmail = () => {
                 {/* 🌟 3. Top-Right Arm of L-Shape Container */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-[calc(100%-170px)] ml-auto h-[129px] rounded-t-xl px-4 py-2 flex flex-col justify-center gap-1.5 z-10 -ml-2"
+                  className="w-[calc(100%-170px)] ml-auto h-[129px] rounded-t-xl px-4 py-3 flex flex-col justify-center gap-2.5 z-10 -ml-2"
                 >
                   {/* Sender Email ID Field: Non-typeable Dropdown */}
-                  <div className="flex flex-col gap-0.5">
-                    <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none">
-                      Sender Email ID
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[12.5px] font-bold text-slate-900 dark:text-white leading-none">
+                      Sender Email ID{" "}
+                      <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                     </label>
                     <DropdownSelect
                       value={announcementSenderEmailId}
@@ -625,7 +630,7 @@ const AnnouncementsCampaignEmail = () => {
                       sortable
                       placeholder="Select from dropdown"
                       options={availableSenderEmails.map((email) => ({ value: email, label: email }))}
-                      className="mb-2"
+                      
                       onChange={(e) => {
                           const chosen = e.target.value;
                           setAnnouncementSenderEmailId(chosen);
@@ -655,12 +660,13 @@ const AnnouncementsCampaignEmail = () => {
                   </div>
 
                   {/* Sender Name Field */}
-                  <div className="flex flex-col gap-0.5">
-                    <label className="text-[12.5px] mb-2 font-bold text-slate-900 dark:text-white leading-none">
-                      Sender Name
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[12.5px] font-bold text-slate-900 dark:text-white leading-none">
+                      Sender Name{" "}
+                      <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                     </label>
                     <div
-                      className={`w-full h-7 px-3 -mb-2 rounded-xl flex items-center shadow-2xs ${
+                      className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"
@@ -671,10 +677,12 @@ const AnnouncementsCampaignEmail = () => {
                         value={announcementSenderName}
                         onChange={(e) => {
                           setAnnouncementSenderName(e.target.value);
+                          setErrorMsg("");
                           persistChanges({
                             announcementSenderName: e.target.value,
                           });
                         }}
+                        aria-label="Sender Name"
                         placeholder="Type Here"
                         className="w-full bg-transparent text-[10.5px] font-medium outline-none placeholder-slate-400"
                       />
@@ -685,18 +693,18 @@ const AnnouncementsCampaignEmail = () => {
                 {/* 🌟 4. Continuous Bottom Base */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-full flex-1 rounded-tl-xl rounded-b-lg p-3 sm:p-4 flex flex-col justify-between gap-1.5 z-10"
+                  className="w-full flex-1 min-h-0 rounded-tl-xl rounded-b-lg p-3 sm:p-4 flex flex-col gap-1.5 z-10"
                 >
                   {/* Email Subject with right-aligned "fx" mini dropdown */}
                   <div className="flex flex-col gap-0.5">
-                    <label className="text-[12.5px] -mt-1 font-bold text-slate-900 dark:text-white self-start text-left">
+                    <label className="text-[12.5px] font-bold text-slate-900 dark:text-white self-start text-left">
                       Email Subject{" "}
                       <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                     </label>
                     {/* As Create Scenario's: 3 lines show, a longer subject
                         scrolls; no taller, so the canvas below keeps its room. */}
                     <div
-                      className={`w-full h-[60px] flex-shrink-0 pl-2.5 pr-1 py-1.5 mt-1 rounded-xl flex items-start shadow-2xs relative ${
+                      className={`w-full h-[60px] flex-shrink-0 pl-2.5 pr-1 py-1.5 mt-1.5 rounded-xl flex items-start shadow-2xs relative ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"
@@ -775,7 +783,7 @@ const AnnouncementsCampaignEmail = () => {
 
                   {/* Email Body Rich Canvas */}
                   <div className="flex flex-col gap-0.5 flex-1 min-h-0">
-                    <label className="text-[12.5px] mt-1 mb-2 font-bold text-slate-900 dark:text-white">
+                    <label className="text-[12.5px] mt-2 mb-1.5 font-bold text-slate-900 dark:text-white">
                       Email Body
                     </label>
 
@@ -802,7 +810,7 @@ const AnnouncementsCampaignEmail = () => {
               {/* ═══════════════════════════════════════════════════════════════ */}
               {/* 👉 RIGHT COLUMN: RECIPIENTS & AUDIENCE ANALYTICS        */}
               {/* ═══════════════════════════════════════════════════════════════ */}
-              <div className="relative flex flex-col h-full min-h-[420px]">
+              <div className="relative flex flex-col h-full min-h-0">
                 {/* 🌟 1. Truly Isolated Capsule (#FFD6DE Soft Pink) */}
                 <div
                   className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
@@ -837,17 +845,18 @@ const AnnouncementsCampaignEmail = () => {
                 {/* 🌟 3. Top-Right Arm of L-Shape Container */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-[calc(100%-170px)] ml-auto h-[129px] rounded-t-xl px-4 py-2 flex flex-col justify-center gap-1 z-50 -ml-2 relative overflow-visible"
+                  className="w-[calc(100%-170px)] ml-auto h-[129px] rounded-t-xl px-4 py-3 flex flex-col justify-center gap-1.5 z-50 -ml-2 relative overflow-visible"
                 >
                   {/* Recipient IDs Header & Load Button */}
                   <div className="flex items-center justify-between">
-                    <label className="text-[12.5px] mt-2 font-bold text-slate-900 dark:text-white leading-none">
-                      Recipient Ids
+                    <label className="text-[12.5px] font-bold text-slate-900 dark:text-white leading-none">
+                      Recipient Ids{" "}
+                      <span className="text-[#FF6B6B] dark:text-[#FFA8A8] font-bold">*</span>
                     </label>
                     <button
                       type="button"
                       onClick={handleLoadList}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 mt-1 rounded-full bg-black dark:bg-white hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black text-[9px] font-bold transition-all cursor-pointer shadow-2xs active:scale-95"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black dark:bg-white hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black text-[9px] font-bold transition-all cursor-pointer shadow-2xs active:scale-95"
                     >
                       <span>Load</span>
                       <RotateCw className="w-2.5 h-2.5" />
@@ -861,7 +870,7 @@ const AnnouncementsCampaignEmail = () => {
                         setIsDropdownOpen(!isDropdownOpen);
                         setIsSingleUserDropdownOpen(false);
                       }}
-                      className={`w-full h-7 px-3 mt-2 rounded-xl flex items-center justify-between cursor-pointer shadow-2xs select-none ${
+                      className={`w-full h-7 px-3 rounded-xl flex items-center justify-between cursor-pointer shadow-2xs select-none ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"
@@ -934,7 +943,7 @@ const AnnouncementsCampaignEmail = () => {
                   </div>
 
                   {/* OR Divider */}
-                  <div className="flex items-center justify-center -my-0.5 mt-0.5">
+                  <div className="flex items-center justify-center leading-none">
                     <span className="text-[8.5px] font-black tracking-wider text-slate-400 uppercase">
                       OR
                     </span>
@@ -947,7 +956,7 @@ const AnnouncementsCampaignEmail = () => {
                         setIsSingleUserDropdownOpen(!isSingleUserDropdownOpen);
                         setIsDropdownOpen(false);
                       }}
-                      className={`w-full h-7 px-3 rounded-xl mt-2 flex items-center justify-between cursor-pointer shadow-2xs select-none ${
+                      className={`w-full h-7 px-3 rounded-xl flex items-center justify-between cursor-pointer shadow-2xs select-none ${
                         isDark
                           ? "bg-[#15161A] text-white"
                           : "bg-white text-slate-900"
@@ -1050,7 +1059,7 @@ const AnnouncementsCampaignEmail = () => {
                 {/* 🌟 4. Continuous Bottom Base */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-full flex-1 rounded-tl-xl rounded-b-lg p-3 sm:p-4 flex flex-col justify-between gap-2 z-10"
+                  className="w-full flex-1 min-h-0 rounded-tl-xl rounded-b-lg p-3 sm:p-4 flex flex-col justify-between gap-2 z-10"
                 >
                   {/* White Card Enclosure for Recipient List Details */}
                   <div
@@ -1066,7 +1075,7 @@ const AnnouncementsCampaignEmail = () => {
 
                     {/* Pre-Load State vs Loaded State */}
                     {!isListLoaded ? (
-                      <div className="w-full flex-1 flex items-center justify-center min-h-[220px]">
+                      <div className="w-full flex-1 flex items-center justify-center min-h-[80px]">
                         <span className="text-[12.5px] font-bold text-[#F4A7B5] dark:text-[#FFB3C1] select-none text-center">
                           Load the User List to View the Details
                         </span>
@@ -1124,10 +1133,10 @@ const AnnouncementsCampaignEmail = () => {
                         </div>
 
                         {/* Two Bar Charts: Department (Left) & Location (Right) */}
-                        <div className="grid grid-cols-2 gap-4 pt-3 pb-1 w-full flex-1 items-end">
+                        <div className="grid grid-cols-2 gap-4 pt-3 pb-1 w-full flex-1 min-h-0 items-stretch">
                           {/* Chart 1: Department vs Count */}
-                          <div className="flex flex-col items-center w-full">
-                            <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 mb-14 tracking-wider uppercase">
+                          <div className="flex flex-col items-center w-full h-full">
+                            <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 mb-auto pb-2 tracking-wider uppercase">
                               Department
                             </span>
                             <div className="flex items-end justify-center gap-3 w-full h-[85px]">
@@ -1166,8 +1175,8 @@ const AnnouncementsCampaignEmail = () => {
                           </div>
 
                           {/* Chart 2: Location vs Count */}
-                          <div className="flex flex-col items-center w-full">
-                            <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 mb-14 tracking-wider uppercase">
+                          <div className="flex flex-col items-center w-full h-full">
+                            <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 mb-auto pb-2 tracking-wider uppercase">
                               Location
                             </span>
                             <div className="flex items-end justify-center gap-3 w-full h-[85px]">
