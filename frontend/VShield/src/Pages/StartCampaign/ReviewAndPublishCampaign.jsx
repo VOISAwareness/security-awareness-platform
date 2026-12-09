@@ -438,7 +438,7 @@ const ReviewAndPublishCampaign = () => {
 
           {/* ── DOCKED CONTINUOUS STEPPER STRIP ── */}
           <div
-            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default border-b-[0.5px] ${
+            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default ${
               isDark ? 'border-white/10 bg-[#12141A]' : 'border-slate-200/90 bg-white'
             }`}
           >

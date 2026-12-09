@@ -222,7 +222,7 @@ const DraftCards = ({
 
             {/* Bottom right: the template's art, as on the template cards */}
             {info.image && !info.photo && (
-              <div className="absolute -right-[10%] -bottom-[10%] w-[135px] h-[135px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
+              <div className="absolute -right-[10%] -bottom-[10%] w-[121.5px] h-[121.5px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
                 <img
                   src={info.image}
                   alt=""
