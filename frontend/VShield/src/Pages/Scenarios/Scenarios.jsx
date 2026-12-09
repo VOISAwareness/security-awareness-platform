@@ -42,7 +42,7 @@ import {
 import { markAsked, wasAsked } from "../../services/resumePrompt";
 import DraftCards from "../../GlobalComponents/DraftCards";
 import VisibilityLabel from "../../GlobalComponents/VisibilityLabel";
-import draftArt from "../../assets/DraftImages/EmailBodyDraftImage.png";
+import draftArt from "../../assets/DraftImages/EmailBodyDraftImage.webp";
 import ScenarioCardBody from "../../GlobalComponents/ScenarioCardBody";
 import ViewTabs from "../../GlobalComponents/ViewTabs";
 import {

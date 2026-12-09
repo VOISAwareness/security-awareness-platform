@@ -37,7 +37,7 @@ import { NEUTRAL_DRAFT_THEME } from '../../GlobalComponents/draftTheme';
 import ViewTabs from '../../GlobalComponents/ViewTabs';
 import ScenarioCardBody from '../../GlobalComponents/ScenarioCardBody';
 import chooseAScenarioStartFresh from '../../assets/ChooseAScenarioStartFresh.png';
-import draftArt from '../../assets/DraftImages/EmailBodyDraftImage.png';
+import draftArt from '../../assets/DraftImages/EmailBodyDraftImage.webp';
 import { GalleryFilters, GallerySearch, GallerySortButton } from '../../GlobalComponents/GalleryToolbar';
 import { sortByCreated, toggleOption } from '../../shared/gallery';
 import { TYPE_NAMES } from '../../services/campaignTypes';
