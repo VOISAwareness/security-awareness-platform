@@ -18,7 +18,7 @@ import PeopleSearchFooter from "../../../../GlobalComponents/PeopleSearchFooter"
 import Toast from "../../../../GlobalComponents/Toast";
 import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
 import AnchoredPanel from "../../../../GlobalComponents/AnchoredPanel";
-import { ANNOUNCEMENT_FX } from "../../announcementMaterials";
+import { SUBJECT_FX } from "../../../../services/simulationPages";
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
 import { announcementProblem, rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
 import { NO_TRAINING, rolloutSteps } from "../../../../services/announcementTraining";
@@ -81,8 +81,10 @@ const VODAFONE_FONT_STYLE = `
 const CURRENT_STEP_NUMBER = 2; // Step 2: Campaign Email
 
 // Essential Dynamic Email Variables
-// The subject's fx: those announcement-sender fills in (see ANNOUNCEMENT_FX).
-const FX_PARAMETERS = ANNOUNCEMENT_FX;
+// The subject's fx: the same as a scenario's (SUBJECT_FX). announcement-sender
+// fills each in from the recipient list (name, email, department, location)
+// and the day it sends; manager and employee ID, which no list records, go blank.
+const FX_PARAMETERS = SUBJECT_FX;
 
 const AnnouncementsCampaignEmail = () => {
   // Templates and user lists from the backend (services/announcements.js).

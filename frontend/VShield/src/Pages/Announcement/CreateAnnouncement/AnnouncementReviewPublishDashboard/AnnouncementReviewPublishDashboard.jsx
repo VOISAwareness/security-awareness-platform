@@ -3,6 +3,7 @@ import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import { Eye, FileText, Send, X, ArrowLeft } from "lucide-react";
 
 import { createPortal } from "react-dom";
+import EmailPreviewModal from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal";
 // ============================================================
 // REVIEW CARD THEMES
 // ============================================================
@@ -449,129 +450,20 @@ const AnnouncementReviewPublishDashboard = ({ formData }) => {
         </LShapeCard>
       </div>
       {/* =================================================
-    EMAIL BODY PREVIEW MODAL
+    EMAIL BODY PREVIEW: the mail client preview Create New Scenario's
+    Review uses (EmailDetailsTab/EmailPreviewModal), the inbox with its
+    reading pane or the message in its own window, as a recipient meets
+    it. The body is a sandboxed frame: nothing runs, no link is followed,
+    and @UserName and the acknowledgement link show sample values.
 ================================================= */}
-      {showEmailBody && (
-        <div
-          className="
-      fixed
-      inset-0
-      z-[9999]
-      bg-black/80
-      backdrop-blur-sm
-      flex
-      items-center
-      justify-center
-      p-4
-      sm:p-6
-    "
-        >
-          <div
-            className="
-        w-full
-        max-w-2xl
-        max-h-[85vh]
-        bg-white
-        dark:bg-[#181A20]
-        rounded-2xl
-        overflow-hidden
-        shadow-2xl
-        border
-        border-white/20
-        flex
-        flex-col
-      "
-          >
-            {/* Modal Header */}
-            <div
-              className="
-          px-5
-          py-3
-          border-b
-          border-slate-200
-          dark:border-white/10
-          flex
-          items-center
-          justify-between
-          bg-slate-100
-          dark:bg-[#121418]
-        "
-            >
-              <div className="flex items-center gap-2">
-                <Send className="w-4 h-4 text-slate-600 dark:text-white/70" />
-
-                <span
-                  className="
-              text-xs
-              font-bold
-              text-slate-900
-              dark:text-white
-              uppercase
-              tracking-wider
-            "
-                >
-                  Email Body Preview
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowEmailBody(false)}
-                className="
-            p-1
-            rounded-lg
-            text-slate-400
-            hover:text-black
-            dark:hover:text-white
-            hover:bg-black/5
-            dark:hover:bg-white/10
-            cursor-pointer
-            transition-colors
-          "
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Email Content */}
-            <div
-              className="
-          p-4
-          sm:p-5
-          overflow-y-auto
-          max-h-[70vh]
-          bg-slate-50
-          dark:bg-black/40
-          custom-light-scrollbar
-        "
-            >
-              <div
-                className="
-            bg-white
-            dark:bg-[#15161A]
-            rounded-xl
-            shadow-xs
-            border
-            border-slate-200
-            dark:border-white/10
-            p-5
-            text-[10px]
-            text-slate-900
-            dark:text-white
-            leading-relaxed
-          "
-                dangerouslySetInnerHTML={{
-                  __html:
-                    formData.announcementEmailBody ||
-                    `
-              <p>No email body available.</p>
-            `,
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      <EmailPreviewModal
+        open={showEmailBody}
+        onClose={() => setShowEmailBody(false)}
+        html={formData.announcementEmailBody}
+        senderName={formData.announcementSenderName}
+        senderEmail={formData.announcementSenderEmailId}
+        subject={formData.announcementEmailSubject}
+      />
 
       {/* =====================================================
     LANDING PAGE FULL SCREEN MODAL

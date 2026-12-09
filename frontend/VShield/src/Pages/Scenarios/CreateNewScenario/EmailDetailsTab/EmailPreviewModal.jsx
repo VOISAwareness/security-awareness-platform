@@ -18,7 +18,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { PREVIEW_RECIPIENT, previewDocument, previewSubject } from "../../../../services/simulationPages";
+import { PREVIEW_RECIPIENT, previewDocument, previewHtml, previewSubject } from "../../../../services/simulationPages";
 
 // =========================================================================
 // Email preview in a desktop mail client's look, the way the employee meets
@@ -149,7 +149,8 @@ const EmailPreviewModal = ({
   const listTime = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
   const bodyDoc = useMemo(() => previewDocument(html), [html]);
-  const snippet = useMemo(() => textOf(html).slice(0, 110), [html]);
+  // the list line reads like the message: fx with their sample values
+  const snippet = useMemo(() => textOf(previewHtml(html)).slice(0, 110), [html]);
 
   if (!open || typeof document === "undefined") return null;
 

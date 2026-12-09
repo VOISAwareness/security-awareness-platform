@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ArrowDownAZ, ArrowUpZA, Check, ChevronDown, Search } from "lucide-react";
+import { ArrowDownAZ, ArrowDownUp, ArrowUpDown, ArrowUpZA, Check, ChevronDown, Search } from "lucide-react";
 import AnchoredPanel from "./AnchoredPanel";
 
 // The app's dropdown (first drawn for the Email ID picker in Email Details and
@@ -23,6 +23,10 @@ import AnchoredPanel from "./AnchoredPanel";
 //   sortable                         an A to Z / Z to A toggle (as Campaigns'
 //                                    Sort By); rows that can be chosen come
 //                                    before disabled ones either way
+//   sortable="date"                  by when each was added instead, newest
+//                                    first until the toggle flips it: options
+//                                    carry `addedAt` (ms; NaN or none = undated,
+//                                    listed last; same time, A to Z)
 // Notice rows (a value starting "__", e.g. "No verified Email IDs yet") are
 // never filtered or sorted: they stay on top.
 //
@@ -47,7 +51,9 @@ const DropdownSelect = ({
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [sortDir, setSortDir] = useState("asc");
+  const byDate = sortable === "date";
+  // A to Z first, or newest first when sorting by date.
+  const [sortDir, setSortDir] = useState(byDate ? "desc" : "asc");
   const fieldRef = useRef(null);
 
   const isNotice = (option) => String(option.value).startsWith("__");
@@ -64,12 +70,17 @@ const DropdownSelect = ({
         ...matching.filter(isNotice),
         ...matching
           .filter((option) => !isNotice(option))
-          .sort(
-            (a, b) =>
-              Number(!!a.disabled) - Number(!!b.disabled) ||
-              String(a.label).localeCompare(String(b.label), undefined, { sensitivity: "base" }) *
-                (sortDir === "asc" ? 1 : -1),
-          ),
+          .sort((a, b) => {
+            const enabledFirst = Number(!!a.disabled) - Number(!!b.disabled);
+            if (enabledFirst) return enabledFirst;
+            const az = String(a.label).localeCompare(String(b.label), undefined, { sensitivity: "base" });
+            if (!byDate) return az * (sortDir === "asc" ? 1 : -1);
+            const at = (o) => (Number.isFinite(o.addedAt) ? o.addedAt : null);
+            if (at(a) === null || at(b) === null) {
+              return at(a) === at(b) ? az : at(a) === null ? 1 : -1;
+            }
+            return (at(a) - at(b)) * (sortDir === "asc" ? 1 : -1) || az;
+          }),
       ]
     : matching;
   const close = () => {
@@ -127,12 +138,25 @@ const DropdownSelect = ({
                 <button
                   type="button"
                   onClick={() => setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))}
-                  aria-label={`Sort ${sortDir === "asc" ? "Z to A" : "A to Z"}`}
-                  title="Change the order"
+                  aria-label={
+                    byDate
+                      ? `Sort ${sortDir === "desc" ? "oldest first" : "newest first"}`
+                      : `Sort ${sortDir === "asc" ? "Z to A" : "A to Z"}`
+                  }
+                  title={byDate ? "Sorted by date added. Click to flip the order." : "Change the order"}
                   className="h-6 px-2 rounded-lg flex items-center gap-1 flex-shrink-0 text-[8px] font-bold border cursor-pointer bg-[#EEF2F6] border-black/5 text-slate-700 dark:bg-[#12141A] dark:border-white/5 dark:text-slate-300"
                 >
-                  {sortDir === "asc" ? <ArrowDownAZ className="w-3 h-3" /> : <ArrowUpZA className="w-3 h-3" />}
-                  <span>Sort By: {sortDir === "asc" ? "A to Z" : "Z to A"}</span>
+                  {byDate ? (
+                    sortDir === "desc" ? <ArrowDownUp className="w-3 h-3" /> : <ArrowUpDown className="w-3 h-3" />
+                  ) : sortDir === "asc" ? (
+                    <ArrowDownAZ className="w-3 h-3" />
+                  ) : (
+                    <ArrowUpZA className="w-3 h-3" />
+                  )}
+                  <span>
+                    Sort By:{" "}
+                    {byDate ? (sortDir === "desc" ? "Latest to Oldest" : "Oldest to Latest") : sortDir === "asc" ? "A to Z" : "Z to A"}
+                  </span>
                 </button>
               )}
             </div>
