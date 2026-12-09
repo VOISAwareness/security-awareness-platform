@@ -142,6 +142,14 @@ const scenario = {
   CreatedOn: "2-Jan-26",
 };
 
+const newer = {
+  scenarioId: "SC-002",
+  scenarioName: "Parcel Delivery",
+  campaignType: "Phishing",
+  difficulty: "High",
+  CreatedOn: "09 Dec 2026",
+};
+
 describe("Scenarios", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -159,10 +167,52 @@ describe("Scenarios", () => {
 
     await screen.findByText("Fake Invoice");
 
-    fireEvent.change(screen.getByPlaceholderText("Type here"), {
+    fireEvent.change(screen.getByPlaceholderText("Type a scenario ID"), {
       target: { value: "xyz" },
     });
 
     expect(screen.getByText("No scenarios found.")).toBeInTheDocument();
+  });
+
+  it("searches by ID by default and by name when chosen", async () => {
+    mocks.list.mockResolvedValue([scenario, newer]);
+    render(<Scenarios />);
+    await screen.findByText("Fake Invoice");
+
+    fireEvent.change(screen.getByPlaceholderText("Type a scenario ID"), {
+      target: { value: "parcel" },
+    });
+    expect(screen.getByText("No scenarios found.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Search by: Search by ID/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Search by Name" }));
+    expect(screen.getByText("Parcel Delivery")).toBeInTheDocument();
+    expect(screen.queryByText("Fake Invoice")).not.toBeInTheDocument();
+  });
+
+  it("sorts newest first and flips on Sort", async () => {
+    mocks.list.mockResolvedValue([scenario, newer]);
+    render(<Scenarios />);
+    await screen.findByText("Fake Invoice");
+
+    const order = () =>
+      screen.getAllByText(/Fake Invoice|Parcel Delivery/).map((n) => n.textContent);
+    expect(order()).toEqual(["Parcel Delivery", "Fake Invoice"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Sort By Creation Date/ }));
+    expect(order()).toEqual(["Fake Invoice", "Parcel Delivery"]);
+  });
+
+  it("filters by difficulty from the floating Filters panel", async () => {
+    mocks.list.mockResolvedValue([scenario, newer]);
+    render(<Scenarios />);
+    await screen.findByText("Fake Invoice");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Difficulty/ }));
+    fireEvent.click(screen.getByLabelText("High"));
+
+    expect(screen.getByText("Parcel Delivery")).toBeInTheDocument();
+    expect(screen.queryByText("Fake Invoice")).not.toBeInTheDocument();
   });
 });
