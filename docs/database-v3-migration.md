@@ -13,7 +13,7 @@ becomes one or more small PRs.
 
 | | |
 |---|---|
-| Status | **Draft for team review, 10 Dec 2026** |
+| Status | **Draft for team review, 10 Dec 2026.** §11 (security hardening) added 10 Dec 2026 |
 | Builds on | `docs/database-v3.md` (the target model) and `docs/database-v2.md` (column lists) |
 | Today's layout | `docs/database.md`, `infra/terraform/tables.tf`, `dynamodb.tf`, `schema_tables.tf` |
 | Where they differ | This runbook records decisions taken after V3 was written (§0). Where it disagrees with V3, **this runbook wins** until V3 is updated to match |
@@ -429,3 +429,163 @@ or emails.
 - No real emails from non-prod (AGENTS.md rule 4). Tracking and `/compromise`
   never store submitted secrets (rule 5), and the migration scripts copy no such
   field because none exists.
+
+---
+
+## 11. Security hardening, alongside the migration
+
+**Why it is here.** The platform must pass security approval before it is used
+by the whole company. The migration rewrites every table, every Lambda's data
+access and most API routes anyway, so the hardening is done in the same pass
+rather than as a second rewrite later.
+
+This section records:
+
+- what was found in the code and Terraform on 10 Dec 2026 (§11.1);
+- the target (§11.2);
+- the work, as PRs (§11.3);
+- how it fits the migration steps (§11.4);
+- what the security reviewers will ask for (§11.5).
+
+### 11.1 Findings today
+
+Severity: **Critical** blocks approval; **High** must be fixed before go-live;
+**Medium** should be fixed before go-live; **Low** is good practice.
+
+| # | Area | Today | Risk | Severity |
+|---|---|---|---|---|
+| F1 | **Who is calling** | The browser keeps the signed-in user in `localStorage` and sends `actor`, `viewer` and `role` as query or body parameters (e.g. `reference-api` `parse_identity(query.get("actor"))`, `role = query.get("role")`). The API believes them | Anyone who can reach the API can claim to be any person, or an Admin: read other people's drafts, approve or delete campaigns, change sender identities | **Critical** |
+| F2 | **API authentication** | No authorizer on any route of the HTTP API | Same as F1: nothing proves who sent a request | **Critical** |
+| F3 | **Rate limits** | The `$default` stage has no throttling settings; no per-route limits | One script can run up Lambda, DynamoDB and SES costs, or slow the app for everyone (the tracking routes are public by design) | **High** |
+| F4 | **WAF** | No AWS WAF anywhere | No protection against common attack patterns, bad IP reputation or floods | **High** |
+| F5 | **Direct API address** | CloudFront serves the API at `/api`, but the `execute-api` address is also reachable directly | Anything put on CloudFront (WAF, headers) can be bypassed | **High** |
+| F6 | **CORS in prod** | `prod.tfvars` still has `https://CHANGE-ME.example.com` | Not a security control on its own (CORS doesn't stop scripts or curl), but a wrong value breaks the app or is set to `*` in a hurry | **Medium** |
+| F7 | **Stored HTML shown in the app** | Email bodies, landing pages and announcements are HTML written by authors. The admin app renders HTML in 57 places with `dangerouslySetInnerHTML`; sanitising is partial (`landingHtml.js`, `certificateExport.js`). Some previews are sealed iframes (#416), others are not | An author (or anyone, given F1) can save a script that runs in an approver's or Admin's browser. Once real sign-in exists, that script could act as them | **High** |
+| F8 | **Least privilege** | Each Lambda has its own role (good), but several grant `dynamodb:Scan`, and some statements use `Resource = "*"` (SES send, CloudWatch metrics, a few others) | A bug or a compromised function can read or change more than it needs | **Medium** |
+| F9 | **Table scans** | Lists and lookups use `Scan` in several Lambdas | Slow and costly as data grows; a scan with a forgotten filter can return other people's rows | **Medium** (fixed by the data-access module, G3) |
+| F10 | **S3 public access** | The assets bucket has a policy that allows only CloudFront (OAC), but there is no `aws_s3_bucket_public_access_block` in Terraform, and no policy denying non-TLS requests | One wrong policy or ACL change could make the bucket public | **High** (to confirm at account level) |
+| F11 | **Uploads** | Image uploads use a presigned POST with a size limit (good). Package (`.zip`) and CSV uploads use a presigned PUT with a fixed content type and no size limit. `package-extract` unzips uploaded packages | Very large uploads; a crafted zip could try to write outside its folder (zip-slip) or expand to a huge size (zip bomb) | **Medium** |
+| F12 | **Logs** | No API access logs. Lambda log groups have no retention set (kept forever) | No record of who called what. Old logs pile up, and any PII in them is kept forever | **Medium** |
+| F13 | **Audit trail** | No record of admin actions (who approved, deleted, sent, changed a sender) beyond `modifiedBy` on rows | Approval will ask "who did this, when"; today it can't be answered after a second change | **High** |
+| F14 | **Encryption at rest** | DynamoDB uses the default AWS-owned key; S3 has default encryption | Meets the basic bar. Some approvals ask for customer-managed keys (KMS) on tables holding personal data, so access can be audited and revoked | **Low** (decide with the reviewers) |
+| F15 | **Frontend headers** | The training-content distribution has a security response-headers policy. Where and how the app itself is served (CSP, HSTS, frame options) is not in Terraform | Clickjacking, mixed content, script injection without CSP | **Medium** (to confirm) |
+| F16 | **Supply chain** | CI runs lint, tests and the build. No dependency audit (`pip-audit`, `npm audit`), no secret scanning, no static analysis; GitHub Actions are referenced by tag, not commit | A vulnerable or hijacked dependency or action reaches `main` unnoticed | **Medium** |
+| F17 | **Email authentication** | SES sending is in place; DKIM, SPF and DMARC for the sending domain are not recorded in this repo | Mail marked as spoofed or spam; others can spoof the domain | **Medium** (to confirm) |
+
+**Already in place (keep):**
+
+- Per-Lambda IAM roles.
+- GitHub deploy roles trusted only from `main` through OIDC (no stored AWS keys).
+- Tracking tokens of 32 random bytes.
+- `/compromise` stores only that a page was submitted, never what was typed.
+- Media served only through CloudFront (OAC).
+- Point-in-time recovery and deletion protection on prod tables.
+- The deploy role can never delete tables, the bucket or the API.
+
+### 11.2 Target
+
+1. **Every request proves who sent it.**
+   - The API validates a Microsoft Entra ID token on every non-public route,
+     using API Gateway's built-in **JWT authorizer** (no extra Lambda, no extra
+     cost).
+   - Lambdas take the caller's email and role **only from the token's claims**
+     (`requestContext.authorizer.jwt.claims`). They ignore any `actor`,
+     `viewer` or `role` sent in the request.
+   - Roles come from Entra app roles (or security groups) mapped to the app's
+     roles.
+2. **Permissions are checked on the server, for every action.** One table in
+   the data-access module says which role may do what (§11.3, S4). The
+   frontend only hides buttons; it never decides.
+3. **Public routes are few, listed and limited.** Public means:
+   - tracking (`/track/*`, `/ack/*`, `/compromise`);
+   - the landing page served after a click;
+   - legal pages.
+
+   Each is rate-limited, takes only its unguessable token, returns nothing
+   personal, and never stores submitted secrets (AGENTS.md rule 5).
+4. **Defence in depth at the edge:**
+   - WAF on the CloudFront distribution;
+   - throttling on the API stage;
+   - the direct API address closed or made useless without a token.
+5. **Least privilege everywhere:**
+   - each Lambda can touch only its own tables, indexes, S3 folders and actions;
+   - no `Scan` outside named maintenance jobs.
+6. **Content written by authors can't run in the app.** It is sanitised on save
+   and shown only in sandboxed frames; the app sends a strict CSP.
+7. **Everything important is recorded:**
+   - an append-only audit log of admin actions;
+   - API access logs;
+   - Lambda logs with a fixed retention and no secrets, tokens or unnecessary
+     PII.
+8. **Data is protected at rest and in transit:**
+   - TLS only;
+   - encrypted tables and bucket;
+   - backups;
+   - retention by TTL once compliance sets the period.
+9. **The pipeline is checked:** dependency audits, secret scanning, static
+   analysis and pinned actions.
+
+### 11.3 The work, as PRs
+
+| PR | What | Fixes | Cost |
+|---|---|---|---|
+| **S1** | **Throttling** on the `$default` stage (default burst and rate) and tighter per-route limits on the public tracking routes | F3 | Free |
+| **S2** | **S3 lock-down:** public access block on every bucket; bucket policy denying non-TLS requests; non-current versions expire (G6). All uploads move to presigned POST with size and type limits. `package-extract` refuses paths outside the package folder and caps the unpacked size and file count | F10, F11 | Free |
+| **S3** | **Logging:** API access logs with route, status, latency and request ID only. No full path, because tracking paths contain the token, and no query string. Lambda log retention set (90 days suggested). A test asserts that no log line contains a token, password field or full email body | F12 | Small (CloudWatch storage) |
+| **S4** | **Server-side identity and permissions in the data-access module (G3).** `viewer` and `role` come from one function, `caller(event)`, which reads token claims. A permission table (role × action) is checked on every write and every draft read. Until Entra is live, `caller(event)` reads the current parameters **only when an environment flag allows it, and the flag is off in prod** | F1 (code side), F9 | Free |
+| **S5** | **Entra ID JWT authorizer** on every non-public route; the frontend signs in with MSAL and sends the token; `actor` / `role` parameters are removed from `api.js`. This is Phase 7 (Entra ID SSO), currently on hold. **Security approval can't pass without it**, so the proposal is to restart it as part of this work | F1, F2 | Free (Entra licences already in place) |
+| **S6** | **WAF** on the app's CloudFront distribution (the WAF ACL must live in `us-east-1`): AWS managed core rules, known bad inputs, IP reputation, and a rate-based rule. Close the direct address: either turn off the `execute-api` endpoint behind a custom domain, or rely on S5 so it is useless without a token. Admin routes optionally limited to corporate IP ranges | F4, F5 | About US$5 per month for the ACL plus about US$1 per rule per month and a small per-request fee (not free tier) |
+| **S7** | **Author HTML can't run in the app:** sanitise on save on the server (an allow-list of tags and attributes, no scripts or event handlers) for content shown in the admin app; every preview rendered in a sandboxed iframe without `allow-scripts` (finishing what #416 started); the 57 `dangerouslySetInnerHTML` uses reviewed and moved to the sandboxed preview or a sanitiser | F7 | Free |
+| **S8** | **Frontend security headers** through a CloudFront response-headers policy for the app: CSP, HSTS, `X-Frame-Options: DENY`, `Referrer-Policy`, `X-Content-Type-Options`. The CSP starts in report-only mode for a week, then is enforced | F15 | Free |
+| **S9** | **Least-privilege IAM pass:** after each table moves, its Lambdas' policies list only the new table and the indexes they use; `Scan` removed except for named maintenance jobs; SES send limited to the verified identities; `Resource = "*"` kept only where AWS allows nothing narrower, each with a comment | F8 | Free |
+| **S10** | **Audit log:** an append-only `audit-log` table, written by the data-access module for approve, reject, submit, publish, delete, send, cancel, role changes and sender-identity changes. It records who (from the token), what, when, the record ID and the request ID. No content and no secrets. It has a TTL set by compliance. Admins can read it; nobody can edit it | F13 | Small |
+| **S11** | **Pipeline checks** in `ci.yml`: `pip-audit` and `npm audit` (high and critical fail the build); secret scanning (`gitleaks`); static analysis (`bandit` for Python, CodeQL for JS); Dependabot for weekly updates; actions pinned to commit SHAs | F16 | Free |
+| **S12** | **Prod CORS** set to the real app origin only, never `*` | F6 | Free |
+| **S13** | **Email authentication:** DKIM, SPF and DMARC for the sending domain (DMARC starting at `p=none` with reports, then `quarantine`); an SES configuration set for bounce and complaint tracking | F17 | Free |
+| **S14** | **Encryption decision:** keep AWS-owned keys, or use a customer-managed KMS key for the tables holding personal data (`master-user-database`, the outcome tables, `audit-log`) | F14 | About US$1 per key per month plus request fees, if chosen |
+| **S15** | **Security tests:** a route × role matrix (each role allowed or refused on every route); forged `actor` / `role` ignored; someone else's draft unreadable; throttling triggers; public routes return nothing personal; uploads over the limit refused. These run in CI next to the contract tests (G4) | All | Free |
+
+### 11.4 How it fits the migration
+
+| When | Security PRs | Why then |
+|---|---|---|
+| Now, before step 1 (with G2–G7) | S1, S2, S3, S11, S12 | Independent of the tables; they reduce risk at once and cost nothing |
+| With G3 (data-access module) | S4, S10 | The module is the one place every read and write goes through, so identity, permissions and the audit log belong in it from the start |
+| With each table step (1–7) | S7 (for that table's HTML), S9 (for that table's Lambdas) | HTML moves to S3 and the Lambdas are rewritten in that step anyway |
+| In parallel, as soon as Phase 7 restarts | S5, then S6 and S8 | S5 needs the Entra app registration; S6 and S8 are best enabled once the app sends real tokens |
+| Before go-live | S13, S14 decision, S15 complete, §11.5 pack | Approval evidence |
+
+The whole migration can run without S5. **Going live company-wide can't:**
+until S5 is in, prod stays limited to test users, and S6 limits the API to
+corporate IP ranges.
+
+### 11.5 What the security approval will ask for
+
+To be prepared as `docs/security/` alongside the PRs:
+
+- **Architecture and data-flow diagram:** what talks to what, where personal data
+  goes (the V2 §2 diagrams, updated).
+- **Data classification:** each table and S3 folder marked as public, internal or
+  personal; where personal data lives; retention for each.
+- **Threat model:** the F-list above, kept up to date, with the fix and its PR for
+  each.
+- **Access model:** roles, what each may do (the S4 table), how roles are granted
+  in Entra, and who can reach AWS.
+- **Logging and audit:** what is logged, where, for how long, who can read it.
+- **Backups and recovery:** PITR, deletion protection, S3 versioning, and the
+  rollback for each migration step (§1).
+- **Incident response:** who is told, how a campaign is stopped, how a tracking
+  token or a sender identity is revoked.
+- **Test evidence:** the S15 results, and a penetration test by the security
+  team before go-live.
+
+### 11.6 Still open (security)
+
+| Item | Owner |
+|---|---|
+| Restart Phase 7 (Entra ID) now, as part of this work | product + team |
+| WAF cost (not free tier) and whether admin routes are limited to corporate IPs | team + security |
+| Customer-managed KMS keys or AWS-owned keys (S14) | security |
+| Audit log and outcome retention periods | compliance |
+| Where the app's frontend is hosted today, and its headers (F15) | to check |
+| Account-level S3 public access block (F10) and the sending domain's DKIM/SPF/DMARC (F17) | to check in the AWS console |
