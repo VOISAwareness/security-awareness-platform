@@ -152,7 +152,7 @@ def test_a_row_changed_in_the_target_is_kept(env):
         ExpressionAttributeValues={":v": 2, ":n": "Edited after the copy"})
     report = copier(env).run()
     assert got(env, "scenarios", "scenarioId", "SC-046")["scenarioName"] == "Edited after the copy"
-    (scen,) = [t for t in report["tables"] if t["source"] == "scenarios"]
+    (scen,) = (t for t in report["tables"] if t["source"] == "scenarios")
     assert scen["kept_changed_in_target"] == ["SC-046"] and scen["failed"] == []
     assert scen["source_keys_checksum"] == scen["written_keys_checksum"]
 
