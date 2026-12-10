@@ -32,3 +32,7 @@ v_export*.js
 # SCORM / HTML5 packages are uploaded through the Training screen (stored in
 # S3), never committed: keep local test zips here
 /frontend/VShield/src/assets/Training(LMS)/uploads/zips/
+
+
+# Root-level dependencies
+/node_modules/
