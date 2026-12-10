@@ -13,7 +13,7 @@ becomes one or more small PRs.
 
 | | |
 |---|---|
-| Status | **Draft for team review, 10 Dec 2026.** §11 (security hardening) added 10 Dec 2026 |
+| Status | **Draft for team review, 10 Dec 2026.** §11 (security hardening) added 10 Dec 2026; §11.7–11.10 (decisions, role-based access, rate limits, S3, costs) added the same day |
 | Builds on | `docs/database-v3.md` (the target model) and `docs/database-v2.md` (column lists) |
 | Today's layout | `docs/database.md`, `infra/terraform/tables.tf`, `dynamodb.tf`, `schema_tables.tf` |
 | Where they differ | This runbook records decisions taken after V3 was written (§0). Where it disagrees with V3, **this runbook wins** until V3 is updated to match |
@@ -529,10 +529,10 @@ Severity: **Critical** blocks approval; **High** must be fixed before go-live;
 
 | PR | What | Fixes | Cost |
 |---|---|---|---|
-| **S1** | **Throttling** on the `$default` stage (default burst and rate) and tighter per-route limits on the public tracking routes | F3 | Free |
-| **S2** | **S3 lock-down:** public access block on every bucket; bucket policy denying non-TLS requests; non-current versions expire (G6). All uploads move to presigned POST with size and type limits. `package-extract` refuses paths outside the package folder and caps the unpacked size and file count | F10, F11 | Free |
+| **S1** | **Rate limiting** at two levels, in full in §11.8.1: API Gateway throttling (stage and per route) and per-caller limits in WAF | F3 | Free (the WAF part is in S6) |
+| **S2** | **S3 hardening**, in full in §11.9: public access blocked, ACLs off, TLS only, reads only through CloudFront, per-folder Lambda permissions, short-lived presigned POST uploads with size and type limits, versioning, lifecycle rules, access logging, malware scanning of uploads, and safe unpacking in `package-extract` | F10, F11 | Mostly free; logging and scanning are small (§11.10) |
 | **S3** | **Logging:** API access logs with route, status, latency and request ID only. No full path, because tracking paths contain the token, and no query string. Lambda log retention set (90 days suggested). A test asserts that no log line contains a token, password field or full email body | F12 | Small (CloudWatch storage) |
-| **S4** | **Server-side identity and permissions in the data-access module (G3).** `viewer` and `role` come from one function, `caller(event)`, which reads token claims. A permission table (role × action) is checked on every write and every draft read. Until Entra is live, `caller(event)` reads the current parameters **only when an environment flag allows it, and the flag is off in prod** | F1 (code side), F9 | Free |
+| **S4** | **Server-side identity and permissions in the data-access module (G3).** `viewer` and `role` come from one function, `caller(event)`, which reads token claims. A permission table (role × action) is checked on every write and every draft read. In the sandbox (`free`), `caller(event)` may still read the current parameters, **only when an environment flag allows it; the flag is off in prod** (D9) | F1 (code side), F9 | Free |
 | **S5** | **Entra ID JWT authorizer** on every non-public route; the frontend signs in with MSAL and sends the token; `actor` / `role` parameters are removed from `api.js`. This is Phase 7 (Entra ID SSO), currently on hold. **Security approval can't pass without it**, so the proposal is to restart it as part of this work | F1, F2 | Free (Entra licences already in place) |
 | **S6** | **WAF** on the app's CloudFront distribution (the WAF ACL must live in `us-east-1`): AWS managed core rules, known bad inputs, IP reputation, and a rate-based rule. Close the direct address: either turn off the `execute-api` endpoint behind a custom domain, or rely on S5 so it is useless without a token. Admin routes optionally limited to corporate IP ranges | F4, F5 | About US$5 per month for the ACL plus about US$1 per rule per month and a small per-request fee (not free tier) |
 | **S7** | **Author HTML can't run in the app:** sanitise on save on the server (an allow-list of tags and attributes, no scripts or event handlers) for content shown in the admin app; every preview rendered in a sandboxed iframe without `allow-scripts` (finishing what #416 started); the 57 `dangerouslySetInnerHTML` uses reviewed and moved to the sandboxed preview or a sanitiser | F7 | Free |
@@ -583,9 +583,121 @@ To be prepared as `docs/security/` alongside the PRs:
 
 | Item | Owner |
 |---|---|
-| Restart Phase 7 (Entra ID) now, as part of this work | product + team |
-| WAF cost (not free tier) and whether admin routes are limited to corporate IPs | team + security |
+| Restart Phase 7 (Entra ID) now, as part of this work (D8: identity and roles from Entra, in prod) | product + team |
+| WAF agreed (D10); whether admin routes are limited to corporate IPs in prod (they are in the sandbox, D9) | team + security |
 | Customer-managed KMS keys or AWS-owned keys (S14) | security |
 | Audit log and outcome retention periods | compliance |
 | Where the app's frontend is hosted today, and its headers (F15) | to check |
 | Account-level S3 public access block (F10) and the sending domain's DKIM/SPF/DMARC (F17) | to check in the AWS console |
+
+### 11.7 Decisions taken (security)
+
+| # | Decision |
+|---|---|
+| D8 | **Identity and roles come from the company directory (Microsoft Entra ID).** Role-based access is managed there: people are given app roles (or security groups) in Entra, and the app trusts only what the signed-in token says |
+| D9 | **That applies to prod.** The sandbox (`free`) keeps today's sign-in for testing, behind an environment flag that is off in prod. The sandbox holds only test data and test users, and the WAF limits it to corporate IP ranges |
+| D10 | **API authentication with a JWT authorizer**, rate limiting, WAF and S3 hardening are agreed, together with the rest of §11.3 |
+
+### 11.8 Role-based access at the API
+
+**Can the API itself allow or refuse a route based on the person's role?** Yes.
+It can be done at three levels, and the recommendation is to use the first two
+together.
+
+| Level | How | What it gives | Cost |
+|---|---|---|---|
+| **1. Who can get a token at all** | In Entra, the app's enterprise application is set to "assignment required", and only people or groups given an app role (Admin, Campaign Manager, Campaign Creator, Approver, Employee …) can sign in to it | Someone with no role never gets a token, so they can't call any protected route | Free |
+| **2. The gateway checks the token on every protected route** | API Gateway's built-in **JWT authorizer** checks the token's signature, issuer (our Entra tenant), audience (our app) and expiry before the Lambda runs. Each route can also require a **scope**; the JWT authorizer compares route scopes with the token's `scp` claim. Routes are grouped (read, author, approve, admin) and each group gets one scope | No valid token means a `401` from the gateway, and the Lambda never runs. The wrong scope means a `403` | Free |
+| **3. The Lambda checks the role for the exact action** | The data-access module reads the `roles` claim and checks the permission table (S4) for this action on this record, e.g. "an Approver can approve, but not their own campaign" or "only the owner can read this draft" | Rules that depend on the record, which the gateway can't know | Free |
+
+**Why not roles only at the gateway?** Entra puts app roles in the `roles`
+claim, while the JWT authorizer only matches route requirements against scopes
+(`scp`). There are two ways to do it purely at the gateway:
+
+- define one scope per role group, or
+- add a small Lambda authorizer that reads `roles` and decides per route. Its
+  answer can be cached for a few minutes. It costs one extra Lambda call per
+  uncached request and a few milliseconds.
+
+Neither can check record-level rules (owner, own campaign), so level 3 is
+needed anyway. The recommendation is levels 1 and 2 at the gateway, level 3
+in the code.
+
+**The route groups** (exact list to be fixed in the S5 PR):
+
+| Group | Examples | Roles |
+|---|---|---|
+| Public (no token) | `/track/*`, `/ack/*`, `/compromise`, the landing page after a click, legal pages | anyone, rate-limited (§11.8.1) |
+| Read | galleries, catalogues, My Space, leaderboard | every signed-in role |
+| Author | create, save, publish and clone scenarios, landing pages and templates; create campaigns | Campaign Creator, Campaign Manager, Admin |
+| Approve | approve or reject campaigns and roll-outs | Approver, Campaign Manager, Admin |
+| Admin | users, user lists, sender identities, gamification rules, audit log | Admin |
+
+#### 11.8.1 Rate limits
+
+API Gateway throttling applies to the whole stage or route, for all callers
+together; it protects the backend. Limits **per caller** (one IP or one user)
+come from WAF rate-based rules. Both are used. The starting values below are
+to be tuned from two weeks of real traffic.
+
+| Where | Limit (starting value) | Applies to |
+|---|---|---|
+| API stage default | burst 200, steady 100 requests per second | every route not listed below |
+| Tracking routes (`/track/*`, `/ack/*`, `/compromise`) | burst 100, steady 50 per second | all callers together; sized for a campaign's click peak |
+| Upload-URL and send routes | burst 10, steady 5 per second | all callers together |
+| WAF, per IP, all routes | 2,000 requests per 5 minutes | each source IP; over the limit is blocked for the rest of the window |
+| WAF, per IP, tracking routes | 300 requests per 5 minutes | each source IP; stops scripted clicking from one address |
+| WAF, per IP, sign-in and admin routes | 300 requests per 5 minutes | each source IP |
+
+A caller over a gateway limit gets `429 Too Many Requests`; the frontend
+already retries reads, and shows "Too many requests, try again in a minute"
+for writes. Corporate proxies can put many people behind one IP; if that shows
+up in the WAF logs, the corporate ranges get a higher limit.
+
+### 11.9 S3 hardening
+
+This applies to every bucket: the assets bucket, the upload bucket and the
+Terraform state bucket.
+
+| # | Control | How |
+|---|---|---|
+| 1 | **Block all public access** | `aws_s3_bucket_public_access_block` on every bucket (all four settings on), and the same at account level |
+| 2 | **No ACLs** | Object ownership "bucket owner enforced", so access is decided only by policies |
+| 3 | **TLS only** | The bucket policy denies any request where `aws:SecureTransport` is false |
+| 4 | **Reads only through CloudFront** | The bucket policy allows `GetObject` only to the app's CloudFront distribution (OAC, already in place) and to the Lambdas that need it. CloudFront serves only the listed paths (`/media/*`, `/covers/*`, `/scorm/*`) |
+| 5 | **Writes and deletes only by named roles** | The bucket policy denies `PutObject` and `DeleteObject` to every principal except the Lambda roles that write each folder, and the sweep (§3) |
+| 6 | **Per-folder Lambda permissions** | Each Lambda's IAM policy lists only its own folders (e.g. reference-api: `media/*`, `covers/*`; package-extract: `scorm/*`, `packages/*`), never the whole bucket |
+| 7 | **Encryption at rest** | Default encryption stays on (SSE-S3), with a customer-managed KMS key and an S3 bucket key if S14 chooses KMS |
+| 8 | **Uploads only through short-lived presigned POST** | Expires in 5 minutes. The server fixes the key prefix, so a client can't choose where a file goes. Conditions: `content-length-range` (images 5 MB, CSV 10 MB, packages 500 MB, to confirm) and an exact `Content-Type`. The presigned PUTs used today for packages and CSVs are replaced |
+| 9 | **Uploads land in a quarantine folder** | Uploads go to `incoming/`, are checked (type, size, malware scan, safe unpacking), and only then are moved to their real folder. A file that fails is deleted and the event is logged |
+| 10 | **Malware scanning** | Amazon GuardDuty Malware Protection for S3 on `incoming/` (cost per GB scanned, §11.10) |
+| 11 | **Safe unpacking** (`package-extract`) | Reject entries with absolute paths or `..` (zip-slip); cap the total unpacked size and number of files (zip bomb); allow only the file types a SCORM or HTML5 package needs |
+| 12 | **Versioning and recovery** | Versioning on; old versions expire after 30 days (G6), so a bad overwrite or sweep can be undone within that time |
+| 13 | **Lifecycle tidy-up** | Abort incomplete multipart uploads after 1 day; delete leftovers in `incoming/` after 1 day; report files expire per the retention set by compliance |
+| 14 | **CORS on the bucket** | Only the app's origin, only `POST` for uploads, and nothing else |
+| 15 | **Access logging** | S3 server access logs to a separate log bucket that only security can read, with 90-day retention |
+| 16 | **Watch for mistakes** | IAM Access Analyzer (free) flags any bucket that becomes public or shared outside the account; an alarm on it |
+| 17 | **Terraform state bucket** | The same controls, plus readable and writable only by the Terraform roles; state never holds secrets (none are stored today) |
+
+### 11.10 Cost summary
+
+These are approximate monthly figures for today's scale, to be confirmed
+against AWS pricing for `ap-south-1` (CloudFront and WAF are billed globally)
+before approval. Everything not listed here is free or within the free tier.
+
+| Item | Basis | About per month |
+|---|---|---|
+| WAF web ACL | US$5 per ACL | US$5 |
+| WAF rules | about US$1 per rule or managed rule group (core, known bad inputs, IP reputation, 3 rate rules) | US$6 |
+| WAF requests | US$0.60 per million requests | under US$1 |
+| CloudWatch logs (API access logs, longer Lambda retention) | about US$0.50–0.70 per GB ingested, plus storage | US$1–3 |
+| S3 access logs and old versions (30 days) | storage | under US$1 |
+| GuardDuty malware scanning of uploads | per GB scanned (packages are the bulk) | US$1–2 |
+| Audit-log table | on-demand DynamoDB | under US$1 |
+| **Subtotal (agreed items)** | | **about US$15–20** |
+| KMS customer-managed keys, if S14 chooses them | US$1 per key, plus US$0.03 per 10,000 requests | US$3–5 extra |
+| Lambda authorizer, only if gateway-only role checks are chosen (§11.8) | per uncached request | under US$1 extra |
+
+The free items: JWT authorizer, API throttling, Entra app roles, IAM changes,
+public access blocks, bucket policies, Access Analyzer, the CI checks
+(GitHub-hosted), and the security tests.
