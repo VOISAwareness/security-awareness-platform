@@ -76,9 +76,9 @@ resource "aws_lambda_function" "campaigns_api" {
   memory_size      = 1024 # ~0.6 vCPU (256 MB is ~0.15): starts and answers several times faster
 
   environment {
-    variables = {
+    variables = merge(local.table_env["campaigns-api"], {
       TABLE_PREFIX = var.name_prefix
-    }
+    })
   }
 }
 

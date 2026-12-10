@@ -32,7 +32,21 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
-TABLE_PREFIX = os.environ["TABLE_PREFIX"]
+TABLE_PREFIX = os.environ.get("TABLE_PREFIX", "")
+
+
+def table_name(name):
+    """The DynamoDB table called `name` ("landing-pages"): its own variable
+    when one is set (LANDING_PAGES_TABLE), else <TABLE_PREFIX>-<name>. One
+    variable per table lets a single table move or be renamed on its own
+    (docs/database-v3-migration.md, G2)."""
+    variable = name.upper().replace("-", "_") + "_TABLE"
+    own = os.environ.get(variable)
+    if own:
+        return own
+    if not TABLE_PREFIX:
+        raise KeyError(f"Set {variable} or TABLE_PREFIX")
+    return f"{TABLE_PREFIX}-{name}"
 PLACEHOLDER = "PLACEHOLDER"
 
 # Graph and the SharePoint list (from the SharePoint and Entra teams)
@@ -56,9 +70,9 @@ GRAPH = "https://graph.microsoft.com/v1.0"
 STATE_KEY = "report-pull#state"
 
 dynamodb = boto3.resource("dynamodb")
-recipients_table = dynamodb.Table(f"{TABLE_PREFIX}-recipients")
-events_table = dynamodb.Table(f"{TABLE_PREFIX}-events")
-settings_table = dynamodb.Table(f"{TABLE_PREFIX}-settings")
+recipients_table = dynamodb.Table(table_name("recipients"))
+events_table = dynamodb.Table(table_name("events"))
+settings_table = dynamodb.Table(table_name("settings"))
 ssm = boto3.client("ssm")
 s3 = boto3.client("s3")
 

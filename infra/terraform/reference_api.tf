@@ -66,7 +66,7 @@ resource "aws_lambda_function" "reference_api" {
   memory_size      = 1024 # ~0.6 vCPU (256 MB is ~0.15): starts and answers several times faster
 
   environment {
-    variables = {
+    variables = merge(local.table_env["reference-api"], {
       TABLE_PREFIX     = var.name_prefix
       UPLOAD_BUCKET    = aws_s3_bucket.assets.bucket
       INGEST_FUNCTION  = aws_lambda_alias.callee["recipient-ingest"].arn
@@ -76,7 +76,7 @@ resource "aws_lambda_function" "reference_api" {
       # The ready-made scenario covers (scorm_cdn.tf: /covers/*). GET
       # /cover-images hands these URLs to the picker.
       COVER_BASE_URL = "https://${aws_cloudfront_distribution.scorm.domain_name}/covers"
-    }
+    })
   }
 }
 
