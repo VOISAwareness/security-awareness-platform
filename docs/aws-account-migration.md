@@ -24,7 +24,7 @@ The same timeline is published as `docs/migration-timeline.pdf`.
 | From | Sandbox AWS account (where the platform runs today) |
 | To | **Vodafone development AWS account.** A Vodafone production account comes later, as a separate move (§9) |
 | Region | `ap-south-1`, unless Vodafone's cloud team requires another (§3) |
-| Duration | **2–3 weeks** (10 to 15 working days). The lead does about 70% of the work (everything in AWS and the critical path); three members take the rest |
+| Duration | **3 weeks** (15 working days), plus **one contingency week only if needed**. The code moves to two repositories in Vodafone's GitHub, and GitHub Actions deploy it. The lead does about 70% of the work (everything in AWS and the critical path); three members take the rest |
 | Method | Infrastructure **built by hand** in the console: Terraform can't be used in the Vodafone account for now, so the Terraform in this repo is the exact specification of what to build. The data is copied and converted by a script |
 
 In the rest of this document, **"the Vodafone account" means the Vodafone
@@ -66,15 +66,13 @@ decisions D1–D6 and P1–P3, and the security plan (§11) all stand.
 **How the lead's share fits.** Claude drafts the code: the data-access module,
 the copy script, the Lambda changes, and help on the frontend and tests. The
 lead reviews it, so the console build and the code move forward together. The
-lead is the one person on the critical path, so **plan for the 3-week path**;
-the 2-week path needs every other team to answer on time and a clean
-rehearsal 1.
+lead is the one person on the critical path, which is why the plan keeps a
+contingency week.
 
-**Two paths:**
-
-- **The 2-week path:** cut-over on day 10, if the other teams answer on time
-  and rehearsal 1 is clean.
-- **The 3-week path:** cut-over on day 13, with time for two rounds of fixes.
+**Timing:** 3 weeks planned, with go-live on day 13 and two rounds of fixes,
+plus **one contingency week (days 16–20), used only if needed** for late
+answers from other teams, larger fixes from the rehearsals, or Entra sign-in
+waiting for its registration.
 
 **What it needs:**
 
@@ -82,11 +80,11 @@ rehearsal 1.
    15-minute stand-up every morning.
 2. **Other teams answering by the days in §3.** Each late answer moves the
    cut-over by about the same number of days.
-3. **A feature freeze for the 2–3 weeks:** only this work is merged.
+3. **A feature freeze for the 3 weeks:** only this work is merged.
 4. **Script (CLI) access to the Vodafone account** for the data copy.
 5. **Agreement to one cut-over** into the new account.
 
-**What is not inside the 2–3 weeks:**
+**What is not inside the 3 weeks:**
 
 - **The security review and penetration test.** They run on the security
   team's schedule. We hand over a finished setup and the approval pack in
@@ -99,61 +97,44 @@ rehearsal 1.
 
 ---
 
-## 1. Timeline
+## 1. Timeline, day by day
 
 Days are working days. Day 1 starts once the plan is approved; if it falls over
-the year-end holidays, expect slower answers from other teams.
+the year-end holidays, expect slower answers from other teams. IDs in brackets
+are items in `docs/aws-migration-checklist.md`. The same timeline, with a chart
+by person, is in `docs/migration-timeline.pdf`; a three-page summary for
+sharing is in `docs/migration-summary.pdf`.
 
-| When | Who | Work | Done when |
-|---|---|---|---|
-| Day 1 | Lead | Requests to other teams; build sheet | Every request raised, with an owner and a due day |
-| Days 1–3 | Lead | Data-access module (Claude drafts, lead reviews) | Contract and permission tests pass in CI |
-| Days 2–3 | Lead | Console: access, IAM roles, hardened S3 | Access Analyzer clean |
-| Days 3–5 | Lead | Console: 26 tables, queues, schedules (off), SES, alarms | Matches the build sheet; schedules disabled |
-| Days 3–5 | Lead | Copy-and-convert script; dry run (Claude drafts) | Every failed row in the dry run explained |
-| Days 4–8 | Lead | All Lambdas on V3 (Claude drafts, lead reviews) | A test campaign sends, tracks and reports in the new account |
-| Days 6–7 | Lead | Console: Lambdas, API routes, token check | Every route answers as expected |
-| Day 8 | Lead | Console: CloudFront, WAF, certificates, hosting | App loads over HTTPS on the new domain |
-| Days 9–12 | Lead | Fixes; settings comparison | No open severity-1 or -2 issue |
-| Days 1–4 | Member 2 | API mapping, drafts, messages | Every screen loads against the V3 API |
-| Days 3–6 | Member 2 | Entra sign-in screens | Sign-in works with test accounts in each role |
-| Days 5–8 | Member 2 | Sealed previews; CSP fixes | No CSP violations on the main screens |
-| Days 9–12 | Member 2 | Frontend fixes | No open frontend issue above severity 3 |
-| Days 1–3 | Member 3 | Test data, test accounts, test inboxes | Ready for the first tests |
-| Days 3–7 | Member 3 | Test checklist and security test matrix | Both ready for rehearsal 1 |
-| Days 8–11 | Member 3 | Run the tests in both rehearsals | Results recorded; every failure logged |
-| Days 13–15 | Member 3 | Smoke test at cut-over; daily checks | Smoke test passed |
-| Days 1–10 | Member 4 | Chase other teams' answers | Every answer in by its due day |
-| Days 1–2 | Member 4 | CI security checks | CI fails on a high or critical finding |
-| Days 2–8 | Member 4 | Second check of the build sheet | Every row checked |
-| Days 6–12 | Member 4 | Security approval pack drafts | Pack ready to hand over |
-| Days 12–13 | Member 4 | Freeze notice and user communication | Notice sent |
-| Day 8 | Whole team | Rehearsal 1: copy and end-to-end test | List of fixes agreed |
-| Day 11 | Whole team | Rehearsal 2, security tests, rollback test | Everything green |
-| Day 12 | Whole team | Go/no-go | Go |
-| Day 13 | Whole team | Cut-over (lead runs it) | Open for use |
-| Days 14–15 | Whole team | Watching, fixes, approval pack handed over | Pack handed over; no open severity-1 issue |
+| Day | Lead | Member 2 (frontend) | Member 3 (testing) | Member 4 (GitHub, CI, coordination) |
+|---|---|---|---|---|
+| 1 | Raise the requests to other teams (A3). List everything running in the sandbox (A1). Record the values not in Git: environment variables, schedules, thresholds (A2). Freeze sandbox changes (A6). Start reviewing the data-access module (N5). | Start the API mapping to the V3 fields and routes. | Prepare the test data set. | Split the current repository into two Vodafone GitHub repositories with history: backend (with docs) and frontend. Build sheet from the checklist CSV (A5). Start the request tracker (A4). |
+| 2 | Region, prefix and tags (B2). IAM: GitHub sign-in (OIDC provider) and the deploy roles, limited to the two repositories' main branch (C2). Branch protection and repository variables in both repositories. | API mapping; drafts read from the main tables. | Test accounts in each role (needs the Entra registration, else placeholders). | CI in both repositories: tests, lint, security scans (N4). Cost alarm, Access Analyzer (B3, B4). Second checks of the IAM entries. |
+| 3 | IAM: one least-privilege role per Lambda (C1). S3: assets bucket with every control: public access blocked, TLS only, policy, encryption, versioning, lifecycle, CORS, quarantine folder and scanning (D1–D7). Start the 26 tables (E1). | Messages for 409 and 429; temporary draft key. | Verify the test inboxes in SES (G3). Start the test checklist. | Log bucket (D8). Second checks of IAM and S3. Chase answers due on day 2. |
+| 4 | Finish the 26 tables: keys, indexes, streams, TTL, backups, deletion protection (E1–E4). SQS queues with their dead-letter queues (F1, F2). SNS feedback topic (F4). Review the copy-and-convert script. | Finish the API mapping; start Entra sign-in screens. | Test checklist; security matrix (route × role). | SNS alarms topic (F3). Second checks of tables and queues. |
+| 5 | EventBridge rules, all disabled (F5). SES domain identity, configuration set, event destination (G1, G2). SharePoint secret in SSM (H1). Data-copy role (C3). Safety export of the sandbox (O1). Dry-run review of the copy script. | Entra sign-in screens; replace the sandbox addresses in api.js, vite.config.js and the .env files (L1, L2). | Security matrix; first automated checks. | Log groups with 90-day retention (I8). The 13 alarms (M1). Code zips with their hashes, if the deploy workflow is not ready (I1). Review the dry-run report (O7). |
+| 6 | Create the 18 Lambda functions with their settings and environment variables (I2, I3). API Gateway: API, stage, rate limits, access logs, CORS (J1, J2). Deploy workflow for the backend, with the account-ID check (N1, N2). | Entra sign-in screens. | Route check script (J6). | Enter the API routes from the sheet (J5). Second checks of the Lambda settings. Approval pack: diagrams and data classification. |
+| 7 | Aliases, provisioned concurrency, event source mappings (disabled), permissions (I4–I7). The 7 integrations and the Entra token check (J3, J4). First automatic deploy of the backend from GitHub. | Sealed previews; frontend deploy workflow. | Run the route check; report wrong routes to the lead. | Finish entering the routes. Second checks of the API. |
+| 8 | CloudFront: distribution, functions, policies, certificate (K1–K4). WAF (K5). Close the direct API address (K6). Frontend hosting (L4). Rehearsal 1: copy and convert, S3 copy, address rewrite, counters, insights rebuild (O2–O6). | First automatic frontend deploy (L3). CSP fixes. | Rehearsal 1: run the whole checklist (P3). | Second checks of CloudFront and WAF. Read the copy report (O7). |
+| 9 | Fixes from rehearsal 1. Settings comparison against the build sheet. | Frontend fixes (P4). | Re-test the fixes. | Dashboard (M3). SES suppression list (G4). |
+| 10 | Fixes. Prepare rehearsal 2. | Frontend fixes. | Re-test the fixes. | Chase anything still open. Approval pack drafts. |
+| 11 | Rehearsal 2: full copy, security tests, rollback test. | Fix what rehearsal 2 finds on screens. | Rehearsal 2: the checklist and the security matrix. | Read the copy report. Approval pack drafts. |
+| 12 | Go/no-go (Q2). Last fixes. | Last fixes. | Final re-test. | Freeze notice to authors and approvers (Q1). |
+| 13 | Go-live (Q3): pause authoring in the sandbox, turn off its schedules, final copy, check the report, switch users, turn on the schedules and triggers, smoke test. | On hand for screen issues. | Smoke test (Q4). | Tell users the platform is live at the new address. |
+| 14 | Monitoring and fixes. | Fixes. | Daily check of the main journeys. | Approval pack: final draft for the lead. |
+| 15 | Monitoring and fixes. Review and hand over the security approval pack. | Fixes. | Daily check. | Hand over the documentation. |
+| 16–20 | Days 16–20, only if needed: absorbs late answers from other teams (each late day moves go-live by about a day), larger fixes from the rehearsals, or Entra sign-in if the registration arrives late. | | | |
 
-**Other teams must have answered by:**
+**Needed from other Vodafone teams:**
 
-| Day | Answer |
+| By | What |
 |---|---|
-| Day 2 | Access, allowed services, network rules |
-| Day 3 | Encryption policy |
-| Day 5 | Entra app registration |
-| Day 8 | DNS records and certificates |
-| Day 10 | Email allow-listing for test inboxes |
+| Day 2 | Access to Vodafone's GitHub (create repositories) and to the Vodafone AWS account; the services we use allowed; network rules (VPC or not) |
+| Day 3 | Encryption policy (customer-managed keys or not) |
+| Day 5 | Microsoft Entra app registration with the app roles and test accounts |
+| Day 8 | Domain names, DNS records, certificates; SES DNS records; SharePoint access; Lambda quota |
+| Day 10 | Email allow-listing for the test inboxes |
 
-**2-week path:** Cut-over on day 10 (2-week path): only if every other team answers on time and rehearsal 1 is clean. With the lead on the critical path, plan for the 3-week path.
-
-**After the 2–3 weeks:**
-
-| Item | When |
-|---|---|
-| Security review and penetration test | On the security team's schedule, starting from the pack handed over in week 3 |
-| CSP switched from report-only to enforced | One week after the cut-over |
-| Sandbox emptied and closed | 30 days after the cut-over |
-| Move to the Vodafone production account | About 1–2 weeks after security sign-off; faster with Terraform access |
+**Milestones:** Repositories in Vodafone's GitHub (day 3); Platform built; rehearsal 1 (day 8); Live in the Vodafone account (day 13); Handover (day 15).
 
 ---
 
@@ -292,7 +273,7 @@ Every item to move, with its owner, checker, risk and day, is listed in
 - **Fallback:** each Lambda is uploaded by hand from a zip built by the same
   workflow, from a named commit on `main`. The commit and the code hash are
   recorded in the build sheet.
-- **During the 2–3 weeks:** V3 code is merged to `main` behind the per-table
+- **During the 3 weeks:** V3 code is merged to `main` behind the per-table
   settings and deployed only to the Vodafone account. The sandbox keeps
   running the current code until it is closed.
 - **The deploy workflow checks the account ID** before every deploy, so code
@@ -426,10 +407,10 @@ again, on test data.
 | R7 | Tracking links in emails already sent point at the sandbox | Late clicks recorded in the wrong account | Cut over when no campaign is live; keep the sandbox's tracking running for 30 days and copy its late events across at the end |
 | R8 | A test campaign reaches a real employee | Breaks AGENTS.md rule 4 | The account stays in the SES sandbox; only verified test inboxes |
 | R9 | Code deployed to the wrong account | Either account broken | The account-ID check in the deploy workflow (§4.4) |
-| R10 | Work outside this plan is merged during the 2–3 weeks | The copy or the build goes stale | Feature freeze; only this work is merged |
-| R11 | Rehearsal 1 finds more than a few days of fixes | The 2-week path is lost | Fall back to the 3-week path; if rehearsal 2 still fails, the cut-over waits |
+| R10 | Work outside this plan is merged during the 3 weeks | The copy or the build goes stale | Feature freeze; only this work is merged |
+| R11 | Rehearsal 1 or 2 finds more than a few days of fixes | Go-live moves | The contingency week (days 16–20); if rehearsal 2 still fails, go-live waits |
 | R12 | Costs differ from the sandbox (no free tier, full security set) | A higher monthly bill than `docs/cost-estimate.md` | Re-estimate with the WAF, GuardDuty and logging costs (runbook §11.10); a cost alarm from day 1 |
-| R13 | The lead is the only person on the critical path | Illness or other work stops the build | A daily handover note keeps the build sheet, open issues and next steps current; Member 4 knows the build sheet from the second checks; plan for the 3-week path |
+| R13 | The lead is the only person on the critical path | Illness or other work stops the build | A daily handover note keeps the build sheet, open issues and next steps current; Member 4 knows the build sheet from the second checks; the contingency week |
 
 ---
 
@@ -460,7 +441,7 @@ again, on test data.
 
 ---
 
-## 9. After the 2–3 weeks
+## 9. After the 3 weeks
 
 - **Security review and penetration test,** on the security team's schedule,
   from the pack handed over in week 3.
@@ -482,9 +463,9 @@ again, on test data.
 
 | Decision | Owner |
 |---|---|
-| Approve the one-cut-over plan in 2–3 weeks, replacing the table-by-table order in the V3 runbook | team |
+| Approve the one-cut-over plan in 3 weeks, replacing the table-by-table order in the V3 runbook | team |
 | Free the lead full time and name members 2–4 for their parts; daily stand-up | team lead |
-| Feature freeze for the 2–3 weeks | team + product |
+| Feature freeze for the 3 weeks | team + product |
 | Cut-over window (no campaign live) and the date of day 1 | product |
 | Raise the §3 requests on day 1, each with an owner | lead (Member 4 chases them) |
 | Whether any pilot campaigns to real people run from the development account (needs SES production access), or only from production | product + security |
