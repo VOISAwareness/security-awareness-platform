@@ -33,9 +33,20 @@ The rules:
   folder, so the weekly sweep (which removes folders of records that no
   longer exist) never removes a file another record still uses.
 
-Not here yet: the caller taken from the sign-in token, the permission table
-and the audit log (G3c). Until G3c, callers pass the viewer's email
-themselves.
+- Who is calling comes from the sign-in token, never from the request
+  (caller(event)). Today's request-sent identity (actor/viewer/role) is
+  accepted only where ALLOW_REQUEST_IDENTITY=true, the sandbox; it is off in
+  production (docs/database-v3-migration.md §11.7, D9).
+- Every action is checked against one permission table (PERMISSIONS), by
+  role, and then against the record (a draft is its owner's; only the
+  author, or an Admin, deletes a published record).
+- Publishing and deleting a published record write an audit row in the same
+  transaction as the change: one never happens without the other. Audit
+  rows hold who, what, when and IDs, never content.
+
+Methods take either a Caller (a person, through a Lambda: their role is
+checked) or a plain email (a trusted internal job such as the copy script:
+no role check, audited as such).
 
 Nothing here touches AWS at import time; the DynamoDB resource is made on
 first use, or handed in (tests use moto).
@@ -77,6 +88,10 @@ SYSTEM_FIELDS = frozenset({
 
 class DataError(Exception):
     status = 500
+
+
+class Unauthenticated(DataError):
+    status = 401
 
 
 class NotFound(DataError):
@@ -194,6 +209,160 @@ def filled(value):
     return True
 
 
+# --- who is calling, and what they may do -------------------------------------
+
+ADMIN = "Admin"
+CAMPAIGN_MANAGER = "Campaign Manager"
+CAMPAIGN_CREATOR = "Campaign Creator"
+APPROVER = "Approver"
+USER = "User"
+ROLES = (ADMIN, CAMPAIGN_MANAGER, CAMPAIGN_CREATOR, APPROVER, USER)
+
+# Entra app role values can't contain spaces ("CampaignManager"); the app's
+# own names do ("Campaign Manager"). Both, any case, map to the app's.
+_ROLE_FORMS = {re.sub(r"[^a-z]", "", r.lower()): r for r in ROLES} | {"employee": USER}
+
+AUTHORS = frozenset({CAMPAIGN_CREATOR, CAMPAIGN_MANAGER, ADMIN})
+APPROVERS = frozenset({APPROVER, CAMPAIGN_MANAGER, ADMIN})
+EVERYONE = frozenset(ROLES)
+ADMINS = frozenset({ADMIN})
+
+# Action -> the roles allowed to do it (docs/database-v3-migration.md §11.8).
+# A role check is the first gate; the record's own rules (owner, author) are
+# the second, in the Data methods.
+PERMISSIONS = {
+    "read": EVERYONE,
+    "save": AUTHORS,
+    "publish": AUTHORS,
+    "clone": AUTHORS,
+    "revise": AUTHORS,
+    "delete": AUTHORS,       # own drafts, own published records
+    "delete_any": ADMINS,    # someone else's published record
+    "approve": APPROVERS,
+    "reject": APPROVERS,
+    "manage_users": ADMINS,
+    "manage_lists": ADMINS,
+    "manage_senders": ADMINS,
+    "manage_gamification": ADMINS,
+    "read_audit": ADMINS,
+}
+
+
+@dataclass(frozen=True)
+class Caller:
+    """A signed-in person: lower-cased email, app roles, the API request ID
+    (for the audit log), and where the identity came from ("token", or
+    "request" in the sandbox only)."""
+
+    email: str
+    roles: frozenset = frozenset()
+    request_id: str = ""
+    source: str = "token"
+
+    def can(self, action):
+        return bool(self.roles & PERMISSIONS.get(action, frozenset()))
+
+
+def parse_roles(value):
+    """App roles from a token claim or a request field: a list, a JSON list,
+    API Gateway's "[Admin Approver]" form, or "Admin, Approver". Unknown
+    roles are dropped. -> frozenset of the app's role names"""
+    if value is None:
+        return frozenset()
+    items = value
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            items = json.loads(text) if text.startswith("[") and '"' in text else None
+        except ValueError:
+            items = None
+        if items is None and text.startswith("["):
+            # API Gateway's form for a list claim: "[Admin CampaignManager]"
+            items = re.split(r"[\s,]+", text.strip("[]"))
+        elif items is None:
+            # "Campaign Creator" or "Admin, Approver": a role name can hold a space
+            items = [part for part in re.split(r"\s*,\s*", text) if part]
+    out = set()
+    for item in items if isinstance(items, list | tuple | set) else [items]:
+        role = _ROLE_FORMS.get(re.sub(r"[^a-z]", "", str(item).lower()))
+        if role:
+            out.add(role)
+    return frozenset(out)
+
+
+def _request_fields(event):
+    query = event.get("queryStringParameters") or {}
+    raw = event.get("body") or ""
+    if event.get("isBase64Encoded") and raw:
+        import base64
+        raw = base64.b64decode(raw).decode("utf-8", "replace")
+    try:
+        body = json.loads(raw) if raw else {}
+    except ValueError:
+        body = {}
+    return query, body if isinstance(body, dict) else {}
+
+
+def caller(event, allow_request_identity=None):
+    """Who sent this API request.
+
+    In production the JWT authorizer has checked the Entra token and passes
+    its claims: the email is the first of email, preferred_username, upn; the
+    roles are the `roles` claim. In the sandbox (ALLOW_REQUEST_IDENTITY=true)
+    a request without a token may still say who it is, as today
+    (actor or viewer, and role). Otherwise it is Unauthenticated (401)."""
+    context = event.get("requestContext") or {}
+    request_id = str(context.get("requestId") or "")
+    claims = ((context.get("authorizer") or {}).get("jwt") or {}).get("claims") or {}
+    if claims:
+        email = next((str(claims[c]).strip().lower() for c in ("email", "preferred_username", "upn")
+                      if str(claims.get(c) or "").strip()), "")
+        if not email:
+            raise Unauthenticated("The sign-in token has no email")
+        return Caller(email, parse_roles(claims.get("roles")), request_id, "token")
+    if allow_request_identity is None:
+        allow_request_identity = os.environ.get("ALLOW_REQUEST_IDENTITY", "").lower() == "true"
+    if not allow_request_identity:
+        raise Unauthenticated("Sign in to continue")
+    query, body = _request_fields(event)
+    email = next((str(v).strip().lower() for v in (query.get("actor"), query.get("viewer"),
+                                                    body.get("actor"), body.get("viewer"))
+                  if isinstance(v, str) and v.strip()), "")
+    if not email:
+        raise Unauthenticated("Sign in to continue")
+    return Caller(email, parse_roles(query.get("role") or body.get("role")), request_id, "request")
+
+
+def require(who, action):
+    """Forbidden unless `who` may do `action`. A plain email is a trusted
+    internal caller and passes."""
+    if isinstance(who, Caller) and not who.can(action):
+        raise Forbidden(f"Your role can't {action.replace('_', ' ')}")
+
+
+def who_email(who):
+    return who.email if isinstance(who, Caller) else (who or "")
+
+
+AUDIT_TABLE = "audit-log"
+
+
+def audit_row(action, who, table, record_id, at, **details):
+    """One audit-log row: who did what to which record, and when. Details
+    must be IDs or short codes, never content. Key: the day (one partition
+    per day for "what happened on ...") and a unique entry ID."""
+    for k, v in details.items():
+        if not isinstance(v, str | int) or (isinstance(v, str) and len(v) > 200):
+            raise ValueError(f"audit detail {k} must be a short ID or code")
+    caller_ = who if isinstance(who, Caller) else None
+    return {
+        "day": at[:10], "entryId": f"{at}#{uuid.uuid4().hex[:12]}", "at": at, "action": action,
+        "table": table, "recordId": record_id, "by": who_email(who),
+        "roles": sorted(caller_.roles) if caller_ else [], "requestId": caller_.request_id if caller_ else "",
+        "source": caller_.source if caller_ else "internal", **details,
+    }
+
+
 class Data:
     """The data-access layer. One per Lambda container is enough.
 
@@ -203,8 +372,9 @@ class Data:
     the current time as an ISO string (tests fix it).
     """
 
-    def __init__(self, dynamodb=None, clock=iso_now, s3=None, bucket=None):
+    def __init__(self, dynamodb=None, clock=iso_now, s3=None, bucket=None, audit=True):
         self._dynamodb = dynamodb
+        self.audit_enabled = audit
         self._s3 = s3
         self.bucket = bucket or os.environ.get("CONTENT_BUCKET") or os.environ.get("UPLOAD_BUCKET")
         self.clock = clock
@@ -246,12 +416,14 @@ class Data:
         return self.table(entity).get_item(
             Key={entity.key: record_id}, ConsistentRead=consistent).get("Item")
 
-    def get(self, entity, record_id, viewer, with_html=False):
+    def get(self, entity, record_id, who, with_html=False):
         """A record the viewer may see: published ones, and their own drafts.
         Someone else's draft reads as not found, so its existence isn't
         revealed. A deleted record is not found either. with_html reads the
         HTML fields back from S3 (an editor opening the record needs them; a
         list never does)."""
+        require(who, "read")
+        viewer = who_email(who)
         row = self._get(entity, record_id)
         if not row or row.get("status") == DELETED:
             raise NotFound(f"No {entity.noun} {record_id}")
@@ -259,15 +431,18 @@ class Data:
             raise NotFound(f"No {entity.noun} {record_id}")
         return self._with_html(entity, row) if with_html else row
 
-    def list_published(self, entity, limit=50, start=None):
+    def list_published(self, entity, limit=50, start=None, who=None):
         """Published records, newest change first, one page at a time.
         -> (rows, next_start or None)"""
+        require(who, "read")
         return self._page(entity, STATUS_INDEX, Key("status").eq(PUBLISHED), limit, start)
 
-    def list_my_drafts(self, entity, viewer, limit=50, start=None):
+    def list_my_drafts(self, entity, who, limit=50, start=None):
         """The viewer's own drafts, newest change first. The index is sparse:
         only rows with draftOwner are in it, so it holds drafts and nothing
         else."""
+        require(who, "read")
+        viewer = who_email(who)
         if not viewer:
             raise Forbidden("Sign in to see your drafts")
         return self._page(entity, DRAFTS_INDEX, Key("draftOwner").eq(viewer), limit, start)
@@ -282,10 +457,12 @@ class Data:
 
     # --- writes -----------------------------------------------------------------
 
-    def save_draft(self, entity, fields, viewer, record_id=None, version=None, active_step=None):
+    def save_draft(self, entity, fields, who, record_id=None, version=None, active_step=None):
         """Create a draft (no record_id: the ID is drawn now, on the first
         save) or change one (record_id and the version the caller read).
         -> the row as saved."""
+        require(who, "save")
+        viewer = who_email(who)
         if not viewer:
             raise Forbidden("Sign in to save a draft")
         content = self._author_fields(entity, fields)
@@ -349,10 +526,13 @@ class Data:
             return row
         raise Conflict(f"Could not find a free {entity.noun} ID; try again")
 
-    def publish(self, entity, record_id, viewer, version):
+    def publish(self, entity, record_id, who, version):
         """DRAFT -> PUBLISHED in one conditional update: the draft must be the
         viewer's, unchanged since they read it, and complete. A second click
-        finds it already published and gets the published row back."""
+        finds it already published and gets the published row back. The
+        audit row is written in the same transaction."""
+        require(who, "publish")
+        viewer = who_email(who)
         row = self._get(entity, record_id)
         if not row or row.get("status") == DELETED:
             raise NotFound(f"No {entity.noun} {record_id}")
@@ -361,7 +541,7 @@ class Data:
         if row.get("status") != DRAFT or row.get("draftOwner") != viewer:
             raise NotFound(f"No {entity.noun} {record_id}")
         if row.get("revisionOf"):
-            return self._publish_revision(entity, row, viewer, version)
+            return self._publish_revision(entity, row, who, version)
         missing = [f for f in entity.required if not filled(row.get(self._stored_as(entity, f)))]
         if missing:
             raise Invalid(f"Fill in {', '.join(missing)} before publishing")
@@ -373,16 +553,17 @@ class Data:
             names[f"#r{i}"] = self._stored_as(entity, f)
             required.append(f"attribute_exists(#r{i})")
         try:
-            out = self.table(entity).update_item(
-                Key={entity.key: record_id},
-                UpdateExpression=("SET #status = :pub, modifiedAt = :now, modifiedBy = :me, "
-                                  "version = version + :one REMOVE draftOwner, activeStep"),
-                ConditionExpression=" AND ".join(
-                    ["#status = :draft", "draftOwner = :me", "version = :v", *required]),
-                ExpressionAttributeNames=names,
-                ExpressionAttributeValues=values,
-                ReturnValues="ALL_NEW",
-            )["Attributes"]
+            self._write([
+                {"Update": {
+                    "TableName": table_name(entity.table), "Key": {entity.key: record_id},
+                    "UpdateExpression": ("SET #status = :pub, modifiedAt = :now, modifiedBy = :me, "
+                                         "version = version + :one REMOVE draftOwner, activeStep"),
+                    "ConditionExpression": " AND ".join(
+                        ["#status = :draft", "draftOwner = :me", "version = :v", *required]),
+                    "ExpressionAttributeNames": names, "ExpressionAttributeValues": values,
+                }},
+            ], self._audit("publish", who, entity, record_id, values[":now"]))
+            out = self._get(entity, record_id)
         except ClientError as e:
             if not conditional_failed(e):
                 raise
@@ -393,18 +574,22 @@ class Data:
         emit("published", table=entity.table, id=record_id, by=viewer)
         return out
 
-    def clone(self, entity, record_id, viewer):
+    def clone(self, entity, record_id, who):
         """A new draft from a record the viewer can see. The original is never
         changed. -> the new row."""
+        require(who, "clone")
+        viewer = who_email(who)
         if not viewer:
             raise Forbidden("Sign in to clone")
-        source = self.get(entity, record_id, viewer, with_html=True)
+        source = self.get(entity, record_id, who, with_html=True)
         return self._create(entity, self._author_fields(entity, source), viewer, self.clock(), copyOf=record_id)
 
-    def start_revision(self, entity, record_id, viewer):
+    def start_revision(self, entity, record_id, who):
         """A draft that will replace the viewer's own published record when it
         is published. -> the revision row (it has its own ID)."""
-        source = self.get(entity, record_id, viewer, with_html=True)
+        require(who, "revise")
+        viewer = who_email(who)
+        source = self.get(entity, record_id, who, with_html=True)
         if source.get("status") != PUBLISHED:
             raise Invalid(f"Only a published {entity.noun} can be revised")
         if source.get("createdBy") != viewer:
@@ -412,11 +597,12 @@ class Data:
         return self._create(entity, self._author_fields(entity, source), viewer, self.clock(),
                             revisionOf=record_id, revisionOfVersion=source["version"])
 
-    def _publish_revision(self, entity, revision, viewer, version):
+    def _publish_revision(self, entity, revision, who, version):
         """The revision's content onto the original, and the revision removed,
         in one transaction: both happen or neither does. The original must
         still be at the version the revision started from, so a change made
         to it meanwhile is never overwritten unseen."""
+        viewer = who_email(who)
         original_id = revision["revisionOf"]
         original = self._get(entity, original_id)
         if not original or original.get("status") != PUBLISHED:
@@ -443,9 +629,8 @@ class Data:
         update = "SET " + ", ".join(sets)
         if removed:
             update += " REMOVE " + ", ".join(f"#x{i}" for i in range(len(removed)))
-        client = self.dynamodb.meta.client
         try:
-            client.transact_write_items(TransactItems=[
+            self._write([
                 {"Update": {
                     "TableName": table_name(entity.table), "Key": {entity.key: original_id},
                     "UpdateExpression": update,
@@ -458,7 +643,7 @@ class Data:
                     "ExpressionAttributeNames": {"#status": "status"},
                     "ExpressionAttributeValues": {":draft": DRAFT, ":me": viewer, ":v": int(version)},
                 }},
-            ])
+            ], self._audit("publish_revision", who, entity, original_id, now, revisionId=revision[entity.key]))
         except ClientError as e:
             self._remove_objects(written)
             if not conditional_failed(e):
@@ -468,11 +653,13 @@ class Data:
         emit("revision_published", table=entity.table, id=original_id, revision=revision[entity.key], by=viewer)
         return self._get(entity, original_id)
 
-    def delete(self, entity, record_id, viewer, version):
+    def delete(self, entity, record_id, who, version):
         """A draft is removed outright (only by its owner). A published record
         is marked DELETED, keeping deletedAt and deletedBy, so campaigns that
-        used it can still resolve it; only its author can do this until the
-        permission table (G3c) adds roles."""
+        used it can still resolve it; its author can, and an Admin can delete
+        anyone's. That is audited in the same transaction."""
+        require(who, "delete")
+        viewer = who_email(who)
         row = self._get(entity, record_id)
         if not row or row.get("status") == DELETED:
             raise NotFound(f"No {entity.noun} {record_id}")
@@ -491,23 +678,62 @@ class Data:
                 emit("draft_deleted", table=entity.table, id=record_id, by=viewer)
                 return None
             if row.get("createdBy") != viewer:
-                raise Forbidden(f"Only the author can delete this {entity.noun}")
-            out = tbl.update_item(
-                Key={entity.key: record_id},
-                UpdateExpression=("SET #status = :del, deletedAt = :now, deletedBy = :me, "
-                                  "modifiedAt = :now, modifiedBy = :me, version = version + :one"),
-                ConditionExpression="#status = :pub AND version = :v",
-                ExpressionAttributeNames={"#status": "status"},
-                ExpressionAttributeValues={":del": DELETED, ":pub": PUBLISHED, ":now": self.clock(),
-                                           ":me": viewer, ":one": 1, ":v": int(version)},
-                ReturnValues="ALL_NEW",
-            )["Attributes"]
+                if not isinstance(who, Caller):
+                    raise Forbidden(f"Only the author can delete this {entity.noun}")
+                require(who, "delete_any")
+            now = self.clock()
+            self._write([
+                {"Update": {
+                    "TableName": table_name(entity.table), "Key": {entity.key: record_id},
+                    "UpdateExpression": ("SET #status = :del, deletedAt = :now, deletedBy = :me, "
+                                         "modifiedAt = :now, modifiedBy = :me, version = version + :one"),
+                    "ConditionExpression": "#status = :pub AND version = :v",
+                    "ExpressionAttributeNames": {"#status": "status"},
+                    "ExpressionAttributeValues": {":del": DELETED, ":pub": PUBLISHED, ":now": now,
+                                                  ":me": viewer, ":one": 1, ":v": int(version)},
+                }},
+            ], self._audit("delete", who, entity, record_id, now))
+            out = self._get(entity, record_id)
         except ClientError as e:
             if not conditional_failed(e):
                 raise
             raise Conflict(f"This {entity.noun} changed since you opened it", self._get(entity, record_id)) from None
         emit("deleted", table=entity.table, id=record_id, by=viewer)
         return out
+
+    # --- audit ------------------------------------------------------------------
+
+    def _audit(self, action, who, entity, record_id, at, **details):
+        """The audit row's Put, to go in the same transaction as the change
+        (None when auditing is off)."""
+        if not self.audit_enabled:
+            return None
+        return {"Put": {"TableName": table_name(AUDIT_TABLE),
+                        "Item": audit_row(action, who, entity.table, record_id, at, **details),
+                        "ConditionExpression": "attribute_not_exists(entryId)"}}
+
+    def _write(self, items, audit=None):
+        """The change and its audit row together, or neither."""
+        self.dynamodb.meta.client.transact_write_items(TransactItems=[*items, *([audit] if audit else [])])
+
+    def audit(self, action, who, table, record_id, **details):
+        """An audit row for an action outside this module (approve, reject,
+        send, cancel, role or sender changes), written once the action has
+        happened. Details are IDs or short codes only."""
+        item = audit_row(action, who, table, record_id, self.clock(), **details)
+        self.table(AUDIT_TABLE).put_item(Item=item, ConditionExpression="attribute_not_exists(entryId)")
+        emit("audited", action=action, table=table, id=record_id, by=who_email(who))
+        return item
+
+    def list_audit(self, day, who, limit=100, start=None):
+        """One day's audit rows, newest first (Admins only)."""
+        require(who, "read_audit")
+        kwargs = {"KeyConditionExpression": Key("day").eq(day), "ScanIndexForward": False,
+                  "Limit": max(1, min(int(limit), 500))}
+        if start:
+            kwargs["ExclusiveStartKey"] = start
+        resp = self.table(AUDIT_TABLE).query(**kwargs)
+        return resp.get("Items", []), resp.get("LastEvaluatedKey")
 
     # --- helpers ------------------------------------------------------------------
 
