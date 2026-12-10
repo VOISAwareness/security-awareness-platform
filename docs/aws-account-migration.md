@@ -30,6 +30,12 @@ The same timeline is published as `docs/migration-timeline.pdf`.
 In the rest of this document, **"the Vodafone account" means the Vodafone
 development account.**
 
+> **Scope update, 10 Dec 2026.** The first step is replicating today's AWS
+> setup in the Vodafone account, built by hand, in **at least 3 working weeks
+> on an optimistic estimate** (§1). The new database design (V3) and Entra
+> sign-in follow after the replication; the sections below that describe them
+> in the same cut-over apply to that later step.
+
 ---
 
 ## 0. The plan in one page
@@ -97,44 +103,62 @@ waiting for its registration.
 
 ---
 
-## 1. Timeline, day by day
+## 1. Timeline: replicating the AWS setup
 
-Days are working days. Day 1 starts once the plan is approved; if it falls over
-the year-end holidays, expect slower answers from other teams. IDs in brackets
-are items in `docs/aws-migration-checklist.md`. The same timeline, with a chart
-by person, is in `docs/migration-timeline.pdf`; a three-page summary for
-sharing is in `docs/migration-summary.pdf`.
+The same content is in `docs/migration-timeline.pdf`, for sharing. Days are
+working days, from the day the plan is approved.
 
-| Day | Lead | Member 2 (frontend) | Member 3 (testing) | Member 4 (GitHub, CI, coordination) |
-|---|---|---|---|---|
-| 1 | Raise the requests to other teams (A3). List everything running in the sandbox (A1). Record the values not in Git: environment variables, schedules, thresholds (A2). Freeze sandbox changes (A6). Start reviewing the data-access module (N5). | Start the API mapping to the V3 fields and routes. | Prepare the test data set. | Split the current repository into two Vodafone GitHub repositories with history: backend (with docs) and frontend. Build sheet from the checklist CSV (A5). Start the request tracker (A4). |
-| 2 | Region, prefix and tags (B2). IAM: GitHub sign-in (OIDC provider) and the deploy roles, limited to the two repositories' main branch (C2). Branch protection and repository variables in both repositories. | API mapping; drafts read from the main tables. | Test accounts in each role (needs the Entra registration, else placeholders). | CI in both repositories: tests, lint, security scans (N4). Cost alarm, Access Analyzer (B3, B4). Second checks of the IAM entries. |
-| 3 | IAM: one least-privilege role per Lambda (C1). S3: assets bucket with every control: public access blocked, TLS only, policy, encryption, versioning, lifecycle, CORS, quarantine folder and scanning (D1–D7). Start the 26 tables (E1). | Messages for 409 and 429; temporary draft key. | Verify the test inboxes in SES (G3). Start the test checklist. | Log bucket (D8). Second checks of IAM and S3. Chase answers due on day 2. |
-| 4 | Finish the 26 tables: keys, indexes, streams, TTL, backups, deletion protection (E1–E4). SQS queues with their dead-letter queues (F1, F2). SNS feedback topic (F4). Review the copy-and-convert script. | Finish the API mapping; start Entra sign-in screens. | Test checklist; security matrix (route × role). | SNS alarms topic (F3). Second checks of tables and queues. |
-| 5 | EventBridge rules, all disabled (F5). SES domain identity, configuration set, event destination (G1, G2). SharePoint secret in SSM (H1). Data-copy role (C3). Safety export of the sandbox (O1). Dry-run review of the copy script. | Entra sign-in screens; replace the sandbox addresses in api.js, vite.config.js and the .env files (L1, L2). | Security matrix; first automated checks. | Log groups with 90-day retention (I8). The 13 alarms (M1). Code zips with their hashes, if the deploy workflow is not ready (I1). Review the dry-run report (O7). |
-| 6 | Create the 18 Lambda functions with their settings and environment variables (I2, I3). API Gateway: API, stage, rate limits, access logs, CORS (J1, J2). Deploy workflow for the backend, with the account-ID check (N1, N2). | Entra sign-in screens. | Route check script (J6). | Enter the API routes from the sheet (J5). Second checks of the Lambda settings. Approval pack: diagrams and data classification. |
-| 7 | Aliases, provisioned concurrency, event source mappings (disabled), permissions (I4–I7). The 7 integrations and the Entra token check (J3, J4). First automatic deploy of the backend from GitHub. | Sealed previews; frontend deploy workflow. | Run the route check; report wrong routes to the lead. | Finish entering the routes. Second checks of the API. |
-| 8 | CloudFront: distribution, functions, policies, certificate (K1–K4). WAF (K5). Close the direct API address (K6). Frontend hosting (L4). Rehearsal 1: copy and convert, S3 copy, address rewrite, counters, insights rebuild (O2–O6). | First automatic frontend deploy (L3). CSP fixes. | Rehearsal 1: run the whole checklist (P3). | Second checks of CloudFront and WAF. Read the copy report (O7). |
-| 9 | Fixes from rehearsal 1. Settings comparison against the build sheet. | Frontend fixes (P4). | Re-test the fixes. | Dashboard (M3). SES suppression list (G4). |
-| 10 | Fixes. Prepare rehearsal 2. | Frontend fixes. | Re-test the fixes. | Chase anything still open. Approval pack drafts. |
-| 11 | Rehearsal 2: full copy, security tests, rollback test. | Fix what rehearsal 2 finds on screens. | Rehearsal 2: the checklist and the security matrix. | Read the copy report. Approval pack drafts. |
-| 12 | Go/no-go (Q2). Last fixes. | Last fixes. | Final re-test. | Freeze notice to authors and approvers (Q1). |
-| 13 | Go-live (Q3): pause authoring in the sandbox, turn off its schedules, final copy, check the report, switch users, turn on the schedules and triggers, smoke test. | On hand for screen issues. | Smoke test (Q4). | Tell users the platform is live at the new address. |
-| 14 | Monitoring and fixes. | Fixes. | Daily check of the main journeys. | Approval pack: final draft for the lead. |
-| 15 | Monitoring and fixes. Review and hand over the security approval pack. | Fixes. | Daily check. | Hand over the documentation. |
-| 16–20 | Days 16–20, only if needed: absorbs late answers from other teams (each late day moves go-live by about a day), larger fixes from the rehearsals, or Entra sign-in if the registration arrives late. | | | |
+**At least 3 working weeks (15 working days), on an optimistic estimate.**
+Optimistic means that Vodafone teams answer by the days below, and that testing
+finds nothing large. Each late answer moves the end by about the same number
+of days.
 
-**Needed from other Vodafone teams:**
+### What is replicated, and by when
+
+| Part | What is replicated | Ready by | Who |
+|---|---|---|---|
+| **Week 1: foundations** | | | |
+| Code in Vodafone's GitHub | Two repositories (backend with docs, frontend) with full history; CI checks on every pull request | Day 3 | Team: Member 4 moves the code and sets up CI; the lead approves |
+| Inventory and build sheet | Everything running in the sandbox listed; every setting and value written down | Day 2 | Lead: Member 4 prepares the sheet from the checklist |
+| IAM | One role per Lambda (18), GitHub sign-in and deploy role | Day 3 | Lead: Member 4 second-checks |
+| S3 | Assets and log buckets: public access blocked, TLS only, policies, encryption, versioning, CORS | Day 4 | Lead: Member 4 second-checks |
+| DynamoDB | 24 tables with keys, indexes, streams, TTL, backups, deletion protection | Day 5 | Lead: Member 4 second-checks |
+| **Week 2: compute, API and edge** | | | |
+| Queues, schedules, email, secrets | 4 SQS queues, 2 SNS topics, 6 EventBridge schedules (off until go-live), SES identity and configuration set, SharePoint secret in SSM | Day 6 | Lead: Member 4 sets up the alarm topic |
+| Lambda | 18 functions with their configuration and environment variables, aliases, triggers (off until go-live), permissions; code deployed by GitHub Actions | Day 8 | Lead: Member 4 sets up the deploy workflow |
+| API Gateway | The API and stage, 110 routes, 7 integrations, CORS, rate limits, access logs | Day 9 | Lead: Member 4 enters the routes; Member 3 runs the route check |
+| CloudFront and WAF | Distribution, functions, cache and security headers, certificate, firewall rules | Day 10 | Lead |
+| Frontend | New addresses in the app, hosting, automatic deploy from GitHub | Day 10 | Team: Member 2; the lead sets up the hosting |
+| Monitoring | 13 alarms, dashboard, log retention, cost alarm | Day 10 | Team: Member 4; the lead checks the thresholds |
+| **Week 3: data, testing and switch-over** | | | |
+| Data | Tables and S3 files copied, sandbox addresses rewritten, counts checked; rehearsed once, then final copy at switch-over | Day 12 | Lead: Member 4 reads the copy report |
+| Testing | Every screen and journey end to end, sending only to test inboxes; security checks | Day 13 | Team: Member 3; Member 2 fixes frontend issues |
+| Switch-over | Go/no-go, final data copy, users moved, schedules turned on | Day 14 | Lead: Member 4 tells users |
+| Watching and handover | Alarms and logs watched, fixes, documentation handed over | Day 15 | Lead: Everyone |
+
+### Who does what
+
+**Lead (about 70%):** IAM, S3 policies, DynamoDB, queues and schedules, SES and secrets, all Lambda configuration, API integrations and limits, CloudFront and WAF, the data copy, the switch-over.
+
+- **Member 2:** Frontend: new addresses, deploy workflow, fixes from testing.
+- **Member 3:** Testing: test data and inboxes, route check, end-to-end and security tests.
+- **Member 4:** GitHub repositories and CI, the build sheet, second check of every console setting, entering the API routes, alarms and dashboard, chasing other teams.
+
+### Needed from Vodafone teams
 
 | By | What |
 |---|---|
-| Day 2 | Access to Vodafone's GitHub (create repositories) and to the Vodafone AWS account; the services we use allowed; network rules (VPC or not) |
-| Day 3 | Encryption policy (customer-managed keys or not) |
-| Day 5 | Microsoft Entra app registration with the app roles and test accounts |
-| Day 8 | Domain names, DNS records, certificates; SES DNS records; SharePoint access; Lambda quota |
-| Day 10 | Email allow-listing for the test inboxes |
+| Day 2 | Access to Vodafone's GitHub and the Vodafone AWS account; the services we use allowed; network rules |
+| Day 6 | Email domain DNS records (SES) |
+| Day 8 | SharePoint access for the report pull; Lambda quota raised |
+| Day 9 | Domain names and certificates |
+| Day 11 | Email allow-listing for the test inboxes |
 
-**Milestones:** Repositories in Vodafone's GitHub (day 3); Platform built; rehearsal 1 (day 8); Live in the Vodafone account (day 13); Handover (day 15).
+### Not in this timeline
+
+- The new database design (V3) and Microsoft Entra sign-in: they follow after the replication.
+- The security review and penetration test, on the security team's schedule.
+- The Vodafone production account, built later from the same build sheet.
 
 ---
 
