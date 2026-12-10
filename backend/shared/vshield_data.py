@@ -283,7 +283,7 @@ def parse_roles(value):
             # "Campaign Creator" or "Admin, Approver": a role name can hold a space
             items = [part for part in re.split(r"\s*,\s*", text) if part]
     out = set()
-    for item in items if isinstance(items, (list, tuple, set)) else [items]:
+    for item in items if isinstance(items, list | tuple | set) else [items]:
         role = _ROLE_FORMS.get(re.sub(r"[^a-z]", "", str(item).lower()))
         if role:
             out.add(role)
@@ -352,7 +352,7 @@ def audit_row(action, who, table, record_id, at, **details):
     must be IDs or short codes, never content. Key: the day (one partition
     per day for "what happened on ...") and a unique entry ID."""
     for k, v in details.items():
-        if not isinstance(v, (str, int)) or (isinstance(v, str) and len(v) > 200):
+        if not isinstance(v, str | int) or (isinstance(v, str) and len(v) > 200):
             raise ValueError(f"audit detail {k} must be a short ID or code")
     caller_ = who if isinstance(who, Caller) else None
     return {
