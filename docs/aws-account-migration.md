@@ -240,6 +240,9 @@ Raise them all on day 1.
 
 ### 4.1 The build sheet (day 1)
 
+Every item to move, with its owner, checker, risk and day, is listed in
+`docs/aws-migration-checklist.md` (and `.csv`, to import as the build sheet).
+
 - **One spreadsheet, one row per setting.** Each row has: resource, setting,
   value, source, done by, checked by.
 - **Where the values come from:**
@@ -258,7 +261,7 @@ Raise them all on day 1.
 
 | Resource | Count | Notes |
 |---|---|---|
-| Lambda functions | 19 | reference-api, campaigns-api, campaign-scheduler, campaign-reader, approval, email-sender, send-worker, announcement-sender, announcement-feedback, tracking, tracking-worker, report-event, report-pull, recipient-ingest, package-extract, points-engine, insights-api, insights-builder, insights-summarise. Python 3.14, V3 code, one environment variable per table |
+| Lambda functions | 18 | reference-api, campaigns-api, campaign-scheduler, approval, email-sender, send-worker, announcement-sender, announcement-feedback, tracking, tracking-worker, report-event, report-pull, recipient-ingest, package-extract, points-engine, insights-api, insights-builder, insights-summarise. Same runtimes as today (Python 3.12, and 3.14 for the five older functions), V3 code, one environment variable per table. campaign-reader is not moved: nothing calls it |
 | Lambda aliases, provisioned concurrency, permissions, event source mappings | 3, 1, 21, 4 | SQS mappings created **disabled** until cut-over |
 | DynamoDB tables | 26 | §2; point-in-time recovery, deletion protection, TTL column on outcomes and the audit log, encryption per P5 |
 | API Gateway HTTP API | 1 API, `$default` stage, about 100 routes | V3 routes (`?status=`, `version` on PUT, publish, clone, submit); no drafts routes; JWT authorizer; throttling; access logs; CORS to the real origin |
@@ -267,7 +270,7 @@ Raise them all on day 1.
 | WAF | 1 web ACL (`us-east-1`) | Runbook §11.8.1 rules |
 | SQS, SNS, EventBridge | 4 queues, 2 topics, 4 rules | Rules created **disabled** until cut-over |
 | SES | domain identity, configuration set, event destination, test inboxes | Stays in the SES sandbox (§2) |
-| IAM | 19 Lambda roles (one each), deploy role, OIDC provider | Least privilege: each role lists only its own tables, indexes, folders and actions |
+| IAM | 18 Lambda roles (one each), deploy role, OIDC provider, data-copy role | Least privilege: each role lists only its own tables, indexes, folders and actions |
 | CloudWatch | alarms, dashboard, log groups | 90-day retention; alarms from runbook §5.7 and §11 |
 | Frontend | the built app | Hosting per P13; built with the new API address and Entra settings |
 
