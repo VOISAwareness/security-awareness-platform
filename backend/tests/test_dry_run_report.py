@@ -137,3 +137,22 @@ def test_it_only_reads():
     for write in ("put_item", "update_item", "delete_item", "batch_write", "transact_write", "delete_table",
                   "create_table", "update_table"):
         assert write not in source, write
+
+
+def test_ids_of_tables_keyed_by_email_are_masked():
+    # points-ledger and scenario-drafts are keyed by owner, user-list-members
+    # by email: the example IDs must not carry an address.
+    tables = {
+        "user-lists": [{"userListId": "UL-1"}],
+        "user-list-members": [{"userListId": "UL-GONE", "email": "jane.doe@example.com"}],
+        "points-ledger": [{"owner": "jane.doe@example.com", "entryId": "e1", "note": "d" * 120000}],
+        "scenario-drafts": [{"owner": "bob@example.com", "draftId": "XX-1"}],
+    }
+    report = dr.build_report(tables)
+    text = json.dumps(report) + dr.markdown(report)
+    assert "@" not in text
+    assert "example.com" not in text
+    ids = [i for f in report["findings"] for i in f.get("ids", [])]
+    assert ids and all(i.startswith(("email#", "UL-GONE/email#")) or "email#" in i for i in ids)
+    # the same address always gives the same hash
+    assert dr.mask("jane.doe@example.com/e1").split("/")[0] == dr.mask("Jane.Doe@example.com").split("/")[0]
