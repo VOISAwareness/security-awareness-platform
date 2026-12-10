@@ -1,0 +1,318 @@
+"""Tests for backend/shared/vshield_data.py, the V3 data-access module (G3).
+
+DynamoDB is moto's in-memory fake, with the V3 indexes, so key conditions,
+condition expressions and transactions behave as on AWS while nothing leaves
+the process -- CI has no AWS credentials or region.
+"""
+import logging
+
+import boto3
+import pytest
+from moto import mock_aws
+
+from shared import vshield_data as vd
+
+ALICE = "alice@example.test"
+BOB = "bob@example.test"
+SCENARIOS = vd.SCENARIOS
+
+
+def make_tables(db):
+    for name, key in (("t-scenarios", "scenarioId"), ("t-landing-page-catalogue", "landingPageId")):
+        db.create_table(
+            TableName=name, BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": key, "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": a, "AttributeType": "S"}
+                                  for a in (key, "status", "modifiedAt", "draftOwner")],
+            GlobalSecondaryIndexes=[
+                {"IndexName": vd.STATUS_INDEX, "Projection": {"ProjectionType": "ALL"},
+                 "KeySchema": [{"AttributeName": "status", "KeyType": "HASH"},
+                               {"AttributeName": "modifiedAt", "KeyType": "RANGE"}]},
+                {"IndexName": vd.DRAFTS_INDEX, "Projection": {"ProjectionType": "ALL"},
+                 "KeySchema": [{"AttributeName": "draftOwner", "KeyType": "HASH"},
+                               {"AttributeName": "modifiedAt", "KeyType": "RANGE"}]},
+            ],
+        )
+    db.create_table(
+        TableName="t-settings", BillingMode="PAY_PER_REQUEST",
+        KeySchema=[{"AttributeName": "settingId", "KeyType": "HASH"}],
+        AttributeDefinitions=[{"AttributeName": "settingId", "AttributeType": "S"}],
+    )
+
+
+class Clock:
+    """A clock that moves one second per call, so modifiedAt orders writes."""
+
+    def __init__(self):
+        self.n = 0
+
+    def __call__(self):
+        self.n += 1
+        return f"2026-12-10T10:{self.n // 60:02d}:{self.n % 60:02d}.000Z"
+
+
+@pytest.fixture
+def data(monkeypatch):
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
+        monkeypatch.setenv(name, "testing")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "ap-south-1")
+    monkeypatch.setenv("TABLE_PREFIX", "t")
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    with mock_aws():
+        db = boto3.resource("dynamodb", region_name="ap-south-1")
+        make_tables(db)
+        yield vd.Data(db, clock=Clock())
+
+
+def draft(data, who=ALICE, **fields):
+    return data.save_draft(SCENARIOS, {"scenarioName": "Benefits lure", "emailSubject": "Act now", **fields}, who)
+
+
+def published(data, who=ALICE, **fields):
+    row = draft(data, who, **fields)
+    return data.publish(SCENARIOS, row["scenarioId"], who, row["version"])
+
+
+# --- IDs ---------------------------------------------------------------------
+
+def test_ids_are_at_least_five_digits_with_no_ceiling():
+    assert vd.format_id("SC", 42) == "SC-00042"
+    assert vd.format_id("SC", 100000) == "SC-100000"
+    assert vd.id_number("SC-045", "SC") == 45
+    assert vd.id_number("SC-100000", "SC") == 100000
+    assert vd.id_number("LP-00001", "SC") is None
+
+
+def test_a_new_prefix_starts_at_one(data):
+    assert data.next_id("SC") == "SC-00001"
+    assert data.next_id("SC") == "SC-00002"
+
+
+def test_ids_continue_from_an_existing_counter(data):
+    # The sandbox's counter after SC-045 holds 45; existing IDs are kept (P1).
+    data.table("settings").put_item(Item={"settingId": "counter#SC", "n": 45})
+    assert data.next_id("SC") == "SC-00046"
+
+
+def test_the_id_is_drawn_on_the_first_save(data):
+    row = draft(data)
+    assert row["scenarioId"] == "SC-00001"
+    assert row["status"] == vd.DRAFT and row["draftOwner"] == ALICE and row["version"] == 1
+    assert row["createdBy"] == ALICE and row["createdAt"] and row["modifiedAt"]
+
+
+def test_a_create_never_overwrites_a_row(data):
+    data.table(SCENARIOS).put_item(Item={"scenarioId": "SC-00001", "scenarioName": "Typed by hand",
+                                         "status": vd.PUBLISHED, "createdBy": BOB})
+    row = draft(data)
+    assert row["scenarioId"] == "SC-00002"
+    assert data.table(SCENARIOS).get_item(Key={"scenarioId": "SC-00001"})["Item"]["scenarioName"] == "Typed by hand"
+
+
+def test_callers_cannot_set_system_fields(data):
+    row = draft(data, status=vd.PUBLISHED, draftOwner=BOB, version=99, createdBy=BOB, scenarioId="SC-99999")
+    assert row["status"] == vd.DRAFT and row["draftOwner"] == ALICE
+    assert row["version"] == 1 and row["createdBy"] == ALICE and row["scenarioId"] == "SC-00001"
+
+
+# --- drafts ------------------------------------------------------------------
+
+def test_saving_changes_needs_the_version_read(data):
+    row = draft(data)
+    with pytest.raises(vd.Invalid):
+        data.save_draft(SCENARIOS, {"emailSubject": "x"}, ALICE, row["scenarioId"])
+    saved = data.save_draft(SCENARIOS, {"emailSubject": "Updated"}, ALICE, row["scenarioId"], row["version"])
+    assert saved["emailSubject"] == "Updated" and saved["version"] == 2 and saved["modifiedBy"] == ALICE
+
+
+def test_two_saves_from_the_same_version_conflict(data):
+    row = draft(data)
+    data.save_draft(SCENARIOS, {"emailSubject": "First"}, ALICE, row["scenarioId"], 1)
+    with pytest.raises(vd.Conflict) as e:
+        data.save_draft(SCENARIOS, {"emailSubject": "Second"}, ALICE, row["scenarioId"], 1)
+    assert e.value.status == 409 and e.value.current["emailSubject"] == "First"
+
+
+def test_someone_elses_draft_reads_as_not_found(data):
+    row = draft(data)
+    assert data.get(SCENARIOS, row["scenarioId"], ALICE)["scenarioName"] == "Benefits lure"
+    with pytest.raises(vd.NotFound):
+        data.get(SCENARIOS, row["scenarioId"], BOB)
+    with pytest.raises(vd.NotFound):
+        data.save_draft(SCENARIOS, {"emailSubject": "Mine now"}, BOB, row["scenarioId"], 1)
+
+
+def test_the_active_step_is_kept_on_a_draft_and_removed_on_publish(data):
+    row = data.save_draft(SCENARIOS, {"scenarioName": "x"}, ALICE, active_step=2)
+    assert row["activeStep"] == 2
+    out = data.publish(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    assert "activeStep" not in out and "draftOwner" not in out
+
+
+# --- lists -------------------------------------------------------------------
+
+def test_galleries_list_only_published_newest_first(data):
+    first = published(data, scenarioName="First")
+    draft(data, scenarioName="Still a draft")
+    second = published(data, BOB, scenarioName="Second")
+    rows, more = data.list_published(SCENARIOS)
+    assert [r["scenarioId"] for r in rows] == [second["scenarioId"], first["scenarioId"]]
+    assert more is None
+
+
+def test_my_drafts_lists_only_my_drafts(data):
+    mine = draft(data, scenarioName="Mine")
+    draft(data, BOB, scenarioName="Bob's")
+    published(data, scenarioName="Published")
+    rows, _ = data.list_my_drafts(SCENARIOS, ALICE)
+    assert [r["scenarioId"] for r in rows] == [mine["scenarioId"]]
+    with pytest.raises(vd.Forbidden):
+        data.list_my_drafts(SCENARIOS, "")
+
+
+def test_lists_page(data):
+    for i in range(3):
+        published(data, scenarioName=f"S{i}")
+    page, start = data.list_published(SCENARIOS, limit=2)
+    rest, end = data.list_published(SCENARIOS, limit=2, start=start)
+    assert len(page) == 2 and len(rest) == 1 and end is None
+
+
+def test_the_module_has_no_scan():
+    source = open(vd.__file__).read()
+    assert ".scan(" not in source
+
+
+# --- publish -----------------------------------------------------------------
+
+def test_publish_needs_the_required_fields(data):
+    row = data.save_draft(SCENARIOS, {"emailSubject": "No name yet"}, ALICE)
+    with pytest.raises(vd.Invalid, match="scenarioName"):
+        data.publish(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    assert data.get(SCENARIOS, row["scenarioId"], ALICE)["status"] == vd.DRAFT
+
+
+def test_publish_is_one_conditional_update(data):
+    row = draft(data)
+    out = data.publish(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    assert out["status"] == vd.PUBLISHED and out["version"] == 2 and "draftOwner" not in out
+    assert data.get(SCENARIOS, row["scenarioId"], BOB)["status"] == vd.PUBLISHED
+
+
+def test_a_repeated_publish_click_returns_the_published_row(data):
+    row = draft(data)
+    first = data.publish(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    again = data.publish(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    assert again["version"] == first["version"] == 2
+
+
+def test_publish_from_a_stale_version_conflicts(data):
+    row = draft(data)
+    data.save_draft(SCENARIOS, {"emailSubject": "Changed in another tab"}, ALICE, row["scenarioId"], 1)
+    with pytest.raises(vd.Conflict):
+        data.publish(SCENARIOS, row["scenarioId"], ALICE, 1)
+
+
+def test_nobody_else_can_publish_my_draft(data):
+    row = draft(data)
+    with pytest.raises(vd.NotFound):
+        data.publish(SCENARIOS, row["scenarioId"], BOB, row["version"])
+
+
+# --- clone and revisions ------------------------------------------------------
+
+def test_clone_makes_a_new_draft_and_leaves_the_original(data):
+    original = published(data, BOB, emailSubject="Bob's subject")
+    copy = data.clone(SCENARIOS, original["scenarioId"], ALICE)
+    assert copy["scenarioId"] != original["scenarioId"]
+    assert copy["status"] == vd.DRAFT and copy["draftOwner"] == ALICE and copy["copyOf"] == original["scenarioId"]
+    assert copy["emailSubject"] == "Bob's subject" and copy["createdBy"] == ALICE
+    assert data.get(SCENARIOS, original["scenarioId"], BOB)["version"] == original["version"]
+
+
+def test_nobody_can_clone_someone_elses_draft(data):
+    row = draft(data, BOB)
+    with pytest.raises(vd.NotFound):
+        data.clone(SCENARIOS, row["scenarioId"], ALICE)
+
+
+def test_only_the_author_can_revise(data):
+    original = published(data, BOB)
+    with pytest.raises(vd.Forbidden):
+        data.start_revision(SCENARIOS, original["scenarioId"], ALICE)
+
+
+def test_publishing_a_revision_replaces_the_original_in_one_step(data):
+    original = published(data, emailSubject="Old subject", extraNote="dropped in the revision")
+    rev = data.start_revision(SCENARIOS, original["scenarioId"], ALICE)
+    assert rev["revisionOf"] == original["scenarioId"] and rev["status"] == vd.DRAFT
+    data.table(SCENARIOS).update_item(  # the author removes a field in the revision
+        Key={"scenarioId": rev["scenarioId"]}, UpdateExpression="REMOVE extraNote")
+    rev = data.save_draft(SCENARIOS, {"emailSubject": "New subject"}, ALICE, rev["scenarioId"], rev["version"])
+    out = data.publish(SCENARIOS, rev["scenarioId"], ALICE, rev["version"])
+    assert out["scenarioId"] == original["scenarioId"] and out["emailSubject"] == "New subject"
+    assert "extraNote" not in out and out["version"] == original["version"] + 1
+    assert data.table(SCENARIOS).get_item(Key={"scenarioId": rev["scenarioId"]}).get("Item") is None
+
+
+def test_a_revision_of_a_changed_original_changes_nothing(data):
+    original = published(data, emailSubject="Old subject")
+    rev = data.start_revision(SCENARIOS, original["scenarioId"], ALICE)
+    data.table(SCENARIOS).update_item(  # the original moved on meanwhile
+        Key={"scenarioId": original["scenarioId"]},
+        UpdateExpression="SET version = version + :one", ExpressionAttributeValues={":one": 1})
+    with pytest.raises(vd.Conflict):
+        data.publish(SCENARIOS, rev["scenarioId"], ALICE, rev["version"])
+    assert data.table(SCENARIOS).get_item(Key={"scenarioId": rev["scenarioId"]})["Item"]["status"] == vd.DRAFT
+    assert data.get(SCENARIOS, original["scenarioId"], ALICE)["emailSubject"] == "Old subject"
+
+
+# --- delete ------------------------------------------------------------------
+
+def test_deleting_a_draft_removes_it(data):
+    row = draft(data)
+    with pytest.raises(vd.NotFound):
+        data.delete(SCENARIOS, row["scenarioId"], BOB, row["version"])
+    assert data.delete(SCENARIOS, row["scenarioId"], ALICE, row["version"]) is None
+    assert data.table(SCENARIOS).get_item(Key={"scenarioId": row["scenarioId"]}).get("Item") is None
+
+
+def test_deleting_a_published_record_marks_it(data):
+    row = published(data)
+    with pytest.raises(vd.Forbidden):
+        data.delete(SCENARIOS, row["scenarioId"], BOB, row["version"])
+    out = data.delete(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    assert out["status"] == vd.DELETED and out["deletedBy"] == ALICE and out["deletedAt"]
+    with pytest.raises(vd.NotFound):
+        data.get(SCENARIOS, row["scenarioId"], ALICE)
+    assert data.list_published(SCENARIOS)[0] == []
+
+
+def test_deleting_from_a_stale_version_conflicts(data):
+    row = published(data)
+    with pytest.raises(vd.Conflict):
+        data.delete(SCENARIOS, row["scenarioId"], ALICE, row["version"] - 1)
+
+
+# --- tables and logs ------------------------------------------------------------
+
+def test_table_names_follow_the_per_table_variables(monkeypatch):
+    monkeypatch.setenv("TABLE_PREFIX", "p")
+    monkeypatch.setenv("LANDING_PAGE_CATALOGUE_TABLE", "vf-dev-landing-pages")
+    assert vd.table_name("landing-page-catalogue") == "vf-dev-landing-pages"
+    assert vd.table_name("scenarios") == "p-scenarios"
+    monkeypatch.delenv("TABLE_PREFIX")
+    with pytest.raises(KeyError, match="SCENARIOS_TABLE or TABLE_PREFIX"):
+        vd.table_name("scenarios")
+
+
+def test_logs_carry_ids_never_content(data, caplog):
+    caplog.set_level(logging.INFO, logger="vshield_data")
+    row = draft(data, emailSubject="Secret quarterly bonus")
+    data.publish(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    text = caplog.text
+    assert row["scenarioId"] in text and "Secret quarterly bonus" not in text and "Benefits lure" not in text
+
+
+def test_nothing_touches_aws_at_import():
+    assert vd.Data()._dynamodb is None
