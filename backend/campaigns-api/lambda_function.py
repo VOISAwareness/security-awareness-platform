@@ -43,12 +43,26 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
-TABLE_PREFIX = os.environ["TABLE_PREFIX"]
+TABLE_PREFIX = os.environ.get("TABLE_PREFIX", "")
+
+
+def table_name(name):
+    """The DynamoDB table called `name` ("landing-pages"): its own variable
+    when one is set (LANDING_PAGES_TABLE), else <TABLE_PREFIX>-<name>. One
+    variable per table lets a single table move or be renamed on its own
+    (docs/database-v3-migration.md, G2)."""
+    variable = name.upper().replace("-", "_") + "_TABLE"
+    own = os.environ.get(variable)
+    if own:
+        return own
+    if not TABLE_PREFIX:
+        raise KeyError(f"Set {variable} or TABLE_PREFIX")
+    return f"{TABLE_PREFIX}-{name}"
 dynamodb = boto3.resource("dynamodb")
-campaigns = dynamodb.Table(f"{TABLE_PREFIX}-campaigns")
-recipients_table = dynamodb.Table(f"{TABLE_PREFIX}-recipients")
-users_table = dynamodb.Table(f"{TABLE_PREFIX}-users")
-assignments_table = dynamodb.Table(f"{TABLE_PREFIX}-training-assignments")
+campaigns = dynamodb.Table(table_name("campaigns"))
+recipients_table = dynamodb.Table(table_name("recipients"))
+users_table = dynamodb.Table(table_name("users"))
+assignments_table = dynamodb.Table(table_name("training-assignments"))
 
 # DynamoDB hard limit is 400 KB per item; leave headroom for attributes we add.
 MAX_ITEM_BYTES = 380 * 1024

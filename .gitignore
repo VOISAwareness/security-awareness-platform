@@ -36,3 +36,5 @@ v_export*.js
 
 # Root-level dependencies
 /node_modules/
+# DynamoDB Local jars for the contract tests (backend/tests/contract/dynamodb_local.sh)
+.dynamodb-local/

@@ -44,10 +44,10 @@ resource "aws_lambda_function" "insights_summarise" {
   memory_size      = 256
 
   environment {
-    variables = {
+    variables = merge(local.table_env["insights"], {
       TABLE_PREFIX    = var.name_prefix
       SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
-    }
+    })
   }
 }
 

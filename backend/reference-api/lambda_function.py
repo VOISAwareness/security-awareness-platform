@@ -2,9 +2,9 @@
 reference-api: read access to the reference-data tables (and full CRUD for
 sender-identities, which is the first screen wired to the backend).
 
-One HTTP API (v2) Lambda, routed by `routeKey`. Table names are derived from a
-single TABLE_PREFIX env var. Responses are JSON with a {data,...}/{error}
-envelope; DynamoDB numbers are serialized as JSON numbers. CORS is handled at
+One HTTP API (v2) Lambda, routed by `routeKey`. Each table name comes from its
+own <NAME>_TABLE env var, or else from TABLE_PREFIX (see table_name).
+Responses are JSON with a {data,...}/{error} envelope; DynamoDB numbers are serialized as JSON numbers. CORS is handled at
 the API-Gateway level, so responses carry no Access-Control headers themselves.
 """
 import decimal
@@ -25,7 +25,21 @@ from boto3.dynamodb.conditions import Attr, Key
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-TABLE_PREFIX = os.environ["TABLE_PREFIX"]
+TABLE_PREFIX = os.environ.get("TABLE_PREFIX", "")
+
+
+def table_name(name):
+    """The DynamoDB table called `name` ("landing-pages"): its own variable
+    when one is set (LANDING_PAGES_TABLE), else <TABLE_PREFIX>-<name>. One
+    variable per table lets a single table move or be renamed on its own
+    (docs/database-v3-migration.md, G2)."""
+    variable = name.upper().replace("-", "_") + "_TABLE"
+    own = os.environ.get(variable)
+    if own:
+        return own
+    if not TABLE_PREFIX:
+        raise KeyError(f"Set {variable} or TABLE_PREFIX")
+    return f"{TABLE_PREFIX}-{name}"
 UPLOAD_BUCKET = os.environ.get("UPLOAD_BUCKET")
 INGEST_FUNCTION = os.environ.get("INGEST_FUNCTION")
 EXTRACT_FUNCTION = os.environ.get("EXTRACT_FUNCTION")
@@ -53,7 +67,7 @@ ses_client = LazyClient("ses")
 
 
 def table(name):
-    return dynamodb.Table(f"{TABLE_PREFIX}-{name}")
+    return dynamodb.Table(table_name(name))
 
 
 class DecimalEncoder(json.JSONEncoder):
@@ -810,7 +824,7 @@ def drafts_table():
         _drafts_dynamodb = boto3.resource(
             "dynamodb", config=Config(retries={"mode": "standard", "max_attempts": 2})
         )
-    return _drafts_dynamodb.Table(f"{TABLE_PREFIX}-scenario-drafts")
+    return _drafts_dynamodb.Table(table_name("scenario-drafts"))
 
 
 def projection(attrs):
