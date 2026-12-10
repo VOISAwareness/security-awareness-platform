@@ -1,19 +1,25 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { useUserType } from '../../UserTypeContext/UserTypeContext';
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useUserType } from "../../UserTypeContext/UserTypeContext";
+import { ExternalLink, ArrowRight, Eye, X } from "lucide-react";
+import scenariosJsonData from "../Scenarios/ScenariosData.json";
+import { api } from "../../services/api";
 import {
-  ExternalLink,
-  ArrowRight,
-  Eye,
-  X
-} from 'lucide-react';
-import scenariosJsonData from '../Scenarios/ScenariosData.json';
-import { api } from '../../services/api';
-import { openCampaignDraft, parkCampaignDraft, useCampaignDraft } from '../../services/useCampaignDraft';
-import { useCampaigns } from '../../services/useCampaigns';
-import { currentActor } from '../../services/identity';
-import { cardActions, scenariosForViewer } from '../../services/scenarioOwnership';
-import { campaignContentVersions, markAsked, wasAsked } from '../../services/resumePrompt';
+  openCampaignDraft,
+  parkCampaignDraft,
+  useCampaignDraft,
+} from "../../services/useCampaignDraft";
+import { useCampaigns } from "../../services/useCampaigns";
+import { currentActor } from "../../services/identity";
+import {
+  cardActions,
+  scenariosForViewer,
+} from "../../services/scenarioOwnership";
+import {
+  campaignContentVersions,
+  markAsked,
+  wasAsked,
+} from "../../services/resumePrompt";
 import {
   BACK_TO_STEP_1,
   DRAFT_KIND,
@@ -27,52 +33,76 @@ import {
   shouldOfferResume,
   stepName,
   templatePatch,
-  templatePick
-} from '../../services/campaignWizard';
-import DraftDialog from '../../GlobalComponents/DraftDialog';
-import Toast from '../../GlobalComponents/Toast';
-import DraftCards from '../../GlobalComponents/DraftCards';
-import VisibilityLabel from '../../GlobalComponents/VisibilityLabel';
-import { NEUTRAL_DRAFT_THEME } from '../../GlobalComponents/draftTheme';
-import ViewTabs from '../../GlobalComponents/ViewTabs';
-import ScenarioCardBody from '../../GlobalComponents/ScenarioCardBody';
-import chooseAScenarioStartFresh from '../../assets/ChooseAScenarioStartFresh.png';
-import draftArt from '../../assets/DraftImages/EmailBodyDraftImage.webp';
-import { GalleryFilters, GallerySearch, GallerySortButton } from '../../GlobalComponents/GalleryToolbar';
-import { sortByCreated, toggleOption } from '../../shared/gallery';
-import { TYPE_NAMES } from '../../services/campaignTypes';
-import { MOTIVATORS, TARGET_AUDIENCES, namesOf } from '../../services/scenarioOptions';
-import PageLoading from '../../GlobalComponents/PageLoading';
-import { PAGE_SCALE } from '../../shared/SharedStyles';
-import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
+  templatePick,
+} from "../../services/campaignWizard";
+import DraftDialog from "../../GlobalComponents/DraftDialog";
+import Toast from "../../GlobalComponents/Toast";
+import DraftCards from "../../GlobalComponents/DraftCards";
+import VisibilityLabel from "../../GlobalComponents/VisibilityLabel";
+import { NEUTRAL_DRAFT_THEME } from "../../GlobalComponents/draftTheme";
+import ViewTabs from "../../GlobalComponents/ViewTabs";
+import ScenarioCardBody from "../../GlobalComponents/ScenarioCardBody";
+import chooseAScenarioStartFresh from "../../assets/ChooseAScenarioStartFresh.png";
+import draftArt from "../../assets/DraftImages/EmailBodyDraftImage.webp";
+import {
+  GalleryFilters,
+  GallerySearch,
+  GallerySortButton,
+} from "../../GlobalComponents/GalleryToolbar";
+import { sortByCreated, toggleOption } from "../../shared/gallery";
+import { TYPE_NAMES } from "../../services/campaignTypes";
+import {
+  MOTIVATORS,
+  TARGET_AUDIENCES,
+  namesOf,
+} from "../../services/scenarioOptions";
+import PageLoading from "../../GlobalComponents/PageLoading";
+import { PAGE_SCALE } from "../../shared/SharedStyles";
+import { coverImageUrl, useCovers } from "../../services/coverCatalogue";
 
-import Overlay from '../../GlobalComponents/Overlay';
-import FittedPageFrame from "../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame";
+import Overlay from "../../GlobalComponents/Overlay";
+import EmailBodyPreviewModal from "../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal";
 // The toolbar: the Scenarios page's search (by ID or title), creation-date
 // sort and Filters. A draft card is the size of the template cards beside
 // it: at least 260px wide on both tabs (both are 270px tall).
 const CARD_MIN_WIDTH = 260;
 const SEARCH_MODES = {
   all: [
-    { id: 'id', label: 'Search by ID', placeholder: 'Type a scenario ID' },
-    { id: 'title', label: 'Search by Title', placeholder: 'Type a scenario title' },
+    { id: "id", label: "Search by ID", placeholder: "Type a scenario ID" },
+    {
+      id: "title",
+      label: "Search by Title",
+      placeholder: "Type a scenario title",
+    },
   ],
   drafts: [
-    { id: 'id', label: 'Search by ID', placeholder: 'Type a campaign ID' },
-    { id: 'title', label: 'Search by Title', placeholder: 'Type a campaign title' },
+    { id: "id", label: "Search by ID", placeholder: "Type a campaign ID" },
+    {
+      id: "title",
+      label: "Search by Title",
+      placeholder: "Type a campaign title",
+    },
   ],
 };
 // The viewer's own rows (scenarioOwnership.js), for "Created by Me".
-const MY_OWNERSHIPS = new Set(['mine', 'myCopy', 'myRevision']);
+const MY_OWNERSHIPS = new Set(["mine", "myCopy", "myRevision"]);
 const FILTER_OPTIONS = {
   campaign: TYPE_NAMES,
   motivator: namesOf(MOTIVATORS),
   audience: namesOf(TARGET_AUDIENCES),
-  difficulty: ['Low', 'Medium', 'High'],
+  difficulty: ["Low", "Medium", "High"],
 };
-const NO_FILTERS = { campaign: [], motivator: [], audience: [], difficulty: [] };
+const NO_FILTERS = {
+  campaign: [],
+  motivator: [],
+  audience: [],
+  difficulty: [],
+};
 const searchMatches = (text, mode, id, title) =>
-  !text || String((mode === 'id' ? id : title) || '').toLowerCase().includes(text);
+  !text ||
+  String((mode === "id" ? id : title) || "")
+    .toLowerCase()
+    .includes(text);
 
 // =========================================================================
 // 🎛️ SCALE & THEME CONSTANTS (STRICTLY PRESERVED)
@@ -98,12 +128,48 @@ const VODAFONE_FONT_STYLE = `
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const CAMPAIGN_STEPS = [
-  { id: 'scenario', step: 1, titleLine1: 'Choose A', titleLine2: 'Scenario', path: '/start-campaign' },
-  { id: 'details', step: 2, titleLine1: 'Details &', titleLine2: 'Settings', path: '/start-campaign/details' },
-  { id: 'email', step: 3, titleLine1: 'Campaign', titleLine2: 'Email', path: '/start-campaign/email' },
-  { id: 'landing', step: 4, titleLine1: 'Landing', titleLine2: 'Page', path: '/start-campaign/landing-page' },
-  { id: 'training', step: 5, titleLine1: 'Add Training', titleLine2: 'Path', path: '/start-campaign/training' },
-  { id: 'review', step: 6, titleLine1: 'Review &', titleLine2: 'Publish', path: '/start-campaign/review' }
+  {
+    id: "scenario",
+    step: 1,
+    titleLine1: "Choose A",
+    titleLine2: "Scenario",
+    path: "/start-campaign",
+  },
+  {
+    id: "details",
+    step: 2,
+    titleLine1: "Details &",
+    titleLine2: "Settings",
+    path: "/start-campaign/details",
+  },
+  {
+    id: "email",
+    step: 3,
+    titleLine1: "Campaign",
+    titleLine2: "Email",
+    path: "/start-campaign/email",
+  },
+  {
+    id: "landing",
+    step: 4,
+    titleLine1: "Landing",
+    titleLine2: "Page",
+    path: "/start-campaign/landing-page",
+  },
+  {
+    id: "training",
+    step: 5,
+    titleLine1: "Add Training",
+    titleLine2: "Path",
+    path: "/start-campaign/training",
+  },
+  {
+    id: "review",
+    step: 6,
+    titleLine1: "Review &",
+    titleLine2: "Publish",
+    path: "/start-campaign/review",
+  },
 ];
 
 // How each kind of card under Drafts differs: a campaign an approver sent
@@ -112,51 +178,53 @@ export const CAMPAIGN_STEPS = [
 const DRAFT_CARD_EXTRAS = {
   [DRAFT_KIND.DRAFT]: () => ({}),
   [DRAFT_KIND.CHANGES]: (c) => ({
-    badge: { label: 'Changes requested', tone: 'amber' },
-    note: String(c.rejectionComments || '').trim() ? { label: 'Approver', text: String(c.rejectionComments).trim() } : null,
-    continueLabel: 'Edit & resubmit',
+    badge: { label: "Changes requested", tone: "amber" },
+    note: String(c.rejectionComments || "").trim()
+      ? { label: "Approver", text: String(c.rejectionComments).trim() }
+      : null,
+    continueLabel: "Edit & resubmit",
   }),
   [DRAFT_KIND.FAILED]: () => ({
-    badge: { label: 'Send failed', tone: 'rose' },
+    badge: { label: "Send failed", tone: "rose" },
     canContinue: false,
   }),
 };
 
 // "Start Complete Fresh" goes through the same path as a scenario card.
-const START_FRESH = { scenarioId: START_FRESH_ID, scenarioName: 'Start Fresh' };
+const START_FRESH = { scenarioId: START_FRESH_ID, scenarioName: "Start Fresh" };
 
 // Difficulty colors exact to canvas design
 const DIFFICULTY_THEMES = {
   Low: {
-    bgLight: '#CEFBEA',
-    bgDark: '#0D271E',
-    border: '#A8F5D8',
-    borderDark: '#174A37',
-    btnBg: 'bg-[#B6F5DC] hover:bg-[#A0EFCF] dark:bg-[#12382A]',
-    btnBorder: 'border-[#73D8B0] dark:border-[#1F5C44]',
-    btnText: 'text-slate-900 dark:text-emerald-100',
-    diffTextColor: 'text-[#16A34A] dark:text-[#4ADE80]'
+    bgLight: "#CEFBEA",
+    bgDark: "#0D271E",
+    border: "#A8F5D8",
+    borderDark: "#174A37",
+    btnBg: "bg-[#B6F5DC] hover:bg-[#A0EFCF] dark:bg-[#12382A]",
+    btnBorder: "border-[#73D8B0] dark:border-[#1F5C44]",
+    btnText: "text-slate-900 dark:text-emerald-100",
+    diffTextColor: "text-[#16A34A] dark:text-[#4ADE80]",
   },
   Medium: {
-    bgLight: '#FFEFCE',
-    bgDark: '#2E200C',
-    border: '#FFE19C',
-    borderDark: '#4A3414',
-    btnBg: 'bg-[#FFE4AC] hover:bg-[#FEDC94] dark:bg-[#402D12]',
-    btnBorder: 'border-[#F8C86A] dark:border-[#5C411A]',
-    btnText: 'text-slate-900 dark:text-amber-100',
-    diffTextColor: 'text-amber-600 dark:text-amber-400'
+    bgLight: "#FFEFCE",
+    bgDark: "#2E200C",
+    border: "#FFE19C",
+    borderDark: "#4A3414",
+    btnBg: "bg-[#FFE4AC] hover:bg-[#FEDC94] dark:bg-[#402D12]",
+    btnBorder: "border-[#F8C86A] dark:border-[#5C411A]",
+    btnText: "text-slate-900 dark:text-amber-100",
+    diffTextColor: "text-amber-600 dark:text-amber-400",
   },
   High: {
-    bgLight: '#ECE8FF',
-    bgDark: '#22193E',
-    border: '#D8D0FF',
-    borderDark: '#392C63',
-    btnBg: 'bg-[#DDD5FF] hover:bg-[#CDC1FF] dark:bg-[#322359]',
-    btnBorder: 'border-[#B8A7FF] dark:border-[#4B3B7A]',
-    btnText: 'text-slate-900 dark:text-purple-100',
-    diffTextColor: 'text-purple-600 dark:text-purple-400'
-  }
+    bgLight: "#ECE8FF",
+    bgDark: "#22193E",
+    border: "#D8D0FF",
+    borderDark: "#392C63",
+    btnBg: "bg-[#DDD5FF] hover:bg-[#CDC1FF] dark:bg-[#322359]",
+    btnBorder: "border-[#B8A7FF] dark:border-[#4B3B7A]",
+    btnText: "text-slate-900 dark:text-purple-100",
+    diffTextColor: "text-purple-600 dark:text-purple-400",
+  },
 };
 
 // =========================================================================
@@ -183,7 +251,15 @@ const ChooseAScenario = () => {
   // Writes made before then are safe: flush() waits for the load.
   // Lazy: nothing is saved until a template or Start fresh is picked, so
   // opening this page never leaves an empty draft behind.
-  const { draft, loading, error: draftError, update, flush, startNew, campaignId } = useCampaignDraft({ lazy: true });
+  const {
+    draft,
+    loading,
+    error: draftError,
+    update,
+    flush,
+    startNew,
+    campaignId,
+  } = useCampaignDraft({ lazy: true });
 
   // ---------------------------------------------------------------------------
   // Create new | Drafts: start a campaign from a template or Start fresh, or
@@ -194,8 +270,12 @@ const ChooseAScenario = () => {
   // template reuses.
   // ---------------------------------------------------------------------------
   // "Save as draft" on a later step lands here on the Drafts tab, saying so.
-  const [view, setView] = useState(() => (location.state?.view === 'drafts' ? 'drafts' : 'all')); // 'all' | 'drafts'
-  const [savedNotice, setSavedNotice] = useState(() => location.state?.savedDraft || '');
+  const [view, setView] = useState(() =>
+    location.state?.view === "drafts" ? "drafts" : "all",
+  ); // 'all' | 'drafts'
+  const [savedNotice, setSavedNotice] = useState(
+    () => location.state?.savedDraft || "",
+  );
   // Used once: a reload is an ordinary visit again (and, like the other
   // in-wizard arrivals, browser Back does not ask "Continue your campaign?").
   useEffect(() => {
@@ -203,14 +283,14 @@ const ChooseAScenario = () => {
       navigate(location.pathname, { replace: true, ...IN_WIZARD });
     }
   }, [location.state, location.pathname, navigate]);
-  const clearSavedNotice = useCallback(() => setSavedNotice(''), []);
+  const clearSavedNotice = useCallback(() => setSavedNotice(""), []);
   const {
     campaigns: draftCampaigns,
     loading: draftsLoading,
     pendingAction: draftAction,
     remove: removeCampaign,
   } = useCampaigns();
-  const [draftsError, setDraftsError] = useState('');
+  const [draftsError, setDraftsError] = useState("");
   const actorEmail = currentActor();
   // The one saved most recently first (the one in progress is put first by the cards).
   // Drafts, campaigns an approver sent back for changes, and failed sends.
@@ -228,8 +308,8 @@ const ChooseAScenario = () => {
       if (camp?.scenarioId) {
         route = routeForStep(2);
       } else {
-        setSavedNotice('');
-        setView('all');
+        setSavedNotice("");
+        setView("all");
         return;
       }
     }
@@ -237,37 +317,38 @@ const ChooseAScenario = () => {
   };
 
   const deleteCampaignDraft = async (id) => {
-    setDraftsError('');
+    setDraftsError("");
     try {
       await removeCampaign(id);
       // The draft this page was working on is gone: carry on with a fresh,
       // not-yet-saved one (it is created by the next choice).
       if (id === campaignId) await startNew();
     } catch (e) {
-      setDraftsError(e?.message || 'Could not delete that draft.');
+      setDraftsError(e?.message || "Could not delete that draft.");
     }
   };
 
   // Theme check
   const [domIsDark, setDomIsDark] = useState(() => {
-    if (typeof document !== 'undefined') {
-      return document.documentElement.classList.contains('dark');
+    if (typeof document !== "undefined") {
+      return document.documentElement.classList.contains("dark");
     }
     return false;
   });
 
   useEffect(() => {
     const observer = new MutationObserver(() => {
-      setDomIsDark(document.documentElement.classList.contains('dark'));
+      setDomIsDark(document.documentElement.classList.contains("dark"));
     });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
     return () => observer.disconnect();
   }, []);
 
   const isDark =
-    typeof userContext.isDark === 'boolean'
-      ? userContext.isDark
-      : domIsDark;
+    typeof userContext.isDark === "boolean" ? userContext.isDark : domIsDark;
 
   // Normalise a scenario row for display. Sorted by id because a DynamoDB scan
   // returns no guaranteed order (and the cover-image fallback is index-based).
@@ -276,11 +357,12 @@ const ChooseAScenario = () => {
       .sort((a, b) => String(a.scenarioId).localeCompare(String(b.scenarioId)))
       .map((s, idx) => ({
         ...s,
-        difficulty: s.difficulty || 'Medium',
-        CreatedOn: s.CreatedOn || s.createdDate || '2-Jan-26',
+        difficulty: s.difficulty || "Medium",
+        CreatedOn: s.CreatedOn || s.createdDate || "2-Jan-26",
         // The row's own date, for the sort ("2-Jan-26" above is display only).
-        _createdOn: s.CreatedOn || s.createdDate || '',
-        CoverImageID: s.CoverImageID || `CovImg-${String(idx + 1).padStart(3, '0')}.png`
+        _createdOn: s.CreatedOn || s.createdDate || "",
+        CoverImageID:
+          s.CoverImageID || `CovImg-${String(idx + 1).padStart(3, "0")}.png`,
       }));
 
   // Scenarios come from the API (bundled JSON is only an offline fallback).
@@ -291,7 +373,7 @@ const ChooseAScenario = () => {
 
   // Selected State — back from step 2, seeded from the campaign being worked on
   // once it arrives; otherwise the first scenario once the list has loaded.
-  const [selectedScenarioId, setSelectedScenarioId] = useState('');
+  const [selectedScenarioId, setSelectedScenarioId] = useState("");
 
   // Seed from the draft exactly once. Set the moment the user picks a card too,
   // so a late-arriving draft never overrides a deliberate choice.
@@ -325,13 +407,13 @@ const ChooseAScenario = () => {
       setScenariosLoading(false);
       const list = normaliseScenarios(scenariosForViewer(rows, viewer));
       setScenariosList(list);
-      setSelectedScenarioId((prev) => prev || list[0]?.scenarioId || '');
+      setSelectedScenarioId((prev) => prev || list[0]?.scenarioId || "");
     };
     api.scenarios
       .list({ viewer })
       .then(apply)
       .catch(async (e) => {
-        console.error('Failed to load scenarios', e);
+        console.error("Failed to load scenarios", e);
         apply(scenariosJsonData?.scenarios || []);
       });
     return () => {
@@ -343,9 +425,9 @@ const ChooseAScenario = () => {
   // Toolbar: search, sort (newest first) and filters. Start Fresh is not a
   // template, so it stays first whatever is searched or filtered.
   // ---------------------------------------------------
-  const [search, setSearch] = useState('');
-  const [searchMode, setSearchMode] = useState('id');
-  const [sortDirection, setSortDirection] = useState('desc');
+  const [search, setSearch] = useState("");
+  const [searchMode, setSearchMode] = useState("id");
+  const [sortDirection, setSortDirection] = useState("desc");
   const [mineOnly, setMineOnly] = useState(false);
   const [unpublishedOnly, setUnpublishedOnly] = useState(false);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -356,13 +438,19 @@ const ChooseAScenario = () => {
       const actions = cardActions(scenario, viewer);
       if (mineOnly && !MY_OWNERSHIPS.has(actions.ownership)) return false;
       if (unpublishedOnly && !actions.publishKind) return false;
-      const picked = (key, value) => !filters[key].length || filters[key].includes(value);
+      const picked = (key, value) =>
+        !filters[key].length || filters[key].includes(value);
       return (
-        picked('campaign', scenario.campaignType) &&
-        picked('motivator', scenario.motivator) &&
-        picked('audience', scenario.targetAudience) &&
-        picked('difficulty', scenario.difficulty) &&
-        searchMatches(searchText, searchMode, scenario.scenarioId, scenario.scenarioName || scenario.title)
+        picked("campaign", scenario.campaignType) &&
+        picked("motivator", scenario.motivator) &&
+        picked("audience", scenario.targetAudience) &&
+        picked("difficulty", scenario.difficulty) &&
+        searchMatches(
+          searchText,
+          searchMode,
+          scenario.scenarioId,
+          scenario.scenarioName || scenario.title,
+        )
       );
     });
     return sortByCreated(listed, {
@@ -370,7 +458,16 @@ const ChooseAScenario = () => {
       idOf: (scenario) => scenario.scenarioId,
       direction: sortDirection,
     });
-  }, [scenariosList, mineOnly, unpublishedOnly, filters, searchText, searchMode, sortDirection, viewer]);
+  }, [
+    scenariosList,
+    mineOnly,
+    unpublishedOnly,
+    filters,
+    searchText,
+    searchMode,
+    sortDirection,
+    viewer,
+  ]);
 
   const filterSection = (id, title, accent) => ({
     id,
@@ -378,7 +475,8 @@ const ChooseAScenario = () => {
     accent,
     options: FILTER_OPTIONS[id],
     selected: filters[id],
-    onChange: (option) => setFilters((f) => ({ ...f, [id]: toggleOption(f[id], option) })),
+    onChange: (option) =>
+      setFilters((f) => ({ ...f, [id]: toggleOption(f[id], option) })),
   });
 
   const [detailModalItem, setDetailModalItem] = useState(null);
@@ -398,8 +496,8 @@ const ChooseAScenario = () => {
       code: c.campaignId,
       title: draftLabel(c),
       description:
-        String(c.campaignDescription || '').trim() ||
-        (c.scenarioName ? `Template: ${c.scenarioName}` : ''),
+        String(c.campaignDescription || "").trim() ||
+        (c.scenarioName ? `Template: ${c.scenarioName}` : ""),
       savedAt: c.updatedAt || c.createdAt,
       createdAt: c.createdAt || c.updatedAt,
       step,
@@ -407,15 +505,23 @@ const ChooseAScenario = () => {
       stepName: stepName(step),
       inProgress: c.campaignId === campaignId,
       busy: draftAction === c.campaignId,
-      theme: template ? DIFFICULTY_THEMES[template.difficulty] || DIFFICULTY_THEMES.Low : NEUTRAL_DRAFT_THEME,
+      theme: template
+        ? DIFFICULTY_THEMES[template.difficulty] || DIFFICULTY_THEMES.Low
+        : NEUTRAL_DRAFT_THEME,
       image: draftArt,
       ...DRAFT_CARD_EXTRAS[draftKind(c)](c),
     };
   });
   // The same search and creation-date sort as the templates.
   const visibleDrafts = sortByCreated(
-    draftItems.filter((d) => searchMatches(searchText, searchMode, d.code, d.title)),
-    { dateOf: (d) => d.createdAt, idOf: (d) => d.code, direction: sortDirection }
+    draftItems.filter((d) =>
+      searchMatches(searchText, searchMode, d.code, d.title),
+    ),
+    {
+      dateOf: (d) => d.createdAt,
+      idOf: (d) => d.code,
+      direction: sortDirection,
+    },
   );
 
   // Coming back to the wizard from outside it: offer to continue the user's own
@@ -428,17 +534,20 @@ const ChooseAScenario = () => {
   // campaign stays as it is under Drafts and is not asked about again. Picking
   // a template afterwards does not ask either: it starts a new campaign.
   const resumeVersions = useMemo(() => campaignContentVersions(draft), [draft]);
-  const draftId = draft?.campaignId || '';
-  const askedBefore = Boolean(draftId) && wasAsked('campaign', draftId, resumeVersions);
-  const offerResume = !fromWizard && !loading && shouldOfferResume(draft) && !askedBefore;
+  const draftId = draft?.campaignId || "";
+  const askedBefore =
+    Boolean(draftId) && wasAsked("campaign", draftId, resumeVersions);
+  const offerResume =
+    !fromWizard && !loading && shouldOfferResume(draft) && !askedBefore;
   const resumeStep = savedStep(draft);
-  const markResumeAnswered = () => markAsked('campaign', draftId, resumeVersions);
+  const markResumeAnswered = () =>
+    markAsked("campaign", draftId, resumeVersions);
 
   // Asked about before the wizard copied the template's landing page in:
   // remember it as it is now, so a later edit to that page is a change.
   const currentVersion = resumeVersions[0];
   useEffect(() => {
-    if (askedBefore) markAsked('campaign', draftId, currentVersion);
+    if (askedBefore) markAsked("campaign", draftId, currentVersion);
   }, [askedBefore, draftId, currentVersion]);
 
   // Either choice also replaces this history entry with an in-wizard one, so
@@ -453,7 +562,7 @@ const ChooseAScenario = () => {
   const handleStartNew = async () => {
     markResumeAnswered();
     navigate(location.pathname, { replace: true, ...IN_WIZARD });
-    pickScenario(scenariosList[0]?.scenarioId || '');
+    pickScenario(scenariosList[0]?.scenarioId || "");
     await startNew();
   };
 
@@ -478,14 +587,17 @@ const ChooseAScenario = () => {
     if (detailModalItem) setDetailModalItem(null);
     // Browser Back from step 2 lands here as the Back button does: no "Continue
     // your campaign?" question, and still working on this campaign.
-    if (!editingCampaign) navigate(location.pathname, { replace: true, ...BACK_TO_STEP_1 });
-    navigate('/start-campaign/details', IN_WIZARD);
+    if (!editingCampaign)
+      navigate(location.pathname, { replace: true, ...BACK_TO_STEP_1 });
+    navigate("/start-campaign/details", IN_WIZARD);
   };
 
   // Copy the template into the user's own campaign. Templates are read-only
   // here: only the campaign draft is ever written.
   const applyTemplate = (scenario) =>
-    goToDetails(templatePatch(scenario, draft || {}, findScenario(draft?.scenarioId)));
+    goToDetails(
+      templatePatch(scenario, draft || {}, findScenario(draft?.scenarioId)),
+    );
 
   // "Use This" / "Let's Go" starts a new campaign from the template; a
   // campaign in progress is left as it is under Drafts. Back from step 2 it
@@ -505,17 +617,17 @@ const ChooseAScenario = () => {
     // A campaign in progress that could not be read right now is not
     // continued either: the template still starts a new one.
     const unread = !editingCampaign && !draft && Boolean(draftError);
-    if (pick === 'new' || unread) {
+    if (pick === "new" || unread) {
       parkCampaignDraft(draft);
       await startNew();
       await goToDetails(templatePatch(scenario, {}, null));
       return;
     }
-    if (pick === 'same') {
+    if (pick === "same") {
       await goToDetails({});
       return;
     }
-    if (pick === 'confirm') {
+    if (pick === "confirm") {
       setReplaceTarget(scenario);
       return;
     }
@@ -534,7 +646,7 @@ const ChooseAScenario = () => {
   // Nothing is written; the highlight goes back to the campaign's scenario.
   const handleKeepEdits = () => {
     setReplaceTarget(null);
-    pickScenario(draft?.scenarioId || scenariosList[0]?.scenarioId || '');
+    pickScenario(draft?.scenarioId || scenariosList[0]?.scenarioId || "");
   };
 
   return (
@@ -559,13 +671,15 @@ const ChooseAScenario = () => {
         {/* ========================================================================= */}
         {/* ── 1. TOP HEADER BAR: "Start New Campaign"                                */}
         {/* ========================================================================= */}
-       <div
-        className={`w-full h-[40px] py-2.5 px-6 -mt-2 rounded-2xl border flex items-center justify-between flex-shrink-0 transition-colors duration-300 shadow-sm ${
-          isDark ? 'bg-white text-black border-white/10' : 'bg-[#000000] text-white border-black/10'
-        }`}
-      >
-        <div className="flex items-center gap-3">
-          <h1 className="text-[13.5px] font-bold tracking-tight uppercase">
+        <div
+          className={`w-full h-[40px] py-2.5 px-6 -mt-2 rounded-2xl border flex items-center justify-between flex-shrink-0 transition-colors duration-300 shadow-sm ${
+            isDark
+              ? "bg-white text-black border-white/10"
+              : "bg-[#000000] text-white border-black/10"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <h1 className="text-[13.5px] font-bold tracking-tight uppercase">
               Start New Campaign
             </h1>
           </div>
@@ -577,8 +691,8 @@ const ChooseAScenario = () => {
             value={view}
             onChange={setView}
             tabs={[
-              { id: 'all', label: 'Create New' },
-              { id: 'drafts', label: 'Drafts', count: draftItems.length },
+              { id: "all", label: "Create New" },
+              { id: "drafts", label: "Drafts", count: draftItems.length },
             ]}
           />
         </div>
@@ -588,21 +702,28 @@ const ChooseAScenario = () => {
         {/* ========================================================================= */}
         <div
           className={`w-full flex-1 min-h-0 rounded-2xl border flex flex-col justify-between overflow-hidden shadow-xs relative ${
-            isDark ? 'bg-[#0F1015] border-white/10' : 'bg-white border-slate-200'
+            isDark
+              ? "bg-[#0F1015] border-white/10"
+              : "bg-white border-slate-200"
           }`}
         >
           {/* Covered while the view's own data is on its way: the templates and
               this person's draft (Create new), or their saved campaigns (Drafts). */}
-          <PageLoading show={view === 'all' ? scenariosLoading || loading : draftsLoading} isDark={isDark} />
+          <PageLoading
+            show={view === "all" ? scenariosLoading || loading : draftsLoading}
+            isDark={isDark}
+          />
 
           {/* ── DOCKED CONTINUOUS STEPPER STRIP ── */}
           <div
             className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default ${
-              isDark ? 'border-white/10 bg-[#12141A]' : 'border-slate-200/90 bg-white'
+              isDark
+                ? "border-white/10 bg-[#12141A]"
+                : "border-slate-200/90 bg-white"
             }`}
           >
             {CAMPAIGN_STEPS.map((step) => {
-              const isCurrent = step.id === 'scenario';
+              const isCurrent = step.id === "scenario";
 
               if (isCurrent) {
                 return (
@@ -625,12 +746,12 @@ const ChooseAScenario = () => {
                 <div
                   key={step.id}
                   className={`flex-1 flex items-center justify-center gap-2.5 px-3 py-3 cursor-default transition-opacity ${
-                    isDark ? 'opacity-80 text-white' : 'opacity-85 text-black'
+                    isDark ? "opacity-80 text-white" : "opacity-85 text-black"
                   }`}
                 >
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black flex-shrink-0 ${
-                      isDark ? 'bg-white text-black' : 'bg-black text-white'
+                      isDark ? "bg-white text-black" : "bg-black text-white"
                     }`}
                   >
                     {step.step}
@@ -657,10 +778,12 @@ const ChooseAScenario = () => {
             />
             <GallerySortButton
               direction={sortDirection}
-              onToggle={() => setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'))}
+              onToggle={() =>
+                setSortDirection((d) => (d === "asc" ? "desc" : "asc"))
+              }
               isDark={isDark}
             />
-            {view === 'all' && (
+            {view === "all" && (
               <GalleryFilters
                 isDark={isDark}
                 onClearAll={() => {
@@ -669,191 +792,235 @@ const ChooseAScenario = () => {
                   setFilters(NO_FILTERS);
                 }}
                 toggles={[
-                  { id: 'mine', label: 'Created by Me', checked: mineOnly, onChange: setMineOnly },
-                  { id: 'unpublished', label: 'Not Published Yet', checked: unpublishedOnly, onChange: setUnpublishedOnly },
+                  {
+                    id: "mine",
+                    label: "Created by Me",
+                    checked: mineOnly,
+                    onChange: setMineOnly,
+                  },
+                  {
+                    id: "unpublished",
+                    label: "Not Published Yet",
+                    checked: unpublishedOnly,
+                    onChange: setUnpublishedOnly,
+                  },
                 ]}
                 sections={[
-                  filterSection('campaign', 'Campaign Type', '#e60000'),
-                  filterSection('motivator', 'Motivator', '#7C3AED'),
-                  filterSection('audience', 'Target Audience', '#16A34A'),
-                  filterSection('difficulty', 'Difficulty', '#F59E0B'),
+                  filterSection("campaign", "Campaign Type", "#e60000"),
+                  filterSection("motivator", "Motivator", "#7C3AED"),
+                  filterSection("audience", "Target Audience", "#16A34A"),
+                  filterSection("difficulty", "Difficulty", "#F59E0B"),
                 ]}
               />
             )}
           </div>
 
           {/* ── 3. GALLERY CARDS: SQUARISH PROPORTIONS & RESOLVED COVER IMAGE ── */}
-          {view === 'all' ? (
-          <>
-          <div
-            style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${CARD_MIN_WIDTH}px, 1fr))` }}
-            className="vs-view-fade flex-1 min-h-0 overflow-y-auto p-4 sm:p-3 pr-3 mt-1 mb-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
-            
-            {/* 🌟 START FRESH CARD (FIRST IN THE GALLERY) */}
-            <div
-              onClick={() => pickScenario(START_FRESH_ID)}
-              className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col justify-between overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${
-                isDark 
-                  ? 'bg-white text-black border-slate-200' 
-                  : 'bg-black text-white border-black/20'
-              } ${selectedScenarioId === START_FRESH_ID ? 'ring-1 ring-[#e66565]' : ''}`}
-            >
-              {/* Top Bar: "No Template Needed" Badge with Green Dot */}
-              <div className="flex items-center justify-between mb-1.5 z-10">
-                <div className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[9px] font-bold shadow-2xs ${
-                  isDark ? 'bg-black/95 text-white/90' : 'bg-white/95 text-black/90'
-                }`}>
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] inline-block flex-shrink-0" />
-                  <span>No Template Needed</span>
-                </div>
-              </div>
-
-              {/* Title & Description */}
-              <div className="flex flex-col gap-1.5 text-left z-10 max-w-[70%]">
-                <h3 className="text-[15px] font-black leading-tight tracking-tight">
-                  Start Complete<br />Fresh
-                </h3>
-
-                <p className={`text-[9.5px] font-medium line-clamp-8 leading-relaxed ${
-                  isDark ? 'text-black/80' : 'text-white/80'
-                }`}>
-                  <strong className={isDark ? 'text-black' : 'text-white'}>Description: </strong>
-                  Start with a completely blank canvas without predefined templates. Design custom phishing lures tailored to your exact security needs. Take full control over sender details, landing pages, and payloads.
-                </p>
-              </div>
-
-              {/* Bottom Left "Let's Go ->" Button */}
-              <div className="pt-2 z-10 flex items-center">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleStartFresh();
-                  }}
-                  className={`px-3.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${
-                    isDark 
-                      ? 'bg-black/95 hover:bg-black/90 text-white border-black/20' 
-                      : 'bg-white/95 hover:bg-white/90 text-black border-white/20'
-                  }`}
-                >
-                  <span>Let's Go</span>
-                  <ArrowRight className="w-3 h-3 stroke-[2.5]" />
-                </button>
-              </div>
-
-              {/* 3D Asset: Attached to walls, cropped ~10% bottom & 10% right */}
-              <div className="absolute -right-[5%] -bottom-[5%] w-[115px] h-[115px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
-                <img
-                  src={chooseAScenarioStartFresh || '/assets/ChooseAScenarioStartFresh.png'}
-                  alt="Start Fresh"
-                  className="w-full h-full object-contain filter drop-shadow-md"
-                  loading="eager"
-                  onError={(e) => {
-                    if (!e.currentTarget.dataset.retried) {
-                      e.currentTarget.dataset.retried = 'true';
-                      e.currentTarget.src = '/assets/ChooseAScenarioStartFresh.png';
-                    }
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* SCENARIOS LIST */}
-            {visibleScenarios.map((scenario) => {
-              const theme = DIFFICULTY_THEMES[scenario.difficulty] || DIFFICULTY_THEMES.Low;
-              const isSelected = selectedScenarioId === scenario.scenarioId;
-              const resolvedImageSrc = getScenarioImage(scenario.CoverImageID);
-              const actions = cardActions(scenario, viewer);
-
-              return (
+          {view === "all" ? (
+            <>
+              <div
+                style={{
+                  gridTemplateColumns: `repeat(auto-fill, minmax(${CARD_MIN_WIDTH}px, 1fr))`,
+                }}
+                className="vs-view-fade flex-1 min-h-0 overflow-y-auto p-4 sm:p-3 pr-3 mt-1 mb-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md"
+              >
+                {/* 🌟 START FRESH CARD (FIRST IN THE GALLERY) */}
                 <div
-                  key={scenario.scenarioId}
-                  onClick={() => pickScenario(scenario.scenarioId)}
-                  style={{
-                    backgroundColor: isDark ? theme.bgDark : theme.bgLight,
-                    borderColor: isSelected ? '#e66565' : isDark ? theme.borderDark : theme.border
-                  }}
-                  className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${
-                    isSelected ? 'ring-1 ring-[#e66565]' : ''
-                  }`}
+                  onClick={() => pickScenario(START_FRESH_ID)}
+                  className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col justify-between overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${
+                    isDark
+                      ? "bg-white text-black border-slate-200"
+                      : "bg-black text-white border-black/20"
+                  } ${selectedScenarioId === START_FRESH_ID ? "ring-1 ring-[#e66565]" : ""}`}
                 >
-                  {/* Top Bar: Pill Badge (Left) + who can see it & Expand Button (Right) */}
+                  {/* Top Bar: "No Template Needed" Badge with Green Dot */}
                   <div className="flex items-center justify-between mb-1.5 z-10">
-                    {/* ID Badge with red dot */}
-                    <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold bg-white/90 dark:bg-black/60 shadow-2xs text-slate-900 dark:text-white">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
-                      <span className="whitespace-nowrap">{scenario.scenarioId}</span>
-                    </div>
-
-                    {/* Who can see it (published: for all) & Expand Button */}
-                    <div className="flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-slate-300">
-                      <VisibilityLabel forAll={!actions.publishKind} />
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDetailModalItem({
-                            ...scenario,
-                            _theme: theme,
-                          });
-                        }}
-                        className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
-                        title="View Full Scenario Details"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 stroke-[2.2]" />
-                      </button>
+                    <div
+                      className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[9px] font-bold shadow-2xs ${
+                        isDark
+                          ? "bg-black/95 text-white/90"
+                          : "bg-white/95 text-black/90"
+                      }`}
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] inline-block flex-shrink-0" />
+                      <span>No Template Needed</span>
                     </div>
                   </div>
 
-                  {/* Title, description, type, who published it: the Scenarios page's card */}
-                  <ScenarioCardBody
-                    name={scenario.scenarioName}
-                    description={scenario.description}
-                    type={scenario.campaignType}
-                    byline={actions.badge}
-                    bylineHint={actions.badgeHint}
-                  />
+                  {/* Title & Description */}
+                  <div className="flex flex-col gap-1.5 text-left z-10 max-w-[70%]">
+                    <h3 className="text-[15px] font-black leading-tight tracking-tight">
+                      Start Complete
+                      <br />
+                      Fresh
+                    </h3>
 
-                  {/* Bottom Left "Use This ->" Button */}
-                  <div className="mt-auto pt-2 z-10 flex items-center">
+                    <p
+                      className={`text-[9.5px] font-medium line-clamp-8 leading-relaxed ${
+                        isDark ? "text-black/80" : "text-white/80"
+                      }`}
+                    >
+                      <strong className={isDark ? "text-black" : "text-white"}>
+                        Description:{" "}
+                      </strong>
+                      Start with a completely blank canvas without predefined
+                      templates. Design custom phishing lures tailored to your
+                      exact security needs. Take full control over sender
+                      details, landing pages, and payloads.
+                    </p>
+                  </div>
+
+                  {/* Bottom Left "Let's Go ->" Button */}
+                  <div className="pt-2 z-10 flex items-center">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleUseScenario(scenario);
+                        handleStartFresh();
                       }}
-                      className={`px-3.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${theme.btnBg} ${theme.btnBorder} ${theme.btnText}`}
+                      className={`px-3.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${
+                        isDark
+                          ? "bg-black/95 hover:bg-black/90 text-white border-black/20"
+                          : "bg-white/95 hover:bg-white/90 text-black border-white/20"
+                      }`}
                     >
-                      <span>Use This</span>
+                      <span>Let's Go</span>
                       <ArrowRight className="w-3 h-3 stroke-[2.5]" />
                     </button>
                   </div>
 
-                  {/* ── 3D Asset: Attached to walls, cropped ~10% bottom & 10% right ── */}
-                  <div className="absolute -right-[10%] -bottom-[10%] w-[135px] h-[135px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
-                    {resolvedImageSrc && (
-                      <img
-                        src={resolvedImageSrc}
-                        alt={scenario.scenarioName}
-                        className="w-full h-full object-contain filter drop-shadow-md"
-                        loading="eager"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    )}
+                  {/* 3D Asset: Attached to walls, cropped ~10% bottom & 10% right */}
+                  <div className="absolute -right-[5%] -bottom-[5%] w-[115px] h-[115px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
+                    <img
+                      src={
+                        chooseAScenarioStartFresh ||
+                        "/assets/ChooseAScenarioStartFresh.png"
+                      }
+                      alt="Start Fresh"
+                      className="w-full h-full object-contain filter drop-shadow-md"
+                      loading="eager"
+                      onError={(e) => {
+                        if (!e.currentTarget.dataset.retried) {
+                          e.currentTarget.dataset.retried = "true";
+                          e.currentTarget.src =
+                            "/assets/ChooseAScenarioStartFresh.png";
+                        }
+                      }}
+                    />
                   </div>
                 </div>
-              );
-            })}
-          </div>
-          </>
+
+                {/* SCENARIOS LIST */}
+                {visibleScenarios.map((scenario) => {
+                  const theme =
+                    DIFFICULTY_THEMES[scenario.difficulty] ||
+                    DIFFICULTY_THEMES.Low;
+                  const isSelected = selectedScenarioId === scenario.scenarioId;
+                  const resolvedImageSrc = getScenarioImage(
+                    scenario.CoverImageID,
+                  );
+                  const actions = cardActions(scenario, viewer);
+
+                  return (
+                    <div
+                      key={scenario.scenarioId}
+                      onClick={() => pickScenario(scenario.scenarioId)}
+                      style={{
+                        backgroundColor: isDark ? theme.bgDark : theme.bgLight,
+                        borderColor: isSelected
+                          ? "#e66565"
+                          : isDark
+                            ? theme.borderDark
+                            : theme.border,
+                      }}
+                      className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${
+                        isSelected ? "ring-1 ring-[#e66565]" : ""
+                      }`}
+                    >
+                      {/* Top Bar: Pill Badge (Left) + who can see it & Expand Button (Right) */}
+                      <div className="flex items-center justify-between mb-1.5 z-10">
+                        {/* ID Badge with red dot */}
+                        <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold bg-white/90 dark:bg-black/60 shadow-2xs text-slate-900 dark:text-white">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                          <span className="whitespace-nowrap">
+                            {scenario.scenarioId}
+                          </span>
+                        </div>
+
+                        {/* Who can see it (published: for all) & Expand Button */}
+                        <div className="flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                          <VisibilityLabel forAll={!actions.publishKind} />
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDetailModalItem({
+                                ...scenario,
+                                _theme: theme,
+                              });
+                            }}
+                            className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
+                            title="View Full Scenario Details"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 stroke-[2.2]" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Title, description, type, who published it: the Scenarios page's card */}
+                      <ScenarioCardBody
+                        name={scenario.scenarioName}
+                        description={scenario.description}
+                        type={scenario.campaignType}
+                        byline={actions.badge}
+                        bylineHint={actions.badgeHint}
+                      />
+
+                      {/* Bottom Left "Use This ->" Button */}
+                      <div className="mt-auto pt-2 z-10 flex items-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleUseScenario(scenario);
+                          }}
+                          className={`px-3.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${theme.btnBg} ${theme.btnBorder} ${theme.btnText}`}
+                        >
+                          <span>Use This</span>
+                          <ArrowRight className="w-3 h-3 stroke-[2.5]" />
+                        </button>
+                      </div>
+
+                      {/* ── 3D Asset: Attached to walls, cropped ~10% bottom & 10% right ── */}
+                      <div className="absolute -right-[10%] -bottom-[10%] w-[135px] h-[135px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
+                        {resolvedImageSrc && (
+                          <img
+                            src={resolvedImageSrc}
+                            alt={scenario.scenarioName}
+                            className="w-full h-full object-contain filter drop-shadow-md"
+                            loading="eager"
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                            }}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           ) : (
             // No right padding here: the cards' own scroll area adds it, so the
             // drafts are exactly as wide as the template cards.
             <div className="vs-view-fade flex-1 min-h-0 flex flex-col p-4 pr-0 sm:p-3 sm:pr-0 mt-1 mb-3">
               {draftsError && (
-                <span role="alert" className="mb-2 text-[10px] font-bold text-[#E60000]">{draftsError}</span>
+                <span
+                  role="alert"
+                  className="mb-2 text-[10px] font-bold text-[#E60000]"
+                >
+                  {draftsError}
+                </span>
               )}
               <DraftCards
                 items={visibleDrafts}
@@ -864,8 +1031,8 @@ const ChooseAScenario = () => {
                 onDelete={deleteCampaignDraft}
                 emptyText={
                   searchText && draftItems.length
-                    ? 'No drafts match your search.'
-                    : 'A campaign you start and leave before submitting is kept here.'
+                    ? "No drafts match your search."
+                    : "A campaign you start and leave before submitting is kept here."
                 }
               />
             </div>
@@ -876,19 +1043,31 @@ const ChooseAScenario = () => {
         {/* ── 🌟 FULL SCENARIO SPECIFICATIONS MODAL                                 */}
         {/* ========================================================================= */}
         {detailModalItem && (
-          <Overlay onClose={() => { setDetailModalItem(null); setPreviewEmailHtml(null); }} className="bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <Overlay
+            onClose={() => {
+              setDetailModalItem(null);
+              setPreviewEmailHtml(null);
+            }}
+            className="bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          >
             {(() => {
               const modalTheme =
                 detailModalItem._theme ||
                 DIFFICULTY_THEMES[detailModalItem.difficulty] ||
                 DIFFICULTY_THEMES.Low;
-              const modalImgSrc = getScenarioImage(detailModalItem.CoverImageID);
+              const modalImgSrc = getScenarioImage(
+                detailModalItem.CoverImageID,
+              );
 
               return (
                 <div
                   style={{
-                    backgroundColor: isDark ? modalTheme.bgDark : modalTheme.bgLight,
-                    borderColor: isDark ? modalTheme.borderDark : modalTheme.border
+                    backgroundColor: isDark
+                      ? modalTheme.bgDark
+                      : modalTheme.bgLight,
+                    borderColor: isDark
+                      ? modalTheme.borderDark
+                      : modalTheme.border,
                   }}
                   className="w-full max-w-3xl rounded-[18px] border-2 p-6 sm:p-7 relative overflow-hidden shadow-2xl flex flex-col gap-4 text-slate-900 dark:text-white animate-in fade-in zoom-in-95 duration-150 transition-colors"
                 >
@@ -935,7 +1114,7 @@ const ChooseAScenario = () => {
                     </div>
                     <div>
                       <strong>Motivator: </strong>
-                      <span>{detailModalItem.motivator || '—'}</span>
+                      <span>{detailModalItem.motivator || "—"}</span>
                     </div>
                     <div>
                       <strong>Target Audience: </strong>
@@ -958,11 +1137,15 @@ const ChooseAScenario = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-6 text-[11.5px] text-slate-700 dark:text-slate-300 font-medium">
                       <div>
                         <strong>Sender Email Id: </strong>
-                        <span className="font-mono-tech">{detailModalItem.senderEmailId}</span>
+                        <span className="font-mono-tech">
+                          {detailModalItem.senderEmailId}
+                        </span>
                       </div>
                       <div>
                         <strong>Landing Page Id: </strong>
-                        <span className="font-mono-tech">{detailModalItem.landingPageId || 'None'}</span>
+                        <span className="font-mono-tech">
+                          {detailModalItem.landingPageId || "None"}
+                        </span>
                       </div>
                       <div>
                         <strong>Sender Name: </strong>
@@ -970,7 +1153,9 @@ const ChooseAScenario = () => {
                       </div>
                       <div>
                         <strong>Training Id: </strong>
-                        <span className="font-mono-tech">{detailModalItem.trainingId || 'None'}</span>
+                        <span className="font-mono-tech">
+                          {detailModalItem.trainingId || "None"}
+                        </span>
                       </div>
                       <div className="sm:col-span-2">
                         <strong>Email Subject: </strong>
@@ -1015,7 +1200,7 @@ const ChooseAScenario = () => {
                           alt={detailModalItem.scenarioName}
                           className="w-full h-full object-contain filter drop-shadow-xl"
                           onError={(e) => {
-                            e.currentTarget.style.display = 'none';
+                            e.currentTarget.style.display = "none";
                           }}
                         />
                       )}
@@ -1030,52 +1215,37 @@ const ChooseAScenario = () => {
         {/* ========================================================================= */}
         {/* ── 🌟 SIMULATED EMAIL BODY PREVIEW POPUP MODAL                            */}
         {/* ========================================================================= */}
-        {previewEmailHtml && (() => {
-          const previewTheme =
-            (typeof previewEmailHtml === 'object' && previewEmailHtml !== null
-              ? previewEmailHtml.theme
-              : null) ||
-            (detailModalItem && detailModalItem._theme) ||
-            DIFFICULTY_THEMES[detailModalItem?.difficulty] ||
-            DIFFICULTY_THEMES.Low;
+        {previewEmailHtml &&
+          (() => {
+            const previewTheme =
+              (typeof previewEmailHtml === "object" && previewEmailHtml !== null
+                ? previewEmailHtml.theme
+                : null) ||
+              (detailModalItem && detailModalItem._theme) ||
+              DIFFICULTY_THEMES[detailModalItem?.difficulty] ||
+              DIFFICULTY_THEMES.Low;
 
-          const rawHtml =
-            typeof previewEmailHtml === 'object' && previewEmailHtml !== null
-              ? previewEmailHtml.html
-              : previewEmailHtml;
+            const rawHtml =
+              typeof previewEmailHtml === "object" && previewEmailHtml !== null
+                ? previewEmailHtml.html
+                : previewEmailHtml;
 
-          return (
-            <Overlay onClose={() => setPreviewEmailHtml(null)} className="bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-              <div
-                style={{
-                  backgroundColor: isDark ? previewTheme.bgDark : previewTheme.bgLight,
-                  borderColor: isDark ? previewTheme.borderDark : previewTheme.border,
-                }}
-                className="w-full max-w-2xl rounded-2xl overflow-hidden shadow-2xl border flex flex-col transition-colors"
-              >
-                <div className="px-5 py-3 border-b border-black/10 dark:border-white/10 flex items-center justify-between bg-white/40 dark:bg-black/30 backdrop-blur-xs">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                    Simulated Email Payload Preview
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewEmailHtml(null)}
-                    className="p-1 rounded text-slate-500 hover:text-black dark:text-slate-400 dark:hover:text-white cursor-pointer transition-colors"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="p-4 bg-black/5 dark:bg-black/40">
-                  {/* the email in a sealed frame: its own styles can't reach the
-                      app, nothing in it runs, and sample values fill the fx */}
-                  <div className="h-[60vh] rounded-xl overflow-hidden border border-slate-200 bg-white shadow-xs">
-                    <FittedPageFrame html={String(rawHtml || "")} title="Email preview" background="#ffffff" />
-                  </div>
-                </div>
-              </div>
-            </Overlay>
-          );
-        })()}
+            return (
+              <EmailBodyPreviewModal
+                open
+                variant="client"
+                html={rawHtml || ""}
+                title="Email Body Preview"
+                isDark={isDark}
+                theme={previewTheme}
+                subject={detailModalItem?.emailSubject || ""}
+                senderName={detailModalItem?.senderName || ""}
+                senderEmail={detailModalItem?.senderEmailId || ""}
+                initialView="pane"
+                onClose={() => setPreviewEmailHtml(null)}
+              />
+            );
+          })()}
       </div>
 
       <DraftDialog
@@ -1107,8 +1277,8 @@ const ChooseAScenario = () => {
         body="Your campaign's email, landing page and training will be replaced by the ones in this template. Your schedule and recipient list stay as they are, and the template itself is not changed."
         detail={
           replaceTarget?.scenarioId === START_FRESH_ID
-            ? 'Start fresh: blank email, landing page and training'
-            : `Template: ${replaceTarget?.scenarioName || replaceTarget?.scenarioId || ''}`
+            ? "Start fresh: blank email, landing page and training"
+            : `Template: ${replaceTarget?.scenarioName || replaceTarget?.scenarioId || ""}`
         }
         primaryLabel="Replace with template"
         onPrimary={handleConfirmReplace}

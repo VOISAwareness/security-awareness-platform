@@ -25,7 +25,11 @@ import {
   scenariosForViewer,
 } from "../../services/scenarioOwnership";
 import { TYPE_NAMES } from "../../services/campaignTypes";
-import { MOTIVATORS, TARGET_AUDIENCES, namesOf } from "../../services/scenarioOptions";
+import {
+  MOTIVATORS,
+  TARGET_AUDIENCES,
+  namesOf,
+} from "../../services/scenarioOptions";
 import DraftDialog from "../../GlobalComponents/DraftDialog";
 import { setActiveScenarioDraftId } from "../../services/scenarioDraftList";
 import {
@@ -50,14 +54,18 @@ import {
   GallerySearch,
   GallerySortButton,
 } from "../../GlobalComponents/GalleryToolbar";
-import { draftCreatedAt, sortByCreated, toggleOption } from "../../shared/gallery";
+import {
+  draftCreatedAt,
+  sortByCreated,
+  toggleOption,
+} from "../../shared/gallery";
 import { SCENARIO_DRAFT_DEFAULTS } from "./scenarioDraftDefaults";
 import PageLoading from "../../GlobalComponents/PageLoading";
-import { PAGE_SCALE } from '../../shared/SharedStyles';
-import { coverImageUrl, useCovers } from '../../services/coverCatalogue';
+import { PAGE_SCALE } from "../../shared/SharedStyles";
+import { coverImageUrl, useCovers } from "../../services/coverCatalogue";
 
-import Overlay from '../../GlobalComponents/Overlay';
-import FittedPageFrame from "./CreateNewScenario/EmailDetailsTab/FittedPageFrame";
+import Overlay from "../../GlobalComponents/Overlay";
+import EmailBodyPreviewModal from "../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal";
 // Covers come from the catalogue (services/coverCatalogue.js), the one
 // source of truth for them; useCovers() below reads it.
 const getScenarioImage = coverImageUrl;
@@ -153,7 +161,11 @@ const SCENARIO_CARD_MIN_WIDTH = 240;
 // Search by ID first: people mostly look a scenario up by its SC- number.
 const SEARCH_MODES = [
   { id: "id", label: "Search by ID", placeholder: "Type a scenario ID" },
-  { id: "title", label: "Search by Title", placeholder: "Type a scenario title" },
+  {
+    id: "title",
+    label: "Search by Title",
+    placeholder: "Type a scenario title",
+  },
 ];
 
 // =====================================================
@@ -354,9 +366,7 @@ const Scenarios = () => {
   }, []);
 
   const isDark =
-    typeof userContext.isDark === "boolean"
-      ? userContext.isDark
-      : domIsDark;
+    typeof userContext.isDark === "boolean" ? userContext.isDark : domIsDark;
 
   const [rawScenarios, setRawScenarios] = useState([]);
   const [scenariosLoading, setScenariosLoading] = useState(true);
@@ -429,79 +439,80 @@ const Scenarios = () => {
   const editingIds = useMemo(() => editedScenarioIds(drafts), [drafts]);
 
   const filteredScenarios = useMemo(() => {
-  let listed = scenariosList.filter(
-    (scenario) => !editingIds.has(String(scenario.scenarioId)),
-  );
+    let listed = scenariosList.filter(
+      (scenario) => !editingIds.has(String(scenario.scenarioId)),
+    );
 
-  // Created by Me: the viewer's own scenarios, copies and pending changes.
-  // Not Published Yet: those still waiting on Publish (their card offers it).
-  if (mineOnly || unpublishedOnly) {
-    listed = listed.filter((scenario) => {
-      const actions = cardActions(scenario._row, viewer);
-      if (mineOnly && !MY_OWNERSHIPS.has(actions.ownership)) return false;
-      if (unpublishedOnly && !actions.publishKind) return false;
-      return true;
+    // Created by Me: the viewer's own scenarios, copies and pending changes.
+    // Not Published Yet: those still waiting on Publish (their card offers it).
+    if (mineOnly || unpublishedOnly) {
+      listed = listed.filter((scenario) => {
+        const actions = cardActions(scenario._row, viewer);
+        if (mineOnly && !MY_OWNERSHIPS.has(actions.ownership)) return false;
+        if (unpublishedOnly && !actions.publishKind) return false;
+        return true;
+      });
+    }
+
+    // Empty selection = no filter applied for that row (show everything)
+    if (selectedCampaignTypes.length > 0) {
+      listed = listed.filter((scenario) =>
+        selectedCampaignTypes.includes(scenario.campaignType),
+      );
+    }
+
+    if (selectedEmotions.length > 0) {
+      listed = listed.filter((scenario) =>
+        selectedEmotions.includes(scenario.motivator),
+      );
+    }
+
+    if (selectedAudiences.length > 0) {
+      listed = listed.filter((scenario) =>
+        selectedAudiences.includes(scenario.targetAudience),
+      );
+    }
+
+    if (selectedDifficulties.length > 0) {
+      listed = listed.filter((scenario) =>
+        selectedDifficulties.includes(scenario.difficulty),
+      );
+    }
+
+    const searchText = search.trim().toLowerCase();
+    if (searchText) {
+      listed = listed.filter((scenario) =>
+        String(
+          (searchMode === "id"
+            ? scenario.scenarioId
+            : scenario.scenarioName || scenario.title) || "",
+        )
+          .toLowerCase()
+          .includes(searchText),
+      );
+    }
+
+    return sortByCreated(listed, {
+      // The row's own date: the card's "2-Jan-26" stand-in is display only.
+      dateOf: (scenario) =>
+        scenario._row.CreatedOn || scenario._row.createdDate,
+      idOf: (scenario) => scenario.scenarioId,
+      direction: sortDirection,
     });
-  }
-
-  // Empty selection = no filter applied for that row (show everything)
-  if (selectedCampaignTypes.length > 0) {
-    listed = listed.filter((scenario) =>
-      selectedCampaignTypes.includes(scenario.campaignType),
-    );
-  }
-
-  if (selectedEmotions.length > 0) {
-    listed = listed.filter((scenario) =>
-      selectedEmotions.includes(scenario.motivator),
-    );
-  }
-
-  if (selectedAudiences.length > 0) {
-    listed = listed.filter((scenario) =>
-      selectedAudiences.includes(scenario.targetAudience),
-    );
-  }
-
-  if (selectedDifficulties.length > 0) {
-    listed = listed.filter((scenario) =>
-      selectedDifficulties.includes(scenario.difficulty),
-    );
-  }
-
-  const searchText = search.trim().toLowerCase();
-  if (searchText) {
-    listed = listed.filter((scenario) =>
-      String(
-        (searchMode === "id"
-          ? scenario.scenarioId
-          : scenario.scenarioName || scenario.title) || "",
-      )
-        .toLowerCase()
-        .includes(searchText),
-    );
-  }
-
-  return sortByCreated(listed, {
-    // The row's own date: the card's "2-Jan-26" stand-in is display only.
-    dateOf: (scenario) => scenario._row.CreatedOn || scenario._row.createdDate,
-    idOf: (scenario) => scenario.scenarioId,
-    direction: sortDirection,
-  });
-}, [
-  search,
-  searchMode,
-  sortDirection,
-  mineOnly,
-  unpublishedOnly,
-  viewer,
-  scenariosList,
-  editingIds,
-  selectedCampaignTypes,
-  selectedEmotions,
-  selectedAudiences,
-  selectedDifficulties,
-]);
+  }, [
+    search,
+    searchMode,
+    sortDirection,
+    mineOnly,
+    unpublishedOnly,
+    viewer,
+    scenariosList,
+    editingIds,
+    selectedCampaignTypes,
+    selectedEmotions,
+    selectedAudiences,
+    selectedDifficulties,
+  ]);
 
   // ---------------------------------------------------
   // Card actions, per who owns the scenario (scenarioOwnership.js):
@@ -765,19 +776,19 @@ const Scenarios = () => {
                     setSelectedDifficulties([]);
                   }}
                   toggles={[
-                      {
-                        id: "mine",
-                        label: "Created by Me",
-                        checked: mineOnly,
-                        onChange: setMineOnly,
-                      },
-                      {
-                        id: "unpublished",
-                        label: "Not Published Yet",
-                        checked: unpublishedOnly,
-                        onChange: setUnpublishedOnly,
-                      },
-                    ]}
+                    {
+                      id: "mine",
+                      label: "Created by Me",
+                      checked: mineOnly,
+                      onChange: setMineOnly,
+                    },
+                    {
+                      id: "unpublished",
+                      label: "Not Published Yet",
+                      checked: unpublishedOnly,
+                      onChange: setUnpublishedOnly,
+                    },
+                  ]}
                   sections={[
                     {
                       id: "campaign",
@@ -831,74 +842,85 @@ const Scenarios = () => {
             <div className="flex-1 min-w-0 flex flex-col">
               <main className="relative flex-1 rounded-[8px] overflow-hidden flex flex-col">
                 {/* Keyed by the view: switching tabs fades the new view in. */}
-                <div key={view} className="vs-view-fade flex-1 min-h-0 flex flex-col">
-                {view === "drafts" ? (
-                  <>
-                    <DraftCards
-                      items={visibleDrafts}
-                      isDark={isDark}
-                      onContinue={(id) => continueDraft(id)}
-                      onDelete={deleteDraft}
-                      minCardWidth={SCENARIO_CARD_MIN_WIDTH}
-                      emptyText="A scenario you start and leave before saving is kept here."
-                    />
-                  </>
-                ) : filteredScenarios.length === 0 ? (
-                  <div
-                    className={`h-[250px] flex items-center justify-center font-bold text-sm ${
-                      isDark ? "text-white" : "text-[#0B1121]"
-                    }`}
-                  >
-                    No scenarios found.
-                  </div>
-                ) : (
-                  <div
-                    style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${SCENARIO_CARD_MIN_WIDTH}px, 1fr))` }}
-                    className="flex-1 min-h-0 overflow-y-auto pr-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
-                    {filteredScenarios.map((scenario, cardIndex) => {
-                      const dotColor =
-                        INTENSITY_COLORS[scenario.intensityColor] ||
-                        INTENSITY_COLORS.yellow;
-                      const themeKey =
-                        THEME_CYCLE[cardIndex % THEME_CYCLE.length];
-                      const theme = DIFFICULTY_THEMES[themeKey];
-                      const resolvedImageSrc = getScenarioImage(
-                        scenario.CoverImageID,
-                      );
-                      const actions = cardActions(scenario._row, viewer);
-                      const removal = actions.deleteKind
-                        ? DELETE_KINDS[actions.deleteKind]
-                        : null;
-                      const confirming = confirmId === scenario.scenarioId;
-                      const error =
-                        cardError?.id === scenario.scenarioId
-                          ? cardError.message
-                          : "";
+                <div
+                  key={view}
+                  className="vs-view-fade flex-1 min-h-0 flex flex-col"
+                >
+                  {view === "drafts" ? (
+                    <>
+                      <DraftCards
+                        items={visibleDrafts}
+                        isDark={isDark}
+                        onContinue={(id) => continueDraft(id)}
+                        onDelete={deleteDraft}
+                        minCardWidth={SCENARIO_CARD_MIN_WIDTH}
+                        emptyText="A scenario you start and leave before saving is kept here."
+                      />
+                    </>
+                  ) : filteredScenarios.length === 0 ? (
+                    <div
+                      className={`h-[250px] flex items-center justify-center font-bold text-sm ${
+                        isDark ? "text-white" : "text-[#0B1121]"
+                      }`}
+                    >
+                      No scenarios found.
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        gridTemplateColumns: `repeat(auto-fill, minmax(${SCENARIO_CARD_MIN_WIDTH}px, 1fr))`,
+                      }}
+                      className="flex-1 min-h-0 overflow-y-auto pr-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md"
+                    >
+                      {filteredScenarios.map((scenario, cardIndex) => {
+                        const dotColor =
+                          INTENSITY_COLORS[scenario.intensityColor] ||
+                          INTENSITY_COLORS.yellow;
+                        const themeKey =
+                          THEME_CYCLE[cardIndex % THEME_CYCLE.length];
+                        const theme = DIFFICULTY_THEMES[themeKey];
+                        const resolvedImageSrc = getScenarioImage(
+                          scenario.CoverImageID,
+                        );
+                        const actions = cardActions(scenario._row, viewer);
+                        const removal = actions.deleteKind
+                          ? DELETE_KINDS[actions.deleteKind]
+                          : null;
+                        const confirming = confirmId === scenario.scenarioId;
+                        const error =
+                          cardError?.id === scenario.scenarioId
+                            ? cardError.message
+                            : "";
 
-                      return (
-                        <div
-                          onClick={() =>
-                            actions.canEdit
-                              ? handleEdit(scenario)
-                              : openDetails(scenario, themeKey, theme, cardIndex)
-                          }
-                          title={
-                            actions.canEdit
-                              ? "Click to edit"
-                              : "Click to view. Clone makes a draft of your own."
-                          }
-                          key={scenario._key}
-                          data-scenario-id={scenario.scenarioId}
-                          data-ownership={actions.ownership}
-                          style={{
-                            backgroundColor: isDark
-                              ? theme.bgDark
-                              : theme.bgLight,
-                            borderColor: isDark
-                              ? theme.borderDark
-                              : theme.border,
-                          }}
-                          className="
+                        return (
+                          <div
+                            onClick={() =>
+                              actions.canEdit
+                                ? handleEdit(scenario)
+                                : openDetails(
+                                    scenario,
+                                    themeKey,
+                                    theme,
+                                    cardIndex,
+                                  )
+                            }
+                            title={
+                              actions.canEdit
+                                ? "Click to edit"
+                                : "Click to view. Clone makes a draft of your own."
+                            }
+                            key={scenario._key}
+                            data-scenario-id={scenario.scenarioId}
+                            data-ownership={actions.ownership}
+                            style={{
+                              backgroundColor: isDark
+                                ? theme.bgDark
+                                : theme.bgLight,
+                              borderColor: isDark
+                                ? theme.borderDark
+                                : theme.border,
+                            }}
+                            className="
       relative
       rounded-3xl
       border
@@ -914,163 +936,174 @@ const Scenarios = () => {
       p-4
       cursor-pointer
     "
-                        >
-                          {/* ================================================= */}
-                          {/* TOP ROW — ID LEFT + CLONE RIGHT */}
-                          {/* ================================================= */}
-                          <div className="flex items-center justify-between mb-1.5 z-10">
-                            {/* Scenario ID */}
-                            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold bg-white/80 dark:bg-black/50 shadow-2xs text-slate-900 dark:text-white">
-                              <span
-                                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                                style={{ backgroundColor: dotColor }}
-                              />
-                              <span className="whitespace-nowrap">{scenario.scenarioId}</span>
-                            </div>
-
-                            <div className="flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-slate-300">
-                              {/* Published (no Publish left to do) is for all. */}
-                              <VisibilityLabel forAll={!actions.publishKind} />
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openDetails(scenario, themeKey, theme, cardIndex);
-                                }}
-                                className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
-                                title="View Full Scenario Details"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5 stroke-[2.2]" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* ================================================= */}
-                          {/* CONTENT */}
-                          {/* ================================================= */}
-                          <ScenarioCardBody
-                            name={scenario.scenarioName}
-                            description={scenario.description}
-                            type={scenario.campaignType}
-                            byline={actions.badge}
-                            bylineHint={actions.badgeHint}
-                          />
-
-                          {/* ================================================= */}
-                          {/* IMAGE — BOTTOM RIGHT */}
-                          {/* ================================================= */}
-                          {resolvedImageSrc && (
-                            <div className="absolute -right-[10%] -bottom-[10%] w-[135px] h-[135px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
-                              <img
-                                src={resolvedImageSrc}
-                                alt={scenario.scenarioName}
-                                className="w-full h-full object-contain object-bottom-right"
-                                loading="eager"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = "none";
-                                }}
-                              />
-                            </div>
-                          )}
-
-                          {/* ================================================= */}
-                          {/* BOTTOM ACTIONS — EDIT + DELETE (per ownership)    */}
-                          {/* ================================================= */}
-                          {/* Deleting a shared scenario takes it away from everyone: say so first. */}
-                          {confirming && removal?.warning && !error && (
-                            <div
-                              role="note"
-                              className="absolute left-4 right-4 bottom-[46px] z-20 px-2 py-1 rounded-lg bg-amber-50 dark:bg-[#2B2210] text-[9.5px] font-bold leading-snug text-amber-800 dark:text-amber-200 shadow-2xs"
-                            >
-                              {removal.warning}
-                            </div>
-                          )}
-                          {error && (
-                            <div
-                              role="alert"
-                              className="absolute left-4 right-4 bottom-[46px] z-20 flex items-start gap-1.5 px-2 py-1 rounded-lg bg-white/90 dark:bg-black/60 text-[9.5px] font-bold text-[#E60000] dark:text-[#FF8A8A] shadow-2xs"
-                            >
-                              <span className="flex-1 leading-snug">
-                                {error}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setCardError(null)}
-                                aria-label="Dismiss"
-                                className="flex-shrink-0 cursor-pointer text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </div>
-                          )}
-                          {/* Wraps rather than run past the card on a narrow one (the card clips).
-                              A click on a button here stays here: the card's own click opens the
-                              editor, which Delete (and its Yes / No) must not do. */}
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="absolute left-4 right-4 bottom-4 flex flex-wrap items-center gap-1.5 z-20 text-[9.5px] font-bold pointer-events-none [&>*]:pointer-events-auto"
                           >
-                            {busyIds[scenario.scenarioId] ? (
-                              <span className="h-[26px] flex items-center text-slate-700 dark:text-slate-300">
-                                Working…
-                              </span>
-                            ) : confirming && removal ? (
-                              <>
-                                <span className="text-slate-800 dark:text-slate-200">
-                                  {removal.confirm}
+                            {/* ================================================= */}
+                            {/* TOP ROW — ID LEFT + CLONE RIGHT */}
+                            {/* ================================================= */}
+                            <div className="flex items-center justify-between mb-1.5 z-10">
+                              {/* Scenario ID */}
+                              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold bg-white/80 dark:bg-black/50 shadow-2xs text-slate-900 dark:text-white">
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                                  style={{ backgroundColor: dotColor }}
+                                />
+                                <span className="whitespace-nowrap">
+                                  {scenario.scenarioId}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                                {/* Published (no Publish left to do) is for all. */}
+                                <VisibilityLabel
+                                  forAll={!actions.publishKind}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openDetails(
+                                      scenario,
+                                      themeKey,
+                                      theme,
+                                      cardIndex,
+                                    );
+                                  }}
+                                  className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
+                                  title="View Full Scenario Details"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5 stroke-[2.2]" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* ================================================= */}
+                            {/* CONTENT */}
+                            {/* ================================================= */}
+                            <ScenarioCardBody
+                              name={scenario.scenarioName}
+                              description={scenario.description}
+                              type={scenario.campaignType}
+                              byline={actions.badge}
+                              bylineHint={actions.badgeHint}
+                            />
+
+                            {/* ================================================= */}
+                            {/* IMAGE — BOTTOM RIGHT */}
+                            {/* ================================================= */}
+                            {resolvedImageSrc && (
+                              <div className="absolute -right-[10%] -bottom-[10%] w-[135px] h-[135px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
+                                <img
+                                  src={resolvedImageSrc}
+                                  alt={scenario.scenarioName}
+                                  className="w-full h-full object-contain object-bottom-right"
+                                  loading="eager"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = "none";
+                                  }}
+                                />
+                              </div>
+                            )}
+
+                            {/* ================================================= */}
+                            {/* BOTTOM ACTIONS — EDIT + DELETE (per ownership)    */}
+                            {/* ================================================= */}
+                            {/* Deleting a shared scenario takes it away from everyone: say so first. */}
+                            {confirming && removal?.warning && !error && (
+                              <div
+                                role="note"
+                                className="absolute left-4 right-4 bottom-[46px] z-20 px-2 py-1 rounded-lg bg-amber-50 dark:bg-[#2B2210] text-[9.5px] font-bold leading-snug text-amber-800 dark:text-amber-200 shadow-2xs"
+                              >
+                                {removal.warning}
+                              </div>
+                            )}
+                            {error && (
+                              <div
+                                role="alert"
+                                className="absolute left-4 right-4 bottom-[46px] z-20 flex items-start gap-1.5 px-2 py-1 rounded-lg bg-white/90 dark:bg-black/60 text-[9.5px] font-bold text-[#E60000] dark:text-[#FF8A8A] shadow-2xs"
+                              >
+                                <span className="flex-1 leading-snug">
+                                  {error}
                                 </span>
                                 <button
                                   type="button"
-                                  onClick={() => handleDelete(scenario)}
-                                  className="h-[26px] px-2 rounded-lg bg-[#E60000] hover:bg-[#cc0000] text-white cursor-pointer shadow-2xs whitespace-nowrap"
+                                  onClick={() => setCardError(null)}
+                                  aria-label="Dismiss"
+                                  className="flex-shrink-0 cursor-pointer text-slate-500 hover:text-slate-900 dark:hover:text-white"
                                 >
-                                  {removal.yes}
+                                  <X className="w-3 h-3" />
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmId(null)}
-                                  className="h-[26px] px-2 rounded-lg border bg-white/90 dark:bg-black/40 border-black/10 dark:border-white/15 text-slate-800 dark:text-slate-200 cursor-pointer"
-                                >
-                                  No
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                {/* Publish / Publish changes — the viewer's drafts and unpublished changes */}
-                                {actions.publishKind && (
+                              </div>
+                            )}
+                            {/* Wraps rather than run past the card on a narrow one (the card clips).
+                              A click on a button here stays here: the card's own click opens the
+                              editor, which Delete (and its Yes / No) must not do. */}
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute left-4 right-4 bottom-4 flex flex-wrap items-center gap-1.5 z-20 text-[9.5px] font-bold pointer-events-none [&>*]:pointer-events-auto"
+                            >
+                              {busyIds[scenario.scenarioId] ? (
+                                <span className="h-[26px] flex items-center text-slate-700 dark:text-slate-300">
+                                  Working…
+                                </span>
+                              ) : confirming && removal ? (
+                                <>
+                                  <span className="text-slate-800 dark:text-slate-200">
+                                    {removal.confirm}
+                                  </span>
                                   <button
                                     type="button"
-                                    onClick={() => handlePublish(scenario)}
-                                    title={PUBLISH_KINDS[actions.publishKind].hint}
-                                    className="h-[26px] px-2 rounded-lg bg-[#8ED973] hover:bg-[#7DC862] text-white text-[9.5px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                                    onClick={() => handleDelete(scenario)}
+                                    className="h-[26px] px-2 rounded-lg bg-[#E60000] hover:bg-[#cc0000] text-white cursor-pointer shadow-2xs whitespace-nowrap"
                                   >
-                                    <Globe className="w-3 h-3" />
-                                    {PUBLISH_KINDS[actions.publishKind].label}
+                                    {removal.yes}
                                   </button>
-                                )}
-
-                                {/* Clone — on someone else's scenario or a template (own ones: in the details pop-up) */}
-                                {!actions.canEdit && (
                                   <button
                                     type="button"
-                                    onClick={() => handleClone(scenario)}
-                                    title="Make a draft of your own with the same content. The original stays as it is."
-                                    className={`h-[26px] px-2 rounded-lg text-[9.5px] font-bold flex items-center justify-center gap-1 border transition-colors cursor-pointer whitespace-nowrap ${theme.btnBg} ${theme.btnBorder} ${theme.btnText}`}
+                                    onClick={() => setConfirmId(null)}
+                                    className="h-[26px] px-2 rounded-lg border bg-white/90 dark:bg-black/40 border-black/10 dark:border-white/15 text-slate-800 dark:text-slate-200 cursor-pointer"
                                   >
-                                    <Copy className="w-3 h-3" />
-                                    Clone
+                                    No
                                   </button>
-                                )}
+                                </>
+                              ) : (
+                                <>
+                                  {/* Publish / Publish changes — the viewer's drafts and unpublished changes */}
+                                  {actions.publishKind && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePublish(scenario)}
+                                      title={
+                                        PUBLISH_KINDS[actions.publishKind].hint
+                                      }
+                                      className="h-[26px] px-2 rounded-lg bg-[#8ED973] hover:bg-[#7DC862] text-white text-[9.5px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                                    >
+                                      <Globe className="w-3 h-3" />
+                                      {PUBLISH_KINDS[actions.publishKind].label}
+                                    </button>
+                                  )}
 
-                                {/* Delete / Reset to original / Discard changes — own rows only */}
-                                {removal && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setCardError(null);
-                                      setConfirmId(scenario.scenarioId);
-                                    }}
-                                    className="
+                                  {/* Clone — on someone else's scenario or a template (own ones: in the details pop-up) */}
+                                  {!actions.canEdit && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleClone(scenario)}
+                                      title="Make a draft of your own with the same content. The original stays as it is."
+                                      className={`h-[26px] px-2 rounded-lg text-[9.5px] font-bold flex items-center justify-center gap-1 border transition-colors cursor-pointer whitespace-nowrap ${theme.btnBg} ${theme.btnBorder} ${theme.btnText}`}
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                      Clone
+                                    </button>
+                                  )}
+
+                                  {/* Delete / Reset to original / Discard changes — own rows only */}
+                                  {removal && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCardError(null);
+                                        setConfirmId(scenario.scenarioId);
+                                      }}
+                                      className="
             h-[26px]
             px-2
             rounded-lg
@@ -1087,24 +1120,24 @@ const Scenarios = () => {
             cursor-pointer
             whitespace-nowrap
           "
-                                  >
-                                    {actions.deleteKind === "delete" ||
-                                    actions.deleteKind === "deleteShared" ? (
-                                      <Trash2 className="w-3 h-3" />
-                                    ) : (
-                                      <RotateCcw className="w-3 h-3" />
-                                    )}
-                                    {removal.label}
-                                  </button>
-                                )}
-                              </>
-                            )}
+                                    >
+                                      {actions.deleteKind === "delete" ||
+                                      actions.deleteKind === "deleteShared" ? (
+                                        <Trash2 className="w-3 h-3" />
+                                      ) : (
+                                        <RotateCcw className="w-3 h-3" />
+                                      )}
+                                      {removal.label}
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </main>
             </div>
@@ -1112,12 +1145,20 @@ const Scenarios = () => {
             {/* ── 🌟 FULL SCENARIO SPECIFICATIONS MODAL                                 */}
             {/* ========================================================================= */}
             {detailModalItem && (
-              <Overlay onClose={() => { setDetailModalItem(null); setPreviewEmailHtml(null); }} className="bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <Overlay
+                onClose={() => {
+                  setDetailModalItem(null);
+                  setPreviewEmailHtml(null);
+                }}
+                className="bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+              >
                 {(() => {
                   const themeKey =
                     detailModalItem._themeKey ||
                     (detailModalItem._cardIndex != null
-                      ? THEME_CYCLE[detailModalItem._cardIndex % THEME_CYCLE.length]
+                      ? THEME_CYCLE[
+                          detailModalItem._cardIndex % THEME_CYCLE.length
+                        ]
                       : detailModalItem.difficulty);
                   const modalTheme =
                     detailModalItem._theme ||
@@ -1180,9 +1221,7 @@ const Scenarios = () => {
                         </div>
                         <div>
                           <strong>Motivator: </strong>
-                          <span>
-                            {detailModalItem.motivator || "—"}
-                          </span>
+                          <span>{detailModalItem.motivator || "—"}</span>
                         </div>
                         <div>
                           <strong>Target Audience: </strong>
@@ -1190,9 +1229,7 @@ const Scenarios = () => {
                         </div>
                         <div>
                           <strong>Difficulty: </strong>
-                          <span
-                            className="font-bold text-slate-900 dark:text-white"
-                          >
+                          <span className="font-bold text-slate-900 dark:text-white">
                             {detailModalItem.difficulty}
                           </span>
                         </div>
@@ -1313,7 +1350,9 @@ const Scenarios = () => {
                                     className={`${button} bg-[#E60000] hover:bg-[#cc0000] text-white`}
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
-                                    <span>{DELETE_KINDS[can.deleteKind].label}</span>
+                                    <span>
+                                      {DELETE_KINDS[can.deleteKind].label}
+                                    </span>
                                   </button>
                                 )}
                                 {cardError?.id === id && (
@@ -1338,63 +1377,46 @@ const Scenarios = () => {
             {/* ========================================================================= */}
             {/* ── 🌟 SIMULATED EMAIL BODY PREVIEW POPUP MODAL                            */}
             {/* ========================================================================= */}
-            {previewEmailHtml && (() => {
-              const previewTheme =
-                (typeof previewEmailHtml === "object" && previewEmailHtml !== null
-                  ? previewEmailHtml.theme
-                  : null) ||
-                (detailModalItem && (
-                  detailModalItem._theme ||
-                  DIFFICULTY_THEMES[detailModalItem._themeKey] ||
-                  DIFFICULTY_THEMES[
-                    detailModalItem._cardIndex != null
-                      ? THEME_CYCLE[detailModalItem._cardIndex % THEME_CYCLE.length]
-                      : detailModalItem.difficulty
-                  ]
-                )) ||
-                DIFFICULTY_THEMES.Low;
+            {previewEmailHtml &&
+              (() => {
+                const previewTheme =
+                  (typeof previewEmailHtml === "object" &&
+                  previewEmailHtml !== null
+                    ? previewEmailHtml.theme
+                    : null) ||
+                  (detailModalItem &&
+                    (detailModalItem._theme ||
+                      DIFFICULTY_THEMES[detailModalItem._themeKey] ||
+                      DIFFICULTY_THEMES[
+                        detailModalItem._cardIndex != null
+                          ? THEME_CYCLE[
+                              detailModalItem._cardIndex % THEME_CYCLE.length
+                            ]
+                          : detailModalItem.difficulty
+                      ])) ||
+                  DIFFICULTY_THEMES.Low;
 
-              const rawHtml =
-                typeof previewEmailHtml === "object" && previewEmailHtml !== null
-                  ? previewEmailHtml.html
-                  : previewEmailHtml;
+                const rawHtml =
+                  typeof previewEmailHtml === "object" &&
+                  previewEmailHtml !== null
+                    ? previewEmailHtml.html
+                    : previewEmailHtml;
 
-              return (
-                <Overlay onClose={() => setPreviewEmailHtml(null)} className="bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-                  <div
-                    style={{
-                      backgroundColor: isDark
-                        ? previewTheme.bgDark
-                        : previewTheme.bgLight,
-                      borderColor: isDark
-                        ? previewTheme.borderDark
-                        : previewTheme.border,
-                    }}
-                    className="w-full max-w-2xl rounded-2xl overflow-hidden shadow-2xl border flex flex-col transition-colors"
-                  >
-                    <div className="px-5 py-3 border-b border-black/10 dark:border-white/10 flex items-center justify-between bg-white/40 dark:bg-black/30 backdrop-blur-xs">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                        Simulated Email Payload Preview
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewEmailHtml(null)}
-                        className="p-1 rounded text-slate-500 hover:text-black dark:text-slate-400 dark:hover:text-white cursor-pointer transition-colors"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <div className="p-4 bg-black/5 dark:bg-black/40">
-                      {/* the email in a sealed frame: its own styles can't reach the
-                          app, nothing in it runs, and sample values fill the fx */}
-                      <div className="h-[60vh] rounded-xl overflow-hidden border border-slate-200 bg-white shadow-xs">
-                        <FittedPageFrame html={String(rawHtml || "")} title="Email preview" background="#ffffff" />
-                      </div>
-                    </div>
-                  </div>
-                </Overlay>
-              );
-            })()}
+                return (
+                  <EmailBodyPreviewModal
+                    open
+                    variant="client"
+                    html={rawHtml || ""}
+                    title="Email Body Preview"
+                    isDark={isDark}
+                    theme={previewTheme}
+                    subject={detailModalItem?.emailSubject || ""}
+                    senderName={detailModalItem?.senderName || ""}
+                    senderEmail={detailModalItem?.senderEmailId || ""}
+                    onClose={() => setPreviewEmailHtml(null)}
+                  />
+                );
+              })()}
           </div>
         </div>
       </div>
