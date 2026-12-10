@@ -1,0 +1,337 @@
+"""Copy-and-convert: today's tables into the V3 shape (docs/database-v3-migration.md §5).
+
+It reads the source account's tables (read-only there) and writes the V3 shape
+into the target account, which may be the same account under another prefix
+(a rehearsal) or DynamoDB Local (trying it out). This first part converts the
+content tables; campaigns, results, people, training and points follow.
+
+    python backend/migration/copy_convert.py \\
+        --source-prefix security-awareness-poc --target-prefix vshield-dev \\
+        --target-bucket vshield-dev-assets \\
+        --old-domain d36tp8wb28b0en.cloudfront.net --new-domain dXXXX.cloudfront.net \\
+        --out copy-report
+
+What it converts now:
+
+- scenarios -> scenarios, landing-pages -> landing-page-catalogue:
+  - status from today's ownership columns:
+    - no createdBy (a template) -> PUBLISHED, created by "system:template";
+    - deletedAt -> DELETED;
+    - sharedAt -> PUBLISHED;
+    - otherwise -> DRAFT, owned by its creator;
+    - revisionOf -> a DRAFT revision of that record;
+  - columns renamed to V2/V3 names (CoverImageID -> coverImageId,
+    trainingId -> trainingPathId, LandingPageName -> landingPageName, ...);
+  - HTML written to S3 (emailBody -> emailBodyKey, browserPageHtml ->
+    browserPageKey, LandingPageContent -> landingPageKey);
+  - old CloudFront addresses rewritten to the new domain everywhere;
+  - Block A fields (createdAt/By, modifiedAt/By, version, schemaVersion).
+- settings: the ID counters (SC, LP, ANC, ANR) set at or past the highest ID
+  copied, never moved backwards.
+
+Not converted yet: scenario-drafts. They hold the editor's form, not
+columns; they convert with the frontend's form-to-row mapping when the V3
+editor change lands. The report counts them.
+
+Safe to run again:
+- HTML objects are named by their content's hash, so a re-run writes the
+  same keys;
+- a row is written only if the target doesn't have it yet, or still has the
+  version the copy wrote. A row someone changed in the target after the
+  copy is kept, and reported.
+
+The report lists rows read and written per table, rows kept because they
+changed in the target, failed rows (IDs only), and a checksum of the keys on
+each side. It never holds an email or content.
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from collections import Counter
+from datetime import UTC, datetime
+
+import boto3
+from boto3.dynamodb.types import TypeDeserializer
+from botocore.exceptions import ClientError
+
+SCHEMA_VERSION = 3
+COPY_VERSION = 1  # the version a copied row starts at; users' edits move it on
+TEMPLATE_AUTHOR = "system:template"
+
+# Columns that are never stored (response-only annotations today).
+NEVER_STORED = {"ownership", "isShared", "replaces", "coverImageKey", "actor"}
+# Today's ownership marks, replaced by status.
+OWNERSHIP_MARKS = {"sharedAt", "sharedBy", "publishedAt"}
+
+
+class Spec:
+    """One source table and how its rows become V3 rows."""
+
+    def __init__(self, source, target, key, new_key, id_prefix, rename, html, media_folder):
+        self.source, self.target, self.key, self.new_key = source, target, key, new_key
+        self.id_prefix, self.rename, self.html, self.media_folder = id_prefix, rename, html, media_folder
+
+
+SCENARIOS = Spec(
+    "scenarios", "scenarios", "scenarioId", "scenarioId", "SC",
+    rename={"CoverImageID": "coverImageId", "trainingId": "trainingPathId", "CreatedOn": "createdAt"},
+    html={"emailBody": "emailBodyKey", "browserPageHtml": "browserPageKey"},
+    media_folder="scenario-media",
+)
+LANDING_PAGES = Spec(
+    "landing-pages", "landing-page-catalogue", "LandingPageID", "landingPageId", "LP",
+    rename={"LandingPageName": "landingPageName", "LandingPageDescription": "description",
+            "CoverImageID": "coverImageId", "CreatedOn": "createdAt", "CreatedDate": "createdAt"},
+    html={"LandingPageContent": "landingPageKey"},
+    media_folder="landing-page-media",
+)
+SPECS = [SCENARIOS, LANDING_PAGES]
+COUNTER_SOURCES = {"SC": ("scenarios", "scenarioId"), "LP": ("landing-pages", "LandingPageID"),
+                   "ANC": ("announcements", "announcementId"), "ANR": ("announcements", "announcementId")}
+
+
+def now_iso():
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def to_iso(value):
+    """Today's dates in whatever form they were saved -> ISO 8601, or None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}T[\d:.]+Z?", text):
+        return text if text.endswith("Z") else text + "Z"
+    for fmt in ("%d/%m/%Y %I:%M %p", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(text, fmt).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        except ValueError:
+            continue
+    return None
+
+
+def rewrite(value, old, new):
+    """Old CloudFront domain -> new, in every string (nested lists and maps too)."""
+    if not old or not new:
+        return value
+    if isinstance(value, str):
+        return value.replace(old, new)
+    if isinstance(value, list):
+        return [rewrite(v, old, new) for v in value]
+    if isinstance(value, dict):
+        return {k: rewrite(v, old, new) for k, v in value.items()}
+    return value
+
+
+def status_of(row):
+    """Today's ownership columns -> (status, author, draftOwner)."""
+    author = str(row.get("createdBy") or "").strip().lower()
+    if not author:
+        return "PUBLISHED", TEMPLATE_AUTHOR, None
+    if row.get("deletedAt"):
+        return "DELETED", author, None
+    if row.get("sharedAt") and not row.get("revisionOf"):
+        return "PUBLISHED", author, None
+    return "DRAFT", author, author
+
+
+def convert(spec, row, migrated_at):
+    """One source row -> (V3 row without HTML, {key attribute: html}). Pure."""
+    status, author, owner = status_of(row)
+    out = {}
+    for name, value in row.items():
+        if name in NEVER_STORED or name in OWNERSHIP_MARKS or name in spec.html or name == spec.key:
+            continue
+        out[spec.rename.get(name, name)] = value
+    out[spec.new_key] = row[spec.key]
+    created = to_iso(row.get("CreatedOn") or row.get("CreatedDate") or row.get("createdAt"))
+    out["createdAt"] = created or migrated_at
+    modified = to_iso(row.get("modifiedAt") or row.get("LastModified")) or out["createdAt"]
+    out.update({"status": status, "createdBy": author, "modifiedAt": modified,
+                "modifiedBy": row.get("modifiedBy") or author, "version": COPY_VERSION,
+                "schemaVersion": SCHEMA_VERSION, "migratedAt": migrated_at})
+    if owner:
+        out["draftOwner"] = owner
+    if row.get("revisionOf"):
+        out["revisionOfVersion"] = COPY_VERSION  # the original is copied at version 1 too
+    if status == "DELETED" and not out.get("deletedBy"):
+        out["deletedBy"] = author
+    html = {key_attr: row[name] for name, key_attr in spec.html.items()
+            if isinstance(row.get(name), str) and row[name].strip()}
+    return out, html
+
+
+def html_key(spec, record_id, key_attr, html):
+    """Named by content: the same HTML always gets the same key, so a re-run
+    rewrites nothing. v1 is the copied row's version."""
+    digest = hashlib.sha256(html.encode("utf-8")).hexdigest()[:16]
+    slug = re.sub(r"(?<!^)(?=[A-Z])", "-", key_attr.removesuffix("Key")).lower()
+    return f"{spec.media_folder}/{record_id}/{slug}-v{COPY_VERSION}-m{digest}.html"
+
+
+def keys_checksum(ids):
+    return hashlib.sha256("\n".join(sorted(map(str, ids))).encode()).hexdigest()[:16]
+
+
+class Copier:
+    def __init__(self, source_client, target_db, s3, *, source_prefix, target_prefix, bucket,
+                 old_domain=None, new_domain=None, dry_run=False, clock=now_iso):
+        self.src, self.db, self.s3 = source_client, target_db, s3
+        self.source_prefix, self.target_prefix, self.bucket = source_prefix, target_prefix, bucket
+        self.old, self.new, self.dry_run = old_domain, new_domain, dry_run
+        self.migrated_at = clock()
+        self.deser = TypeDeserializer()
+
+    def scan(self, short):
+        """Every row of a source table; [] if it doesn't exist."""
+        rows, kwargs = [], {"TableName": f"{self.source_prefix}-{short}"}
+        try:
+            while True:
+                resp = self.src.scan(**kwargs)
+                rows += [{k: self.deser.deserialize(v) for k, v in i.items()} for i in resp.get("Items", [])]
+                if not resp.get("LastEvaluatedKey"):
+                    return rows
+                kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") == "ResourceNotFoundException":
+                return []
+            raise
+
+    def target(self, short):
+        return self.db.Table(f"{self.target_prefix}-{short}")
+
+    def copy_table(self, spec):
+        rows = self.scan(spec.source)
+        result = Counter()
+        failed, kept, written_ids = [], [], []
+        for row in rows:
+            record_id = row.get(spec.key)
+            if not record_id:
+                failed.append("(no key)")
+                continue
+            try:
+                item, html = convert(spec, rewrite(row, self.old, self.new), self.migrated_at)
+                for key_attr, body in html.items():
+                    key = html_key(spec, record_id, key_attr, body)
+                    if not self.dry_run:
+                        self.s3.put_object(Bucket=self.bucket, Key=key, Body=body.encode("utf-8"),
+                                           ContentType="text/html; charset=utf-8")
+                    item[key_attr] = key
+                    result["html_objects"] += 1
+                if not self.dry_run:
+                    self.target(spec.target).put_item(
+                        Item=item,
+                        ConditionExpression="attribute_not_exists(#k) OR version <= :v",
+                        ExpressionAttributeNames={"#k": spec.new_key},
+                        ExpressionAttributeValues={":v": COPY_VERSION},
+                    )
+                written_ids.append(record_id)
+                result[item["status"]] += 1
+            except ClientError as e:
+                if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                    kept.append(record_id)  # changed in the target after a copy: theirs stands
+                else:
+                    failed.append(record_id)
+            except (KeyError, TypeError, ValueError):
+                failed.append(record_id)
+        return {
+            "source": spec.source, "target": spec.target, "read": len(rows), "written": len(written_ids),
+            "by_status": {k: v for k, v in result.items() if k != "html_objects"},
+            "html_objects": result["html_objects"],
+            "kept_changed_in_target": sorted(kept), "failed": sorted(failed),
+            "source_keys_checksum": keys_checksum(r.get(spec.key) for r in rows if r.get(spec.key)),
+            "written_keys_checksum": keys_checksum(written_ids + kept),
+        }
+
+    def copy_counters(self):
+        """Each counter at or past the highest ID copied (and today's counter),
+        never moved backwards."""
+        settings = {r.get("settingId"): r for r in self.scan("settings")}
+        out = {}
+        for prefix, (short, key) in COUNTER_SOURCES.items():
+            numbers = [int(m.group(1)) for r in self.scan(short)
+                       if (m := re.fullmatch(rf"{prefix}-(\d+)", str(r.get(key, ""))))]
+            current = int((settings.get(f"counter#{prefix}") or {}).get("n", 0))
+            n = max([current, *numbers]) if numbers or current else 0
+            if not n:
+                continue
+            out[prefix] = n
+            if self.dry_run:
+                continue
+            try:
+                self.target("settings").update_item(
+                    Key={"settingId": f"counter#{prefix}"},
+                    UpdateExpression="SET #n = :n, modifiedAt = :now",
+                    ConditionExpression="attribute_not_exists(#n) OR #n < :n",
+                    ExpressionAttributeNames={"#n": "n"},
+                    ExpressionAttributeValues={":n": n, ":now": self.migrated_at},
+                )
+            except ClientError as e:
+                if e.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                    raise
+        return out
+
+    def run(self):
+        tables = [self.copy_table(spec) for spec in SPECS]
+        drafts = Counter(str(r.get("draftId", ""))[:3] for r in self.scan("scenario-drafts"))
+        report = {
+            "migratedAt": self.migrated_at, "dryRun": self.dry_run, "tables": tables,
+            "counters": self.copy_counters(),
+            "not_converted_yet": {"scenario-drafts": dict(drafts)} if drafts else {},
+        }
+        report["ok"] = not any(t["failed"] for t in tables)
+        return report
+
+
+def markdown(report):
+    lines = ["# V3 copy report", "", f"Run at {report['migratedAt']}" + (" (dry run: nothing written)" if report["dryRun"] else ""),
+             "", "| Source | Target | Read | Written | By status | HTML files | Kept (changed in target) | Failed | Keys match |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for t in report["tables"]:
+        status = ", ".join(f"{k} {v}" for k, v in sorted(t["by_status"].items()))
+        match = "yes" if t["source_keys_checksum"] == t["written_keys_checksum"] else "**no**"
+        lines.append(f"| {t['source']} | {t['target']} | {t['read']} | {t['written']} | {status} | {t['html_objects']} | "
+                     f"{len(t['kept_changed_in_target'])} | {len(t['failed'])} {', '.join(t['failed'][:5])} | {match} |")
+    if report["counters"]:
+        lines += ["", "Counters set: " + ", ".join(f"{k} {v}" for k, v in report["counters"].items())]
+    for name, counts in report["not_converted_yet"].items():
+        lines += ["", f"Not converted yet: {name} ({', '.join(f'{k} {v}' for k, v in counts.items())})"]
+    lines += ["", "Result: " + ("OK" if report["ok"] else "**FAILED ROWS: see above**")]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--source-prefix", required=True)
+    p.add_argument("--target-prefix", required=True)
+    p.add_argument("--target-bucket", required=True)
+    p.add_argument("--source-profile")
+    p.add_argument("--target-profile")
+    p.add_argument("--region", default="ap-south-1")
+    p.add_argument("--target-endpoint", help="a DynamoDB endpoint for the target (DynamoDB Local)")
+    p.add_argument("--old-domain")
+    p.add_argument("--new-domain")
+    p.add_argument("--dry-run", action="store_true", help="read and convert, write nothing")
+    p.add_argument("--out", default="v3-copy")
+    a = p.parse_args(argv)
+    if a.source_prefix == a.target_prefix and not a.target_endpoint and a.source_profile == a.target_profile:
+        p.error("source and target are the same tables")
+    source = boto3.Session(profile_name=a.source_profile, region_name=a.region)
+    target = boto3.Session(profile_name=a.target_profile, region_name=a.region)
+    copier = Copier(source.client("dynamodb"), target.resource("dynamodb", endpoint_url=a.target_endpoint),
+                    target.client("s3"), source_prefix=a.source_prefix, target_prefix=a.target_prefix,
+                    bucket=a.target_bucket, old_domain=a.old_domain, new_domain=a.new_domain, dry_run=a.dry_run)
+    report = copier.run()
+    with open(f"{a.out}.json", "w") as fh:
+        json.dump(report, fh, indent=1, default=str)
+    text = markdown(report)
+    with open(f"{a.out}.md", "w") as fh:
+        fh.write(text)
+    sys.stdout.write(text)
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
