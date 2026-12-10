@@ -36,6 +36,12 @@ def make_tables(db):
             ],
         )
     db.create_table(
+        TableName="t-audit-log", BillingMode="PAY_PER_REQUEST",
+        KeySchema=[{"AttributeName": "day", "KeyType": "HASH"}, {"AttributeName": "entryId", "KeyType": "RANGE"}],
+        AttributeDefinitions=[{"AttributeName": "day", "AttributeType": "S"},
+                              {"AttributeName": "entryId", "AttributeType": "S"}],
+    )
+    db.create_table(
         TableName="t-settings", BillingMode="PAY_PER_REQUEST",
         KeySchema=[{"AttributeName": "settingId", "KeyType": "HASH"}],
         AttributeDefinitions=[{"AttributeName": "settingId", "AttributeType": "S"}],
@@ -431,3 +437,79 @@ def test_a_required_html_field_counts_as_filled_once_stored(data):
         data.publish(needs_body, empty["scenarioId"], ALICE, empty["version"])
     full = data.save_draft(needs_body, {"scenarioName": "With body", "emailBodyHtml": BODY}, ALICE)
     assert data.publish(needs_body, full["scenarioId"], ALICE, full["version"])["status"] == vd.PUBLISHED
+
+
+# --- roles and the audit log (G3c) -------------------------------------------------
+
+CREATOR = vd.Caller(ALICE, frozenset({vd.CAMPAIGN_CREATOR}), "req-alice")
+OTHER_CREATOR = vd.Caller(BOB, frozenset({vd.CAMPAIGN_CREATOR}), "req-bob")
+ADMIN = vd.Caller("admin@example.test", frozenset({vd.ADMIN}), "req-admin")
+EMPLOYEE = vd.Caller("emp@example.test", frozenset({vd.USER}), "req-emp")
+
+
+def audit_rows(data):
+    day = data.clock()[:10]
+    return data.table("audit-log").query(
+        KeyConditionExpression=vd.Key("day").eq(day))["Items"]
+
+
+def test_an_employee_can_read_but_not_author(data):
+    row = published(data)
+    assert data.get(SCENARIOS, row["scenarioId"], EMPLOYEE)["status"] == vd.PUBLISHED
+    with pytest.raises(vd.Forbidden):
+        data.save_draft(SCENARIOS, {"scenarioName": "x"}, EMPLOYEE)
+    with pytest.raises(vd.Forbidden):
+        data.clone(SCENARIOS, row["scenarioId"], EMPLOYEE)
+
+
+def test_publishing_is_audited_in_the_same_step(data):
+    row = data.save_draft(SCENARIOS, {"scenarioName": "Lure", "emailBodyHtml": BODY}, CREATOR)
+    data.publish(SCENARIOS, row["scenarioId"], CREATOR, row["version"])
+    (entry,) = audit_rows(data)
+    assert entry["action"] == "publish" and entry["recordId"] == row["scenarioId"] and entry["by"] == ALICE
+    assert entry["roles"] == [vd.CAMPAIGN_CREATOR] and entry["requestId"] == "req-alice" and entry["source"] == "token"
+    assert "invoice" not in str(entry) and "Lure" not in str(entry)
+
+
+def test_a_failed_publish_leaves_no_audit_row(data):
+    row = data.save_draft(SCENARIOS, {"scenarioName": "Lure"}, CREATOR)
+    data.save_draft(SCENARIOS, {"emailSubject": "moved on"}, CREATOR, row["scenarioId"], 1)
+    with pytest.raises(vd.Conflict):
+        data.publish(SCENARIOS, row["scenarioId"], CREATOR, 1)
+    assert audit_rows(data) == []
+
+
+def test_an_admin_can_delete_anyones_published_record_and_it_is_audited(data):
+    row = data.save_draft(SCENARIOS, {"scenarioName": "Lure"}, CREATOR)
+    row = data.publish(SCENARIOS, row["scenarioId"], CREATOR, row["version"])
+    with pytest.raises(vd.Forbidden):
+        data.delete(SCENARIOS, row["scenarioId"], OTHER_CREATOR, row["version"])
+    out = data.delete(SCENARIOS, row["scenarioId"], ADMIN, row["version"])
+    assert out["status"] == vd.DELETED and out["deletedBy"] == ADMIN.email
+    actions = sorted(e["action"] for e in audit_rows(data))
+    assert actions == ["delete", "publish"]
+
+
+def test_a_published_revision_is_audited_with_its_revision_id(data):
+    row = data.save_draft(SCENARIOS, {"scenarioName": "Lure"}, CREATOR)
+    row = data.publish(SCENARIOS, row["scenarioId"], CREATOR, row["version"])
+    rev = data.start_revision(SCENARIOS, row["scenarioId"], CREATOR)
+    data.publish(SCENARIOS, rev["scenarioId"], CREATOR, rev["version"])
+    entry = next(e for e in audit_rows(data) if e["action"] == "publish_revision")
+    assert entry["recordId"] == row["scenarioId"] and entry["revisionId"] == rev["scenarioId"]
+
+
+def test_only_admins_read_the_audit_log(data):
+    data.audit("approve", vd.Caller("ap@example.test", frozenset({vd.APPROVER})), "campaigns", "CMP-00001",
+               decision="APPROVED")
+    with pytest.raises(vd.Forbidden):
+        data.list_audit(data.clock()[:10], CREATOR)
+    rows, _ = data.list_audit(data.clock()[:10], ADMIN)
+    assert [r["action"] for r in rows] == ["approve"] and rows[0]["decision"] == "APPROVED"
+
+
+def test_internal_jobs_are_audited_as_internal(data):
+    row = draft(data)  # a plain email: a trusted internal caller
+    data.publish(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    (entry,) = audit_rows(data)
+    assert entry["source"] == "internal" and entry["roles"] == []
