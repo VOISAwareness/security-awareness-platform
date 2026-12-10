@@ -30,6 +30,7 @@ Each finding has a level:
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -40,7 +41,9 @@ import boto3
 from boto3.dynamodb.types import TypeDeserializer
 
 HTML_RE = re.compile(r"<\s*(!doctype|html|body|div|p|table|span|a|img|h[1-6])\b", re.I)
-ADDRESS_RE = re.compile(r"[a-z0-9-]+\.cloudfront\.net|[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com", re.I)
+# No leading [a-z0-9-]+ here: on a long unbroken string (a 100 KB column) it
+# is quadratic. The suffixes alone identify the addresses.
+ADDRESS_RE = re.compile(r"\.cloudfront\.net|\.execute-api\.[a-z0-9-]+\.amazonaws\.com", re.I)
 BIG_ROW = 100 * 1024
 
 # Today's tables: key attributes, the ID prefixes their keys use, required
@@ -79,10 +82,20 @@ TABLES = {
 }
 
 
+def mask(value):
+    """An ID with any email in it replaced by a short hash ("owner#3fa9c1"):
+    several tables are keyed by a person's email, and the report must never
+    hold one. The same email always gives the same hash, so findings can
+    still be matched up."""
+    return "/".join(
+        "email#" + hashlib.sha256(part.strip().lower().encode()).hexdigest()[:6] if "@" in part else part
+        for part in str(value).split("/"))
+
+
 def finding(level, table, check, message, ids=None, count=None):
     out = {"level": level, "table": table, "check": check, "message": message}
     if ids is not None:
-        out["ids"] = sorted(str(i) for i in ids)[:50]
+        out["ids"] = sorted(mask(i) for i in ids)[:50]
         out["count"] = len(ids) if count is None else count
     elif count is not None:
         out["count"] = count

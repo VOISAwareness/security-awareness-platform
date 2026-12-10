@@ -21,7 +21,21 @@ if [ ! -f "$cache/lib/DynamoDBLocal-$version.jar" ]; then
 <dependencies><dependency><groupId>com.amazonaws</groupId><artifactId>DynamoDBLocal</artifactId><version>$version</version></dependency></dependencies>
 </project>
 POM
-  (cd "$cache" && mvn -q -B dependency:copy-dependencies -DoutputDirectory=lib)
+  # The plugin by its full name (not the "dependency:" prefix, which needs
+  # an extra metadata lookup), and up to 3 tries: downloads from Maven
+  # Central fail now and then, and once broke CI on main.
+  for attempt in 1 2 3; do
+    if (cd "$cache" && mvn -q -B \
+        org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies -DoutputDirectory=lib); then
+      break
+    fi
+    if [ "$attempt" = 3 ]; then
+      echo "Could not download DynamoDB Local from Maven Central" >&2
+      exit 1
+    fi
+    echo "Maven download failed (attempt $attempt); retrying" >&2
+    sleep $((attempt * 10))
+  done
 fi
 (cd "$cache" && exec java -Djava.library.path="$cache/lib" -cp "$cache/lib/*" \
   com.amazonaws.services.dynamodbv2.local.main.ServerRunner -inMemory -port "$port") >"$cache/server.log" 2>&1 &

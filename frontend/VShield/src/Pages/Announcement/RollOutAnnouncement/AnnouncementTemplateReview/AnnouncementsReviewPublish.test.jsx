@@ -710,6 +710,18 @@ describe("AnnouncementsReviewPublish", () => {
     ).not.toBeInTheDocument();
   });
 
+  test("won't publish while a required field is missing", () => {
+    mockAdminUser();
+    saveDraft({ ...completeDraft, announcementSenderName: "" });
+
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /publish announcement/i }));
+
+    expect(mockSaveRollout).not.toHaveBeenCalled();
+    expect(screen.getByText(/Sender Name is required/)).toBeInTheDocument();
+  });
+
   test("publishes announcement as Admin", async () => {
     mockAdminUser();
     saveDraft();

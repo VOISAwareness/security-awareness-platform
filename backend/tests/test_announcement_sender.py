@@ -118,6 +118,20 @@ def test_the_name_is_filled_in_and_there_is_a_text_part(mod, aws):
     assert mod.plain_text("<p>Hello <b>Ana</b></p><p>Bye &amp; thanks</p>") == "Hello Ana\nBye & thanks"
 
 
+def test_the_subject_fx_are_filled_in_from_the_list_member(mod, aws):
+    person = {"email": "ana@x.example", "department": "Finance", "location": "UK"}
+    subject = "@UserName (@UserEmailID), @UserDepartment in @UserCountry on @CurrentDate"
+    assert mod.render(subject, "Ana", person=person, today="09 Dec 2026") == (
+        "Ana (ana@x.example), Finance in UK on 09 Dec 2026"
+    )
+    # never recorded on a list: blank, not the placeholder
+    assert mod.render("[@ManagerName|{{employeeId}}]", "Ana", person=person) == "[|]"
+    # a value from the list is escaped in HTML like the name
+    assert mod.render("<p>@UserDepartment</p>", "Ana", html=True, person={"department": "<b>x</b>"}) == (
+        "<p>&lt;b&gt;x&lt;/b&gt;</p>"
+    )
+
+
 def test_a_name_from_a_list_cannot_become_markup_in_the_email(mod, aws):
     evil = 'Bob <a href="https://evil.example/login">Click to re-verify</a>'
     assert mod.render("<p>Hi {{USER_NAME}}</p>", evil, html=True) == (

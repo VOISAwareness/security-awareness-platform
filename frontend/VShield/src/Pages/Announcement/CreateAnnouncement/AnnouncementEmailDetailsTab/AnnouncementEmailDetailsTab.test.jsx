@@ -454,9 +454,11 @@ describe("AnnouncementEmailDetailsTab", () => {
 
     expect(screen.getByText("@UserName")).toBeInTheDocument();
 
-    // only what announcement-sender fills in: no phish link, no department
+    // the same fx as a scenario's subject; never a phish link
+    for (const fx of ["@UserEmailID", "@UserDepartment", "@UserCountry", "@ManagerName", "@EmployeeID", "@CurrentDate"]) {
+      expect(screen.getByText(fx)).toBeInTheDocument();
+    }
     expect(screen.queryByText("@PhishLink")).not.toBeInTheDocument();
-    expect(screen.queryByText("@UserDepartment")).not.toBeInTheDocument();
   });
 
   test("the subject stays one line: Enter and pasted line breaks become spaces", () => {
