@@ -1,7 +1,8 @@
-# Moving VShield to the Vodafone AWS account
+# Moving VShield to the Vodafone development AWS account
 
 **What this document is for.** It is the roadmap for moving the whole
-platform from the **sandbox AWS account** to the **Vodafone AWS account**:
+platform from the **sandbox AWS account** to the **Vodafone development AWS
+account**:
 infrastructure, backend, data and frontend. It sets the expectations on time,
 lists what other Vodafone teams must provide, and gives the build, data copy,
 test, cut-over and rollback steps. It also shows how the move fits with the two
@@ -13,12 +14,16 @@ other pieces of work in flight: the security hardening
 |---|---|
 | Status | **Plan for team review, 10 Dec 2026** |
 | From | Sandbox AWS account (where the platform runs today) |
-| To | Vodafone AWS account (production) |
+| To | **Vodafone development AWS account.** A Vodafone production account comes later, as a separate move (§8) |
+| Budget | Agreed and sufficient: the full security set is built in this account (§1) |
 | Region | `ap-south-1`, unless Vodafone's cloud team requires another (to confirm, §2) |
 | Method | **Built by hand** in the AWS console: Terraform can't be used in the Vodafone account for now. The Terraform in this repo is used as the exact specification of what to build |
 | Duration | **2–3 weeks for the move itself**, once the prerequisites in §2 are in place (§0) |
 
 ---
+
+In the rest of this document, **"the Vodafone account" means the Vodafone
+development account.**
 
 ## 0. Expectations in one page
 
@@ -43,7 +48,7 @@ Vodafone account (§1, §8).
   Each one is entered in the console, then checked by a second person. Without
   Terraform there is no "apply and compare", so care replaces automation.
 - **Other teams' lead times are outside our control:**
-  - SES production access for the new account;
+  - SES set-up for the new account;
   - DNS records for the domain and email authentication;
   - certificates;
   - service quota increases;
@@ -54,7 +59,7 @@ Vodafone account (§1, §8).
 
 **What can move the date.** The plan assumes the §2 prerequisites are
 requested in week 0 and arrive by the end of week 1. **Each week of delay on
-SES production access, DNS or quotas moves go-live by about the same.**
+DNS, email allow-listing or quotas moves go-live by about the same.**
 Anything that changes the architecture, such as a rule that Lambdas must run
 inside a VPC, adds at least a week (§6, R4).
 
@@ -85,11 +90,17 @@ trace, and V3's code doesn't exist yet. The plan therefore separates them:
 | B | Move today's design exactly as it is, harden later | Builds every resource twice by hand. Not recommended |
 | C | Build V3 directly in the new account and convert the data during the move | V3's code isn't written. Two big changes in one cut-over. Months, not weeks. Not recommended |
 
+**Why the full security set is built here, although this is a development account.** The budget allows it, and building it now means:
+
+- this account already looks like the future production account, so the production move (§8) is a copy, not a new design;
+- the security reviewers can check a working setup, not a plan;
+- the security tests (S15) run against the real controls.
+
 **What Option A takes from the other two plans:**
 
 | From | Included in the move | Left for later |
 |---|---|---|
-| Security (§11) | S1 rate limits; S2 S3 hardening (§11.9); S3 log retention and API access logs; S6 WAF (if the cloud team allows it, §2); S9 least-privilege roles (written fresh for the new account); S12 real CORS origin; S13 DKIM, SPF and DMARC (needed for the new account anyway); the S14 encryption choice made at creation | S4 and S5 (identity from Entra: code and Phase 7), S7 (HTML sanitising: code), S8 CSP enforcement (after report-only), S10 audit log (code, with G3), S11 CI checks (repo only, can go in at any time), S15 tests |
+| Security (§11) | S1 rate limits; S2 S3 hardening (§11.9); S3 log retention and API access logs; S6 WAF with the full rule set (core rules, known bad inputs, IP reputation, rate rules); GuardDuty malware scanning of uploads; S3 access logs; 90-day log retention; S9 least-privilege roles (written fresh for the new account); S12 real CORS origin; S13 DKIM, SPF and DMARC (needed for the new account anyway); the S14 encryption choice made at creation (customer-managed KMS keys if security prefers them; the budget allows it) | S4 and S5 (identity from Entra: code and Phase 7), S7 (HTML sanitising: code), S8 CSP enforcement (after report-only), S10 audit log (code, with G3), S11 CI checks (repo only, can go in at any time), S15 tests |
 | V3 database | `campaigns-catalog` is **not** created (D6). Tables are created with point-in-time recovery, deletion protection and the TTL column ready. IDs and the ID counters are copied unchanged (P1) | Everything else in the runbook's steps 1–9, done after the move |
 
 ---
@@ -102,12 +113,12 @@ These have the longest lead times. Raise them all on the first day.
 |---|---|---|---|---|
 | P1 | Console access for the team (through Vodafone SSO), with rights to create the services below | Cloud platform team | Everything | Ask which actions are blocked by organisation policies (SCPs) |
 | P2 | Confirmation that these services are allowed: Lambda, API Gateway (HTTP API), DynamoDB, S3, CloudFront, WAF, SES, SQS, SNS, EventBridge, CloudWatch, IAM roles, an IAM OIDC provider for GitHub | Cloud platform team | Week 1 | A blocked service changes the design |
-| P3 | Region; naming standard; mandatory tags; cost centre and budget alert | Cloud platform team | Week 1, day 1 | `prod.tfvars` already marks these as CHANGE-ME |
+| P3 | Region; naming standard; mandatory tags; cost centre and budget alert | Cloud platform team | Week 1, day 1 | The repo's `prod.tfvars` already lists these values as CHANGE-ME; the same list applies to this development account |
 | P4 | Encryption policy: are customer-managed KMS keys required? | Security | Week 1, day 2 | Decides S14 before the tables and bucket are created |
 | P5 | Network policy: must Lambdas run inside a VPC? | Cloud platform / network | Week 1 | If yes: VPC endpoints for DynamoDB and S3 (free), and for SQS, SES and others (paid), and about one extra week (§6, R4) |
 | P6 | Domains for the app and for the tracking and landing pages; DNS records | DNS team | Week 2 | The tracking domain is chosen with security, so public pages don't give the exercises away |
 | P7 | TLS certificates in ACM (`us-east-1` for CloudFront) | Cloud platform / DNS | Week 2 | DNS validation needs P6 |
-| P8 | **SES production access** for the new account, with the sending rate needed | AWS support request, raised by us, approved by the account owner | Real sends | **A new account starts in the SES sandbox:** 200 emails a day, and only to verified addresses |
+| P8 | **SES sending limits.** A new account starts in the SES sandbox: 200 emails a day, only to verified addresses. That suits a development account, which must never email real employees (AGENTS.md rule 4). Production access is requested only if Vodafone decides that pilot campaigns to real people run from this account (§10) | AWS support request, raised by us, approved by the account owner | Pilots to real people, if any | Test inboxes are added as verified identities |
 | P9 | SES domain verification, DKIM, SPF and DMARC records | DNS + email team | Real sends | Without them, simulations land in spam or fail |
 | P10 | **Allow-listing the simulation emails** with Vodafone's email security (gateway and Defender rules), so they reach inboxes and links aren't pre-clicked by scanners | Email / messaging security | Real campaigns | Pre-clicks would mark people as caught when they weren't |
 | P11 | Service quotas: Lambda concurrent executions (new accounts can start very low), provisioned concurrency, SES rate | Cloud platform (quota request) | Load and go-live | Ask for at least today's limits |
@@ -135,7 +146,7 @@ sandbox exactly. Each line becomes a group of rows in the build sheet (§4.1).
 | SQS | 4 queues (send chunks and tracking follow-ups, each with a dead-letter queue) | Same settings |
 | SNS | 2 topics, 2 subscriptions | Alarm emails go to the team's distribution list |
 | EventBridge | 4 rules: scheduler every minute, keep-warm every 5 minutes, insights builder, report pull | Created **disabled** until cut-over, so the new account doesn't send or pull early |
-| SES | identities, a configuration set, an event destination | Domain identity with DKIM (P9); production access (P8) |
+| SES | identities, a configuration set, an event destination | Domain identity with DKIM (P9); verified test inboxes; production access only if pilots run here (P8) |
 | IAM | 15 roles, 26 inline policies, 13 attachments, 1 OIDC provider | Written for the new account's ARNs, least privilege (S9) |
 | CloudWatch | 13 alarms, 1 dashboard, a log group per Lambda | Log retention set (90 days); API access logs on |
 | WAF | 1 web ACL (new) | §11.8.1 rules; `us-east-1`, because it protects CloudFront |
@@ -199,7 +210,7 @@ Without Terraform, the build sheet is what keeps the console work exact.
 - **The workflows that point at the sandbox must not deploy to the wrong
   place.** `deploy-lambda.yml` and `terraform.yml` are changed in the same week
   as the cut-over: the deploy targets the Vodafone account, and the Terraform
-  workflow is limited to the sandbox (which stays the rehearsal environment).
+  workflow is limited to the sandbox until the sandbox is closed (§7).
 
 ---
 
@@ -291,7 +302,7 @@ reverse copy run on test rows.
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| R1 | SES production access or the sending quota comes late | No real campaigns from the new account | Request on day 1 (P8). The move can go live for authoring with sends to test addresses only, and campaigns start when access arrives |
+| R1 | A test campaign reaches a real employee from the development account | Breaks AGENTS.md rule 4 and trust in the programme | The account stays in the SES sandbox (verified test inboxes only) unless pilots are explicitly agreed (§10); the email-sender's test-recipient guard stays on |
 | R2 | Simulation emails are quarantined, or links pre-clicked by scanners | False results; people wrongly marked as caught | P10 allow-listing before the first real campaign; one pilot campaign to a small group first |
 | R3 | Lambda concurrency quota too low in the new account | Throttling under load | P11 quota request in week 0; the load test from the scale audit repeated in week 2 |
 | R4 | Organisation policies (SCPs) block a service, or Lambdas must run in a VPC | Part of the design must change | Ask in week 0 (P2, P5). A VPC rule adds about a week and some cost (interface endpoints) |
@@ -301,7 +312,7 @@ reverse copy run on test rows.
 | R8 | A deploy workflow still points at the sandbox, or the other way round | Code deployed to the wrong account | §4.5: workflows changed in the cut-over week; the account ID is checked in the workflow before each deploy |
 | R9 | V3 or security PRs merged during the move change what is being copied | The copy or the build sheet goes stale | **Change freeze on infra and data-shape changes during weeks 1–3.** Feature PRs can merge but deploy only to the sandbox; anything that changes tables, routes or environment variables waits |
 | R10 | The SharePoint report pull fails in the new account | Outlook report data stops coming in | P13 early; test in week 2 |
-| R11 | Costs differ (a Vodafone account doesn't get the sandbox's free tier) | Higher monthly bill than `docs/cost-estimate.md` | Re-estimate with the WAF and logging costs (runbook §11.10); a budget alarm from day 1 |
+| R11 | Costs differ from the sandbox (no free tier, and the full security set is on) | A higher monthly bill than `docs/cost-estimate.md`, within the agreed budget | Re-estimate with the WAF, GuardDuty and logging costs (runbook §11.10); a budget alarm from day 1 |
 | R12 | The people who built the sandbox aren't available during the move | Slow answers when something differs | The build sheet records the reason for each value; questions logged and answered daily |
 | R13 | Manual infrastructure drifts from the repo afterwards | The next change (V3, security) starts from an unknown state | Every later change goes through the build sheet; ask for Terraform or IaC access in the Vodafone account (strongly recommended before V3, §8) |
 
@@ -331,16 +342,22 @@ reverse copy run on test rows.
      switch.
 - The sandbox is kept unchanged and read-only for **30 days** after the
   cut-over. Its tracking stays on for the links in old emails (R7).
-- After 30 days it becomes the rehearsal environment for V3 and the security
-  work (`free`), with production data removed.
+- After 30 days, **all company data is deleted from the sandbox** and its
+  resources are shut down. It is not a Vodafone account, so it must not keep
+  Vodafone data. The Vodafone development account takes over as the place
+  where V3 and the security work are built and rehearsed.
 
 ---
 
 ## 8. After the move: what changes for the V3 and security plans
 
 - **Where they run.** The V3 runbook and the security plan carry on unchanged
-  in substance, but run in the Vodafone account. The sandbox becomes the place
-  where each step is rehearsed first, with test data only.
+  in substance, but run in the Vodafone development account, which is where
+  each step is built and rehearsed. The sandbox is closed after 30 days (§7).
+- **The Vodafone production account comes later.** It is a second move, from
+  development to production, following the same build sheet, data rules and
+  checks as this document. Development must never email real employees, so
+  the first real company-wide campaigns run from production.
 - **Terraform.** V3 adds new tables, indexes and routes, and the security plan
   adds WAF rules, logging and IAM changes. Doing all of it by hand would repeat
   §4 again and again. The recommendation is to ask for Terraform (or another
@@ -376,3 +393,5 @@ reverse copy run on test rows.
 | Change freeze on infra and data-shape changes during weeks 1–3 (R9) | team |
 | Ask for Terraform or IaC access in the Vodafone account before V3 | team + cloud platform |
 | Raise the §2 requests on day 1, with an owner each | team |
+| Whether any pilot campaigns to real people run from the development account (needs SES production access, P8), or only from the future production account | product + security |
+| When the Vodafone production account is planned (§8) | product + cloud platform |
