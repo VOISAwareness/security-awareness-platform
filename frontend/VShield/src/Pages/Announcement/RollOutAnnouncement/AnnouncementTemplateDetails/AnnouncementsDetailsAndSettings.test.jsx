@@ -488,12 +488,8 @@ describe("AnnouncementsDetailsAndSettings", () => {
 
     const storedDraft = JSON.parse(localStorage.getItem(STORAGE_KEY));
 
-    /*
-     * Your current component persists "isTestCampaign"
-     * during checkbox changes.
-     */
-
-    expect(storedDraft.isTestCampaign).toBe(true);
+    // saved under the name the roll-out is published with
+    expect(storedDraft.isAnnouncementTestCampaign).toBe(true);
   });
 
   test("loads custom campaign details from localStorage", () => {

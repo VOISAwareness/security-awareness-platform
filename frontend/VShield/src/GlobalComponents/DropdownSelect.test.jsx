@@ -101,3 +101,36 @@ describe("DropdownSelect, searchable and sortable (Email IDs)", () => {
     expect(rows()).toEqual(["No verified Email IDs yet"]);
   });
 });
+
+describe('DropdownSelect, sortable="date" (Email IDs by when they were added)', () => {
+  const day = (d) => Date.UTC(2026, 10, d);
+  const EMAILS = [
+    { value: "old@corp.com", label: "old@corp.com", addedAt: day(1) },
+    { value: "nodate@corp.com", label: "nodate@corp.com", addedAt: NaN },
+    { value: "new@corp.com", label: "new@corp.com", addedAt: day(20) },
+    { value: "off@corp.com", label: "off@corp.com (not verified)", addedAt: day(25), disabled: true },
+    { value: "mid@corp.com", label: "mid@corp.com", addedAt: day(10) },
+  ];
+  const rows = () => screen.getAllByRole("option").map((o) => o.textContent);
+
+  test("latest to oldest by default, oldest to latest on a click; undated and unverified last", () => {
+    render(<DropdownSelect ariaLabel="Email ID" options={EMAILS} value="" onChange={() => {}} sortable="date" />);
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(screen.getByText("Sort By: Latest to Oldest")).toBeInTheDocument();
+    expect(rows()).toEqual([
+      "new@corp.com",
+      "mid@corp.com",
+      "old@corp.com",
+      "nodate@corp.com",
+      "off@corp.com (not verified)",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Sort oldest first" }));
+    expect(rows()).toEqual([
+      "old@corp.com",
+      "mid@corp.com",
+      "new@corp.com",
+      "nodate@corp.com",
+      "off@corp.com (not verified)",
+    ]);
+  });
+});

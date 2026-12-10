@@ -143,7 +143,12 @@ def list_members(list_id):
         page = members_table.query(**kwargs)
         for item in page.get("Items", []):
             if item.get("email"):
-                out.append({"email": item["email"], "name": item.get("userName") or DEFAULT_NAME})
+                out.append({
+                    "email": item["email"],
+                    "name": item.get("userName") or DEFAULT_NAME,
+                    "department": item.get("department") or "",
+                    "location": item.get("location") or "",
+                })
         if "LastEvaluatedKey" not in page:
             return out
         kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
@@ -165,7 +170,7 @@ def recipients_of(rollout):
         email = str(p["email"]).strip()
         if "@" in email and email.lower() not in seen:
             seen.add(email.lower())
-            out.append({"email": email, "name": p["name"]})
+            out.append({**p, "email": email})
     return out
 
 
@@ -207,15 +212,41 @@ def sender_of(rollout):
 # The editor's fx field (@UserName) and the other spellings the app has used.
 USER_NAME_ALIASES = ("{{UserName}}", "{{userName}}", "@UserName")
 
+# The other fx the subject offers (the same as a scenario's: frontend
+# services/simulationPages.js PERSONAL_FX), each with the member field that
+# fills it. A recipient list keeps name, email, department and location
+# (recipient-ingest); manager and employee ID are never recorded, so those
+# become blank rather than reaching the inbox as "@ManagerName".
+PERSON_FX = (
+    (("{{email}}", "{{userEmail}}", "@UserEmailID"), "email"),
+    (("{{department}}", "@UserDepartment"), "department"),
+    (("{{country}}", "{{location}}", "@UserCountry"), "location"),
+    (("{{managerName}}", "@ManagerName"), None),
+    (("{{employeeId}}", "@EmployeeID"), None),
+)
+DATE_FX = ("{{currentDate}}", "@CurrentDate")
 
-def render(text, name, html=False):
-    """The text with {{USER_NAME}} (or @UserName) filled in. For HTML the name
-    is escaped, so a name from an uploaded list can never become markup (a
-    link, an image)."""
-    value = escape(name, quote=True) if html else name
+
+def render(text, name, html=False, person=None, today=None):
+    """The text with {{USER_NAME}} (or @UserName) and the other fx filled in
+    from `person` ({email, department, location}) and today's date. For HTML
+    every value is escaped, so nothing from an uploaded list can ever become
+    markup (a link, an image)."""
+    person = person or {}
+
+    def safe(value):
+        value = str(value or "")
+        return escape(value, quote=True) if html else value
+
     out = str(text or "")
     for placeholder in (USER_NAME, *USER_NAME_ALIASES):
-        out = out.replace(placeholder, value)
+        out = out.replace(placeholder, safe(name))
+    for placeholders, field in PERSON_FX:
+        for placeholder in placeholders:
+            out = out.replace(placeholder, safe(person.get(field) if field else ""))
+    date = safe(today or datetime.now(UTC).strftime("%d %b %Y"))
+    for placeholder in DATE_FX:
+        out = out.replace(placeholder, date)
     return out
 
 
@@ -348,10 +379,14 @@ def send_one(rollout, person, source):
     if not allowed(person["email"]):
         return fail("NotAllowedDomain")
     url = ack_url(token)
-    body = render(rollout.get("announcementEmailBody"), person["name"], html=True)
+    body = render(rollout.get("announcementEmailBody"), person["name"], html=True, person=person)
     html = with_ack_links(with_ack_button(body, url), url)
     text = plain_text(body) + (f"\n\nI've read this: {url}" if url else "")
-    subject = render(rollout.get("announcementEmailSubject") or rollout.get("announcementCampaignTitle"), person["name"])
+    subject = render(
+        rollout.get("announcementEmailSubject") or rollout.get("announcementCampaignTitle"),
+        person["name"],
+        person=person,
+    )
     try:
         feedback = {}
         if CONFIGURATION_SET:

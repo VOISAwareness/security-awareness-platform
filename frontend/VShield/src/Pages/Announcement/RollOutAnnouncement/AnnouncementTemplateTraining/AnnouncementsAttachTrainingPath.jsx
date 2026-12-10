@@ -157,7 +157,7 @@ const AnnouncementsAttachTrainingPath = () => {
 
       <div
         style={{ zoom: PAGE_SCALE }}
-        className="w-full max-w-[2560px] mx-auto p-3 sm:p-3.5 -mt-2 select-none font-sans flex flex-col gap-2.5 h-[calc(109.5vh-0px)] overflow-hidden"
+        className="w-full max-w-[2560px] mx-auto p-3 sm:p-3.5 -mt-2 select-none font-sans flex flex-col gap-2.5 h-full overflow-hidden"
       >
         {/* ── 1. TOP HEADER BAR ── */}
         <div

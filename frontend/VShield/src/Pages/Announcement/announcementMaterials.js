@@ -11,9 +11,9 @@
 // Templates are grouped by `section` (the Templates menu heads each group),
 // so they must stay in section order.
 
-// The fx an announcement can use, in its subject and its body: only the name,
-// because announcement-sender fills in @UserName and nothing else (it knows
-// nothing more about the person). Anything else would be sent as typed.
+// The fx an announcement's body can use: only the name. (The subject offers
+// the same fx as a scenario's, services/simulationPages.js SUBJECT_FX, which
+// announcement-sender fills in.)
 export const ANNOUNCEMENT_FX = Object.freeze([
   { label: "@UserName", code: "{{userName}}", desc: "Recipient's full name" },
 ]);

@@ -178,6 +178,10 @@ describe("Announcement Page", () => {
 
   /* COMMON RENDER METHOD */
 
+  // The filters live in the panel the Filters button opens.
+  const openFilters = () =>
+    fireEvent.click(screen.getByRole("button", { name: /^filters/i }));
+
   const renderPage = () =>
     render(
       <BrowserRouter>
@@ -187,12 +191,12 @@ describe("Announcement Page", () => {
 
   /* TEST 1: PAGE SHOULD RENDER */
 
-  test("renders Announcement Template heading", () => {
+  test("renders Announcement Templates heading", () => {
     renderPage();
 
     expect(
       screen.getByRole("heading", {
-        name: /announcement template/i,
+        name: /announcement templates/i,
       }),
     ).toBeInTheDocument();
   });
@@ -222,6 +226,8 @@ describe("Announcement Page", () => {
   test("campaign type filter is open by default", () => {
     renderPage();
 
+    openFilters();
+
     expect(
       screen.getByRole("checkbox", {
         name: "Email",
@@ -239,6 +245,8 @@ describe("Announcement Page", () => {
 
   test("filters templates when Email checkbox is clicked", () => {
     renderPage();
+
+    openFilters();
 
     const emailCheckbox = screen.getByRole("checkbox", {
       name: "Email",
@@ -260,6 +268,8 @@ describe("Announcement Page", () => {
   test("filters templates when Policy checkbox is clicked", () => {
     renderPage();
 
+    openFilters();
+
     const policyCheckbox = screen.getByRole("checkbox", {
       name: "Policy",
     });
@@ -275,15 +285,26 @@ describe("Announcement Page", () => {
 
   /* TEST 7: SEARCH */
 
-  test("filters announcements using search input", () => {
+  test("searches templates by ID by default", () => {
     renderPage();
 
-    const searchInput = screen.getByPlaceholderText("Type here");
+    fireEvent.change(screen.getByPlaceholderText("Type a template ID"), {
+      target: { value: "ann-002" },
+    });
 
-    fireEvent.change(searchInput, {
-      target: {
-        value: "Phishing",
-      },
+    expect(screen.getByText("Password Policy Update")).toBeInTheDocument();
+
+    expect(screen.queryByText("Phishing Alert Notice")).not.toBeInTheDocument();
+  });
+
+  test("searches templates by title once Search by Title is chosen", () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /search by: search by id/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Search by Title" }));
+
+    fireEvent.change(screen.getByPlaceholderText("Type a template title"), {
+      target: { value: "Phishing" },
     });
 
     expect(screen.getByText("Phishing Alert Notice")).toBeInTheDocument();
@@ -293,12 +314,27 @@ describe("Announcement Page", () => {
     ).not.toBeInTheDocument();
   });
 
+  test("lists newest first and the sort button flips it", () => {
+    renderPage();
+
+    const order = () =>
+      screen
+        .getAllByText(/^ANN-00\d$/)
+        .map((el) => el.textContent);
+
+    expect(order()).toEqual(["ANN-002", "ANN-001"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /sort by creation date/i }));
+
+    expect(order()).toEqual(["ANN-001", "ANN-002"]);
+  });
+
   /* TEST 8: NO RESULTS */
 
   test("shows no announcements found when search does not match", () => {
     renderPage();
 
-    const searchInput = screen.getByPlaceholderText("Type here");
+    const searchInput = screen.getByPlaceholderText("Type a template ID");
 
     fireEvent.change(searchInput, {
       target: {
@@ -313,6 +349,8 @@ describe("Announcement Page", () => {
 
   test("clears selected filters", () => {
     renderPage();
+
+    openFilters();
 
     const emailCheckbox = screen.getByRole("checkbox", {
       name: "Email",
@@ -345,12 +383,52 @@ describe("Announcement Page", () => {
     renderPage();
 
     const historyButton = screen.getByRole("button", {
-      name: /all announcement/i,
+      name: /^announcements$/i,
     });
 
     fireEvent.click(historyButton);
 
     expect(mockNavigate).toHaveBeenCalledWith("/announcements/history");
+  });
+
+  /* START COMPLETE FRESH */
+
+  test("shows the Start Complete Fresh card first, even when nothing matches", () => {
+    renderPage();
+
+    expect(screen.getByText("No Template Needed")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("Type a template ID"), {
+      target: { value: "nothing-matches" },
+    });
+
+    expect(screen.getByText("No Template Needed")).toBeInTheDocument();
+    expect(screen.getByText("No announcements found.")).toBeInTheDocument();
+  });
+
+  test("Let's Go starts a blank roll-out, clearing a template's fields", () => {
+    localStorage.setItem(
+      "voisshield_active_announcement_draft",
+      JSON.stringify({
+        announcementScenarioId: "ANN-001",
+        announcementEmailSubject: "Phishing Alert",
+        announcementEmailBody: "<p>Hello</p>",
+        editingRolloutId: "ANC-009",
+      }),
+    );
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /let's go/i }));
+
+    const draft = JSON.parse(
+      localStorage.getItem("voisshield_active_announcement_draft"),
+    );
+    expect(draft.isStartFresh).toBe(true);
+    expect(draft.announcementScenarioId).toBe("start-fresh");
+    expect(draft.announcementEmailSubject).toBeUndefined();
+    expect(draft.announcementEmailBody).toBeUndefined();
+    expect(draft.editingRolloutId).toBeUndefined();
+    expect(mockNavigate).toHaveBeenCalledWith("/announcements/details");
   });
 
   /* TEST 11: USE THIS */
@@ -362,7 +440,8 @@ describe("Announcement Page", () => {
       name: /use this/i,
     });
 
-    fireEvent.click(useButtons[0]);
+    // newest first: ANN-001 (2-Jan-26) is the second card
+    fireEvent.click(useButtons[1]);
 
     expect(mockNavigate).toHaveBeenCalledWith("/announcements/details");
   });
@@ -376,7 +455,8 @@ describe("Announcement Page", () => {
       name: /use this/i,
     });
 
-    fireEvent.click(useButtons[0]);
+    // newest first: ANN-001 (2-Jan-26) is the second card
+    fireEvent.click(useButtons[1]);
 
     const draft = JSON.parse(
       localStorage.getItem("voisshield_active_announcement_draft"),
@@ -398,7 +478,8 @@ describe("Announcement Page", () => {
 
     const detailsButtons = screen.getAllByTitle("View Full Scenario Details");
 
-    fireEvent.click(detailsButtons[0]);
+    // newest first: ANN-001 (2-Jan-26) is the second card
+    fireEvent.click(detailsButtons[1]);
 
     expect(
       screen.getByText("Email & Target Users Information"),
@@ -416,7 +497,8 @@ describe("Announcement Page", () => {
 
     const detailsButtons = screen.getAllByTitle("View Full Scenario Details");
 
-    fireEvent.click(detailsButtons[0]);
+    // newest first: ANN-001 (2-Jan-26) is the second card
+    fireEvent.click(detailsButtons[1]);
 
     expect(
       screen.getByText("Email & Target Users Information"),

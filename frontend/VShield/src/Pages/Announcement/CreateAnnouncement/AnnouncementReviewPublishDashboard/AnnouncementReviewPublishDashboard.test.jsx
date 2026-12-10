@@ -227,118 +227,45 @@ describe("AnnouncementReviewPublishDashboard", () => {
     expect(previewButton).toBeInTheDocument();
   });
 
-  test("opens the email-body preview modal", () => {
+  // The mail client preview (Scenarios' EmailPreviewModal): the inbox with
+  // the reading pane, the body in a sandboxed frame.
+  const openPreview = () =>
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /click here to view full email body/i,
+      }),
+    );
+
+  test("opens the email in the mail client preview", () => {
     renderDashboard();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /click here to view full email body/i,
-      }),
-    );
+    openPreview();
 
-    expect(screen.getByText("Email Body Preview")).toBeInTheDocument();
-
+    const preview = screen.getByRole("dialog", { name: "Email preview" });
     expect(
-      screen.getByRole("heading", {
-        name: /security awareness/i,
-      }),
-    ).toBeInTheDocument();
+      within(preview).getAllByText("Important Security Awareness Notification").length,
+    ).toBeGreaterThan(0);
+    expect(within(preview).getAllByText("Vodafone Security Team").length).toBeGreaterThan(0);
 
-    expect(screen.getByText("Hello Abhay H S")).toBeInTheDocument();
-
-    expect(
-      screen.getByText(/Please complete your security awareness training/i),
-    ).toBeInTheDocument();
+    const frame = within(preview).getByTitle("Email body preview");
+    expect(frame.getAttribute("srcdoc")).toMatch(/Please complete your security awareness training/i);
+    // @UserName shows a sample name, not the placeholder
+    expect(frame.getAttribute("srcdoc")).not.toMatch(/\{\{userName\}\}/);
   });
 
-  test("renders fallback message when email body is empty", () => {
-    renderDashboard({
-      ...completeFormData,
-
-      announcementEmailBody: "",
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /click here to view full email body/i,
-      }),
-    );
-
-    expect(screen.getByText("No email body available.")).toBeInTheDocument();
-  });
-
-  test("closes the email-body preview modal", () => {
+  test("closes the mail client preview", () => {
     renderDashboard();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /click here to view full email body/i,
-      }),
-    );
+    openPreview();
+    fireEvent.click(screen.getByTitle("Close preview (Esc)"));
 
-    const modalHeading = screen.getByText("Email Body Preview");
-
-    expect(modalHeading).toBeInTheDocument();
-
-    /*
-     * Move from:
-     *
-     * Email Body Preview span
-     * -> header div
-     *
-     * Then find the icon-only close button
-     * inside that modal header.
-     */
-
-    const modalHeader = modalHeading.parentElement.parentElement;
-
-    const closeButton = within(modalHeader).getByRole("button");
-
-    fireEvent.click(closeButton);
-
-    expect(screen.queryByText("Email Body Preview")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Email preview" })).not.toBeInTheDocument();
   });
 
   test("does not show email preview before the button is clicked", () => {
     renderDashboard();
 
-    expect(screen.queryByText("Email Body Preview")).not.toBeInTheDocument();
-  });
-
-  /* =====================================================
-       HTML CONTENT
-    ===================================================== */
-
-  test("renders email HTML using dangerouslySetInnerHTML", () => {
-    renderDashboard({
-      ...completeFormData,
-
-      announcementEmailBody: `
-            <div>
-              <strong data-testid="email-important-text">
-                Important message
-              </strong>
-
-              <a href="#training">
-                Open Training
-              </a>
-            </div>
-          `,
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /click here to view full email body/i,
-      }),
-    );
-
-    expect(screen.getByText("Important message")).toBeInTheDocument();
-
-    expect(
-      screen.getByRole("link", {
-        name: /open training/i,
-      }),
-    ).toHaveAttribute("href", "#training");
+    expect(screen.queryByRole("dialog", { name: "Email preview" })).not.toBeInTheDocument();
   });
 
   /* =====================================================

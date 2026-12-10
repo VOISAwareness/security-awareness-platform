@@ -163,3 +163,37 @@ export function expiryPreview(choice, endTime) {
   }
   return { text: 'Not set yet', warning: '' };
 }
+
+// What a roll-out must have before it can be published, step by step: every
+// field on Details & Settings, and on the email step the sender's address and
+// name, the subject and a loaded recipient list.
+const REQUIRED = [
+  ['details', 'announcementCampaignTitle', 'Announcement Title'],
+  ['details', 'announcementCampaignDescription', 'Announcement Description'],
+  ['details', 'announcementStartTime', 'Start Time'],
+  ['details', 'announcementEndTime', 'End Time'],
+  ['email', 'announcementSenderEmailId', 'Sender Email ID'],
+  ['email', 'announcementSenderName', 'Sender Name'],
+  ['email', 'announcementEmailSubject', 'Email Subject'],
+  ['email', 'selectedListId', 'Recipient list'],
+];
+
+/**
+ * The first required field the draft is missing, as { step, label, message },
+ * or null when nothing is.
+ */
+export function rolloutMissing(draft, needsTraining = false) {
+  const d = draft || {};
+  for (const [step, key, label] of REQUIRED) {
+    if (!String(d[key] ?? '').trim()) {
+      const n = stepNumber(step, needsTraining);
+      const where = STEP[step];
+      return {
+        step: where.path,
+        label,
+        message: `${label} is required (step ${n}: ${where.titleLine1} ${where.titleLine2}).`,
+      };
+    }
+  }
+  return null;
+}

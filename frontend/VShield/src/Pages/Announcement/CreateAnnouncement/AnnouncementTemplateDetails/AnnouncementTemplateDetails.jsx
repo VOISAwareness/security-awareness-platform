@@ -205,7 +205,7 @@ const TemplateTabs = ({ activeTab, onTabChange }) => {
                     cursor-default
                   `
                   : `
-                    ${canGoBack ? "cursor-pointer hover:opacity-90" : "cursor-not-allowed"}
+                    ${canGoBack ? "cursor-pointer hover:opacity-80" : "cursor-not-allowed"}
                     ${
                       isCompleted
                         ? "bg-black dark:bg-white text-[#8ED973] dark:text-[#74D054]"

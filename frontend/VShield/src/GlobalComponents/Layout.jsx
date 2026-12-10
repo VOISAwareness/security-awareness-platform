@@ -37,9 +37,9 @@ const MENU_PAGES = [
   ['/start-campaign', 'start-campaign'],
   ['/create-scenario', 'scenarios'],
   ['/campaigns', 'campaigns'],
+  ['/announcements', 'announcements'],
   ['/training', 'training'],
   ['/landing-page-catalogue', 'landing-page-catalogue'],
-  ['/announcements', 'announcements'],
   ['/user-dls', 'user-dls'],
   ['/email-domains', 'email-domains'],
   ['/requests-approvals', 'requests-approvals'],
@@ -75,10 +75,10 @@ export const TRANSITION_CONFIG = {
 // The Announcement item's second level: a flyout beside the docked sidebar on
 // wide windows, listed under the item in the slide-in menu on narrow ones.
 const ANNOUNCEMENT_SUB_ITEMS = [
-  { label: 'Announcements', to: '/announcements' },
+  { label: 'Announcement Templates', to: '/announcements' },
   { label: 'Create new template', to: '/new-announcement' },
   { label: 'Request & Approvals', to: '/announcements/approvals' },
-  { label: 'All Announcements', to: '/announcements/history' }
+  { label: 'Announcements', to: '/announcements/history' }
 ];
 
 // The Training (LMS) item's second level: matches the 4 tabs in the Training hub.
@@ -94,6 +94,12 @@ const SIDEBAR_CLOSED_WIDTH = 60;
 
 // Keeps the menu's scroll position across collapse/expand and page changes
 let persistedNavScrollTop = 0;
+
+// What the page's error boundary is keyed by: the path, except that the
+// Create Announcement Template wizard's steps (/new-announcement/<step>) share
+// one key. A new key rebuilds the page, which would lose the form typed so far
+// at every step.
+const pageKey = (pathname) => pathname.replace(/^\/new-announcement(\/[^/]*)?$/, '/new-announcement');
 
 const isSubItemActive = (pathname, sub) =>
   pathname === sub.to || (sub.to === '/new-announcement' && pathname.startsWith('/new-announcement/'));
@@ -474,14 +480,6 @@ const Layout = () => {
             />
             <NavLink to="/campaigns" label="CAMPAIGNS" icon={Megaphone} perm="campaigns" />
             <NavLink
-              to="/training"
-              label="TRAINING (LMS)"
-              icon={Laptop}
-              perm="training"
-              subItems={TRAINING_SUB_ITEMS}
-            />
-            <NavLink to="/landing-page-catalogue" label="LANDING PAGE CATALOGUE" icon={LayoutTemplate} perm="landing-page-catalogue" />
-            <NavLink
               to="/announcements"
               label="ANNOUNCEMENT"
               icon={MessageSquare}
@@ -494,6 +492,14 @@ const Layout = () => {
               ]}
               subItems={ANNOUNCEMENT_SUB_ITEMS}
             />
+            <NavLink
+              to="/training"
+              label="TRAINING (LMS)"
+              icon={Laptop}
+              perm="training"
+              subItems={TRAINING_SUB_ITEMS}
+            />
+            <NavLink to="/landing-page-catalogue" label="LANDING PAGE CATALOGUE" icon={LayoutTemplate} perm="landing-page-catalogue" />
             <NavLink to="/user-dls" label="RECIPIENTS LIST" icon={Users} perm="user-dls" />
             <NavLink to="/email-domains" label="EMAIL IDs & DOMAINS" icon={AtSign} perm="email-domains" />
 
@@ -616,7 +622,7 @@ const Layout = () => {
         >
           {/* a page's code loads when it is first opened (App.jsx) */}
           {/* keyed by route: a page that failed to load clears when another is opened */}
-          <ErrorBoundary key={location.pathname}>
+          <ErrorBoundary key={pageKey(location.pathname)}>
             <Suspense fallback={<PageLoading show surface="page" />}>
               <Outlet />
             </Suspense>

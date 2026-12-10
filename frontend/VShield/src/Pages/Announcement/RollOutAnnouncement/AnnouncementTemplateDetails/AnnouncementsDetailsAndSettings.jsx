@@ -466,7 +466,7 @@ const AnnouncementsDetailsAndSettings = () => {
                         checked={isAnnouncementTestCampaign}
                         onChange={(e) => {
                           setIsAnnouncementTestCampaign(e.target.checked);
-                          persistChanges({ isTestCampaign: e.target.checked });
+                          persistChanges({ isAnnouncementTestCampaign: e.target.checked });
                         }}
                         className="w-3.5 h-3.5 rounded border-slate-400 accent-[#E60000] cursor-pointer"
                       />

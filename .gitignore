@@ -33,5 +33,8 @@ v_export*.js
 # S3), never committed: keep local test zips here
 /frontend/VShield/src/assets/Training(LMS)/uploads/zips/
 
+
+# Root-level dependencies
+/node_modules/
 # DynamoDB Local jars for the contract tests (backend/tests/contract/dynamodb_local.sh)
 .dynamodb-local/

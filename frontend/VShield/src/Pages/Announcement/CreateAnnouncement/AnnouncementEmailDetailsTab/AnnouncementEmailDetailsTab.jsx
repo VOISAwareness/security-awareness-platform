@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
 
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
-import { ANNOUNCEMENT_FX } from "../../announcementMaterials";
+import { SUBJECT_FX } from "../../../../services/simulationPages";
 import { announcementTemplatesLive, useAnnouncementData } from "../../../../services/announcements";
 import { api } from "../../../../services/api";
 import { noVerifiedSender, senderChoices } from "../../../../services/campaignSenders";
@@ -12,8 +12,10 @@ import { noVerifiedSender, senderChoices } from "../../../../services/campaignSe
 // kept in objects shaped like the sample files they replace.
 const announcamentScenariosJsonData = announcementTemplatesLive;
 
-// The subject's fx: those announcement-sender fills in (see ANNOUNCEMENT_FX).
-const FX_PARAMETERS = ANNOUNCEMENT_FX;
+// The subject's fx: the same as a scenario's (SUBJECT_FX). announcement-sender
+// fills each in from the recipient list (name, email, department, location)
+// and the day it sends; manager and employee ID, which no list records, go blank.
+const FX_PARAMETERS = SUBJECT_FX;
 
 const FormInput = ({ label, value, onChange, placeholder = "Type here" }) => {
   return (
@@ -383,7 +385,7 @@ const AnnouncementEmailDetailsTab = ({
                   ariaLabel="Email ID"
                   searchable
                   searchPlaceholder="Search Email IDs..."
-                  sortable
+                  sortable="date"
                   placeholder={senderRows === null ? "Loading Email IDs…" : "Select Email"}
                   emptyText={
                     senderRows === null
@@ -397,6 +399,7 @@ const AnnouncementEmailDetailsTab = ({
                     ...senderOptions.map((choice) => ({
                       value: choice.email,
                       label: choice.label,
+                      addedAt: choice.addedAt,
                       disabled: !choice.selectable,
                     })),
                   ]}
