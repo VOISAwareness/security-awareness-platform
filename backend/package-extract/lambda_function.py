@@ -41,7 +41,21 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-TABLE_PREFIX = os.environ["TABLE_PREFIX"]
+TABLE_PREFIX = os.environ.get("TABLE_PREFIX", "")
+
+
+def table_name(name):
+    """The DynamoDB table called `name` ("landing-pages"): its own variable
+    when one is set (LANDING_PAGES_TABLE), else <TABLE_PREFIX>-<name>. One
+    variable per table lets a single table move or be renamed on its own
+    (docs/database-v3-migration.md, G2)."""
+    variable = name.upper().replace("-", "_") + "_TABLE"
+    own = os.environ.get(variable)
+    if own:
+        return own
+    if not TABLE_PREFIX:
+        raise KeyError(f"Set {variable} or TABLE_PREFIX")
+    return f"{TABLE_PREFIX}-{name}"
 UPLOAD_BUCKET = os.environ["UPLOAD_BUCKET"]
 
 PACKAGE_KEY_RE = re.compile(r"uploads/training-packages/([0-9a-f]{32})/[A-Za-z0-9._-]{1,200}\.zip")
@@ -102,7 +116,7 @@ def log(context, message, **fields):
 
 
 def table():
-    return dynamodb.Table(f"{TABLE_PREFIX}-training-packages")
+    return dynamodb.Table(table_name("training-packages"))
 
 
 def content_type(path):

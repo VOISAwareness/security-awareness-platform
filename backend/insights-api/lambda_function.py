@@ -78,16 +78,30 @@ from boto3.dynamodb.conditions import Attr, Key
 from boto3.dynamodb.types import TypeDeserializer
 from botocore.exceptions import BotoCoreError, ClientError
 
-TABLE_PREFIX = os.environ["TABLE_PREFIX"]
+TABLE_PREFIX = os.environ.get("TABLE_PREFIX", "")
+
+
+def table_name(name):
+    """The DynamoDB table called `name` ("landing-pages"): its own variable
+    when one is set (LANDING_PAGES_TABLE), else <TABLE_PREFIX>-<name>. One
+    variable per table lets a single table move or be renamed on its own
+    (docs/database-v3-migration.md, G2)."""
+    variable = name.upper().replace("-", "_") + "_TABLE"
+    own = os.environ.get(variable)
+    if own:
+        return own
+    if not TABLE_PREFIX:
+        raise KeyError(f"Set {variable} or TABLE_PREFIX")
+    return f"{TABLE_PREFIX}-{name}"
 dynamodb = boto3.resource("dynamodb")
-campaigns_table = dynamodb.Table(f"{TABLE_PREFIX}-campaigns")
-recipients_table = dynamodb.Table(f"{TABLE_PREFIX}-recipients")
-users_table = dynamodb.Table(f"{TABLE_PREFIX}-users")
-assignments_table = dynamodb.Table(f"{TABLE_PREFIX}-training-assignments")
-paths_table = dynamodb.Table(f"{TABLE_PREFIX}-training-paths")
-ledger_table = dynamodb.Table(f"{TABLE_PREFIX}-points-ledger")
-summaries_table = dynamodb.Table(os.environ.get("SUMMARIES_TABLE") or f"{TABLE_PREFIX}-insights-summaries")
-rules_table = dynamodb.Table(f"{TABLE_PREFIX}-gamification-rules")  # the points the default views use
+campaigns_table = dynamodb.Table(table_name("campaigns"))
+recipients_table = dynamodb.Table(table_name("recipients"))
+users_table = dynamodb.Table(table_name("users"))
+assignments_table = dynamodb.Table(table_name("training-assignments"))
+paths_table = dynamodb.Table(table_name("training-paths"))
+ledger_table = dynamodb.Table(table_name("points-ledger"))
+summaries_table = dynamodb.Table(os.environ.get("SUMMARIES_TABLE") or table_name("insights-summaries"))
+rules_table = dynamodb.Table(table_name("gamification-rules"))  # the points the default views use
 s3 = boto3.client("s3")
 # One data point per saved snapshot: the stale-snapshot alarm
 # (insights_builder.tf) fires when none comes for a while.

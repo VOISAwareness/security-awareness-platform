@@ -46,12 +46,12 @@ resource "aws_lambda_function" "insights_builder" {
   memory_size = var.insights_builder_memory_mb
 
   environment {
-    variables = {
+    variables = merge(local.table_env["insights"], {
       TABLE_PREFIX    = var.name_prefix
       SNAPSHOT_BUCKET = aws_s3_bucket.assets.id
       SNAPSHOT_PREFIX = local.insights_snapshot_prefix
       SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
-    }
+    })
   }
 }
 

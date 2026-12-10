@@ -33,13 +33,27 @@ import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
-TABLE_PREFIX = os.environ["TABLE_PREFIX"]
+TABLE_PREFIX = os.environ.get("TABLE_PREFIX", "")
+
+
+def table_name(name):
+    """The DynamoDB table called `name` ("landing-pages"): its own variable
+    when one is set (LANDING_PAGES_TABLE), else <TABLE_PREFIX>-<name>. One
+    variable per table lets a single table move or be renamed on its own
+    (docs/database-v3-migration.md, G2)."""
+    variable = name.upper().replace("-", "_") + "_TABLE"
+    own = os.environ.get(variable)
+    if own:
+        return own
+    if not TABLE_PREFIX:
+        raise KeyError(f"Set {variable} or TABLE_PREFIX")
+    return f"{TABLE_PREFIX}-{name}"
 dynamodb = boto3.resource("dynamodb")
 s3 = boto3.client("s3")
 lambda_client = boto3.client("lambda")
 
-lists_table = dynamodb.Table(f"{TABLE_PREFIX}-user-lists")
-members_table = dynamodb.Table(f"{TABLE_PREFIX}-user-list-members")
+lists_table = dynamodb.Table(table_name("user-lists"))
+members_table = dynamodb.Table(table_name("user-list-members"))
 
 # Start the next piece when less than this much time is left in a run.
 RESERVE_MS = int(os.environ.get("INGEST_RESERVE_MS", "15000"))

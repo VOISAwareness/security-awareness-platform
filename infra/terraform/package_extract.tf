@@ -81,9 +81,9 @@ resource "aws_lambda_function" "package_extract" {
   }
 
   environment {
-    variables = {
+    variables = merge(local.table_env["package-extract"], {
       TABLE_PREFIX  = var.name_prefix
       UPLOAD_BUCKET = aws_s3_bucket.assets.bucket
-    }
+    })
   }
 }

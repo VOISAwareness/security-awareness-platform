@@ -87,9 +87,9 @@ resource "aws_lambda_function" "points_engine" {
   memory_size      = 256
 
   environment {
-    variables = {
+    variables = merge(local.table_env["points-engine"], {
       TABLE_PREFIX = var.name_prefix
-    }
+    })
   }
 }
 

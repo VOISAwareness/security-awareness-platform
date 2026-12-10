@@ -39,14 +39,28 @@ from boto3.dynamodb.types import TypeDeserializer
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-TABLE_PREFIX = os.environ["TABLE_PREFIX"]
+TABLE_PREFIX = os.environ.get("TABLE_PREFIX", "")
+
+
+def table_name(name):
+    """The DynamoDB table called `name` ("landing-pages"): its own variable
+    when one is set (LANDING_PAGES_TABLE), else <TABLE_PREFIX>-<name>. One
+    variable per table lets a single table move or be renamed on its own
+    (docs/database-v3-migration.md, G2)."""
+    variable = name.upper().replace("-", "_") + "_TABLE"
+    own = os.environ.get(variable)
+    if own:
+        return own
+    if not TABLE_PREFIX:
+        raise KeyError(f"Set {variable} or TABLE_PREFIX")
+    return f"{TABLE_PREFIX}-{name}"
 
 # Fail fast when the small provisioned ledger is busy: the stream retries the
 # record, which beats retrying inside the Lambda until it times out.
 dynamodb = boto3.resource("dynamodb", config=Config(retries={"mode": "standard", "max_attempts": 3}))
 client = dynamodb.meta.client
 
-LEDGER = f"{TABLE_PREFIX}-points-ledger"
+LEDGER = table_name("points-ledger")
 TOTAL = "TOTAL"
 BOARD = "GLOBAL"  # every total is on the one global board (sparse index later)
 
@@ -114,7 +128,7 @@ def rule_points(force=False):
     so an edit in the Gamification Engine applies within minutes)."""
     if force or not _rules["points"] or time.monotonic() - _rules["at"] > RULES_TTL_SECONDS:
         rows, kwargs = [], {}
-        tbl = dynamodb.Table(f"{TABLE_PREFIX}-gamification-rules")
+        tbl = dynamodb.Table(table_name("gamification-rules"))
         while True:
             resp = tbl.scan(**kwargs)
             rows.extend(resp.get("Items", []))
@@ -189,7 +203,7 @@ def score(image, context, campaigns):
         key = f"announcement#{campaign_id}"
         if key not in campaigns:
             try:
-                row = dynamodb.Table(f"{TABLE_PREFIX}-announcements").get_item(
+                row = dynamodb.Table(table_name("announcements")).get_item(
                     Key={"announcementId": campaign_id}).get("Item")
             except ClientError as e:
                 # Not allowed to read roll-outs (the role's grant not applied
@@ -204,14 +218,14 @@ def score(image, context, campaigns):
     else:
         if campaign_id not in campaigns:
             campaigns[campaign_id] = (
-                dynamodb.Table(f"{TABLE_PREFIX}-campaigns").get_item(Key={"campaignId": campaign_id}).get("Item")
+                dynamodb.Table(table_name("campaigns")).get_item(Key={"campaignId": campaign_id}).get("Item")
             )
         campaign = campaigns[campaign_id]
     if is_test_campaign(campaign):
         raise Skip("test campaign")
 
     recipient = (
-        dynamodb.Table(f"{TABLE_PREFIX}-recipients")
+        dynamodb.Table(table_name("recipients"))
         .get_item(Key={"campaignId": campaign_id, "recipientId": recipient_id})
         .get("Item")
     )

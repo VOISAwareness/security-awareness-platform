@@ -111,7 +111,7 @@ resource "aws_lambda_function" "report_pull" {
   memory_size = 256
 
   environment {
-    variables = {
+    variables = merge(local.table_env["report-pull"], {
       TABLE_PREFIX           = var.name_prefix
       SP_TENANT_ID           = var.report_pull_sharepoint.tenant_id
       SP_CLIENT_ID           = var.report_pull_sharepoint.client_id
@@ -123,7 +123,7 @@ resource "aws_lambda_function" "report_pull" {
       SP_CLIENT_SECRET_PARAM = var.report_pull_secret_parameter
       AUDIT_BUCKET           = aws_s3_bucket.assets.id
       AUDIT_PREFIX           = local.report_pull_audit_prefix
-    }
+    })
   }
 }
 

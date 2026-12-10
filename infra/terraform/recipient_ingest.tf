@@ -78,9 +78,9 @@ resource "aws_lambda_function" "recipient_ingest" {
   memory_size = 512
 
   environment {
-    variables = {
+    variables = merge(local.table_env["recipient-ingest"], {
       TABLE_PREFIX = var.name_prefix
-    }
+    })
   }
 }
 
