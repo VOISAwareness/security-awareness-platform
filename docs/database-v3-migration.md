@@ -131,6 +131,12 @@ findings may add rows to §9.
 
 ## 3. Order of the steps
 
+> **Superseded on 10 Dec 2026.** The platform moves to the Vodafone development
+> account in 2–3 weeks, and V3 is built directly there, with the data converted
+> during the copy, in one cut-over (`docs/aws-account-migration.md`). The
+> step-by-step order below, and D7, are kept for reference: they apply only if
+> V3 ever has to be done inside a live account instead.
+
 Tables that nothing else depends on go first; the busiest live tables go last.
 
 | Step | Table(s) | Path | Live writes |
