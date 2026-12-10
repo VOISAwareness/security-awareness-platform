@@ -1,0 +1,479 @@
+"""vshield_data: the one way the V3 Lambdas read and write their tables.
+
+docs/database-v3.md describes the model and docs/database-v3-migration.md
+(G3) why every access goes through one module: the rules below are applied in
+one place, so a handler cannot forget one and, for example, list someone's
+draft in a gallery.
+
+The rules:
+
+- One row per record, with a `status` column. Content records go DRAFT ->
+  PUBLISHED -> DELETED; a draft carries `draftOwner` and only its owner can
+  read or change it. Publishing is one conditional update, never a copy.
+- IDs are readable and at least five digits (SC-00042, then SC-100000),
+  drawn from the atomic counter in `settings` (row "counter#<prefix>",
+  attribute n, as reference-api already uses) on a record's first save.
+  Existing shorter IDs (SC-045) are kept as they are.
+- Every write is conditional. A create can never overwrite a row; an update
+  must match the `version` the caller read (optimistic locking) and the
+  status it expects. A failed condition is a Conflict carrying the current
+  row, which the API returns as 409, never a 500.
+- Lists are always a Query on an index (status-modifiedAt-index for a
+  gallery, draftOwner-modifiedAt-index for "my drafts"). This module has no
+  scan.
+- Every row carries who and when: createdAt/By, modifiedAt/By, version.
+
+Not here yet: HTML kept in S3 (G3b), and the caller taken from the sign-in
+token, the permission table and the audit log (G3c). Until G3c, callers pass
+the viewer's email themselves.
+
+Nothing here touches AWS at import time; the DynamoDB resource is made on
+first use, or handed in (tests use moto).
+"""
+
+import json
+import logging
+import os
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+import boto3
+from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
+
+log = logging.getLogger("vshield_data")
+
+DRAFT = "DRAFT"
+PUBLISHED = "PUBLISHED"
+DELETED = "DELETED"
+
+STATUS_INDEX = "status-modifiedAt-index"
+DRAFTS_INDEX = "draftOwner-modifiedAt-index"
+
+ID_DIGITS = 5
+COUNTER_PREFIX = "counter#"
+ID_ATTEMPTS = 5
+
+# Columns the module owns. A caller's fields can never set them directly.
+SYSTEM_FIELDS = frozenset({
+    "status", "draftOwner", "version", "createdAt", "createdBy", "modifiedAt",
+    "modifiedBy", "deletedAt", "deletedBy", "copyOf", "revisionOf", "revisionOfVersion", "activeStep",
+})
+
+
+# --- errors: each maps to one HTTP status in the API --------------------------
+
+class DataError(Exception):
+    status = 500
+
+
+class NotFound(DataError):
+    status = 404
+
+
+class Forbidden(DataError):
+    status = 403
+
+
+class Invalid(DataError):
+    status = 400
+
+
+class Conflict(DataError):
+    """The row changed since the caller read it, or is not in the state the
+    write expects. `current` is the row as it is now (None if it is gone), so
+    the API can return it with the 409."""
+
+    status = 409
+
+    def __init__(self, message, current=None):
+        super().__init__(message)
+        self.current = current
+
+
+# --- what a table holds -------------------------------------------------------
+
+@dataclass(frozen=True)
+class Entity:
+    """One kind of record: its table, key, ID prefix and what publishing needs.
+
+    `table` is the short name ("scenarios"); the real name comes from
+    <TABLE>_TABLE, else <TABLE_PREFIX>-<table> (table_name below).
+    `required` are the fields that must hold a value before it can publish.
+    """
+
+    table: str
+    key: str
+    id_prefix: str
+    required: tuple = ()
+    noun: str = "record"
+    content_fields: tuple = field(default=())  # copied by clone/revision; () = every non-system field
+
+
+SCENARIOS = Entity("scenarios", "scenarioId", "SC", ("scenarioName",), "scenario")
+LANDING_PAGES = Entity("landing-page-catalogue", "landingPageId", "LP", ("landingPageName",), "landing page")
+ANNOUNCEMENT_TEMPLATES = Entity("announcement-templates", "templateId", "ANC", ("templateName",), "template")
+
+
+def table_name(name):
+    """The table called `name`: its own variable when set (LANDING_PAGES_TABLE
+    for "landing-pages"), else <TABLE_PREFIX>-<name>. The same rule the
+    Lambdas use (G2)."""
+    variable = name.upper().replace("-", "_") + "_TABLE"
+    own = os.environ.get(variable)
+    if own:
+        return own
+    prefix = os.environ.get("TABLE_PREFIX", "")
+    if not prefix:
+        raise KeyError(f"Set {variable} or TABLE_PREFIX")
+    return f"{prefix}-{name}"
+
+
+def format_id(prefix, number):
+    """SC-00042: the counter's number, at least five digits, no ceiling."""
+    return f"{prefix}-{int(number):0{ID_DIGITS}d}"
+
+
+def id_number(value, prefix):
+    """The number in an ID of this prefix (SC-045 -> 45, SC-100000 -> 100000),
+    or None if it is not one."""
+    m = re.fullmatch(rf"{re.escape(prefix)}-(\d+)", str(value or ""))
+    return int(m.group(1)) if m else None
+
+
+def iso_now():
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def conditional_failed(error):
+    return error.response.get("Error", {}).get("Code") in (
+        "ConditionalCheckFailedException", "TransactionCanceledException")
+
+
+def emit(event, **fields):
+    """One structured log line per significant step (AGENTS.md §5). Callers
+    pass IDs and emails only, never content."""
+    log.info(json.dumps({"event": event, **fields}, default=str, sort_keys=True))
+
+
+def filled(value):
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return value.strip() != ""
+    if isinstance(value, (list, dict, set, tuple)):
+        return len(value) > 0
+    return True
+
+
+class Data:
+    """The data-access layer. One per Lambda container is enough.
+
+    `dynamodb` is a boto3 DynamoDB resource (made on first use if not given);
+    `clock` returns the current time as an ISO string (tests fix it).
+    """
+
+    def __init__(self, dynamodb=None, clock=iso_now):
+        self._dynamodb = dynamodb
+        self.clock = clock
+
+    @property
+    def dynamodb(self):
+        if self._dynamodb is None:
+            self._dynamodb = boto3.resource("dynamodb")
+        return self._dynamodb
+
+    def table(self, entity_or_name):
+        name = entity_or_name.table if isinstance(entity_or_name, Entity) else entity_or_name
+        return self.dynamodb.Table(table_name(name))
+
+    # --- IDs --------------------------------------------------------------------
+
+    def next_id(self, prefix):
+        """Draw the next number for `prefix` from its counter. A counter that
+        does not exist yet starts at 1 (the copy script sets each counter past
+        the highest ID it copies, so this only happens for a new prefix)."""
+        got = self.table("settings").update_item(
+            Key={"settingId": f"{COUNTER_PREFIX}{prefix}"},
+            UpdateExpression="ADD #n :one SET modifiedAt = :now",
+            ExpressionAttributeNames={"#n": "n"},
+            ExpressionAttributeValues={":one": 1, ":now": self.clock()},
+            ReturnValues="UPDATED_NEW",
+        )
+        return format_id(prefix, got["Attributes"]["n"])
+
+    # --- reads ------------------------------------------------------------------
+
+    def _get(self, entity, record_id, consistent=True):
+        return self.table(entity).get_item(
+            Key={entity.key: record_id}, ConsistentRead=consistent).get("Item")
+
+    def get(self, entity, record_id, viewer):
+        """A record the viewer may see: published ones, and their own drafts.
+        Someone else's draft reads as not found, so its existence isn't
+        revealed. A deleted record is not found either."""
+        row = self._get(entity, record_id)
+        if not row or row.get("status") == DELETED:
+            raise NotFound(f"No {entity.noun} {record_id}")
+        if row.get("status") == DRAFT and row.get("draftOwner") != viewer:
+            raise NotFound(f"No {entity.noun} {record_id}")
+        return row
+
+    def list_published(self, entity, limit=50, start=None):
+        """Published records, newest change first, one page at a time.
+        -> (rows, next_start or None)"""
+        return self._page(entity, STATUS_INDEX, Key("status").eq(PUBLISHED), limit, start)
+
+    def list_my_drafts(self, entity, viewer, limit=50, start=None):
+        """The viewer's own drafts, newest change first. The index is sparse:
+        only rows with draftOwner are in it, so it holds drafts and nothing
+        else."""
+        if not viewer:
+            raise Forbidden("Sign in to see your drafts")
+        return self._page(entity, DRAFTS_INDEX, Key("draftOwner").eq(viewer), limit, start)
+
+    def _page(self, entity, index, condition, limit, start):
+        kwargs = {"IndexName": index, "KeyConditionExpression": condition,
+                  "ScanIndexForward": False, "Limit": max(1, min(int(limit), 200))}
+        if start:
+            kwargs["ExclusiveStartKey"] = start
+        resp = self.table(entity).query(**kwargs)
+        return resp.get("Items", []), resp.get("LastEvaluatedKey")
+
+    # --- writes -----------------------------------------------------------------
+
+    def save_draft(self, entity, fields, viewer, record_id=None, version=None, active_step=None):
+        """Create a draft (no record_id: the ID is drawn now, on the first
+        save) or change one (record_id and the version the caller read).
+        -> the row as saved."""
+        if not viewer:
+            raise Forbidden("Sign in to save a draft")
+        content = {k: v for k, v in (fields or {}).items() if k not in SYSTEM_FIELDS and k != entity.key}
+        now = self.clock()
+        if record_id is None:
+            return self._create(entity, content, viewer, now, active_step=active_step)
+        if version is None:
+            raise Invalid("version is required to save changes")
+        names, values, sets = {}, {}, []
+        for i, (k, v) in enumerate(sorted(content.items())):
+            names[f"#f{i}"] = k
+            values[f":f{i}"] = v
+            sets.append(f"#f{i} = :f{i}")
+        sets += ["modifiedAt = :now", "modifiedBy = :me", "version = version + :one"]
+        values.update({":now": now, ":me": viewer, ":one": 1, ":v": int(version), ":draft": DRAFT})
+        if active_step is not None:
+            sets.append("activeStep = :step")
+            values[":step"] = int(active_step)
+        kwargs = {
+            "Key": {entity.key: record_id},
+            "UpdateExpression": "SET " + ", ".join(sets),
+            "ConditionExpression": "#status = :draft AND draftOwner = :me AND version = :v",
+            "ExpressionAttributeNames": {**names, "#status": "status"},
+            "ExpressionAttributeValues": values,
+            "ReturnValues": "ALL_NEW",
+        }
+        try:
+            row = self.table(entity).update_item(**kwargs)["Attributes"]
+        except ClientError as e:
+            if not conditional_failed(e):
+                raise
+            raise self._why_not(entity, record_id, viewer, "save") from None
+        emit("draft_saved", table=entity.table, id=record_id, by=viewer, version=row["version"])
+        return row
+
+    def _create(self, entity, content, viewer, now, **extra):
+        """A new DRAFT row with a new ID. The put is conditional, so it can
+        never overwrite a row; if the drawn ID is somehow taken (a row typed
+        by hand), the next one is drawn."""
+        row = None
+        for _ in range(ID_ATTEMPTS):
+            record_id = self.next_id(entity.id_prefix)
+            row = {
+                **content, entity.key: record_id, "status": DRAFT, "draftOwner": viewer, "version": 1,
+                "createdAt": now, "createdBy": viewer, "modifiedAt": now, "modifiedBy": viewer,
+                **{k: v for k, v in extra.items() if k != "active_step" and v is not None},
+            }
+            if extra.get("active_step") is not None:
+                row["activeStep"] = int(extra["active_step"])
+            try:
+                self.table(entity).put_item(Item=row, ConditionExpression=f"attribute_not_exists({entity.key})")
+            except ClientError as e:
+                if not conditional_failed(e):
+                    raise
+                continue
+            emit("draft_created", table=entity.table, id=record_id, by=viewer)
+            return row
+        raise Conflict(f"Could not find a free {entity.noun} ID; try again")
+
+    def publish(self, entity, record_id, viewer, version):
+        """DRAFT -> PUBLISHED in one conditional update: the draft must be the
+        viewer's, unchanged since they read it, and complete. A second click
+        finds it already published and gets the published row back."""
+        row = self._get(entity, record_id)
+        if not row or row.get("status") == DELETED:
+            raise NotFound(f"No {entity.noun} {record_id}")
+        if row.get("status") == PUBLISHED and row.get("createdBy") == viewer:
+            return row  # repeated click
+        if row.get("status") != DRAFT or row.get("draftOwner") != viewer:
+            raise NotFound(f"No {entity.noun} {record_id}")
+        if row.get("revisionOf"):
+            return self._publish_revision(entity, row, viewer, version)
+        missing = [f for f in entity.required if not filled(row.get(f))]
+        if missing:
+            raise Invalid(f"Fill in {', '.join(missing)} before publishing")
+        names = {"#status": "status"}
+        values = {":pub": PUBLISHED, ":draft": DRAFT, ":me": viewer, ":v": int(version),
+                  ":now": self.clock(), ":one": 1}
+        required = []
+        for i, f in enumerate(entity.required):
+            names[f"#r{i}"] = f
+            required.append(f"attribute_exists(#r{i})")
+        try:
+            out = self.table(entity).update_item(
+                Key={entity.key: record_id},
+                UpdateExpression=("SET #status = :pub, modifiedAt = :now, modifiedBy = :me, "
+                                  "version = version + :one REMOVE draftOwner, activeStep"),
+                ConditionExpression=" AND ".join(
+                    ["#status = :draft", "draftOwner = :me", "version = :v", *required]),
+                ExpressionAttributeNames=names,
+                ExpressionAttributeValues=values,
+                ReturnValues="ALL_NEW",
+            )["Attributes"]
+        except ClientError as e:
+            if not conditional_failed(e):
+                raise
+            current = self._get(entity, record_id)
+            if current and current.get("status") == PUBLISHED and current.get("createdBy") == viewer:
+                return current  # published by a click a moment ago
+            raise Conflict(f"This {entity.noun} changed since you opened it", current) from None
+        emit("published", table=entity.table, id=record_id, by=viewer)
+        return out
+
+    def clone(self, entity, record_id, viewer):
+        """A new draft from a record the viewer can see. The original is never
+        changed. -> the new row."""
+        if not viewer:
+            raise Forbidden("Sign in to clone")
+        source = self.get(entity, record_id, viewer)
+        return self._create(entity, self._content(entity, source), viewer, self.clock(), copyOf=record_id)
+
+    def start_revision(self, entity, record_id, viewer):
+        """A draft that will replace the viewer's own published record when it
+        is published. -> the revision row (it has its own ID)."""
+        source = self.get(entity, record_id, viewer)
+        if source.get("status") != PUBLISHED:
+            raise Invalid(f"Only a published {entity.noun} can be revised")
+        if source.get("createdBy") != viewer:
+            raise Forbidden(f"Only the author can revise this {entity.noun}; clone it instead")
+        return self._create(entity, self._content(entity, source), viewer, self.clock(),
+                            revisionOf=record_id, revisionOfVersion=source["version"])
+
+    def _publish_revision(self, entity, revision, viewer, version):
+        """The revision's content onto the original, and the revision removed,
+        in one transaction: both happen or neither does. The original must
+        still be at the version the revision started from, so a change made
+        to it meanwhile is never overwritten unseen."""
+        original_id = revision["revisionOf"]
+        original = self._get(entity, original_id)
+        if not original or original.get("status") != PUBLISHED:
+            raise Conflict(f"The {entity.noun} this revises is no longer published", original)
+        content = self._content(entity, revision)
+        missing = [f for f in entity.required if not filled(content.get(f))]
+        if missing:
+            raise Invalid(f"Fill in {', '.join(missing)} before publishing")
+        removed = [k for k in self._content(entity, original) if k not in content]
+        names, values, sets = {"#status": "status"}, {}, []
+        for i, (k, v) in enumerate(sorted(content.items())):
+            names[f"#f{i}"] = k
+            values[f":f{i}"] = v
+            sets.append(f"#f{i} = :f{i}")
+        for i, k in enumerate(removed):
+            names[f"#x{i}"] = k
+        now = self.clock()
+        sets += ["modifiedAt = :now", "modifiedBy = :me", "version = version + :one"]
+        values.update({":now": now, ":me": viewer, ":one": 1, ":ov": revision["revisionOfVersion"], ":pub": PUBLISHED})
+        update = "SET " + ", ".join(sets)
+        if removed:
+            update += " REMOVE " + ", ".join(f"#x{i}" for i in range(len(removed)))
+        client = self.dynamodb.meta.client
+        try:
+            client.transact_write_items(TransactItems=[
+                {"Update": {
+                    "TableName": table_name(entity.table), "Key": {entity.key: original_id},
+                    "UpdateExpression": update,
+                    "ConditionExpression": "#status = :pub AND version = :ov AND createdBy = :me",
+                    "ExpressionAttributeNames": names, "ExpressionAttributeValues": values,
+                }},
+                {"Delete": {
+                    "TableName": table_name(entity.table), "Key": {entity.key: revision[entity.key]},
+                    "ConditionExpression": "#status = :draft AND draftOwner = :me AND version = :v",
+                    "ExpressionAttributeNames": {"#status": "status"},
+                    "ExpressionAttributeValues": {":draft": DRAFT, ":me": viewer, ":v": int(version)},
+                }},
+            ])
+        except ClientError as e:
+            if not conditional_failed(e):
+                raise
+            raise Conflict(f"This {entity.noun} changed since you opened it", self._get(entity, original_id)) from None
+        emit("revision_published", table=entity.table, id=original_id, revision=revision[entity.key], by=viewer)
+        return self._get(entity, original_id)
+
+    def delete(self, entity, record_id, viewer, version):
+        """A draft is removed outright (only by its owner). A published record
+        is marked DELETED, keeping deletedAt and deletedBy, so campaigns that
+        used it can still resolve it; only its author can do this until the
+        permission table (G3c) adds roles."""
+        row = self._get(entity, record_id)
+        if not row or row.get("status") == DELETED:
+            raise NotFound(f"No {entity.noun} {record_id}")
+        tbl = self.table(entity)
+        try:
+            if row.get("status") == DRAFT:
+                if row.get("draftOwner") != viewer:
+                    raise NotFound(f"No {entity.noun} {record_id}")
+                tbl.delete_item(
+                    Key={entity.key: record_id},
+                    ConditionExpression="#status = :draft AND draftOwner = :me AND version = :v",
+                    ExpressionAttributeNames={"#status": "status"},
+                    ExpressionAttributeValues={":draft": DRAFT, ":me": viewer, ":v": int(version)},
+                )
+                emit("draft_deleted", table=entity.table, id=record_id, by=viewer)
+                return None
+            if row.get("createdBy") != viewer:
+                raise Forbidden(f"Only the author can delete this {entity.noun}")
+            out = tbl.update_item(
+                Key={entity.key: record_id},
+                UpdateExpression=("SET #status = :del, deletedAt = :now, deletedBy = :me, "
+                                  "modifiedAt = :now, modifiedBy = :me, version = version + :one"),
+                ConditionExpression="#status = :pub AND version = :v",
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues={":del": DELETED, ":pub": PUBLISHED, ":now": self.clock(),
+                                           ":me": viewer, ":one": 1, ":v": int(version)},
+                ReturnValues="ALL_NEW",
+            )["Attributes"]
+        except ClientError as e:
+            if not conditional_failed(e):
+                raise
+            raise Conflict(f"This {entity.noun} changed since you opened it", self._get(entity, record_id)) from None
+        emit("deleted", table=entity.table, id=record_id, by=viewer)
+        return out
+
+    # --- helpers ------------------------------------------------------------------
+
+    def _content(self, entity, row):
+        """The author's fields of a row: what a clone or a revision carries."""
+        keep = entity.content_fields
+        return {k: v for k, v in row.items()
+                if k != entity.key and k not in SYSTEM_FIELDS and (not keep or k in keep)}
+
+    def _why_not(self, entity, record_id, viewer, action):
+        """The error for a failed conditional write, from the row as it is now."""
+        current = self._get(entity, record_id)
+        if not current or current.get("status") == DELETED:
+            return NotFound(f"No {entity.noun} {record_id}")
+        if current.get("status") == DRAFT and current.get("draftOwner") != viewer:
+            return NotFound(f"No {entity.noun} {record_id}")
+        if current.get("status") != DRAFT:
+            return Conflict(f"This {entity.noun} is no longer a draft", current)
+        return Conflict(f"This {entity.noun} changed since you opened it", current)
