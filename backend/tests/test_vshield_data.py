@@ -1,6 +1,6 @@
 """Tests for backend/shared/vshield_data.py, the V3 data-access module (G3).
 
-DynamoDB is moto's in-memory fake, with the V3 indexes, so key conditions,
+DynamoDB and S3 are moto's in-memory fakes, with the V3 indexes, so key conditions,
 condition expressions and transactions behave as on AWS while nothing leaves
 the process -- CI has no AWS credentials or region.
 """
@@ -15,6 +15,8 @@ from shared import vshield_data as vd
 ALICE = "alice@example.test"
 BOB = "bob@example.test"
 SCENARIOS = vd.SCENARIOS
+BUCKET = "t-assets"
+BODY = "<p>Please review the attached invoice before Friday.</p>"
 
 
 def make_tables(db):
@@ -61,7 +63,9 @@ def data(monkeypatch):
     with mock_aws():
         db = boto3.resource("dynamodb", region_name="ap-south-1")
         make_tables(db)
-        yield vd.Data(db, clock=Clock())
+        s3 = boto3.client("s3", region_name="ap-south-1")
+        s3.create_bucket(Bucket=BUCKET, CreateBucketConfiguration={"LocationConstraint": "ap-south-1"})
+        yield vd.Data(db, clock=Clock(), s3=s3, bucket=BUCKET)
 
 
 def draft(data, who=ALICE, **fields):
@@ -316,3 +320,114 @@ def test_logs_carry_ids_never_content(data, caplog):
 
 def test_nothing_touches_aws_at_import():
     assert vd.Data()._dynamodb is None
+
+
+# --- HTML in S3 (G3b) -----------------------------------------------------------
+
+def objects(data, prefix=""):
+    resp = data.s3.list_objects_v2(Bucket=BUCKET, Prefix=prefix)
+    return sorted(o["Key"] for o in resp.get("Contents", []))
+
+
+def body(data, key):
+    return data.s3.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode()
+
+
+def test_html_goes_to_s3_and_the_row_keeps_its_key(data):
+    row = draft(data, emailBodyHtml=BODY)
+    assert "emailBodyHtml" not in row
+    key = row["emailBodyKey"]
+    assert key.startswith(f"scenario-media/{row['scenarioId']}/email-body-html-v1-") and key.endswith(".html")
+    assert body(data, key) == BODY
+    stored = data.table(SCENARIOS).get_item(Key={"scenarioId": row["scenarioId"]})["Item"]
+    assert "emailBodyHtml" not in stored and BODY not in str(stored)
+
+
+def test_opening_a_record_reads_its_html_back_and_lists_do_not(data):
+    row = draft(data, emailBodyHtml=BODY, browserPageHtml="<div>page</div>")
+    opened = data.get(SCENARIOS, row["scenarioId"], ALICE, with_html=True)
+    assert opened["emailBodyHtml"] == BODY and opened["browserPageHtml"] == "<div>page</div>"
+    listed, _ = data.list_my_drafts(SCENARIOS, ALICE)
+    assert "emailBodyHtml" not in listed[0] and listed[0]["emailBodyKey"] == row["emailBodyKey"]
+
+
+def test_every_save_writes_a_new_object_and_never_overwrites(data):
+    row = draft(data, emailBodyHtml=BODY)
+    saved = data.save_draft(SCENARIOS, {"emailBodyHtml": "<p>v2</p>"}, ALICE, row["scenarioId"], row["version"])
+    assert saved["emailBodyKey"] != row["emailBodyKey"] and "-v2-" in saved["emailBodyKey"]
+    assert body(data, row["emailBodyKey"]) == BODY and body(data, saved["emailBodyKey"]) == "<p>v2</p>"
+
+
+def test_a_save_without_html_keeps_the_html(data):
+    row = draft(data, emailBodyHtml=BODY)
+    saved = data.save_draft(SCENARIOS, {"emailSubject": "New subject"}, ALICE, row["scenarioId"], row["version"])
+    assert saved["emailBodyKey"] == row["emailBodyKey"]
+
+
+def test_a_failed_save_removes_what_it_wrote(data):
+    row = draft(data, emailBodyHtml=BODY)
+    data.save_draft(SCENARIOS, {"emailSubject": "First"}, ALICE, row["scenarioId"], 1)
+    before = objects(data)
+    with pytest.raises(vd.Conflict):
+        data.save_draft(SCENARIOS, {"emailBodyHtml": "<p>lost</p>"}, ALICE, row["scenarioId"], 1)
+    assert objects(data) == before
+
+
+def test_callers_cannot_point_a_record_at_another_file(data):
+    other = draft(data, BOB, emailBodyHtml="<p>Bob's</p>")
+    row = draft(data, emailBodyKey=other["emailBodyKey"])
+    assert "emailBodyKey" not in row
+
+
+def test_a_clone_gets_its_own_copy_of_the_html(data):
+    original = published(data, BOB, emailBodyHtml=BODY)
+    copy = data.clone(SCENARIOS, original["scenarioId"], ALICE)
+    assert copy["emailBodyKey"].startswith(f"scenario-media/{copy['scenarioId']}/")
+    assert body(data, copy["emailBodyKey"]) == BODY
+    assert body(data, original["emailBodyKey"]) == BODY
+
+
+def test_a_published_revision_keeps_the_original_in_its_own_folder(data):
+    original = published(data, emailBodyHtml=BODY)
+    rev = data.start_revision(SCENARIOS, original["scenarioId"], ALICE)
+    rev = data.save_draft(SCENARIOS, {"emailBodyHtml": "<p>Revised</p>"}, ALICE, rev["scenarioId"], rev["version"])
+    out = data.publish(SCENARIOS, rev["scenarioId"], ALICE, rev["version"])
+    assert out["emailBodyKey"].startswith(f"scenario-media/{original['scenarioId']}/")
+    assert body(data, out["emailBodyKey"]) == "<p>Revised</p>"
+    assert objects(data, f"scenario-media/{rev['scenarioId']}/") == []  # the revision's folder is gone
+
+
+def test_deleting_a_draft_removes_its_folder(data):
+    row = draft(data, emailBodyHtml=BODY)
+    data.delete(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    assert objects(data, f"scenario-media/{row['scenarioId']}/") == []
+
+
+def test_deleting_a_published_record_keeps_its_files(data):
+    row = published(data, emailBodyHtml=BODY)
+    data.delete(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    assert body(data, row["emailBodyKey"]) == BODY  # campaigns that used it still resolve it
+
+
+def test_clearing_the_html_clears_the_key(data):
+    row = draft(data, emailBodyHtml=BODY)
+    saved = data.save_draft(SCENARIOS, {"emailBodyHtml": ""}, ALICE, row["scenarioId"], row["version"])
+    assert saved["emailBodyKey"] is None
+    assert "emailBodyHtml" not in data.get(SCENARIOS, row["scenarioId"], ALICE, with_html=True)
+
+
+def test_html_is_never_logged(data, caplog):
+    caplog.set_level(logging.INFO, logger="vshield_data")
+    row = draft(data, emailBodyHtml=BODY)
+    data.publish(SCENARIOS, row["scenarioId"], ALICE, row["version"])
+    assert "invoice" not in caplog.text
+
+
+def test_a_required_html_field_counts_as_filled_once_stored(data):
+    needs_body = vd.Entity("scenarios", "scenarioId", "SC", ("emailBodyHtml",), "scenario",
+                           media_folder="scenario-media", html_fields=SCENARIOS.html_fields)
+    empty = data.save_draft(needs_body, {"scenarioName": "No body"}, ALICE)
+    with pytest.raises(vd.Invalid, match="emailBodyHtml"):
+        data.publish(needs_body, empty["scenarioId"], ALICE, empty["version"])
+    full = data.save_draft(needs_body, {"scenarioName": "With body", "emailBodyHtml": BODY}, ALICE)
+    assert data.publish(needs_body, full["scenarioId"], ALICE, full["version"])["status"] == vd.PUBLISHED
