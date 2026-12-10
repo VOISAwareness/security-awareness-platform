@@ -23,9 +23,19 @@ The rules:
   scan.
 - Every row carries who and when: createdAt/By, modifiedAt/By, version.
 
-Not here yet: HTML kept in S3 (G3b), and the caller taken from the sign-in
-token, the permission table and the audit log (G3c). Until G3c, callers pass
-the viewer's email themselves.
+- All HTML lives in S3 (decision D1), never in a row. Every save writes each
+  HTML field to a new object, <media folder>/<id>/<field>-v<version>-<random>
+  .html, and the row keeps only its key (emailBodyHtml -> emailBodyKey). An
+  object is never overwritten, so a row can never point at a half-written
+  file, and two saves at once can't overwrite each other's. A failed save
+  removes what it wrote. get(..., with_html=True) reads the HTML back; lists
+  never do. Clones and revisions copy the objects into the new record's own
+  folder, so the weekly sweep (which removes folders of records that no
+  longer exist) never removes a file another record still uses.
+
+Not here yet: the caller taken from the sign-in token, the permission table
+and the audit log (G3c). Until G3c, callers pass the viewer's email
+themselves.
 
 Nothing here touches AWS at import time; the DynamoDB resource is made on
 first use, or handed in (tests use moto).
@@ -35,6 +45,7 @@ import json
 import logging
 import os
 import re
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -109,11 +120,27 @@ class Entity:
     required: tuple = ()
     noun: str = "record"
     content_fields: tuple = field(default=())  # copied by clone/revision; () = every non-system field
+    media_folder: str = ""  # S3 folder for this record's files (docs/database-v2.md, S3 folders)
+    html_fields: tuple = ()  # (field, key attribute) pairs kept in S3, e.g. ("emailBodyHtml", "emailBodyKey")
+
+    @property
+    def html_keys(self):
+        return tuple(k for _, k in self.html_fields)
 
 
-SCENARIOS = Entity("scenarios", "scenarioId", "SC", ("scenarioName",), "scenario")
-LANDING_PAGES = Entity("landing-page-catalogue", "landingPageId", "LP", ("landingPageName",), "landing page")
-ANNOUNCEMENT_TEMPLATES = Entity("announcement-templates", "templateId", "ANC", ("templateName",), "template")
+SCENARIOS = Entity(
+    "scenarios", "scenarioId", "SC", ("scenarioName",), "scenario",
+    media_folder="scenario-media",
+    html_fields=(("emailBodyHtml", "emailBodyKey"), ("browserPageHtml", "browserPageKey")),
+)
+LANDING_PAGES = Entity(
+    "landing-page-catalogue", "landingPageId", "LP", ("landingPageName",), "landing page",
+    media_folder="landing-page-media", html_fields=(("landingPageHtml", "landingPageKey"),),
+)
+ANNOUNCEMENT_TEMPLATES = Entity(
+    "announcement-templates", "templateId", "ANC", ("templateName",), "template",
+    media_folder="announcement-template-media", html_fields=(("emailBodyHtml", "emailBodyKey"),),
+)
 
 
 def table_name(name):
@@ -170,13 +197,23 @@ def filled(value):
 class Data:
     """The data-access layer. One per Lambda container is enough.
 
-    `dynamodb` is a boto3 DynamoDB resource (made on first use if not given);
-    `clock` returns the current time as an ISO string (tests fix it).
+    `dynamodb` is a boto3 DynamoDB resource and `s3` a boto3 S3 client (each
+    made on first use if not given); `bucket` holds the HTML files (default:
+    CONTENT_BUCKET, else UPLOAD_BUCKET, the assets bucket); `clock` returns
+    the current time as an ISO string (tests fix it).
     """
 
-    def __init__(self, dynamodb=None, clock=iso_now):
+    def __init__(self, dynamodb=None, clock=iso_now, s3=None, bucket=None):
         self._dynamodb = dynamodb
+        self._s3 = s3
+        self.bucket = bucket or os.environ.get("CONTENT_BUCKET") or os.environ.get("UPLOAD_BUCKET")
         self.clock = clock
+
+    @property
+    def s3(self):
+        if self._s3 is None:
+            self._s3 = boto3.client("s3")
+        return self._s3
 
     @property
     def dynamodb(self):
@@ -209,16 +246,18 @@ class Data:
         return self.table(entity).get_item(
             Key={entity.key: record_id}, ConsistentRead=consistent).get("Item")
 
-    def get(self, entity, record_id, viewer):
+    def get(self, entity, record_id, viewer, with_html=False):
         """A record the viewer may see: published ones, and their own drafts.
         Someone else's draft reads as not found, so its existence isn't
-        revealed. A deleted record is not found either."""
+        revealed. A deleted record is not found either. with_html reads the
+        HTML fields back from S3 (an editor opening the record needs them; a
+        list never does)."""
         row = self._get(entity, record_id)
         if not row or row.get("status") == DELETED:
             raise NotFound(f"No {entity.noun} {record_id}")
         if row.get("status") == DRAFT and row.get("draftOwner") != viewer:
             raise NotFound(f"No {entity.noun} {record_id}")
-        return row
+        return self._with_html(entity, row) if with_html else row
 
     def list_published(self, entity, limit=50, start=None):
         """Published records, newest change first, one page at a time.
@@ -249,12 +288,13 @@ class Data:
         -> the row as saved."""
         if not viewer:
             raise Forbidden("Sign in to save a draft")
-        content = {k: v for k, v in (fields or {}).items() if k not in SYSTEM_FIELDS and k != entity.key}
+        content = self._author_fields(entity, fields)
         now = self.clock()
         if record_id is None:
             return self._create(entity, content, viewer, now, active_step=active_step)
         if version is None:
             raise Invalid("version is required to save changes")
+        content, written = self._store_html(entity, record_id, int(version) + 1, content)
         names, values, sets = {}, {}, []
         for i, (k, v) in enumerate(sorted(content.items())):
             names[f"#f{i}"] = k
@@ -276,6 +316,7 @@ class Data:
         try:
             row = self.table(entity).update_item(**kwargs)["Attributes"]
         except ClientError as e:
+            self._remove_objects(written)
             if not conditional_failed(e):
                 raise
             raise self._why_not(entity, record_id, viewer, "save") from None
@@ -289,8 +330,9 @@ class Data:
         row = None
         for _ in range(ID_ATTEMPTS):
             record_id = self.next_id(entity.id_prefix)
+            stored, written = self._store_html(entity, record_id, 1, content)
             row = {
-                **content, entity.key: record_id, "status": DRAFT, "draftOwner": viewer, "version": 1,
+                **stored, entity.key: record_id, "status": DRAFT, "draftOwner": viewer, "version": 1,
                 "createdAt": now, "createdBy": viewer, "modifiedAt": now, "modifiedBy": viewer,
                 **{k: v for k, v in extra.items() if k != "active_step" and v is not None},
             }
@@ -299,6 +341,7 @@ class Data:
             try:
                 self.table(entity).put_item(Item=row, ConditionExpression=f"attribute_not_exists({entity.key})")
             except ClientError as e:
+                self._remove_objects(written)
                 if not conditional_failed(e):
                     raise
                 continue
@@ -319,7 +362,7 @@ class Data:
             raise NotFound(f"No {entity.noun} {record_id}")
         if row.get("revisionOf"):
             return self._publish_revision(entity, row, viewer, version)
-        missing = [f for f in entity.required if not filled(row.get(f))]
+        missing = [f for f in entity.required if not filled(row.get(self._stored_as(entity, f)))]
         if missing:
             raise Invalid(f"Fill in {', '.join(missing)} before publishing")
         names = {"#status": "status"}
@@ -327,7 +370,7 @@ class Data:
                   ":now": self.clock(), ":one": 1}
         required = []
         for i, f in enumerate(entity.required):
-            names[f"#r{i}"] = f
+            names[f"#r{i}"] = self._stored_as(entity, f)
             required.append(f"attribute_exists(#r{i})")
         try:
             out = self.table(entity).update_item(
@@ -355,18 +398,18 @@ class Data:
         changed. -> the new row."""
         if not viewer:
             raise Forbidden("Sign in to clone")
-        source = self.get(entity, record_id, viewer)
-        return self._create(entity, self._content(entity, source), viewer, self.clock(), copyOf=record_id)
+        source = self.get(entity, record_id, viewer, with_html=True)
+        return self._create(entity, self._author_fields(entity, source), viewer, self.clock(), copyOf=record_id)
 
     def start_revision(self, entity, record_id, viewer):
         """A draft that will replace the viewer's own published record when it
         is published. -> the revision row (it has its own ID)."""
-        source = self.get(entity, record_id, viewer)
+        source = self.get(entity, record_id, viewer, with_html=True)
         if source.get("status") != PUBLISHED:
             raise Invalid(f"Only a published {entity.noun} can be revised")
         if source.get("createdBy") != viewer:
             raise Forbidden(f"Only the author can revise this {entity.noun}; clone it instead")
-        return self._create(entity, self._content(entity, source), viewer, self.clock(),
+        return self._create(entity, self._author_fields(entity, source), viewer, self.clock(),
                             revisionOf=record_id, revisionOfVersion=source["version"])
 
     def _publish_revision(self, entity, revision, viewer, version):
@@ -378,10 +421,14 @@ class Data:
         original = self._get(entity, original_id)
         if not original or original.get("status") != PUBLISHED:
             raise Conflict(f"The {entity.noun} this revises is no longer published", original)
-        content = self._content(entity, revision)
-        missing = [f for f in entity.required if not filled(content.get(f))]
+        missing = [f for f in entity.required if not filled(revision.get(self._stored_as(entity, f)))]
         if missing:
             raise Invalid(f"Fill in {', '.join(missing)} before publishing")
+        # The revision's HTML is copied into the original's own folder, so the
+        # original never points at files under the revision's ID.
+        content, written = self._store_html(
+            entity, original_id, int(revision["revisionOfVersion"]) + 1,
+            self._author_fields(entity, self._with_html(entity, revision)))
         removed = [k for k in self._content(entity, original) if k not in content]
         names, values, sets = {"#status": "status"}, {}, []
         for i, (k, v) in enumerate(sorted(content.items())):
@@ -413,9 +460,11 @@ class Data:
                 }},
             ])
         except ClientError as e:
+            self._remove_objects(written)
             if not conditional_failed(e):
                 raise
             raise Conflict(f"This {entity.noun} changed since you opened it", self._get(entity, original_id)) from None
+        self._remove_folder(entity, revision[entity.key])
         emit("revision_published", table=entity.table, id=original_id, revision=revision[entity.key], by=viewer)
         return self._get(entity, original_id)
 
@@ -438,6 +487,7 @@ class Data:
                     ExpressionAttributeNames={"#status": "status"},
                     ExpressionAttributeValues={":draft": DRAFT, ":me": viewer, ":v": int(version)},
                 )
+                self._remove_folder(entity, record_id)
                 emit("draft_deleted", table=entity.table, id=record_id, by=viewer)
                 return None
             if row.get("createdBy") != viewer:
@@ -462,10 +512,83 @@ class Data:
     # --- helpers ------------------------------------------------------------------
 
     def _content(self, entity, row):
-        """The author's fields of a row: what a clone or a revision carries."""
+        """The author's fields of a row as stored (HTML as object keys)."""
         keep = entity.content_fields
         return {k: v for k, v in row.items()
                 if k != entity.key and k not in SYSTEM_FIELDS and (not keep or k in keep)}
+
+    def _author_fields(self, entity, fields):
+        """What an author may write: their own fields, with HTML inline. The
+        object keys are the module's, so a caller can never point a record at
+        another record's file."""
+        keep = entity.content_fields
+        return {k: v for k, v in (fields or {}).items()
+                if k != entity.key and k not in SYSTEM_FIELDS and k not in entity.html_keys
+                and (not keep or k in keep or k in dict(entity.html_fields))}
+
+    @staticmethod
+    def _stored_as(entity, name):
+        """The attribute a field is kept under in the row (emailBodyHtml ->
+        emailBodyKey)."""
+        return dict(entity.html_fields).get(name, name)
+
+    # --- HTML in S3 ---------------------------------------------------------------
+
+    def _store_html(self, entity, record_id, version, content):
+        """Write each HTML field in `content` to a new object and put its key
+        in its place. An empty or missing value clears the key.
+        -> (content as it goes in the row, keys written)"""
+        out, written = dict(content), []
+        for name, key_attr in entity.html_fields:
+            if name not in out:
+                continue
+            html = out.pop(name)
+            if html is None or html == "":
+                out[key_attr] = None
+                continue
+            if not self.bucket:
+                raise RuntimeError("Set CONTENT_BUCKET (or UPLOAD_BUCKET) to save HTML")
+            slug = re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower()
+            key = f"{entity.media_folder}/{record_id}/{slug}-v{version}-{uuid.uuid4().hex[:12]}.html"
+            self.s3.put_object(Bucket=self.bucket, Key=key, Body=str(html).encode("utf-8"),
+                               ContentType="text/html; charset=utf-8")
+            written.append(key)
+            out[key_attr] = key
+        return out, written
+
+    def _with_html(self, entity, row):
+        """The row with each HTML field read back from its object."""
+        out = dict(row)
+        for name, key_attr in entity.html_fields:
+            key = out.get(key_attr)
+            if key:
+                body = self.s3.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+                out[name] = body.decode("utf-8")
+        return out
+
+    def _remove_objects(self, keys):
+        """Best effort: objects a failed write left behind. Anything missed is
+        unreferenced, and the weekly sweep removes it."""
+        for key in keys:
+            try:
+                self.s3.delete_object(Bucket=self.bucket, Key=key)
+            except ClientError:
+                emit("object_left_for_sweep", key=key)
+
+    def _remove_folder(self, entity, record_id):
+        """Best effort: every object under <media folder>/<id>/ (a deleted
+        draft, a published revision). Anything missed is left to the sweep."""
+        if not entity.media_folder or not self.bucket:
+            return
+        prefix = f"{entity.media_folder}/{record_id}/"
+        try:
+            pages = self.s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=prefix)
+            for page in pages:
+                keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
+                if keys:
+                    self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
+        except ClientError:
+            emit("folder_left_for_sweep", prefix=prefix)
 
     def _why_not(self, entity, record_id, viewer, action):
         """The error for a failed conditional write, from the row as it is now."""
