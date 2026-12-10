@@ -37,6 +37,37 @@ jobs:
         working-directory: backend
         run: pytest
 
+  contract:
+    # The V3 data-access module on Amazon's own DynamoDB engine (DynamoDB
+    # Local, in memory), with real concurrency: drafts stay private, saves
+    # from one version let exactly one win, a change and its audit row happen
+    # together (docs/database-v3-migration.md, G4). No AWS account is used.
+    # Java 17 and Maven come with the runner.
+    name: Contract tests (DynamoDB Local)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dev dependencies
+        run: pip install -r backend/requirements-dev.txt
+
+      - name: Start DynamoDB Local
+        run: |
+          java -version
+          backend/tests/contract/dynamodb_local.sh
+
+      - name: Contract tests
+        working-directory: backend
+        env:
+          DYNAMODB_ENDPOINT: http://localhost:8000
+          AWS_DEFAULT_REGION: ap-south-1
+        run: pytest tests/contract -rs
+
   frontend:
     name: Frontend build
     runs-on: ubuntu-latest
