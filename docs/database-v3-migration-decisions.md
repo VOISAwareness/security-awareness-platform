@@ -15,7 +15,7 @@ decision, add a new entry that supersedes the old one and mark the old one
 | | |
 |---|---|
 | First written | 11 Dec 2026, after the first dry run against the sandbox |
-| Status | Agreed by the project owner on 11 Dec 2026 (M1-M5, M9). M6-M8 and M10-M18 record decisions already built into the tools and merged |
+| Status | Agreed by the project owner on 11 Dec 2026 (M1-M5, M9). M6-M8 and M10-M18 record decisions already built into the tools and merged. M19-M21 added 11 Dec 2026 with the rehearsal runbook (`docs/runbooks/v3-rehearsal.md`) |
 | Where the code is | `backend/migration/dry_run_report.py`, `backend/migration/copy_convert.py`, `backend/shared/vshield_data.py` |
 | How to run | `docs/runbooks/v3-dry-run.md` |
 
@@ -233,6 +233,53 @@ decision, add a new entry that supersedes the old one and mark the old one
   stand-in of the right size.
 - **Why:** the first real run crashed on a table with a binary column
   (`TypeError: __str__ returned non-string`). Only the size matters there.
+
+## E. Creating the new tables and retiring the old ones
+
+### M19. All 26 V3 tables are created together, in the sandbox, behind a switch
+
+- **Decision:** the 26 V3 tables are defined in `infra/terraform/v3_tables.tf`
+  behind `var.v3_tables` (off by default). The sandbox turns it on in
+  `environments/free.tfvars`; the Vodafone account stays off until its own
+  rehearsal.
+- **Why together, when D7 says one table at a time:** D7 is about *switching*
+  a table onto the new one, which stays one at a time. Creating an empty
+  on-demand table costs nothing and changes nothing for any Lambda. One plan
+  with `26 to add, 0 to destroy` is easier to check than 26 small ones.
+- **Alternatives:** create each table in the PR that switches it (26 plans,
+  and the copy rehearsal could not cover everything at once).
+
+### M20. "Replace" means create, copy, switch, retire. Nothing is deleted automatically
+
+- **Decision:** today's tables are replaced in four steps: create the V3 table
+  beside the old one, copy, switch the Lambda's `<NAME>_TABLE` variable, and
+  retire the old table after a clean watch (2 weeks, with a final export to S3
+  first). Retiring is done by hand from a terminal. Nothing in Terraform or the
+  workflow deletes a table.
+- **Why:** DynamoDB can't rename a table or change its key, and Terraform can't
+  either, so a "replace" in Terraform would mean destroy-then-create, which
+  loses the data. The old table is also the rollback until the very end.
+- **How it is enforced:** the tables have deletion protection, and the
+  Terraform role has a `NeverDeleteData` deny. This also means that turning
+  `v3_tables` back off does **not** remove the V3 tables.
+- **Cost of this choice:** old and new tables exist side by side for a few
+  weeks (M21).
+
+### M21. The overlap costs pennies in the sandbox
+
+- **Decision:** accept the overlap; don't try to avoid it.
+- **Why, with the figures (approximate; check `ap-south-1` prices):**
+  - **Empty on-demand tables:** no hourly charge, $0.
+  - **Storage:** the sandbox is well under a few hundred MB (about 11,700
+    results, 11,800 events, 5,700 ledger rows, 900 users; the largest row
+    about 17 KB). DynamoDB's free tier covers 25 GB, so two copies are free.
+  - **The copy:** about 45,000 rows plus their index entries, at roughly
+    US$1.25-1.5 per million on-demand writes: well under US$1.
+  - **Backups:** `table_backups` is off in the sandbox. In the Vodafone account
+    point-in-time recovery is on, about US$0.20 per GB-month: pennies at this size.
+- **Where the real cost is:** the security items in
+  `docs/database-v3-migration.md` §11.10 (WAF, logging, malware scanning,
+  about US$15-20 a month), which are a separate approval, not the tables.
 
 ---
 
