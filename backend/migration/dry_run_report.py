@@ -24,7 +24,9 @@ It never holds an email address or any content. Keep it out of git anyway:
 record IDs and counts are still the company's data.
 
 Each finding has a level:
-  blocker  the copy would fail or two rows would collide; fix before the copy
+  blocker  the copy would fail or two people would become one; fix before the copy
+           (results the copy skips or merges on purpose are "fix": M1-M3 in
+           docs/database-v3-migration-decisions.md)
   fix      the copy needs a rule for it (rename, move to S3, rewrite)
   info     worth knowing; nothing to do
 """
@@ -53,7 +55,8 @@ TABLES = {
                   "v3": "scenarios"},
     "landing-pages": {"key": ["LandingPageID"], "prefixes": ["LP"], "required": [("LandingPageName",)],
                       "v3": "landing-page-catalogue"},
-    "campaigns": {"key": ["campaignId"], "required": [("campaignName", "CampaignTitle")], "v3": "campaigns"},
+    "campaigns": {"key": ["campaignId"], "required": [("campaignTitle", "campaignName", "CampaignTitle")],
+                  "v3": "campaigns"},
     "announcements": {"key": ["announcementId"], "prefixes": ["ANC", "ANR"], "required": [("kind",)],
                       "v3": "announcement-templates / announcement-rollout"},
     "recipients": {"key": ["campaignId", "recipientId"], "required": [("recipientEmail",)],
@@ -186,13 +189,16 @@ def generic_checks(name, rows, spec, old_domain):
                if not any(id_number(r.get(keys[-1]), p) is not None or str(r.get(keys[-1], "")).startswith(p + "-")
                           for p in prefixes)]
         if odd:
-            out.append(finding("fix", name, "odd_ids", f"IDs that don't start with {' or '.join(prefixes)}-", odd))
+            note = " (the copy skips them: test entries)" if name in ("scenarios", "landing-pages") else ""
+            out.append(finding("fix", name, "odd_ids",
+                               f"IDs that don't start with {' or '.join(prefixes)}-{note}", odd))
 
     for options in spec.get("required", []):
         lacking = [row_id(r, keys) for r in rows if not any(str(r.get(o) or "").strip() for o in options)]
         if lacking:
-            out.append(finding("blocker" if name in ("users", "recipients") else "fix", name, "required",
-                               f"Rows without {' or '.join(options)}", lacking))
+            note = " (the copy skips them)" if name == "recipients" else ""
+            out.append(finding("blocker" if name == "users" else "fix", name, "required",
+                               f"Rows without {' or '.join(options)}{note}", lacking))
     return out
 
 
@@ -241,12 +247,13 @@ def references(tables):
             if value and value not in known:
                 broken.append(row_id(r, keys))
         if broken:
+            note = " (the copy skips them)" if table == "recipients" else ""
             out.append(finding(level, table, "reference",
-                               f"{' / '.join(fields)} points at a record not in {' or '.join(targets)}", broken))
+                               f"{' / '.join(fields)} points at a record not in {' or '.join(targets)}{note}", broken))
 
     check("scenarios", ["scenarioId"], ["landingPageId"], ["landing-pages"])
     check("campaigns", ["campaignId"], ["scenarioId", "ScenarioID"], ["scenarios"], level="info")
-    check("recipients", ["campaignId", "recipientId"], ["campaignId"], ["campaigns", "announcements"], "blocker")
+    check("recipients", ["campaignId", "recipientId"], ["campaignId"], ["campaigns", "announcements"])
     check("events", ["campaignId", "eventId"], ["campaignId"], ["campaigns", "announcements"])
     check("user-list-members", ["userListId", "email"], ["userListId"], ["user-lists"])
     check("training-assignments", ["owner", "assignmentId"], ["TrainingPathID"], ["training-paths"])
@@ -274,8 +281,9 @@ def collisions(tables):
             seen[(r.get("campaignId"), email)] += 1
     per_campaign = Counter(c for (c, _), n in seen.items() if n > 1)
     if per_campaign:
-        out.append(finding("blocker", "recipients", "collision",
-                           "Campaigns with the same person twice (V3 keys results by campaign and email)",
+        out.append(finding("fix", "recipients", "collision",
+                           "Campaigns with the same person twice (V3 keys results by campaign and email): "
+                           "the copy keeps the row that got furthest",
                            list(per_campaign), count=sum(per_campaign.values())))
     return out
 
