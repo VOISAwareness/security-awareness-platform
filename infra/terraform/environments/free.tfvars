@@ -1,8 +1,9 @@
 # The free rehearsal account (798299234472, ap-south-1).
 #
-# Every value here equals the variable's default in variables.tf, so a plan
-# with or without this file is the same. It is written out to set side by
-# side with prod.tfvars: the same keys, the values each account needs.
+# Every value here equals the variable's default in variables.tf, except
+# v3_tables (below), so a plan with or without this file is the same apart
+# from that. It is written out to set side by side with prod.tfvars: the same
+# keys, the values each account needs.
 # Use:  terraform plan -var-file=environments/free.tfvars
 # Never put personal addresses or secrets here (git); see README.md.
 
@@ -43,6 +44,12 @@ alarm_lambda_concurrency     = 8
 # Data
 table_deletion_protection = true
 table_backups             = false
+
+# The V3 rehearsal (docs/runbooks/v3-rehearsal.md): create the 26 empty V3
+# tables beside today's. On-demand, so an empty table costs nothing. They have
+# deletion protection, and the Terraform role can't delete tables, so turning
+# this back off does not remove them.
+v3_tables = true
 
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
