@@ -1,5 +1,7 @@
 import { withScheduleInstants } from './calendarDates.js';
-import { currentRole } from './identity.js';
+import { currentActor, currentRole } from './identity.js';
+import { isV3 } from './contentV3.js';
+import { createContentV3Api } from './contentV3Api.js';
 import { afterWrite, cachedGet, readUrl } from './queryCache.js';
 import { collectMembers, membersQuery } from './listMembers.js';
 
@@ -134,6 +136,13 @@ export async function waitForList(id, { onProgress, read = (x) => api.userLists.
   }
   throw new Error('The list is still being processed; check the User DLs page in a few minutes.');
 }
+
+// Scenarios and landing pages on the V3 API (contentV3Api.js), when the app is
+// built with VITE_CONTENT_MODEL=v3: the same methods, so the screens are
+// unchanged. Off by default: today's API below.
+export const contentV3 = isV3()
+  ? createContentV3Api({ request, who: () => ({ actor: currentActor(), role: currentRole() }) })
+  : null;
 
 export const api = {
   senderIdentities: {
@@ -615,5 +624,11 @@ export const api = {
       }),
   },
 };
+
+// V3: the scenario and landing page calls (cover uploads stay as they are).
+if (contentV3) {
+  Object.assign(api.scenarios, contentV3.scenarios);
+  Object.assign(api.landingPages, contentV3.landingPages);
+}
 
 export { BASE_URL };
