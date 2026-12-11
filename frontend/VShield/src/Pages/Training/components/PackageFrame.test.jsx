@@ -192,6 +192,9 @@ describe("PackageFrame", () => {
 
     await screen.findByTitle("Security Awareness Package");
 
+    // The runtime is made in an effect after the iframe renders; on a slow
+    // runner that can land after findByTitle resolves.
+    await waitFor(() => expect(mocks.createScormRuntime).toHaveBeenCalled());
     const runtimeOptions = mocks.createScormRuntime.mock.calls[0][0];
 
     const progress = {
