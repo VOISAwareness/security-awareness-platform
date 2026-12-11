@@ -281,7 +281,7 @@ its own, and nothing user-facing switches until phase 5.
 
 | PR | Area | What |
 |---|---|---|
-| 2a | Terraform | The 19 V3 tables, created alongside today's tables with a `v3-` name segment, with the §2.2 and V2 indexes, PITR, deletion protection and TTL attributes. `terraform plan` must show **0 to destroy** |
+| 2a | Terraform | The 19 V3 tables, created alongside today's tables with a `v3-` name segment, with the §2.2 and V2 indexes, PITR, deletion protection and TTL attributes. `terraform plan` must show **0 to destroy**. Done in `infra/terraform/v3_tables.tf`: the 19, plus the 6 kept tables (events, settings, notification-reads, insights-summaries, stats-daily, people-snapshots) and `audit-log`, so a V3 environment is complete (26). Off until `v3_tables = true`; it is also the reference for building them by hand in the Vodafone account |
 | 2b | Terraform | S3 versioning and the 30-day non-current expiry (§5.7); remove any `mediaState` lifecycle rule if one was added |
 | 2c | Terraform | Media sweep Lambda and its weekly EventBridge schedule (§3); the new alarms (§5.7) |
 

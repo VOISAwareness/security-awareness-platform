@@ -328,3 +328,12 @@ variable "insights_stale_after_hours" {
     error_message = "insights_stale_after_hours must be 1 to 24."
   }
 }
+
+variable "v3_tables" {
+  description = <<-EOT
+    Create the 26 V3 tables (<name_prefix>-v3-<table>) alongside today's. Off
+    until the V3 rehearsal: no Lambda uses them yet.
+  EOT
+  type        = bool
+  default     = false
+}
