@@ -68,6 +68,13 @@ Not converted yet: scenario-drafts. They hold the editor's form, not
 columns; they convert with the frontend's form-to-row mapping when the V3
 editor change lands. The report counts them.
 
+Left behind on purpose, and listed in the report by ID and reason (decisions
+M1-M3 in docs/database-v3-migration-decisions.md; --strict turns them off):
+- results whose campaign or roll-out doesn't exist (orphan_result);
+- results with no email address (no_email);
+- scenarios and landing pages whose ID isn't SC-n / LP-n (odd_id).
+More than --max-skipped (50) in one table fails that table instead.
+
 Safe to run again:
 - HTML objects are named by their content's hash, so a re-run writes the
   same keys;
@@ -85,7 +92,7 @@ import hashlib
 import json
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 
 import boto3
@@ -93,6 +100,13 @@ from boto3.dynamodb.types import TypeDeserializer
 from botocore.exceptions import ClientError
 
 SCHEMA_VERSION = 3
+# Rows the copy leaves behind on purpose (docs/database-v3-migration-decisions.md, M1-M3).
+# More than this many in one source table means a bug or the wrong source, not
+# test leftovers: that table is then not written at all and the run fails.
+MAX_SKIPPED = 50
+SKIP_ORPHAN_RESULT = "orphan_result"  # a result whose campaign or roll-out doesn't exist
+SKIP_NO_EMAIL = "no_email"            # a result that names nobody (V3 keys results by email)
+SKIP_ODD_ID = "odd_id"                # a scenario or landing page whose ID isn't SC-n / LP-n (test entries)
 COPY_VERSION = 1  # the version a copied row starts at; users' edits move it on
 TEMPLATE_AUTHOR = "system:template"
 MIGRATION_AUTHOR = "system:migration"  # a row that never recorded who made it
@@ -462,12 +476,15 @@ def owned_outs(target, second_key):
 
 class Copier:
     def __init__(self, source_client, target_db, s3, *, source_prefix, target_prefix, bucket,
-                 old_domain=None, new_domain=None, dry_run=False, clock=now_iso):
+                 old_domain=None, new_domain=None, dry_run=False, clock=now_iso,
+                 strict=False, max_skipped=MAX_SKIPPED):
         self.src, self.db, self.s3 = source_client, target_db, s3
         self.source_prefix, self.target_prefix, self.bucket = source_prefix, target_prefix, bucket
         self.old, self.new, self.dry_run = old_domain, new_domain, dry_run
         self.migrated_at = clock()
         self.deser = TypeDeserializer()
+        self.strict, self.max_skipped = strict, max_skipped
+        self._campaign_ids = None
 
     def scan(self, short):
         """Every row of a source table; [] if it doesn't exist."""
@@ -487,17 +504,46 @@ class Copier:
     def target(self, short):
         return self.db.Table(f"{self.target_prefix}-{short}")
 
+    def known_campaign_ids(self):
+        """Every campaign and announcement roll-out ID in the source: what a
+        result's campaignId must point at."""
+        if self._campaign_ids is None:
+            self._campaign_ids = {r.get("campaignId") for r in self.scan("campaigns")} | {
+                r.get("announcementId") for r in self.scan("announcements")}
+        return self._campaign_ids
+
+    def skip_reason(self, source, row):
+        """Why a row is deliberately not copied, or None. Each rule is a
+        documented decision (M1-M3); every skipped row is listed in the report
+        by ID and reason. --strict turns the rules off."""
+        if self.strict:
+            return None
+        if source == "recipients":
+            if row.get("campaignId") not in self.known_campaign_ids():
+                return SKIP_ORPHAN_RESULT
+            if not str(row.get("recipientEmail") or "").strip():
+                return SKIP_NO_EMAIL
+        spec = next((s for s in SPECS if s.source == source), None)
+        if spec and not re.fullmatch(rf"{spec.id_prefix}-\d+", str(row.get(spec.key) or "")):
+            return SKIP_ODD_ID
+        return None
+
     def copy_source(self, source, key_of, make_outs):
         """Every row of one source table through its converter into the
         target. -> this source's part of the report."""
         rows = self.scan(source)
         result, targets = Counter(), Counter()
         failed, kept, written, collisions = [], [], [], []
+        skipped = defaultdict(list)  # reason -> IDs
         outs = []
         for row in rows:
             label = key_of(row)
             if not label:
                 failed.append("(no key)")
+                continue
+            reason = self.skip_reason(source, row)
+            if reason:
+                skipped[reason].append(label)
                 continue
             try:
                 for out in make_outs(rewrite(row, self.old, self.new), self.migrated_at):
@@ -505,6 +551,11 @@ class Copier:
                     outs.append(out)
             except (KeyError, TypeError, ValueError):
                 failed.append(label)
+        n_skipped = sum(len(v) for v in skipped.values())
+        if n_skipped > self.max_skipped:
+            # Far more than test leftovers: something is wrong. Write nothing from this table.
+            failed.append(f"(skipped {n_skipped}, more than the {self.max_skipped} allowed: nothing written)")
+            outs = []
         best = {}
         for out in outs:
             if out.identity is None:
@@ -544,8 +595,11 @@ class Copier:
             "by_status": {k: v for k, v in result.items() if k != "html_objects"},
             "html_objects": result["html_objects"], "kept_changed_in_target": sorted(map(mask, kept)),
             "collisions": sorted(map(mask, collisions)), "failed": sorted(map(mask, failed)),
+            "skipped": {reason: sorted(map(mask, ids)) for reason, ids in sorted(skipped.items())},
             "source_keys_checksum": keys_checksum(k for r in rows if (k := key_of(r))),
-            "written_keys_checksum": keys_checksum(written + kept + collisions),
+            # every source row is accounted for: written, kept, merged or skipped
+            "written_keys_checksum": keys_checksum(
+                written + kept + collisions + [i for ids in skipped.values() for i in ids]),
         }
 
     def copy_rules(self):
@@ -579,7 +633,7 @@ class Copier:
         return {"source": "gamification-rules", "target": "gamification-rules", "read": len(rows),
                 "written": 0 if failed or kept else 1, "by_target": {"gamification-rules": 0 if failed else 1},
                 "by_status": {"DEFAULT rule (" + ", ".join(events) + ")": 1}, "html_objects": 0,
-                "kept_changed_in_target": kept, "collisions": [], "failed": sorted(failed),
+                "kept_changed_in_target": kept, "collisions": [], "skipped": {}, "failed": sorted(failed),
                 "source_keys_checksum": keys_checksum(str(r.get("EventOperation")) for r in rows),
                 "written_keys_checksum": keys_checksum(str(r.get("EventOperation")) for r in rows)}
 
@@ -650,13 +704,14 @@ class Copier:
 
 def markdown(report):
     lines = ["# V3 copy report", "", f"Run at {report['migratedAt']}" + (" (dry run: nothing written)" if report["dryRun"] else ""),
-             "", "| Source | Target | Read | Written | By status | HTML files | Kept (changed in target) | Merged (collisions) | Failed | Keys match |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "", "| Source | Target | Read | Written | By status | HTML files | Kept (changed in target) | Merged (collisions) | Skipped | Failed | Keys match |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
     for t in report["tables"]:
         status = ", ".join(f"{k} {v}" for k, v in sorted(t["by_status"].items()))
         match = "yes" if t["source_keys_checksum"] == t["written_keys_checksum"] else "**no**"
         lines.append(f"| {t['source']} | {t['target']} | {t['read']} | {t['written']} | {status} | {t['html_objects']} | "
                      f"{len(t['kept_changed_in_target'])} | {len(t['collisions'])} | "
+                     f"{', '.join(f'{k} {len(v)}' for k, v in t.get('skipped', {}).items()) or '-'} | "
                      f"{len(t['failed'])} {', '.join(t['failed'][:5])} | {match} |")
     if report["counters"]:
         lines += ["", "Counters set: " + ", ".join(f"{k} {v}" for k, v in report["counters"].items())]
@@ -678,6 +733,11 @@ def main(argv=None):
     p.add_argument("--old-domain")
     p.add_argument("--new-domain")
     p.add_argument("--dry-run", action="store_true", help="read and convert, write nothing")
+    p.add_argument("--strict", action="store_true",
+                   help="no skip rules: orphan results, results without an email and odd-ID scenarios are "
+                        "copied or fail like any other row")
+    p.add_argument("--max-skipped", type=int, default=MAX_SKIPPED,
+                   help=f"most rows one source table may skip before the run fails (default {MAX_SKIPPED})")
     p.add_argument("--out", default="v3-copy")
     a = p.parse_args(argv)
     if a.source_prefix == a.target_prefix and not a.target_endpoint and a.source_profile == a.target_profile:
@@ -686,7 +746,8 @@ def main(argv=None):
     target = boto3.Session(profile_name=a.target_profile, region_name=a.region)
     copier = Copier(source.client("dynamodb"), target.resource("dynamodb", endpoint_url=a.target_endpoint),
                     target.client("s3"), source_prefix=a.source_prefix, target_prefix=a.target_prefix,
-                    bucket=a.target_bucket, old_domain=a.old_domain, new_domain=a.new_domain, dry_run=a.dry_run)
+                    bucket=a.target_bucket, old_domain=a.old_domain, new_domain=a.new_domain, dry_run=a.dry_run,
+                    strict=a.strict, max_skipped=a.max_skipped)
     report = copier.run()
     with open(f"{a.out}.json", "w") as fh:
         json.dump(report, fh, indent=1, default=str)

@@ -466,3 +466,90 @@ def test_part_three_reruns_the_same_and_reports_no_emails(env):
     assert first["tables"] == second["tables"]
     text = json.dumps(second, default=str) + cc.markdown(second)
     assert "@" not in text and "carol" not in text.lower() and "erin" not in text.lower()
+
+
+# --- skip rules (decisions M1-M3) -------------------------------------------
+
+def seed_leftovers(env):
+    seed(env)
+    seed_campaigns(env)
+    env["src"]["announcements"].delete_item(Key={"announcementId": "XYZ-1"})  # that one fails on purpose elsewhere
+    r = env["src"]["recipients"]
+    r.put_item(Item={"campaignId": "CMP-gone", "recipientId": "REC-9", "recipientEmail": "ghost@example.test"})
+    r.put_item(Item={"campaignId": "CMP-3f9a", "recipientId": "REC-10"})  # names nobody
+    r.put_item(Item={"campaignId": "CMP-3f9a", "recipientId": "REC-11", "recipientEmail": "  "})
+    env["src"]["scenarios"].put_item(Item={"scenarioId": "fwf", "scenarioName": "test", "createdBy": ALICE})
+    env["src"]["landing-pages"].put_item(Item={"LandingPageID": "nmnm", "LandingPageName": "x"})
+
+
+def table_report(report, source):
+    (t,) = (t for t in report["tables"] if t["source"] == source)
+    return t
+
+
+def test_leftovers_are_skipped_and_listed_not_failed(env):
+    seed_leftovers(env)
+    report = copier(env).run()
+    results = table_report(report, "recipients")
+    assert results["skipped"] == {
+        "no_email": ["CMP-3f9a/REC-10", "CMP-3f9a/REC-11"],
+        "orphan_result": ["CMP-gone/REC-9"],
+    }
+    assert results["failed"] == [] and report["ok"] is True
+    assert table_report(report, "scenarios")["skipped"] == {"odd_id": ["fwf"]}
+    assert table_report(report, "landing-pages")["skipped"] == {"odd_id": ["nmnm"]}
+    assert got(env, "scenarios", "scenarioId", "fwf") is None
+    # nothing for the orphan reached the target; the real results did
+    assert env["dst"]["campaign-outcome"].get_item(
+        Key={"campaignId": "CMP-gone", "recipientEmail": "ghost@example.test"}).get("Item") is None
+    assert got_outcome(env, "CMP-3f9a", "dan@example.test")
+
+
+def got_outcome(env, campaign, email):
+    return env["dst"]["campaign-outcome"].get_item(Key={"campaignId": campaign, "recipientEmail": email}).get("Item")
+
+
+def test_every_source_row_is_accounted_for(env):
+    # skipped rows count in the key checksum, so "Keys match" still proves nothing was lost silently
+    seed_leftovers(env)
+    for t in copier(env).run()["tables"]:
+        assert t["source_keys_checksum"] == t["written_keys_checksum"], t["source"]
+
+
+def test_the_report_lists_skips_without_emails(env):
+    seed_leftovers(env)
+    report = copier(env).run()
+    text = json.dumps(report) + cc.markdown(report)
+    assert "@" not in text
+    assert "orphan_result 1" in cc.markdown(report)
+
+
+def test_strict_turns_the_skip_rules_off(env):
+    seed_leftovers(env)
+    report = copier(env, strict=True).run()
+    results = table_report(report, "recipients")
+    assert results["skipped"] == {}
+    assert len(results["failed"]) == 2          # the two without an email now fail, as before
+    assert report["ok"] is False
+    assert got(env, "scenarios", "scenarioId", "fwf")  # copied like any other row
+
+
+def test_too_many_skips_fails_the_table_and_writes_nothing_from_it(env):
+    seed_leftovers(env)
+    r = env["src"]["recipients"]
+    for i in range(5):
+        r.put_item(Item={"campaignId": f"CMP-gone-{i}", "recipientId": "REC-1", "recipientEmail": f"x{i}@example.test"})
+    report = copier(env, max_skipped=4).run()
+    results = table_report(report, "recipients")
+    assert report["ok"] is False
+    assert any("more than the 4 allowed" in f for f in results["failed"])
+    assert results["written"] == 0
+    assert got_outcome(env, "CMP-3f9a", "dan@example.test") is None
+
+
+def test_a_missing_campaigns_table_does_not_turn_every_result_into_an_orphan(env):
+    # the guard against a systemic mistake: with no campaigns read, 3+ results would all look orphaned
+    seed_campaigns(env)
+    env["src"]["campaigns"].delete_item(Key={"campaignId": "CMP-3f9a"})
+    report = copier(env, max_skipped=2).run()
+    assert report["ok"] is False

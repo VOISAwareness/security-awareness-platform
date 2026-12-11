@@ -1,0 +1,267 @@
+# Database V3 migration: technical decisions and why
+
+This is the log of decisions about **how the data moves** from today's tables
+to V3: the dry-run report and the copy-and-convert script
+(`backend/migration/`). Each entry says what was decided, why, what else was
+considered, and what it costs.
+
+It sits beside `docs/database-v3-migration.md`, which holds the plan and the
+product-level decisions **D1-D10** and proposals **P1-P3** (§0 there). Those are
+not repeated here; where a decision below builds on one, it says so. New
+entries here are numbered **M1, M2, …** and are never renumbered. To change a
+decision, add a new entry that supersedes the old one and mark the old one
+"Superseded by Mx".
+
+| | |
+|---|---|
+| First written | 11 Dec 2026, after the first dry run against the sandbox |
+| Status | Agreed by the project owner on 11 Dec 2026 (M1-M5, M9). M6-M8 and M10-M18 record decisions already built into the tools and merged |
+| Where the code is | `backend/migration/dry_run_report.py`, `backend/migration/copy_convert.py`, `backend/shared/vshield_data.py` |
+| How to run | `docs/runbooks/v3-dry-run.md` |
+
+---
+
+## A. Rows the copy leaves behind, and how that is kept safe
+
+### M1. Results for a campaign or roll-out that doesn't exist are skipped
+
+- **Decision:** a row in `recipients` whose `campaignId` is in neither
+  `campaigns` nor `announcements` is not copied. Rule name in the report:
+  `orphan_result`.
+- **Why:** V3 stores results as `campaign-outcome` / `announcement-outcome`,
+  keyed by the campaign and the email, and every screen reaches a result
+  through its campaign. A result whose campaign is gone can't be reached by
+  any screen, so copying it only puts dead rows into the new account.
+- **Found in the sandbox on 11 Dec 2026:** 14 of 11,749 results, from
+  campaigns such as `CMP-3432c94b1d`, `CMP-3d9302a25b` and `CMP-a0a10ec0ec`
+  (deleted or test campaigns).
+- **Alternatives considered:**
+  - *Copy them anyway:* hides the problem and moves rubbish into the new
+    account.
+  - *Delete them in the sandbox first:* an irreversible hand edit to the
+    source before the cut-over. The copy only reads the source, so skipping
+    leaves the source whole and the decision reversible.
+  - *Fail the run:* would block the migration on test leftovers.
+- **Cost:** if one of these rows ever mattered, it exists only in the source
+  until someone copies it by hand. The report lists every skipped ID.
+
+### M2. Results with no email address are skipped
+
+- **Decision:** a result with a missing or blank `recipientEmail` is not
+  copied (`no_email`).
+- **Why:** V3 keys a result by campaign **and email**. Without an email there
+  is no key, and inventing one would create a result for a person who doesn't
+  exist.
+- **Found:** 2 rows, both in `CMP-POC-001`.
+- **Alternatives:** use `recipientId` as a stand-in email (fabricated data);
+  fail the run (blocks the migration on two rows).
+
+### M3. Scenarios and landing pages whose ID isn't `SC-n` / `LP-n` are skipped
+
+- **Decision:** a scenario or landing page whose ID doesn't match its prefix
+  and a number (`odd_id`) is not copied.
+- **Why:** P1 keeps existing IDs as they are, but it assumes they are in the
+  app's format. The counter, the ID parser (`id_number`) and sorting all work
+  on `PREFIX-number`. IDs typed by hand are test entries and would be the only
+  records that break those assumptions.
+- **Found:** three scenarios, `fwf`, `hhgh` and `nmnm2`.
+- **Alternatives:** rename them to the next `SC-n` (changes an ID that other
+  rows may already point to, the very thing P1 avoids); copy as they are
+  (breaks the counter rule).
+- **Cost:** campaigns that point at a skipped scenario keep their reference.
+  The dry run already lists those as information.
+
+### M4. Skipping is never silent, and it is bounded
+
+- **Decision:** the rules in M1-M3 follow these constraints:
+  1. Every skipped row is listed in the copy report, by source table, reason
+     and ID (an ID containing an email is shown as a short hash, M10).
+  2. Skipped rows count in the key checksum, so the "Keys match" column
+     still proves that **every source row is accounted for**: written, kept,
+     merged or skipped.
+  3. **A cap per table:** more than `--max-skipped` rows (default 50) in one
+     source table fails that table and writes **nothing** from it.
+  4. **`--strict`** turns all skip rules off: such rows are copied or fail
+     like any other row.
+- **Why:** a skip rule is a way to lose data on purpose. The cap protects
+  against the case where the *rule* is the bug: for example, if the campaigns
+  table could not be read, every result would look orphaned and thousands of
+  rows would be skipped with a green result. 50 is far above what was found
+  (16 results, 3 scenarios) and far below a systemic mistake.
+- **Alternatives:** a percentage cap (the 3 junk scenarios are 12% of only 25
+  scenarios, so a percentage trips on a small table for no reason); no cap
+  (trusts the rules completely).
+
+### M5. The skip rules live in the copy, not in the source data
+
+- **Decision:** the migration does not delete or edit anything in the source
+  account. Cleaning the sandbox by hand is optional and separate.
+- **Why:** the source must stay untouched until the cut-over is proven, so
+  the copy can be re-run and the old system remains the fallback.
+
+## B. Rows that are merged
+
+### M6. The same person twice in one campaign becomes one row: the one that got furthest
+
+- **Decision:** when two results in one campaign have the same lower-cased
+  email, the copy keeps the one with the most progress (count of sent, opened,
+  clicked, compromised, reported and acknowledged timestamps), then the latest
+  `modifiedAt`. The others are reported as merged.
+- **Why:** V3 keys a result by campaign and email, so only one can exist. The
+  row with the most progress holds the truest outcome (a click can't be
+  un-clicked), and the choice is deterministic, so a re-run gives the same
+  result.
+- **Found:** 3 duplicate pairs, all in `CMP-POC-001`.
+- **Level in the dry run:** "fix", not a blocker, because the copy handles it.
+
+### M7. Two people with the same email become one: the most recently changed
+
+- **Decision:** `users` rows with the same lower-cased email become one row,
+  keeping the most recently changed (then the one with more columns). The
+  others are reported. The old ID is kept as `legacyUserId`.
+- **Why:** V3 keys people by email, so two rows with one email cannot both exist.
+- **Level in the dry run: still a blocker.** Merging two *people* is a
+  judgement about identity, so a person should look at it before the copy.
+- **Found on 11 Dec 2026:** none (904 users, no shared email).
+
+## C. Converting rows
+
+### M8. The copy can be re-run, and it never overwrites a change made in the target
+
+- **Decision:**
+  - HTML written to S3 is named by a hash of its content, so a re-run writes
+    the same keys and nothing new.
+  - A row is written only if the target doesn't have it, or still has the
+    version the copy wrote (`attribute_not_exists(key) OR version <= 1`). A row
+    changed in the target afterwards is **kept** and reported.
+- **Why:** rehearsals will be run several times, and people will start using
+  the target before the final copy. A blind overwrite would destroy their
+  work; D1 already forbids overwriting an HTML object.
+
+### M9. ID counters only move forward
+
+- **Decision:** after copying, each counter (SC, LP, ANC, ANR) is set to at
+  least the highest ID copied, using a condition so it can never decrease.
+- **Why:** P1 keeps existing IDs. A counter behind them would hand out an ID
+  that already exists.
+- **Sandbox counter, decided 11 Dec 2026:** `counter#SC` is 129 and the
+  highest scenario is SC-138. The next scenario created in the sandbox could
+  collide. It is raised **by hand once, to 138**, with a conditional update that
+  can only increase it. This is data in the sandbox (not infrastructure), and
+  waiting for the migration would leave the collision risk open.
+
+### M10. Reports never hold an email
+
+- **Decision:** both reports show people only by a short one-way hash of
+  their email (`email#3fa9c1`, `p-3fa9c1…`). The same address always gives the
+  same hash.
+- **Why:** reports are shared outside git (chat, email) and contain customer
+  data; an email is personal data. A hash still lets two findings be matched
+  to the same person.
+- **How it is enforced:** a test seeds email-keyed tables (owner, member,
+  ledger) and asserts that no `@` appears in the output. This closed a real
+  leak found in review on 11 Dec 2026.
+
+### M11. Campaign status is copied as it is
+
+- **Decision:** the status value of a campaign is not translated. The report
+  counts campaigns per status.
+- **Why:** the V3 campaign status list is still a product decision
+  (`docs/database-v3.md` §7). Translating now would encode a guess.
+
+### M12. Derived tables are rebuilt in V3, not copied
+
+- **Decision:** `insights-summaries`, `stats-daily` and `people-snapshots` are
+  not copied (the dry run marks them "rebuilt"). `campaigns-catalog` is dropped
+  (D6).
+- **Why:** they are derived numbers that the builders compute, so copying
+  them would carry figures calculated against the old model.
+- **Exception, M13:** points ledger totals.
+
+### M13. Points-ledger `TOTAL` rows are copied
+
+- **Decision:** the ledger's `TOTAL` rows are copied with the entries.
+- **Why:** the leaderboard reads them until the nightly rebuild replaces them.
+  Without them the leaderboard would be empty after the cut-over until the
+  first night.
+
+### M14. Gamification rules become one `DEFAULT` row
+
+- **Decision:** today's one row per event (`Opened`, `Clicked`, … with
+  `PointsAssigned`) becomes V2's single `DEFAULT` rule, events as columns. If a
+  value isn't a number, that rule row fails and nothing is written for it.
+- **Why:** it is V2's shape (`docs/database-v2.md`).
+
+### M15. `scenario-drafts` are counted, not converted yet
+
+- **Decision:** the 50 drafts (48 scenario, 2 landing page, from 7 people) are
+  reported but not converted.
+- **Why:** a draft holds the editor's form, not columns. Converting it needs the
+  form-to-row mapping of the V3 editor, which is a frontend change. Guessing
+  the mapping now risks corrupting people's drafts.
+
+## D. The dry-run report
+
+### M16. The dry run is read-only and runs in CloudShell with a read-only role
+
+- **Decision:** it only lists and scans tables. Run it from AWS CloudShell in
+  the sandbox account, with `dynamodb:ListTables`, `Scan` and `DescribeTable`
+  on `<prefix>-*` only.
+- **Why:** a mistake cannot change data, there is no credential on a laptop,
+  and CloudShell already has the account sign-in. A scan is acceptable here
+  because it is a one-off maintenance job (the data-access module itself has
+  no scan).
+
+### M17. What "blocker", "fix" and "info" mean
+
+- **Decision:**
+  - **blocker:** the copy would fail, or two *people* would be merged: a person
+    must decide first. Today: shared emails, a counter behind its highest ID,
+    rows without their key, users without an email.
+  - **fix:** the copy has a rule for it (rename, move to S3, rewrite an
+    address) or skips or merges on purpose (M1-M3, M6). The report keeps it
+    visible.
+  - **info:** counts and notes.
+- **Why:** a blocker that the copy already handles would train people to ignore
+  blockers. Until 11 Dec 2026 the dry run called the results the copy now
+  skips or merges "blockers"; they are "fix" now, and the message says what
+  the copy does with them.
+
+### M18. Binary columns are handled in the row-size check
+
+- **Decision:** the size check turns binary values, bytes and sets into a
+  stand-in of the right size.
+- **Why:** the first real run crashed on a table with a binary column
+  (`TypeError: __str__ returned non-string`). Only the size matters there.
+
+---
+
+## What the first dry run found (11 Dec 2026, sandbox account)
+
+| Finding | Count | What happens |
+|---|---|---|
+| `counter#SC` (129) behind the highest scenario ID (138) | 1 | Raised by hand once (M9); the copy also sets it in the target |
+| Results for a campaign that doesn't exist | 14 | Skipped, listed (M1) |
+| Results without an email | 2 | Skipped, listed (M2) |
+| Same person twice in `CMP-POC-001` | 3 pairs | Merged, furthest wins (M6) |
+| Scenarios with IDs `fwf`, `hhgh`, `nmnm2` | 3 | Skipped, listed (M3) |
+| Campaigns "without a title" | 188 | **False alarm:** the check didn't know the `campaignTitle` column. Fixed |
+| Old CloudFront or API address | 2 campaigns, 1 scenario, 6 drafts, 1 certificate | Rewritten by the copy with `--old-domain` and `--new-domain` (drafts later, M15) |
+| HTML in columns | up to 17 KB per row | Moves to S3 (D1) |
+| Scenarios pointing at a missing landing page | 4 (`SC-022`, `SC-115`, `SC-128`, `nmnm2`) | **Open:** check in the app |
+| `Thumbnail(CoverImage)` holding HTML in 3 quizzes and 5 videos | 8 | **Open:** probably an `<img>` tag, not an image ID. Look at one row before the copy |
+| Users sharing an email | 0 | Nothing to do |
+
+Row counts that matter for planning: 904 users, 11,749 results, 11,768 events
+(copied unchanged), 5,719 ledger rows, 836 training assignments, 189 campaigns,
+25 scenarios, 11 landing pages, 11 announcements. Rebuilt, not copied: 11,748
+insight summaries, 10,400 people snapshots and 1,791 daily stats. Dropped: 10
+`campaigns-catalog` rows.
+
+## Still open
+
+- The 4 scenarios whose landing page is missing, and the 8 `Thumbnail(CoverImage)`
+  values (table above).
+- Converting `scenario-drafts` (M15), with the V3 editor change.
+- The V3 campaign status list (M11).
+- The open product questions in `docs/database-v3-migration.md` §9.

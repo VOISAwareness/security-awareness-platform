@@ -16,6 +16,7 @@ becomes one or more small PRs.
 | Status | **Draft for team review, 10 Dec 2026.** §11 (security hardening) added 10 Dec 2026; §11.7–11.10 (decisions, role-based access, rate limits, S3, costs) added the same day |
 | Builds on | `docs/database-v3.md` (the target model) and `docs/database-v2.md` (column lists) |
 | Today's layout | `docs/database.md`, `infra/terraform/tables.tf`, `dynamodb.tf`, `schema_tables.tf` |
+| Decisions about moving the data | `docs/database-v3-migration-decisions.md` (the dry run and the copy script: what is skipped or merged, and why) |
 | Where they differ | This runbook records decisions taken after V3 was written (§0). Where it disagrees with V3, **this runbook wins** until V3 is updated to match |
 
 ---

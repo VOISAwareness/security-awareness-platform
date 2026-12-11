@@ -97,9 +97,10 @@ def test_it_finds_collisions_and_orphans(client):
     (people,) = by_check(report, "users", "collision")
     assert people["level"] == "blocker" and people["ids"] == ["U-1", "U-2"]
     (results,) = by_check(report, "recipients", "collision")
-    assert results["level"] == "blocker" and results["ids"] == ["CMP-abc"]
+    # results the copy merges or skips on purpose (M1-M3) are "fix", not blockers
+    assert results["level"] == "fix" and results["ids"] == ["CMP-abc"] and "furthest" in results["message"]
     (orphan,) = by_check(report, "recipients", "reference")
-    assert orphan["level"] == "blocker" and orphan["ids"] == ["CMP-gone/REC-3"]
+    assert orphan["level"] == "fix" and orphan["ids"] == ["CMP-gone/REC-3"] and "skips" in orphan["message"]
     (no_email,) = by_check(report, "users", "required")
     assert no_email["level"] == "blocker" and no_email["ids"] == ["U-3"]
 
@@ -129,7 +130,7 @@ def test_the_report_never_holds_an_email_or_content(client, tmp_path):
     for path in (f"{out}.json", f"{out}.md"):
         text = open(path).read().lower()
         assert "@example.test" not in text and "invoice" not in text and "payroll" not in text
-    assert json.load(open(f"{out}.json"))["totals"]["blocker"] >= 4
+    assert json.load(open(f"{out}.json"))["totals"]["blocker"] >= 3
 
 
 def test_it_only_reads():
@@ -166,3 +167,11 @@ def test_a_binary_column_does_not_break_the_size_check():
     assert dr.size_of(row) > 1000
     report = dr.build_report({"scenarios": [row]})
     assert report["tables"] == {"scenarios": 1}
+
+
+def test_a_campaign_with_a_campaignTitle_is_not_missing_its_title(client):
+    # the app writes campaignTitle; an earlier version of this check only knew the older spellings
+    make(client, "campaigns", [{"campaignId": "CMP-1", "campaignTitle": "Q4 payroll"}])
+    make(client, "settings", [{"settingId": "counter#SC", "n": 1}])
+    report = dr.build_report(dr.read_tables(client, PREFIX))
+    assert not by_check(report, "campaigns", "required")

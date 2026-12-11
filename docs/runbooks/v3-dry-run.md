@@ -34,8 +34,8 @@ cut-over.
 
 | Level | Meaning | What to do |
 |---|---|---|
-| blocker | The copy would fail, or two rows would become one: people sharing an email, the same person twice in one campaign, results for a campaign that doesn't exist, an ID counter behind its highest ID | Fix in the sandbox, or agree a rule, before the copy |
-| fix | The copy needs a rule: PascalCase columns, HTML to move to S3, old CloudFront addresses to rewrite, odd IDs, missing names | Make sure the copy script handles each one |
+| blocker | The copy would fail, or two *people* would become one: people sharing an email, a user without an email, rows without their key, an ID counter behind its highest ID | Fix in the sandbox, or agree a rule, before the copy |
+| fix | The copy has a rule for it: PascalCase columns, HTML to move to S3, old CloudFront addresses to rewrite, missing names; or it skips or merges the row on purpose: results for a campaign that doesn't exist, results without an email, scenarios with odd IDs, the same person twice in a campaign | Read the message: it says what the copy does. The copy report lists every skipped row (decisions M1-M6) |
 | info | Row counts, drafts to move, tables dropped (`campaigns-catalog`) | Nothing |
 
 ## Handling the report
@@ -45,3 +45,5 @@ email address or any content.
 
 It is still the company's data, so **share it with the team directly and
 don't commit it to git.** Delete it once the findings are handled.
+
+Why the levels and the skip rules are what they are: `docs/database-v3-migration-decisions.md`.
