@@ -2,8 +2,8 @@
 
 It reads the source account's tables (read-only there) and writes the V3 shape
 into the target account, which may be the same account under another prefix
-(a rehearsal) or DynamoDB Local (trying it out). This first part converts the
-content tables; campaigns, results, people, training and points follow.
+(a rehearsal) or DynamoDB Local (trying it out). People, lists, senders,
+training and points follow in the next part.
 
     python backend/migration/copy_convert.py \\
         --source-prefix security-awareness-poc --target-prefix vshield-dev \\
@@ -26,6 +26,25 @@ What it converts now:
     browserPageKey, LandingPageContent -> landingPageKey);
   - old CloudFront addresses rewritten to the new domain everywhere;
   - Block A fields (createdAt/By, modifiedAt/By, version, schemaVersion).
+- campaigns -> campaigns: old names renamed to V2 (CampaignTitle ->
+  campaignTitle, ScenarioID -> scenarioId, updatedAt -> modifiedAt, ...);
+  the frozen email, browser page and landing page HTML to S3
+  (campaign-media/); a DRAFT campaign owned by its creator. The status value
+  is kept as it is: the V3 campaign status list is still a product decision
+  (docs/database-v3.md §7), so the report counts campaigns per status.
+- announcements -> announcement-templates (ANC-, kind TEMPLATE) and
+  announcement-rollout (ANR-, kind ROLLOUT), with their V2 names
+  (announcementScenarioName -> templateName, announcementCampaignTitle ->
+  rolloutTitle, selectedListId -> userListId, ...); the email body to S3.
+  Templates are PUBLISHED (DELETED if deleted); a roll-out keeps its status.
+- recipients -> campaign-outcome and announcement-outcome (kind
+  ANNOUNCEMENT), keyed by campaign or roll-out and the lower-cased email.
+  V2's YES/NO columns (successfullySent, opened, clicked, compromised,
+  reported) are set from today's timestamps and send status; the old
+  recipientId is kept as legacyRecipientId. Two rows for one person in one
+  campaign become one: the one that got furthest is kept, the others are
+  reported as collisions.
+- events -> events: unchanged, with the new domain.
 - settings: the ID counters (SC, LP, ANC, ANR) set at or past the highest ID
   copied, never moved backwards.
 
@@ -60,6 +79,7 @@ from botocore.exceptions import ClientError
 SCHEMA_VERSION = 3
 COPY_VERSION = 1  # the version a copied row starts at; users' edits move it on
 TEMPLATE_AUTHOR = "system:template"
+MIGRATION_AUTHOR = "system:migration"  # a row that never recorded who made it
 
 # Columns that are never stored (response-only annotations today).
 NEVER_STORED = {"ownership", "isShared", "replaces", "coverImageKey", "actor"}
@@ -163,16 +183,154 @@ def convert(spec, row, migrated_at):
     return out, html
 
 
-def html_key(spec, record_id, key_attr, html):
+def html_key(folder, record_id, key_attr, html):
     """Named by content: the same HTML always gets the same key, so a re-run
     rewrites nothing. v1 is the copied row's version."""
     digest = hashlib.sha256(html.encode("utf-8")).hexdigest()[:16]
     slug = re.sub(r"(?<!^)(?=[A-Z])", "-", key_attr.removesuffix("Key")).lower()
-    return f"{spec.media_folder}/{record_id}/{slug}-v{COPY_VERSION}-m{digest}.html"
+    return f"{folder}/{record_id}/{slug}-v{COPY_VERSION}-m{digest}.html"
 
 
 def keys_checksum(ids):
     return hashlib.sha256("\n".join(sorted(map(str, ids))).encode()).hexdigest()[:16]
+
+
+class Out:
+    """One row to write: its target table and key names, the row, its HTML
+    (key attribute -> HTML) and media folder, a label for the report, and,
+    for rows that may collide, an identity and a rank (the higher rank wins)."""
+
+    def __init__(self, target, keys, item, html=None, folder="", record_id="", label="", identity=None, rank=()):
+        self.target, self.keys, self.item, self.html = target, keys, item, html or {}
+        self.folder, self.record_id, self.label, self.identity, self.rank = folder, record_id, label, identity, rank
+
+
+def block_a(item, row, migrated_at, author):
+    """The who-and-when fields every V3 row carries."""
+    created = to_iso(row.get("createdAt") or row.get("CreatedOn") or row.get("CreationDate") or row.get("CreatedDate"))
+    item["createdAt"] = created or migrated_at
+    item["modifiedAt"] = to_iso(row.get("modifiedAt") or row.get("updatedAt") or row.get("LastModified")) or item["createdAt"]
+    item["createdBy"] = author
+    item["modifiedBy"] = str(row.get("modifiedBy") or author)
+    item.update({"version": COPY_VERSION, "schemaVersion": SCHEMA_VERSION, "migratedAt": migrated_at})
+    for legacy in ("updatedAt", "CreatedBy", "CreationDate", "LastModified", "CreatedOn", "CreatedDate"):
+        item.pop(legacy, None)
+    return item
+
+
+def renamed(row, renames, drop=()):
+    return {renames.get(k, k): v for k, v in row.items() if k not in NEVER_STORED and k not in drop}
+
+
+def text_html(*values):
+    return next((v for v in values if isinstance(v, str) and v.strip()), None)
+
+
+def content_outs(spec):
+    def outs(row, migrated_at):
+        item, html = convert(spec, row, migrated_at)
+        return [Out(spec.target, (spec.new_key,), item, html, spec.media_folder, row[spec.key], item["status"])]
+    return outs
+
+
+CAMPAIGN_RENAMES = {
+    "CampaignTitle": "campaignTitle", "campaignName": "campaignTitle",
+    "CampaignDescription": "campaignDescription", "CampaignStartType": "startType",
+    "ScenarioID": "scenarioId", "LandingPageID": "landingPageId", "TrainingPathID": "trainingPathId",
+    "trainingId": "trainingPathId", "UserListID": "userListId", "SenderName": "senderName",
+    "SenderEmailID": "senderEmailId", "EmailSubject": "emailSubject", "StartTime": "startAt",
+    "EndTime": "endAt", "TestCampaign": "isTestCampaign", "RecipientGroupType": "recipientGroupType",
+    "Approver": "assignedApprover", "Approved/RejectedBy": "decidedBy", "NotifiedBy": "notifiedBy",
+    "NotificationMessage": "notificationMessage", "ReasonForCancel": "cancelReason",
+    "AutoEndPostCompletion": "autoEndPostCompletion", "CampaignStatus": "status", "CoverImageID": "coverImageId",
+}
+CAMPAIGN_HTML = {"emailBodyKey": ("emailBody", "EmailBody"), "browserPageKey": ("browserPageHtml",),
+                 "landingPageKey": ("landingPageContent", "LandingPageContent")}
+
+
+def campaign_outs(row, migrated_at):
+    drop = {n for names in CAMPAIGN_HTML.values() for n in names}
+    item = renamed(row, CAMPAIGN_RENAMES, drop)
+    author = str(row.get("createdBy") or row.get("CreatedBy") or "").strip().lower() or MIGRATION_AUTHOR
+    block_a(item, row, migrated_at, author)
+    item["status"] = str(row.get("status") or row.get("CampaignStatus") or "DRAFT")
+    if item["status"] == "DRAFT" and author != MIGRATION_AUTHOR:
+        item["draftOwner"] = author
+    html = {k: h for k, names in CAMPAIGN_HTML.items() if (h := text_html(*(row.get(n) for n in names)))}
+    return [Out("campaigns", ("campaignId",), item, html, "campaign-media", row["campaignId"], item["status"])]
+
+
+ANNOUNCEMENT_COMMON = {"announcementEmailSubject": "emailSubject", "announcementSenderEmailId": "senderEmailId",
+                       "announcementSenderName": "senderName", "CoverImageID": "coverImageId"}
+TEMPLATE_RENAMES = {**ANNOUNCEMENT_COMMON, "announcementScenarioName": "templateName",
+                    "announcementTrainingPathId": "suggestedTrainingPathId"}
+ROLLOUT_RENAMES = {**ANNOUNCEMENT_COMMON, "announcementCampaignTitle": "rolloutTitle",
+                   "announcementStartTime": "startAt", "announcementEndTime": "endAt",
+                   "isAnnouncementTestCampaign": "isTestRollout", "selectedListId": "userListId",
+                   "trainingPathAttached": "trainingPathId", "trainingExpireType": "trainingExpirationType",
+                   "trainingExpireDate": "trainingExpirationDate", "mandatory": "trainingMandatory",
+                   "announcementScenarioId": "templateId", "announcementTrainingPathId": "trainingPathId"}
+
+
+def announcement_outs(row, migrated_at):
+    aid = str(row["announcementId"])
+    kind = row.get("kind") or ("TEMPLATE" if aid.startswith("ANC-") else "ROLLOUT" if aid.startswith("ANR-") else "")
+    body = text_html(row.get("announcementEmailBody"), row.get("emailBody"))
+    html = {"emailBodyKey": body} if body else {}
+    drop = {"kind", "announcementId", "announcementEmailBody", "emailBody"}
+    author = str(row.get("createdBy") or "").strip().lower()
+    if kind == "TEMPLATE":
+        item = renamed(row, TEMPLATE_RENAMES, drop)
+        item["templateId"] = aid
+        block_a(item, row, migrated_at, author or TEMPLATE_AUTHOR)
+        item["status"] = "DELETED" if row.get("deletedAt") else "PUBLISHED"
+        return [Out("announcement-templates", ("templateId",), item, html, "announcement-template-media", aid,
+                    f"template {item['status']}")]
+    if kind == "ROLLOUT":
+        item = renamed(row, ROLLOUT_RENAMES, drop)
+        item["rolloutId"] = aid
+        block_a(item, row, migrated_at, author or MIGRATION_AUTHOR)
+        item["status"] = str(row.get("status") or "DRAFT")
+        if item["status"] == "DRAFT" and author:
+            item["draftOwner"] = author
+        return [Out("announcement-rollout", ("rolloutId",), item, html, "announcement-rollout-media", aid,
+                    f"roll-out {item['status']}")]
+    raise ValueError(f"announcement {aid} is neither a template nor a roll-out")
+
+
+OUTCOME_FLAGS = ("opened", "clicked", "compromised", "reported")
+
+
+def outcome_outs(row, migrated_at):
+    email = str(row.get("recipientEmail") or "").strip().lower()
+    if not email:
+        raise ValueError("no recipientEmail")
+    announcement = row.get("kind") == "ANNOUNCEMENT"
+    target, id_attr = ("announcement-outcome", "rolloutId") if announcement else ("campaign-outcome", "campaignId")
+    item = renamed(row, {}, {"kind", "campaignId", "recipientEmail", "recipientId"})
+    item[id_attr] = row["campaignId"]
+    item["recipientEmail"] = email
+    if row.get("recipientId"):
+        item["legacyRecipientId"] = row["recipientId"]
+    send = str(row.get("sendStatus") or "").upper()
+    if row.get("sentAt") or send in ("SENT", "DELIVERED"):
+        item["successfullySent"] = "YES"
+    elif send in ("FAILED", "BOUNCED", "REJECTED"):
+        item["successfullySent"] = "NO"
+    for flag in OUTCOME_FLAGS:
+        item[flag] = "YES" if row.get(f"{flag}At") or row.get(flag) in (True, "YES") else "NO"
+    block_a(item, row, migrated_at, "system:email-sender")
+    progress = sum(1 for f in ("sentAt", "openedAt", "clickedAt", "compromisedAt", "reportedAt", "acknowledgedAt")
+                   if row.get(f))
+    return [Out(target, (id_attr, "recipientEmail"), item, record_id=f"{row['campaignId']}/{row.get('recipientId', '')}",
+                label=target, identity=(target, row["campaignId"], email),
+                rank=(progress, str(item["modifiedAt"])))]
+
+
+def event_outs(row, migrated_at):
+    item = dict(row)
+    item.update({"version": COPY_VERSION, "migratedAt": migrated_at})
+    return [Out("events", ("campaignId", "eventId"), item, label="event")]
 
 
 class Copier:
@@ -202,47 +360,65 @@ class Copier:
     def target(self, short):
         return self.db.Table(f"{self.target_prefix}-{short}")
 
-    def copy_table(self, spec):
-        rows = self.scan(spec.source)
-        result = Counter()
-        failed, kept, written_ids = [], [], []
+    def copy_source(self, source, key_of, make_outs):
+        """Every row of one source table through its converter into the
+        target. -> this source's part of the report."""
+        rows = self.scan(source)
+        result, targets = Counter(), Counter()
+        failed, kept, written, collisions = [], [], [], []
+        outs = []
         for row in rows:
-            record_id = row.get(spec.key)
-            if not record_id:
+            label = key_of(row)
+            if not label:
                 failed.append("(no key)")
                 continue
             try:
-                item, html = convert(spec, rewrite(row, self.old, self.new), self.migrated_at)
-                for key_attr, body in html.items():
-                    key = html_key(spec, record_id, key_attr, body)
+                for out in make_outs(rewrite(row, self.old, self.new), self.migrated_at):
+                    out.record_id = out.record_id or label
+                    outs.append(out)
+            except (KeyError, TypeError, ValueError):
+                failed.append(label)
+        best = {}
+        for out in outs:
+            if out.identity is None:
+                continue
+            if out.identity not in best or out.rank > best[out.identity].rank:
+                best[out.identity] = out
+        for out in outs:
+            if out.identity is not None and best[out.identity] is not out:
+                collisions.append(out.record_id)
+                continue
+            try:
+                for key_attr, body in out.html.items():
+                    key = html_key(out.folder, out.record_id, key_attr, body)
                     if not self.dry_run:
                         self.s3.put_object(Bucket=self.bucket, Key=key, Body=body.encode("utf-8"),
                                            ContentType="text/html; charset=utf-8")
-                    item[key_attr] = key
+                    out.item[key_attr] = key
                     result["html_objects"] += 1
                 if not self.dry_run:
-                    self.target(spec.target).put_item(
-                        Item=item,
+                    self.target(out.target).put_item(
+                        Item=out.item,
                         ConditionExpression="attribute_not_exists(#k) OR version <= :v",
-                        ExpressionAttributeNames={"#k": spec.new_key},
+                        ExpressionAttributeNames={"#k": out.keys[0]},
                         ExpressionAttributeValues={":v": COPY_VERSION},
                     )
-                written_ids.append(record_id)
-                result[item["status"]] += 1
+                written.append(out.record_id)
+                targets[out.target] += 1
+                result[out.label] += 1
             except ClientError as e:
                 if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
-                    kept.append(record_id)  # changed in the target after a copy: theirs stands
+                    kept.append(out.record_id)  # changed in the target after a copy: theirs stands
                 else:
-                    failed.append(record_id)
-            except (KeyError, TypeError, ValueError):
-                failed.append(record_id)
+                    failed.append(out.record_id)
         return {
-            "source": spec.source, "target": spec.target, "read": len(rows), "written": len(written_ids),
+            "source": source, "target": " / ".join(sorted(targets)) or "-", "read": len(rows),
+            "written": len(written), "by_target": dict(targets),
             "by_status": {k: v for k, v in result.items() if k != "html_objects"},
-            "html_objects": result["html_objects"],
-            "kept_changed_in_target": sorted(kept), "failed": sorted(failed),
-            "source_keys_checksum": keys_checksum(r.get(spec.key) for r in rows if r.get(spec.key)),
-            "written_keys_checksum": keys_checksum(written_ids + kept),
+            "html_objects": result["html_objects"], "kept_changed_in_target": sorted(kept),
+            "collisions": sorted(collisions), "failed": sorted(failed),
+            "source_keys_checksum": keys_checksum(k for r in rows if (k := key_of(r))),
+            "written_keys_checksum": keys_checksum(written + kept + collisions),
         }
 
     def copy_counters(self):
@@ -274,7 +450,16 @@ class Copier:
         return out
 
     def run(self):
-        tables = [self.copy_table(spec) for spec in SPECS]
+        tables = [self.copy_source(spec.source, lambda r, k=spec.key: r.get(k), content_outs(spec)) for spec in SPECS]
+        tables += [
+            self.copy_source("campaigns", lambda r: r.get("campaignId"), campaign_outs),
+            self.copy_source("announcements", lambda r: r.get("announcementId"), announcement_outs),
+            self.copy_source("recipients", lambda r: r.get("campaignId") and f"{r['campaignId']}/{r.get('recipientId', '')}",
+                             outcome_outs),
+            self.copy_source("events", lambda r: r.get("campaignId") and f"{r['campaignId']}/{r.get('eventId', '')}",
+                             event_outs),
+        ]
+        tables = [t for t in tables if t["read"]]
         drafts = Counter(str(r.get("draftId", ""))[:3] for r in self.scan("scenario-drafts"))
         report = {
             "migratedAt": self.migrated_at, "dryRun": self.dry_run, "tables": tables,
@@ -287,13 +472,14 @@ class Copier:
 
 def markdown(report):
     lines = ["# V3 copy report", "", f"Run at {report['migratedAt']}" + (" (dry run: nothing written)" if report["dryRun"] else ""),
-             "", "| Source | Target | Read | Written | By status | HTML files | Kept (changed in target) | Failed | Keys match |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "", "| Source | Target | Read | Written | By status | HTML files | Kept (changed in target) | Merged (collisions) | Failed | Keys match |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for t in report["tables"]:
         status = ", ".join(f"{k} {v}" for k, v in sorted(t["by_status"].items()))
         match = "yes" if t["source_keys_checksum"] == t["written_keys_checksum"] else "**no**"
         lines.append(f"| {t['source']} | {t['target']} | {t['read']} | {t['written']} | {status} | {t['html_objects']} | "
-                     f"{len(t['kept_changed_in_target'])} | {len(t['failed'])} {', '.join(t['failed'][:5])} | {match} |")
+                     f"{len(t['kept_changed_in_target'])} | {len(t['collisions'])} | "
+                     f"{len(t['failed'])} {', '.join(t['failed'][:5])} | {match} |")
     if report["counters"]:
         lines += ["", "Counters set: " + ", ".join(f"{k} {v}" for k, v in report["counters"].items())]
     for name, counts in report["not_converted_yet"].items():

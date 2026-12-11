@@ -49,12 +49,23 @@ def env(monkeypatch):
             "landing-pages": table(db, "src-landing-pages", [("LandingPageID", "HASH")]),
             "settings": table(db, "src-settings", [("settingId", "HASH")]),
             "scenario-drafts": table(db, "src-scenario-drafts", [("owner", "HASH"), ("draftId", "RANGE")]),
+            "campaigns": table(db, "src-campaigns", [("campaignId", "HASH")]),
+            "announcements": table(db, "src-announcements", [("announcementId", "HASH")]),
+            "recipients": table(db, "src-recipients", [("campaignId", "HASH"), ("recipientId", "RANGE")]),
+            "events": table(db, "src-events", [("campaignId", "HASH"), ("eventId", "RANGE")]),
         }
         dst = {
             "scenarios": table(db, "dst-scenarios", [("scenarioId", "HASH")], V3_INDEXES),
             "landing-page-catalogue": table(db, "dst-landing-page-catalogue", [("landingPageId", "HASH")], V3_INDEXES),
             "settings": table(db, "dst-settings", [("settingId", "HASH")]),
             "audit-log": table(db, "dst-audit-log", [("day", "HASH"), ("entryId", "RANGE")]),
+            "campaigns": table(db, "dst-campaigns", [("campaignId", "HASH")]),
+            "announcement-templates": table(db, "dst-announcement-templates", [("templateId", "HASH")]),
+            "announcement-rollout": table(db, "dst-announcement-rollout", [("rolloutId", "HASH")]),
+            "campaign-outcome": table(db, "dst-campaign-outcome", [("campaignId", "HASH"), ("recipientEmail", "RANGE")]),
+            "announcement-outcome": table(db, "dst-announcement-outcome",
+                                          [("rolloutId", "HASH"), ("recipientEmail", "RANGE")]),
+            "events": table(db, "dst-events", [("campaignId", "HASH"), ("eventId", "RANGE")]),
         }
         yield {"db": db, "s3": s3, "src": src, "dst": dst}
 
@@ -218,3 +229,109 @@ def test_dates_in_todays_forms():
     assert cc.to_iso("2026-12-01T10:00:00Z") == "2026-12-01T10:00:00Z"
     assert cc.to_iso("2026-12-01") == "2026-12-01T00:00:00.000Z"
     assert cc.to_iso("someday") is None and cc.to_iso(None) is None
+
+
+
+# --- part 2: campaigns, announcements, results, events -----------------------------
+
+def seed_campaigns(env):
+    c = env["src"]["campaigns"]
+    c.put_item(Item={"campaignId": "CMP-3f9a", "CampaignTitle": "Q4 payroll", "ScenarioID": "SC-046",
+                     "status": "SENT", "createdBy": ALICE, "createdAt": "2026-11-01T09:00:00Z",
+                     "updatedAt": "2026-11-02T09:00:00Z", "emailBody": HTML, "landingPageContent": "<div>caught</div>",
+                     "TestCampaign": False})
+    c.put_item(Item={"campaignId": "CMP-77aa", "campaignName": "Draft one", "status": "DRAFT", "createdBy": ALICE})
+    c.put_item(Item={"campaignId": "CMP-0ld", "CampaignTitle": "Legacy", "CampaignStatus": "COMPLETED"})
+    a = env["src"]["announcements"]
+    a.put_item(Item={"announcementId": "ANC-001", "kind": "TEMPLATE", "announcementScenarioName": "Kickoff",
+                     "announcementTrainingPathId": "TP-002", "announcementEmailBody": "<p>Hello</p>"})
+    a.put_item(Item={"announcementId": "ANR-001", "kind": "ROLLOUT", "announcementCampaignTitle": "Wave 1",
+                     "selectedListId": "UL-1", "announcementStartTime": "2026-12-01T09:00:00Z", "status": "ONGOING",
+                     "createdBy": ALICE, "announcementEmailBody": "<p>Ack please</p>", "trainingPathAttached": "TP-002"})
+    a.put_item(Item={"announcementId": "ANR-002", "kind": "ROLLOUT", "status": "DRAFT", "createdBy": ALICE})
+    a.put_item(Item={"announcementId": "XYZ-1"})
+    r = env["src"]["recipients"]
+    r.put_item(Item={"campaignId": "CMP-3f9a", "recipientId": "REC-1", "recipientEmail": "Carol@Example.test",
+                     "sentAt": "2026-11-01T09:01:00Z", "clickedAt": "2026-11-01T10:00:00Z", "trackingToken": "tok-1"})
+    r.put_item(Item={"campaignId": "CMP-3f9a", "recipientId": "REC-2", "recipientEmail": "carol@example.test",
+                     "sentAt": "2026-11-01T09:01:00Z"})
+    r.put_item(Item={"campaignId": "CMP-3f9a", "recipientId": "REC-3", "recipientEmail": "dan@example.test",
+                     "sendStatus": "FAILED"})
+    r.put_item(Item={"campaignId": "ANR-001", "recipientId": "u-9", "recipientEmail": "erin@example.test",
+                     "kind": "ANNOUNCEMENT", "sentAt": "2026-12-01T09:01:00Z", "acknowledged": True})
+    env["src"]["events"].put_item(Item={"campaignId": "CMP-3f9a", "eventId": "EVT-1", "eventType": "CLICK",
+                                        "url": f"https://{OLD}/api/track/x"})
+
+
+def test_campaigns_get_v2_names_and_html_in_s3(env):
+    seed_campaigns(env)
+    report = copier(env).run()
+    c = got(env, "campaigns", "campaignId", "CMP-3f9a")
+    assert c["campaignTitle"] == "Q4 payroll" and c["scenarioId"] == "SC-046" and c["isTestCampaign"] is False
+    assert c["status"] == "SENT" and "draftOwner" not in c  # status kept as it is
+    assert c["modifiedAt"] == "2026-11-02T09:00:00Z" and "updatedAt" not in c
+    assert c["emailBodyKey"].startswith("campaign-media/CMP-3f9a/") and NEW in body(env, c["emailBodyKey"])
+    assert body(env, c["landingPageKey"]) == "<div>caught</div>"
+    assert not {"emailBody", "landingPageContent", "CampaignTitle", "ScenarioID"} & set(c)
+    draft = got(env, "campaigns", "campaignId", "CMP-77aa")
+    assert draft["campaignTitle"] == "Draft one" and draft["draftOwner"] == ALICE
+    legacy = got(env, "campaigns", "campaignId", "CMP-0ld")
+    assert legacy["status"] == "COMPLETED" and legacy["createdBy"] == cc.MIGRATION_AUTHOR
+    (camp,) = [t for t in report["tables"] if t["source"] == "campaigns"]
+    assert camp["by_status"] == {"SENT": 1, "DRAFT": 1, "COMPLETED": 1}
+
+
+def test_announcements_split_into_templates_and_rollouts(env):
+    seed_campaigns(env)
+    report = copier(env).run()
+    t = got(env, "announcement-templates", "templateId", "ANC-001")
+    assert t["templateName"] == "Kickoff" and t["suggestedTrainingPathId"] == "TP-002" and t["status"] == "PUBLISHED"
+    assert t["createdBy"] == cc.TEMPLATE_AUTHOR and "kind" not in t and "announcementId" not in t
+    assert body(env, t["emailBodyKey"]) == "<p>Hello</p>" and t["emailBodyKey"].startswith("announcement-template-media/")
+    ro = got(env, "announcement-rollout", "rolloutId", "ANR-001")
+    assert ro["rolloutTitle"] == "Wave 1" and ro["userListId"] == "UL-1" and ro["startAt"] == "2026-12-01T09:00:00Z"
+    assert ro["trainingPathId"] == "TP-002" and ro["status"] == "ONGOING" and "draftOwner" not in ro
+    assert got(env, "announcement-rollout", "rolloutId", "ANR-002")["draftOwner"] == ALICE
+    (ann,) = [t for t in report["tables"] if t["source"] == "announcements"]
+    assert ann["failed"] == ["XYZ-1"] and ann["by_target"] == {"announcement-templates": 1, "announcement-rollout": 2}
+    assert report["ok"] is False  # a failed row fails the run
+
+
+def test_results_split_and_get_v2_flags(env):
+    seed_campaigns(env)
+    copier(env).run()
+    carol = env["dst"]["campaign-outcome"].get_item(
+        Key={"campaignId": "CMP-3f9a", "recipientEmail": "carol@example.test"})["Item"]
+    assert carol["successfullySent"] == "YES" and carol["clicked"] == "YES" and carol["opened"] == "NO"
+    assert carol["legacyRecipientId"] == "REC-1" and carol["trackingToken"] == "tok-1"
+    dan = env["dst"]["campaign-outcome"].get_item(
+        Key={"campaignId": "CMP-3f9a", "recipientEmail": "dan@example.test"})["Item"]
+    assert dan["successfullySent"] == "NO"
+    erin = env["dst"]["announcement-outcome"].get_item(
+        Key={"rolloutId": "ANR-001", "recipientEmail": "erin@example.test"})["Item"]
+    assert erin["acknowledged"] is True and "kind" not in erin and "campaignId" not in erin
+
+
+def test_the_same_person_twice_becomes_one_row_and_is_reported(env):
+    seed_campaigns(env)
+    report = copier(env).run()
+    (rec,) = [t for t in report["tables"] if t["source"] == "recipients"]
+    assert rec["collisions"] == ["CMP-3f9a/REC-2"]  # REC-1 got further (it clicked)
+    assert rec["written"] == 3 and rec["source_keys_checksum"] == rec["written_keys_checksum"]
+    assert env["dst"]["campaign-outcome"].scan()["Count"] == 2
+
+
+def test_events_are_copied_with_the_new_domain(env):
+    seed_campaigns(env)
+    copier(env).run()
+    e = env["dst"]["events"].get_item(Key={"campaignId": "CMP-3f9a", "eventId": "EVT-1"})["Item"]
+    assert e["url"] == f"https://{NEW}/api/track/x" and e["eventType"] == "CLICK"
+
+
+def test_part_two_reruns_the_same(env):
+    seed_campaigns(env)
+    first = copier(env).run()
+    second = copier(env).run()
+    assert first["tables"] == second["tables"]
+    text = json.dumps(second, default=str) + cc.markdown(second)
+    assert "@" not in text and "Q4 payroll" not in text
