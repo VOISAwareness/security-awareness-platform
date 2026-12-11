@@ -31,10 +31,14 @@ import { usePicture } from '../../services/bigPictureData';
 //
 
 const FONT_IMPORT = `
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&family=JetBrains+Mono:wght@500;600;700;800&display=swap');
-  .lb-exb  { font-family: 'Vodafone ExB', 'Vodafone', 'Montserrat', sans-serif; font-weight: 900; }
-  .lb-mono { font-family: 'JetBrains Mono', monospace; }
-  .lb-page { font-family: 'Segoe UI', Arial, sans-serif; --lb-cols: 82px 50px minmax(0, 1fr) 112px; }
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&display=swap');
+  /* Typography follows the rest of the app (Campaigns, Requests & Approvals, Home):
+     Outfit for titles and figures, Tailwind's system sans for everything else. */
+  .lb-page { font-family: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'; --lb-cols: 82px 50px minmax(0, 1fr) 112px; }
+  .lb-exb, .lb-title, .lb-page .vs-rank { font-family: 'Outfit', sans-serif; }
+  .lb-exb  { font-weight: 800; }
+  .lb-title { font-weight: 800; letter-spacing: -0.025em; }
+  .lb-mono { font-family: 'Outfit', sans-serif; font-variant-numeric: tabular-nums; }
   /* Phones and tablets: narrower rank and points columns, so the name keeps room */
   @media (max-width: 1023px) { .lb-page { --lb-cols: 52px 40px minmax(0, 1fr) 80px; } }
 
@@ -857,7 +861,7 @@ const Leaderboard = () => {
     ].join(' ');
     return (
       <Cap {...capProps} className={capClass}>
-        <div className={`relative text-[14px] font-extrabold tracking-[-0.01em] ${selected ? (isDark ? 'text-[#0f172a]' : 'text-white') : 'text-[color:var(--text)]'}`}>{label}</div>
+        <div className={`lb-title relative text-[14px] leading-tight ${selected ? (isDark ? 'text-[#0f172a]' : 'text-white') : 'text-[color:var(--text)]'}`}>{label}</div>
         <div className={`relative mt-1 max-w-[170px] text-[9.5px] font-medium leading-[1.35] ${selected && isDark ? 'text-[#0f172a]' : 'text-[color:var(--muted)]'}`}>{sub}</div>
         <img className={`lb-art pointer-events-none absolute -bottom-2 -right-2 select-none object-contain ${compact ? 'h-[50px] w-[50px]' : 'h-[56px] w-[56px]'}`} src={art} alt="" aria-hidden />
       </Cap>
@@ -891,7 +895,7 @@ const Leaderboard = () => {
 
         {/* top black bar */}
         <div className={`flex h-[38px] shrink-0 items-center justify-between rounded-[10px] px-6 ${isDark ? 'bg-white text-black' : 'bg-black text-white'}`}>
-          <span className="text-[13.5px] font-bold uppercase tracking-[-0.025em]"><span>Leaderboard</span></span>
+          <span className="text-[14px] font-bold uppercase tracking-tight"><span>Leaderboard</span></span>
           <button
             type="button"
             data-lb-back
@@ -935,7 +939,7 @@ const Leaderboard = () => {
             {/* colleagues, Global view: how points are earned, read live from the Gamification Engine */}
             {view === 'global' && !canReports && (
               <div className={`lb-rules flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--rail)] px-4 py-[14px] ${isWide ? 'flex-1' : 'flex-none'}`}>
-                <span className="shrink-0 text-[13px] font-extrabold text-[color:var(--text)]">How to earn points</span>
+                <span className="lb-title shrink-0 text-[14px] text-[color:var(--text)]">How to earn points</span>
                 <div className="mb-1.5 mt-0.5 shrink-0 text-[9.5px] font-semibold text-[color:var(--muted)]">
                   {rules.error ? 'Live rules unavailable right now' : 'Live from the Gamification Engine'}
                 </div>
@@ -1017,7 +1021,7 @@ const Leaderboard = () => {
                   <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-[color:var(--t-green)]">Live now</span>
                 </div>
               )}
-              <div className={`font-extrabold leading-[1.16] tracking-[-0.01em] text-[color:var(--text)] ${view === 'global' ? 'text-[14px]' : 'text-[13px]'}`}>{scope.title}</div>
+              <div className={`lb-title leading-[1.16] text-[color:var(--text)] ${view === 'global' ? 'text-[15px]' : 'text-[14px]'}`}>{scope.title}</div>
               <div className="max-w-[196px] text-[9.5px] font-semibold leading-[1.35] text-[color:var(--muted)]">{scope.sub}</div>
               <span className="mt-0.5 inline-flex items-center gap-1.5 self-start rounded-full bg-[color:var(--chip)] px-2.5 py-1 text-[10px] font-bold text-[color:var(--muted)]">
                 <Users size={13} strokeWidth={2.4} />

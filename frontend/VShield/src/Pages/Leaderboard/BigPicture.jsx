@@ -381,7 +381,7 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
           {campaign ? <span className="h-[7px] w-[7px] rounded-full bg-[#16A34A]" /> : <Building2 size={12} strokeWidth={2.6} aria-hidden />}
           The big picture
         </div>
-        <div className="text-[13.5px] font-extrabold leading-[1.16] tracking-[-0.01em] text-[color:var(--text)]">{campaign ? campaign.name : 'The organisation'}</div>
+        <div className="lb-title text-[14px] leading-[1.16] text-[color:var(--text)]">{campaign ? campaign.name : 'The organisation'}</div>
         <div className="max-w-[196px] text-[9.5px] font-semibold leading-[1.35] text-[color:var(--muted)]">{campaign ? `Started ${campaign.started}` : `Last ${days} days`}</div>
       </div>
       {/* the concave fillet: top = CAP_H − L_R = 126px, left = CAP_W − L_R = 214px */}
@@ -463,7 +463,7 @@ export function BigPictureTeaser({ r, onOpen }) {
   const top = CHAPTERS.map((c) => parts[c.id][0]).filter(Boolean);
   return (
     <div data-bp-teaser className="flex min-h-0 flex-1 flex-col rounded-2xl border border-[color:var(--hair)] bg-[color:var(--rail)] px-4 py-[14px]">
-      <span className="text-[13px] font-extrabold text-[color:var(--text)]">The big picture</span>
+      <span className="lb-title text-[14px] text-[color:var(--text)]">The big picture</span>
       <span className={`${SMALL} mt-0.5`}>The last {r.basis.days} days on the board</span>
       <div className="mt-1.5 flex max-h-[250px] min-h-0 flex-1 flex-col justify-around">
         {top.map((f) => (
