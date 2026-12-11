@@ -1,7 +1,8 @@
 # Badge renders
 
 Raw Nano Banana generations for the Level badges, three badges per PNG, from the
-prompts in `src/assets/BadgeImagePrompt.txt`. Kept out of `src/` so the large
+prompts in `src/assets/BadgeImagePrompt.txt`, in the style of
+`style-reference.png` (attach it to every prompt). Kept out of `src/` so the large
 source PNGs are never bundled. Each is cut into single badges and published as
 `src/assets/badges/<id>-128/256/512/1024.webp` (1024 x 1280 canvas, transparent,
 bottoms aligned), the names `GlobalComponents/badgeImages.js` already reads.
