@@ -6,7 +6,7 @@ const EYEBROW = 'font-extrabold uppercase tracking-[0.1em] text-[color:var(--mut
 
 // The two colour treatments of a picked row. Each value is a full class name,
 // because Tailwind can only see class names written out in full in the source.
-//   camp    : My Campaigns (indigo)
+//   camp    : Campaign Wise Leaderboard (indigo)
 //   reports : The Big Picture (teal; its edge is lighter in dark mode)
 const TONES = {
   camp: {

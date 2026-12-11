@@ -930,7 +930,7 @@ const Leaderboard = () => {
             />
 
             {railCapsule('global', 'Global Leaderboard', 'Everyone, every campaign, all time', GlobalTrophy)}
-            {canCampaigns && railCapsule('campaign', 'My Campaigns', 'Live ranking inside each campaign', CampaignMegaphone)}
+            {canCampaigns && railCapsule('campaign', 'Campaign Wise Leaderboard', 'Live ranking inside each campaign', CampaignMegaphone)}
             {canReports && railCapsule('reports', 'The Big Picture', 'What the board is telling us', ReportsChart)}
 
             {/* staff, Global view: the last 30 days in four lines, opening The Big Picture */}
