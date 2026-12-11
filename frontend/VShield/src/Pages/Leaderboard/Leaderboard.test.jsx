@@ -143,15 +143,15 @@ vi.mock("./CampaignList", () => ({
   CampaignList: () => null,
 }));
 
-vi.mock("../../assets/LeaderboardAssets/GlobalTrophy.png", () => ({
+vi.mock("../../assets/clay/leaderboard/global-leaderboard.webp", () => ({
   default: "global.png",
 }));
 
-vi.mock("../../assets/LeaderboardAssets/CampaignMegaphone.png", () => ({
+vi.mock("../../assets/clay/leaderboard/campaign-wise-leaderboard.webp", () => ({
   default: "campaign.png",
 }));
 
-vi.mock("../../assets/LeaderboardAssets/ReportsChart.png", () => ({
+vi.mock("../../assets/clay/leaderboard/big-picture.webp", () => ({
   default: "reports.png",
 }));
 

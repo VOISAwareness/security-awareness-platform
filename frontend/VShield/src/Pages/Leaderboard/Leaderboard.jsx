@@ -17,9 +17,9 @@ import { gradeName, levelAltText, progressFor, rangeText } from '../../services/
 
 // Clay-model corner artwork, reused from the existing asset set so the
 // leaderboard reads like the Campaigns / Requests & Approvals screens.
-import GlobalTrophy from '../../assets/LeaderboardAssets/GlobalTrophy.png';
-import CampaignMegaphone from '../../assets/LeaderboardAssets/CampaignMegaphone.png';
-import ReportsChart from '../../assets/LeaderboardAssets/ReportsChart.png';
+import GlobalArt from '../../assets/clay/leaderboard/global-leaderboard.webp';
+import CampaignArt from '../../assets/clay/leaderboard/campaign-wise-leaderboard.webp';
+import BigPictureArt from '../../assets/clay/leaderboard/big-picture.webp';
 import { BigPictureSheet, BigPictureTeaser } from './BigPicture';
 import { CampaignList } from './CampaignList';
 import { PointsPlate } from './PointsPlate';
@@ -79,12 +79,6 @@ const FONT_IMPORT = `
   .lb-scroll::-webkit-scrollbar-thumb { background: rgba(120,130,145,0.35); border-radius: 999px; }
   .lb-pg:disabled { cursor: default; opacity: 0.4; }
 
-  /* Scope capsules: the card pops a little on hover; its clay art sits still
-     in the bottom-right corner, as on Campaigns and Requests & Approvals */
-  .lb-cap { transition: transform .2s cubic-bezier(.16,1,.3,1), box-shadow .2s ease; }
-  .lb-cap:hover { transform: scale(1.02); }
-  .lb-cap:active { transform: scale(.97); }
-  .lb-cap-only:hover, .lb-cap-only:active { transform: none; }
 
   /* The Big Picture: findings and rows light up, their arrow nudges, on hover */
   .bp-finding, .bp-row { transition: background .15s ease; }
@@ -130,7 +124,7 @@ const FONT_IMPORT = `
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .lb-cap, .lb-cap *, .lb-me, .lb-badge-btn img, .lb-row, .lb-flip, .lb-hero-badge img, .bp-finding, .bp-finding svg, .bp-row { animation: none !important; transition: none !important; }
+    .lb-me, .lb-badge-btn img, .lb-row, .lb-flip, .lb-hero-badge img, .bp-finding, .bp-finding svg, .bp-row { animation: none !important; transition: none !important; }
     .lb-shine { animation: none !important; opacity: 0; }
   }
 `;
@@ -847,23 +841,28 @@ const Leaderboard = () => {
   const railCapsule = (id, label, sub, art) => {
     const selected = view === id;
     const Cap = canCampaigns ? 'button' : 'div';
-    const compact = canCampaigns;
     const capProps = canCampaigns
       ? { type: 'button', 'aria-pressed': selected, onClick: () => chooseView(id) }
       : {};
+    // The same capsule as the Campaigns screen's left column: 80px tall, 10px
+    // corners, black (white in dark mode) when chosen, its clay art in the corner.
     const capClass = [
-      'relative w-full shrink-0 overflow-hidden rounded-[10px] text-left text-[color:var(--text)]',
-      canCampaigns ? 'lb-cap cursor-pointer' : 'lb-cap lb-cap-only cursor-default',
-      compact ? 'mb-2 min-h-[70px] px-4 pb-[14px] pt-[13px]' : 'mb-2.5 min-h-[96px] px-4 pb-[18px] pt-4',
+      'relative w-full shrink-0 mb-2 h-[80px] p-3.5 rounded-[10px] flex flex-col justify-between overflow-hidden border text-left transition-all',
+      canCampaigns ? 'cursor-pointer' : 'cursor-default',
       selected
-        ? `border border-transparent shadow-[0_8px_18px_rgba(15,23,42,0.10)] ${isDark ? 'bg-white' : 'bg-black'}`
-        : 'border border-[color:var(--hair)] bg-[color:var(--rail)] shadow-none',
+        ? (isDark ? 'bg-white text-black shadow-md border-transparent' : 'bg-black text-white shadow-md border-transparent')
+        : (isDark ? 'bg-[#1C1E24] text-white hover:bg-[#252830] border-white/10 shadow-xs' : 'bg-white text-slate-900 hover:bg-slate-50 border-black/10 shadow-xs'),
     ].join(' ');
+    const subClass = selected ? (isDark ? 'text-slate-700' : 'text-slate-300') : (isDark ? 'text-slate-400' : 'text-slate-500');
     return (
       <Cap {...capProps} className={capClass}>
-        <div className={`lb-title relative text-[14px] leading-tight ${selected ? (isDark ? 'text-[#0f172a]' : 'text-white') : 'text-[color:var(--text)]'}`}>{label}</div>
-        <div className={`relative mt-1 max-w-[170px] text-[9.5px] font-medium leading-[1.35] ${selected && isDark ? 'text-[#0f172a]' : 'text-[color:var(--muted)]'}`}>{sub}</div>
-        <img className={`lb-art pointer-events-none absolute -bottom-2 -right-2 select-none object-contain ${compact ? 'h-[50px] w-[50px]' : 'h-[56px] w-[56px]'}`} src={art} alt="" aria-hidden />
+        <div className="relative z-10 flex items-start justify-between">
+          <h3 className="lb-title m-0 text-[14px] leading-tight">{label}</h3>
+        </div>
+        <p className={`relative z-10 m-0 max-w-[145px] text-[9px] font-medium leading-tight ${subClass}`}>{sub}</p>
+        <div className="pointer-events-none absolute -bottom-1 -right-1 z-0 h-14 w-14 select-none">
+          <img className="h-full w-full object-contain" src={art} alt="" aria-hidden />
+        </div>
       </Cap>
     );
   };
@@ -929,9 +928,9 @@ const Leaderboard = () => {
               isDark={isDark}
             />
 
-            {railCapsule('global', 'Global Leaderboard', 'Everyone, every campaign, all time', GlobalTrophy)}
-            {canCampaigns && railCapsule('campaign', 'Campaign Wise Leaderboard', 'Live ranking inside each campaign', CampaignMegaphone)}
-            {canReports && railCapsule('reports', 'The Big Picture', 'What the board is telling us', ReportsChart)}
+            {railCapsule('global', 'Global Leaderboard', 'Everyone, every campaign, all time', GlobalArt)}
+            {canCampaigns && railCapsule('campaign', 'Campaign Wise Leaderboard', 'Live ranking inside each campaign', CampaignArt)}
+            {canReports && railCapsule('reports', 'The Big Picture', 'What the board is telling us', BigPictureArt)}
 
             {/* staff, Global view: the last 30 days in four lines, opening The Big Picture */}
             {view === 'global' && orgPicture && <BigPictureTeaser r={orgPicture} isDark={isDark} onOpen={() => { chooseView('reports'); setPictureOf('org'); }} />}
