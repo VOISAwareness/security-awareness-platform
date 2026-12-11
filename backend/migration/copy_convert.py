@@ -191,6 +191,14 @@ def html_key(folder, record_id, key_attr, html):
     return f"{folder}/{record_id}/{slug}-v{COPY_VERSION}-m{digest}.html"
 
 
+def mask(value):
+    """An ID with any email in it replaced by a short hash: the report holds
+    record IDs, never an address."""
+    return "/".join(
+        "email#" + hashlib.sha256(part.strip().lower().encode()).hexdigest()[:6] if "@" in part else part
+        for part in str(value).split("/"))
+
+
 def keys_checksum(ids):
     return hashlib.sha256("\n".join(sorted(map(str, ids))).encode()).hexdigest()[:16]
 
@@ -415,8 +423,8 @@ class Copier:
             "source": source, "target": " / ".join(sorted(targets)) or "-", "read": len(rows),
             "written": len(written), "by_target": dict(targets),
             "by_status": {k: v for k, v in result.items() if k != "html_objects"},
-            "html_objects": result["html_objects"], "kept_changed_in_target": sorted(kept),
-            "collisions": sorted(collisions), "failed": sorted(failed),
+            "html_objects": result["html_objects"], "kept_changed_in_target": sorted(map(mask, kept)),
+            "collisions": sorted(map(mask, collisions)), "failed": sorted(map(mask, failed)),
             "source_keys_checksum": keys_checksum(k for r in rows if (k := key_of(r))),
             "written_keys_checksum": keys_checksum(written + kept + collisions),
         }

@@ -277,7 +277,7 @@ def test_campaigns_get_v2_names_and_html_in_s3(env):
     assert draft["campaignTitle"] == "Draft one" and draft["draftOwner"] == ALICE
     legacy = got(env, "campaigns", "campaignId", "CMP-0ld")
     assert legacy["status"] == "COMPLETED" and legacy["createdBy"] == cc.MIGRATION_AUTHOR
-    (camp,) = [t for t in report["tables"] if t["source"] == "campaigns"]
+    (camp,) = (t for t in report["tables"] if t["source"] == "campaigns")
     assert camp["by_status"] == {"SENT": 1, "DRAFT": 1, "COMPLETED": 1}
 
 
@@ -292,7 +292,7 @@ def test_announcements_split_into_templates_and_rollouts(env):
     assert ro["rolloutTitle"] == "Wave 1" and ro["userListId"] == "UL-1" and ro["startAt"] == "2026-12-01T09:00:00Z"
     assert ro["trainingPathId"] == "TP-002" and ro["status"] == "ONGOING" and "draftOwner" not in ro
     assert got(env, "announcement-rollout", "rolloutId", "ANR-002")["draftOwner"] == ALICE
-    (ann,) = [t for t in report["tables"] if t["source"] == "announcements"]
+    (ann,) = (t for t in report["tables"] if t["source"] == "announcements")
     assert ann["failed"] == ["XYZ-1"] and ann["by_target"] == {"announcement-templates": 1, "announcement-rollout": 2}
     assert report["ok"] is False  # a failed row fails the run
 
@@ -315,7 +315,7 @@ def test_results_split_and_get_v2_flags(env):
 def test_the_same_person_twice_becomes_one_row_and_is_reported(env):
     seed_campaigns(env)
     report = copier(env).run()
-    (rec,) = [t for t in report["tables"] if t["source"] == "recipients"]
+    (rec,) = (t for t in report["tables"] if t["source"] == "recipients")
     assert rec["collisions"] == ["CMP-3f9a/REC-2"]  # REC-1 got further (it clicked)
     assert rec["written"] == 3 and rec["source_keys_checksum"] == rec["written_keys_checksum"]
     assert env["dst"]["campaign-outcome"].scan()["Count"] == 2
@@ -335,3 +335,11 @@ def test_part_two_reruns_the_same(env):
     assert first["tables"] == second["tables"]
     text = json.dumps(second, default=str) + cc.markdown(second)
     assert "@" not in text and "Q4 payroll" not in text
+
+
+def test_report_ids_never_carry_an_email():
+    from migration import copy_convert as cc
+
+    assert "@" not in cc.mask("CMP-1/jane.doe@example.com")
+    assert cc.mask("CMP-1/rec-9") == "CMP-1/rec-9"
+    assert cc.mask("CMP-1/Jane.Doe@example.com") == cc.mask("CMP-1/jane.doe@example.com")
