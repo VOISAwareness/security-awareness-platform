@@ -1,12 +1,14 @@
---------------------Prompts to regenerate the Level badges in the clay theme----------------------------------------
+--------------------Prompts to regenerate the Level badges in the clay theme (v2)----------------------------------------
 
-Template: AppImagePrompt.txt (same opening and closing lines, same model settings).
+Template: AppImagePrompt.txt (same opening and closing idea, same model settings).
 8 generations, 3 badges each: one per level (its Grades I, II, III), then one for the three levels below zero.
-The grade is shown only by the number of clay stars on top (1, 2, 3), as on the current badges.
-Names and levels are NOT drawn on the badge (image models misspell text); the app already shows them next to the badge.
+Each badge carries its level and name as raised clay lettering, a lively 3D hero icon popping out of the shield,
+and gets more decorated with each grade (stars, laurels, gem, halo) and with each level (gold accents, wings, crown).
 
-Consistency tip: generate Prompt 1 first. When you are happy with it, attach that image to every later
-prompt and add this line at the top: "Match the exact shield shape, clay texture, lighting and proportions of the attached image."
+Steps:
+1. Run Prompt 1 alone first. If it looks right, attach that image to every later prompt and add this line at the top:
+   "Match the exact shield shape, clay texture, lettering style, lighting and proportions of the attached image."
+2. If a word comes out misspelled, use "Generate and edit" on that image: "Fix the ribbon text to read exactly: NEW JOINER".
 
 Upload: save each generation as-is (all 3 badges in one PNG, left to right as listed) to
   frontend/VShield/design/badge-renders/<file name below>
@@ -15,105 +17,136 @@ Claude cuts them apart and publishes them as src/assets/badges/<id>-128/256/512/
 ==================== Prompt 1 of 8 : Level 1 "New Joiner" ====================
 Upload as: L1-new-joiner.png   (left to right: L1G1, L1G2, L1G3)
 
-A 3D subtle claymorphic badge icon set centered on a solid pure white background. Minimalist, tactile, smooth matte clay plasticine texture with soft bevels, rendered in Blender Cycles and Octane, studio lighting, ambient occlusion, subtle soft drop shadows.
-3 Badges are needed side by side, evenly spaced, exactly the same size, same straight front-facing camera, bottoms aligned on one baseline, nothing touching or overlapping:
-Shared badge design (identical shape for all three): a puffy rounded heraldic shield (soft rounded top corners, gently pointed bottom), a thick soft inner rim, one simple chunky embossed clay symbol in the centre, and a short soft blank clay ribbon banner wrapped across the lower part of the shield. No metal, no chrome, no gloss, no engraving, no rivets or dots, no fine line detail.
-Topic of badges: Level 1 "New Joiner" - centre symbol: a simple rounded person silhouette (head and shoulders). Color tone combination #7D7F84 and #C3C6CC (soft grey clay); stars in #C3C6CC.
-"New Joiner I" - the badge with 1 small chunky clay star resting on top of the shield
-"New Joiner II" - the same badge with 2 small chunky clay stars resting on top of the shield
-"New Joiner III" - the same badge with 3 small chunky clay stars resting on top of the shield
-Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated vector-style 3D render, no text, no letters, no numbers on the badges or ribbons, no background clutter --ar 16:9 --v 6.1 --style raw
+A premium 3D claymorphic game-achievement badge set centered on a solid pure white background. Tactile, smooth matte clay plasticine texture with soft rounded bevels and puffy volumes, rendered in Blender Cycles and Octane, bright studio lighting, soft rim light, ambient occlusion, subtle soft drop shadows. Playful, rich and collectible, like rank badges in a modern mobile game, but every part made of soft clay.
+3 Badges are needed side by side, evenly spaced, exactly the same size, bottoms aligned on one baseline, nothing touching or overlapping. Each badge is one upright piece, about 4:5 tall.
+Shared badge build (same shape for all three, only the details listed per badge change):
+- A puffy heraldic shield with soft rounded corners and a gently pointed bottom, a thick raised clay rim with small soft clay beads around it, and a slightly domed inner face in a lighter tone.
+- A small rounded clay plaque at the top of the shield with the raised, bold, rounded clay lettering "LEVEL 1".
+- A big lively 3D clay hero icon in the centre that pops out of the shield toward the viewer, turned slightly in 3/4 view and breaking past the rim, with small floating clay sparkles, tiny motion swooshes and soft glow dots around it, so it feels animated and alive.
+- A wide soft clay ribbon banner wrapped across the bottom of the shield, its tails folding back, with the raised, bold, rounded clay lettering "NEW JOINER" spelled exactly like that.
+Topic of badges: Level 1, New Joiner. Hero icon: a friendly rounded clay person bust waving hello, with a small welcome star badge on the chest. Color tone combination #7D7F84 and #C3C6CC (soft silver-grey clay with white highlights), lettering in white (#FFFFFF) on the ribbon and plaque, stars in #C3C6CC. 
+Left badge, Grade 1: 1 chunky clay star on top of the shield, plain beaded rim, a few sparkles.
+Middle badge, Grade 2: 2 chunky clay stars on top, plus two soft clay laurel sprigs curving up both sides of the shield, more sparkles.
+Right badge, Grade 3: 3 chunky clay stars on top (the middle one larger), the laurel sprigs, a small rounded clay gem set in the rim above the ribbon, and a soft halo glow behind the hero icon; the most decorated of the three.
+The only lettering on each badge is the plaque text and the ribbon text given in quotes, spelled exactly, in a clean bold rounded sans serif, raised in clay and easy to read. Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated 3D render, no extra text, no watermark, no background clutter --ar 16:9 --v 6.1 --style raw
 
 ==================== Prompt 2 of 8 : Level 2 "Aware User" ====================
 Upload as: L2-aware-user.png   (left to right: L2G1, L2G2, L2G3)
 
-A 3D subtle claymorphic badge icon set centered on a solid pure white background. Minimalist, tactile, smooth matte clay plasticine texture with soft bevels, rendered in Blender Cycles and Octane, studio lighting, ambient occlusion, subtle soft drop shadows.
-3 Badges are needed side by side, evenly spaced, exactly the same size, same straight front-facing camera, bottoms aligned on one baseline, nothing touching or overlapping:
-Shared badge design (identical shape for all three): a puffy rounded heraldic shield (soft rounded top corners, gently pointed bottom), a thick soft inner rim, one simple chunky embossed clay symbol in the centre, and a short soft blank clay ribbon banner wrapped across the lower part of the shield. No metal, no chrome, no gloss, no engraving, no rivets or dots, no fine line detail.
-Topic of badges: Level 2 "Aware User" - centre symbol: a chunky lightbulb with three short soft rays. Color tone combination #3D63A1 and #8FB0E6 (soft blue clay); stars in #8FB0E6.
-"Aware User I" - the badge with 1 small chunky clay star resting on top of the shield
-"Aware User II" - the same badge with 2 small chunky clay stars resting on top of the shield
-"Aware User III" - the same badge with 3 small chunky clay stars resting on top of the shield
-Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated vector-style 3D render, no text, no letters, no numbers on the badges or ribbons, no background clutter --ar 16:9 --v 6.1 --style raw
+A premium 3D claymorphic game-achievement badge set centered on a solid pure white background. Tactile, smooth matte clay plasticine texture with soft rounded bevels and puffy volumes, rendered in Blender Cycles and Octane, bright studio lighting, soft rim light, ambient occlusion, subtle soft drop shadows. Playful, rich and collectible, like rank badges in a modern mobile game, but every part made of soft clay.
+3 Badges are needed side by side, evenly spaced, exactly the same size, bottoms aligned on one baseline, nothing touching or overlapping. Each badge is one upright piece, about 4:5 tall.
+Shared badge build (same shape for all three, only the details listed per badge change):
+- A puffy heraldic shield with soft rounded corners and a gently pointed bottom, a thick raised clay rim with small soft clay beads around it, and a slightly domed inner face in a lighter tone.
+- A small rounded clay plaque at the top of the shield with the raised, bold, rounded clay lettering "LEVEL 2".
+- A big lively 3D clay hero icon in the centre that pops out of the shield toward the viewer, turned slightly in 3/4 view and breaking past the rim, with small floating clay sparkles, tiny motion swooshes and soft glow dots around it, so it feels animated and alive.
+- A wide soft clay ribbon banner wrapped across the bottom of the shield, its tails folding back, with the raised, bold, rounded clay lettering "AWARE USER" spelled exactly like that.
+Topic of badges: Level 2, Aware User. Hero icon: a glowing clay lightbulb switching on, with soft yellow (#FFD66B) light rays and sparkles bursting out. Color tone combination #3D63A1 and #8FB0E6 (soft blue clay), lettering in white (#FFFFFF) on the ribbon and plaque, stars in #8FB0E6. 
+Left badge, Grade 1: 1 chunky clay star on top of the shield, plain beaded rim, a few sparkles.
+Middle badge, Grade 2: 2 chunky clay stars on top, plus two soft clay laurel sprigs curving up both sides of the shield, more sparkles.
+Right badge, Grade 3: 3 chunky clay stars on top (the middle one larger), the laurel sprigs, a small rounded clay gem set in the rim above the ribbon, and a soft halo glow behind the hero icon; the most decorated of the three.
+The only lettering on each badge is the plaque text and the ribbon text given in quotes, spelled exactly, in a clean bold rounded sans serif, raised in clay and easy to read. Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated 3D render, no extra text, no watermark, no background clutter --ar 16:9 --v 6.1 --style raw
 
 ==================== Prompt 3 of 8 : Level 3 "Safe Handler" ====================
 Upload as: L3-safe-handler.png   (left to right: L3G1, L3G2, L3G3)
 
-A 3D subtle claymorphic badge icon set centered on a solid pure white background. Minimalist, tactile, smooth matte clay plasticine texture with soft bevels, rendered in Blender Cycles and Octane, studio lighting, ambient occlusion, subtle soft drop shadows.
-3 Badges are needed side by side, evenly spaced, exactly the same size, same straight front-facing camera, bottoms aligned on one baseline, nothing touching or overlapping:
-Shared badge design (identical shape for all three): a puffy rounded heraldic shield (soft rounded top corners, gently pointed bottom), a thick soft inner rim, one simple chunky embossed clay symbol in the centre, and a short soft blank clay ribbon banner wrapped across the lower part of the shield. No metal, no chrome, no gloss, no engraving, no rivets or dots, no fine line detail.
-Topic of badges: Level 3 "Safe Handler" - centre symbol: a small rounded shield with a bold tick inside. Color tone combination #4E6726 and #A9C97A (soft olive green clay); stars in #A9C97A.
-"Safe Handler I" - the badge with 1 small chunky clay star resting on top of the shield
-"Safe Handler II" - the same badge with 2 small chunky clay stars resting on top of the shield
-"Safe Handler III" - the same badge with 3 small chunky clay stars resting on top of the shield
-Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated vector-style 3D render, no text, no letters, no numbers on the badges or ribbons, no background clutter --ar 16:9 --v 6.1 --style raw
+A premium 3D claymorphic game-achievement badge set centered on a solid pure white background. Tactile, smooth matte clay plasticine texture with soft rounded bevels and puffy volumes, rendered in Blender Cycles and Octane, bright studio lighting, soft rim light, ambient occlusion, subtle soft drop shadows. Playful, rich and collectible, like rank badges in a modern mobile game, but every part made of soft clay.
+3 Badges are needed side by side, evenly spaced, exactly the same size, bottoms aligned on one baseline, nothing touching or overlapping. Each badge is one upright piece, about 4:5 tall.
+Shared badge build (same shape for all three, only the details listed per badge change):
+- A puffy heraldic shield with soft rounded corners and a gently pointed bottom, a thick raised clay rim with small soft clay beads around it, and a slightly domed inner face in a lighter tone.
+- A small rounded clay plaque at the top of the shield with the raised, bold, rounded clay lettering "LEVEL 3".
+- A big lively 3D clay hero icon in the centre that pops out of the shield toward the viewer, turned slightly in 3/4 view and breaking past the rim, with small floating clay sparkles, tiny motion swooshes and soft glow dots around it, so it feels animated and alive.
+- A wide soft clay ribbon banner wrapped across the bottom of the shield, its tails folding back, with the raised, bold, rounded clay lettering "SAFE HANDLER" spelled exactly like that.
+Topic of badges: Level 3, Safe Handler. Hero icon: a chunky clay padlock-shield with a bold tick, a small clay envelope tucked safely behind it. Color tone combination #4E6726 and #A9C97A (soft olive green clay), lettering in white (#FFFFFF) on the ribbon and plaque, stars in #A9C97A. 
+Left badge, Grade 1: 1 chunky clay star on top of the shield, plain beaded rim, a few sparkles.
+Middle badge, Grade 2: 2 chunky clay stars on top, plus two soft clay laurel sprigs curving up both sides of the shield, more sparkles.
+Right badge, Grade 3: 3 chunky clay stars on top (the middle one larger), the laurel sprigs, a small rounded clay gem set in the rim above the ribbon, and a soft halo glow behind the hero icon; the most decorated of the three.
+The only lettering on each badge is the plaque text and the ribbon text given in quotes, spelled exactly, in a clean bold rounded sans serif, raised in clay and easy to read. Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated 3D render, no extra text, no watermark, no background clutter --ar 16:9 --v 6.1 --style raw
 
 ==================== Prompt 4 of 8 : Level 4 "Phish Catcher" ====================
 Upload as: L4-phish-catcher.png   (left to right: L4G1, L4G2, L4G3)
 
-A 3D subtle claymorphic badge icon set centered on a solid pure white background. Minimalist, tactile, smooth matte clay plasticine texture with soft bevels, rendered in Blender Cycles and Octane, studio lighting, ambient occlusion, subtle soft drop shadows.
-3 Badges are needed side by side, evenly spaced, exactly the same size, same straight front-facing camera, bottoms aligned on one baseline, nothing touching or overlapping:
-Shared badge design (identical shape for all three): a puffy rounded heraldic shield (soft rounded top corners, gently pointed bottom), a thick soft inner rim, one simple chunky embossed clay symbol in the centre, and a short soft blank clay ribbon banner wrapped across the lower part of the shield. No metal, no chrome, no gloss, no engraving, no rivets or dots, no fine line detail.
-Topic of badges: Level 4 "Phish Catcher" - centre symbol: a chunky rounded fishing hook. Color tone combination #296B6C and #7FC9C7 (soft teal clay); stars in #7FC9C7.
-"Phish Catcher I" - the badge with 1 small chunky clay star resting on top of the shield
-"Phish Catcher II" - the same badge with 2 small chunky clay stars resting on top of the shield
-"Phish Catcher III" - the same badge with 3 small chunky clay stars resting on top of the shield
-Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated vector-style 3D render, no text, no letters, no numbers on the badges or ribbons, no background clutter --ar 16:9 --v 6.1 --style raw
+A premium 3D claymorphic game-achievement badge set centered on a solid pure white background. Tactile, smooth matte clay plasticine texture with soft rounded bevels and puffy volumes, rendered in Blender Cycles and Octane, bright studio lighting, soft rim light, ambient occlusion, subtle soft drop shadows. Playful, rich and collectible, like rank badges in a modern mobile game, but every part made of soft clay.
+3 Badges are needed side by side, evenly spaced, exactly the same size, bottoms aligned on one baseline, nothing touching or overlapping. Each badge is one upright piece, about 4:5 tall.
+Shared badge build (same shape for all three, only the details listed per badge change):
+- A puffy heraldic shield with soft rounded corners and a gently pointed bottom, a thick raised clay rim with small soft clay beads around it, and a slightly domed inner face in a lighter tone.
+- A small rounded clay plaque at the top of the shield with the raised, bold, rounded clay lettering "LEVEL 4".
+- A big lively 3D clay hero icon in the centre that pops out of the shield toward the viewer, turned slightly in 3/4 view and breaking past the rim, with small floating clay sparkles, tiny motion swooshes and soft glow dots around it, so it feels animated and alive.
+- A wide soft clay ribbon banner wrapped across the bottom of the shield, its tails folding back, with the raised, bold, rounded clay lettering "PHISH CATCHER" spelled exactly like that.
+Topic of badges: Level 4, Phish Catcher. Hero icon: a curved clay fishing hook that has just caught a small wriggling clay fish-shaped email envelope, with a splash of soft water drops. Color tone combination #296B6C and #7FC9C7 (soft teal clay), lettering in white (#FFFFFF) on the ribbon and plaque, stars in #7FC9C7. 
+Left badge, Grade 1: 1 chunky clay star on top of the shield, plain beaded rim, a few sparkles.
+Middle badge, Grade 2: 2 chunky clay stars on top, plus two soft clay laurel sprigs curving up both sides of the shield, more sparkles.
+Right badge, Grade 3: 3 chunky clay stars on top (the middle one larger), the laurel sprigs, a small rounded clay gem set in the rim above the ribbon, and a soft halo glow behind the hero icon; the most decorated of the three.
+The only lettering on each badge is the plaque text and the ribbon text given in quotes, spelled exactly, in a clean bold rounded sans serif, raised in clay and easy to read. Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated 3D render, no extra text, no watermark, no background clutter --ar 16:9 --v 6.1 --style raw
 
 ==================== Prompt 5 of 8 : Level 5 "Security Champion" ====================
 Upload as: L5-security-champion.png   (left to right: L5G1, L5G2, L5G3)
 
-A 3D subtle claymorphic badge icon set centered on a solid pure white background. Minimalist, tactile, smooth matte clay plasticine texture with soft bevels, rendered in Blender Cycles and Octane, studio lighting, ambient occlusion, subtle soft drop shadows.
-3 Badges are needed side by side, evenly spaced, exactly the same size, same straight front-facing camera, bottoms aligned on one baseline, nothing touching or overlapping:
-Shared badge design (identical shape for all three): a puffy rounded heraldic shield (soft rounded top corners, gently pointed bottom), a thick soft inner rim, one simple chunky embossed clay symbol in the centre, and a short soft blank clay ribbon banner wrapped across the lower part of the shield. No metal, no chrome, no gloss, no engraving, no rivets or dots, no fine line detail.
-Topic of badges: Level 5 "Security Champion" - centre symbol: a big chunky five-point star. Color tone combination #8D681D and #E8C46A (soft honey gold clay); stars in #E8C46A.
-"Security Champion I" - the badge with 1 small chunky clay star resting on top of the shield
-"Security Champion II" - the same badge with 2 small chunky clay stars resting on top of the shield
-"Security Champion III" - the same badge with 3 small chunky clay stars resting on top of the shield
-Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated vector-style 3D render, no text, no letters, no numbers on the badges or ribbons, no background clutter --ar 16:9 --v 6.1 --style raw
+A premium 3D claymorphic game-achievement badge set centered on a solid pure white background. Tactile, smooth matte clay plasticine texture with soft rounded bevels and puffy volumes, rendered in Blender Cycles and Octane, bright studio lighting, soft rim light, ambient occlusion, subtle soft drop shadows. Playful, rich and collectible, like rank badges in a modern mobile game, but every part made of soft clay.
+3 Badges are needed side by side, evenly spaced, exactly the same size, bottoms aligned on one baseline, nothing touching or overlapping. Each badge is one upright piece, about 4:5 tall.
+Shared badge build (same shape for all three, only the details listed per badge change):
+- A puffy heraldic shield with soft rounded corners and a gently pointed bottom, a thick raised clay rim with small soft clay beads around it, and a slightly domed inner face in a lighter tone.
+- A small rounded clay plaque at the top of the shield with the raised, bold, rounded clay lettering "LEVEL 5".
+- A big lively 3D clay hero icon in the centre that pops out of the shield toward the viewer, turned slightly in 3/4 view and breaking past the rim, with small floating clay sparkles, tiny motion swooshes and soft glow dots around it, so it feels animated and alive.
+- A wide soft clay ribbon banner wrapped across the bottom of the shield, its tails folding back, with the raised, bold, rounded clay lettering "SECURITY CHAMPION" spelled exactly like that.
+Topic of badges: Level 5, Security Champion. Hero icon: a shining clay trophy cup holding a big star, confetti pieces flying around. Color tone combination #8D681D and #E8C46A (soft honey gold clay), lettering in white (#FFFFFF) on the ribbon and plaque, stars in #E8C46A. Prestige tier: the rim and stars have a soft warm gold clay finish (#F2C66B), still matte.
+Left badge, Grade 1: 1 chunky clay star on top of the shield, plain beaded rim, a few sparkles.
+Middle badge, Grade 2: 2 chunky clay stars on top, plus two soft clay laurel sprigs curving up both sides of the shield, more sparkles.
+Right badge, Grade 3: 3 chunky clay stars on top (the middle one larger), the laurel sprigs, a small rounded clay gem set in the rim above the ribbon, and a soft halo glow behind the hero icon; the most decorated of the three.
+The only lettering on each badge is the plaque text and the ribbon text given in quotes, spelled exactly, in a clean bold rounded sans serif, raised in clay and easy to read. Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated 3D render, no extra text, no watermark, no background clutter --ar 16:9 --v 6.1 --style raw
 
 ==================== Prompt 6 of 8 : Level 6 "Security Defender" ====================
 Upload as: L6-security-defender.png   (left to right: L6G1, L6G2, L6G3)
 
-A 3D subtle claymorphic badge icon set centered on a solid pure white background. Minimalist, tactile, smooth matte clay plasticine texture with soft bevels, rendered in Blender Cycles and Octane, studio lighting, ambient occlusion, subtle soft drop shadows.
-3 Badges are needed side by side, evenly spaced, exactly the same size, same straight front-facing camera, bottoms aligned on one baseline, nothing touching or overlapping:
-Shared badge design (identical shape for all three): a puffy rounded heraldic shield (soft rounded top corners, gently pointed bottom), a thick soft inner rim, one simple chunky embossed clay symbol in the centre, and a short soft blank clay ribbon banner wrapped across the lower part of the shield. No metal, no chrome, no gloss, no engraving, no rivets or dots, no fine line detail.
-Topic of badges: Level 6 "Security Defender" - centre symbol: a small rounded castle tower with a tiny flag. Color tone combination #503B6E and #B9A2E0 (soft lavender purple clay); stars in #B9A2E0.
-"Security Defender I" - the badge with 1 small chunky clay star resting on top of the shield
-"Security Defender II" - the same badge with 2 small chunky clay stars resting on top of the shield
-"Security Defender III" - the same badge with 3 small chunky clay stars resting on top of the shield
-Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated vector-style 3D render, no text, no letters, no numbers on the badges or ribbons, no background clutter --ar 16:9 --v 6.1 --style raw
+A premium 3D claymorphic game-achievement badge set centered on a solid pure white background. Tactile, smooth matte clay plasticine texture with soft rounded bevels and puffy volumes, rendered in Blender Cycles and Octane, bright studio lighting, soft rim light, ambient occlusion, subtle soft drop shadows. Playful, rich and collectible, like rank badges in a modern mobile game, but every part made of soft clay.
+3 Badges are needed side by side, evenly spaced, exactly the same size, bottoms aligned on one baseline, nothing touching or overlapping. Each badge is one upright piece, about 4:5 tall.
+Shared badge build (same shape for all three, only the details listed per badge change):
+- A puffy heraldic shield with soft rounded corners and a gently pointed bottom, a thick raised clay rim with small soft clay beads around it, and a slightly domed inner face in a lighter tone.
+- A small rounded clay plaque at the top of the shield with the raised, bold, rounded clay lettering "LEVEL 6".
+- A big lively 3D clay hero icon in the centre that pops out of the shield toward the viewer, turned slightly in 3/4 view and breaking past the rim, with small floating clay sparkles, tiny motion swooshes and soft glow dots around it, so it feels animated and alive.
+- A wide soft clay ribbon banner wrapped across the bottom of the shield, its tails folding back, with the raised, bold, rounded clay lettering "SECURITY DEFENDER" spelled exactly like that.
+Topic of badges: Level 6, Security Defender. Hero icon: a sturdy clay castle tower with a waving flag and a small glowing shield in front of its gate. Color tone combination #503B6E and #B9A2E0 (soft lavender purple clay), lettering in white (#FFFFFF) on the ribbon and plaque, stars in #B9A2E0. Elite tier: small soft clay wings fold out behind the shield; rim accents in soft gold clay (#F2C66B), still matte.
+Left badge, Grade 1: 1 chunky clay star on top of the shield, plain beaded rim, a few sparkles.
+Middle badge, Grade 2: 2 chunky clay stars on top, plus two soft clay laurel sprigs curving up both sides of the shield, more sparkles.
+Right badge, Grade 3: 3 chunky clay stars on top (the middle one larger), the laurel sprigs, a small rounded clay gem set in the rim above the ribbon, and a soft halo glow behind the hero icon; the most decorated of the three.
+The only lettering on each badge is the plaque text and the ribbon text given in quotes, spelled exactly, in a clean bold rounded sans serif, raised in clay and easy to read. Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated 3D render, no extra text, no watermark, no background clutter --ar 16:9 --v 6.1 --style raw
 
 ==================== Prompt 7 of 8 : Level 7 "Cyber Guardian" ====================
 Upload as: L7-cyber-guardian.png   (left to right: L7G1, L7G2, L7G3)
 
-A 3D subtle claymorphic badge icon set centered on a solid pure white background. Minimalist, tactile, smooth matte clay plasticine texture with soft bevels, rendered in Blender Cycles and Octane, studio lighting, ambient occlusion, subtle soft drop shadows.
-3 Badges are needed side by side, evenly spaced, exactly the same size, same straight front-facing camera, bottoms aligned on one baseline, nothing touching or overlapping:
-Shared badge design (identical shape for all three): a puffy rounded heraldic shield (soft rounded top corners, gently pointed bottom), a thick soft inner rim, one simple chunky embossed clay symbol in the centre, and a short soft blank clay ribbon banner wrapped across the lower part of the shield. No metal, no chrome, no gloss, no engraving, no rivets or dots, no fine line detail.
-Topic of badges: Level 7 "Cyber Guardian" - centre symbol: a chunky faceted gem / diamond. Color tone combination #8E2A31 and #F09AA0 (soft crimson clay); stars in #F09AA0.
-"Cyber Guardian I" - the badge with 1 small chunky clay star resting on top of the shield
-"Cyber Guardian II" - the same badge with 2 small chunky clay stars resting on top of the shield
-"Cyber Guardian III" - the same badge with 3 small chunky clay stars resting on top of the shield
-Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated vector-style 3D render, no text, no letters, no numbers on the badges or ribbons, no background clutter --ar 16:9 --v 6.1 --style raw
+A premium 3D claymorphic game-achievement badge set centered on a solid pure white background. Tactile, smooth matte clay plasticine texture with soft rounded bevels and puffy volumes, rendered in Blender Cycles and Octane, bright studio lighting, soft rim light, ambient occlusion, subtle soft drop shadows. Playful, rich and collectible, like rank badges in a modern mobile game, but every part made of soft clay.
+3 Badges are needed side by side, evenly spaced, exactly the same size, bottoms aligned on one baseline, nothing touching or overlapping. Each badge is one upright piece, about 4:5 tall.
+Shared badge build (same shape for all three, only the details listed per badge change):
+- A puffy heraldic shield with soft rounded corners and a gently pointed bottom, a thick raised clay rim with small soft clay beads around it, and a slightly domed inner face in a lighter tone.
+- A small rounded clay plaque at the top of the shield with the raised, bold, rounded clay lettering "LEVEL 7".
+- A big lively 3D clay hero icon in the centre that pops out of the shield toward the viewer, turned slightly in 3/4 view and breaking past the rim, with small floating clay sparkles, tiny motion swooshes and soft glow dots around it, so it feels animated and alive.
+- A wide soft clay ribbon banner wrapped across the bottom of the shield, its tails folding back, with the raised, bold, rounded clay lettering "CYBER GUARDIAN" spelled exactly like that.
+Topic of badges: Level 7, Cyber Guardian. Hero icon: a large faceted clay gem crowned with a small clay crown, orbited by tiny glowing particles. Color tone combination #8E2A31 and #F09AA0 (soft crimson clay), lettering in white (#FFFFFF) on the ribbon and plaque, stars in #F09AA0. Top tier: large soft clay wings spread behind the shield and a small crown on top of the stars; rim accents in soft gold clay (#F2C66B), still matte. The grandest badge of the whole set.
+Left badge, Grade 1: 1 chunky clay star on top of the shield, plain beaded rim, a few sparkles.
+Middle badge, Grade 2: 2 chunky clay stars on top, plus two soft clay laurel sprigs curving up both sides of the shield, more sparkles.
+Right badge, Grade 3: 3 chunky clay stars on top (the middle one larger), the laurel sprigs, a small rounded clay gem set in the rim above the ribbon, and a soft halo glow behind the hero icon; the most decorated of the three.
+The only lettering on each badge is the plaque text and the ribbon text given in quotes, spelled exactly, in a clean bold rounded sans serif, raised in clay and easy to read. Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated 3D render, no extra text, no watermark, no background clutter --ar 16:9 --v 6.1 --style raw
 
 ==================== Prompt 8 of 8 : Below zero ====================
 Upload as: L0-LN1-LN2-below-zero.png   (left to right: L0, LN1, LN2)
 
-A 3D subtle claymorphic badge icon set centered on a solid pure white background. Minimalist, tactile, smooth matte clay plasticine texture with soft bevels, rendered in Blender Cycles and Octane, studio lighting, ambient occlusion, subtle soft drop shadows.
-3 Badges are needed side by side, evenly spaced, exactly the same size, same straight front-facing camera, bottoms aligned on one baseline, nothing touching or overlapping:
-Shared badge design (identical shape for all three): a puffy rounded heraldic shield (soft rounded top corners, gently pointed bottom), a thick soft inner rim, one simple chunky embossed clay symbol in the centre, and a short soft blank clay ribbon banner wrapped across the lower part of the shield. No metal, no chrome, no gloss, no engraving, no rivets or dots, no fine line detail.
-No stars on any of these three badges.
-Topic of badges: the warning levels, each a different colour:
-"Awareness Needed" - centre symbol: a chunky rounded warning triangle with an exclamation mark. Color tone combination #AA771F and #F2C66B (soft amber clay)
-"Vulnerable User" - centre symbol: a rounded person silhouette with a small round exclamation bubble at the shoulder, and one small soft chip missing from the shield rim. Color tone combination #AA4916 and #F59A64 (soft burnt orange clay)
-"Critical Risk" - centre symbol: a chunky rounded warning triangle with an exclamation mark, and a soft clay crack running down the shield. Color tone combination #721C24 and #E7838C (soft deep red clay)
-Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated vector-style 3D render, no text, no letters, no numbers on the badges or ribbons, no background clutter --ar 16:9 --v 6.1 --style raw
+A premium 3D claymorphic game-achievement badge set centered on a solid pure white background. Tactile, smooth matte clay plasticine texture with soft rounded bevels and puffy volumes, rendered in Blender Cycles and Octane, bright studio lighting, soft rim light, ambient occlusion, subtle soft drop shadows. Playful, rich and collectible, like rank badges in a modern mobile game, but every part made of soft clay.
+3 Badges are needed side by side, evenly spaced, exactly the same size, bottoms aligned on one baseline, nothing touching or overlapping. Each badge is one upright piece, about 4:5 tall.
+Shared badge build (same shape for all three, only the details listed per badge change):
+- A puffy heraldic shield with soft rounded corners and a gently pointed bottom, a thick raised clay rim with small soft clay beads around it, and a slightly domed inner face in a lighter tone.
+- A small rounded clay plaque at the top of the shield with the raised, bold, rounded clay lettering "LEVEL 0", "LEVEL -1" and "LEVEL -2" (one per badge, as listed).
+- A big lively 3D clay hero icon in the centre that pops out of the shield toward the viewer, turned slightly in 3/4 view and breaking past the rim, with small floating clay sparkles, tiny motion swooshes and soft glow dots around it, so it feels animated and alive.
+- A wide soft clay ribbon banner wrapped across the bottom of the shield, its tails folding back, with the raised, bold, rounded clay lettering the badge's name (as listed) spelled exactly.
+No stars and no laurels on these three: they are warning badges, and each looks a little more worn than the one before. Lettering in white (#FFFFFF).
+Left badge - plaque "LEVEL 0", ribbon "AWARENESS NEEDED". Hero icon: a chunky rounded clay warning triangle with an exclamation mark, wobbling, with small alert swooshes. Color tone combination #AA771F and #F2C66B (soft amber clay).
+Middle badge - plaque "LEVEL -1", ribbon "VULNERABLE USER". Hero icon: a worried rounded clay person bust with a small round exclamation bubble popping up, a small soft chip missing from the shield rim. Color tone combination #AA4916 and #F59A64 (soft burnt orange clay).
+Right badge - plaque "LEVEL -2", ribbon "CRITICAL RISK". Hero icon: a chunky rounded clay warning triangle with an exclamation mark and a soft red pulsing glow, a soft clay crack running down the shield. Color tone combination #721C24 and #E7838C (soft deep red clay).
+The only lettering on each badge is the plaque text and the ribbon text given in quotes, spelled exactly, in a clean bold rounded sans serif, raised in clay and easy to read. Clean composition, high-end 3D app icon design, cohesive visual weight and color harmony, 8k, isolated 3D render, no extra text, no watermark, no background clutter --ar 16:9 --v 6.1 --style raw
 
 -------Use This in Latest available Nano Banana Non-Pro Models------
 Model: Nano Banana Latest (Non-Pro)
-Thinking Level: High or Medium
+Thinking Level: High
 Media Resolution: High
-Aspect ratio: Auto
+Aspect ratio: 16:9
 Output resolution: 4K or 8k
 Task: Generate and edit
 Output format: Png
