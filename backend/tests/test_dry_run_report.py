@@ -156,3 +156,13 @@ def test_ids_of_tables_keyed_by_email_are_masked():
     assert ids and all(i.startswith(("email#", "UL-GONE/email#")) or "email#" in i for i in ids)
     # the same address always gives the same hash
     assert dr.mask("jane.doe@example.com/e1").split("/")[0] == dr.mask("Jane.Doe@example.com").split("/")[0]
+
+
+def test_a_binary_column_does_not_break_the_size_check():
+    from boto3.dynamodb.types import Binary
+
+    row = {"scenarioId": "SC-1", "scenarioName": "x", "thumb": Binary(b"\x00\x01" * 500), "raw": b"abc",
+           "tags": {"a", "b"}}
+    assert dr.size_of(row) > 1000
+    report = dr.build_report({"scenarios": [row]})
+    assert report["tables"] == {"scenarios": 1}
