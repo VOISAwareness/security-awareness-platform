@@ -157,7 +157,7 @@ export function FindingDetail({ f, r, source, view, onView: setView, canSeePeopl
         <div className="min-w-0 flex-1">
           <div className={EYEBROW}>{CHAPTER[f.tone]}</div>
           {/* "3.8% are below zero" reads as a sentence; a team's finding ("IT Security gained the most ground") says it without points: each team's are on the departments pane */}
-          <div className="mt-0.5 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[13px] font-extrabold text-[color:var(--text)]">
+          <div className="mt-0.5 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap lb-title text-[14px] text-[color:var(--text)]">
             {f.unit ? f.headline : `${f.value} ${f.headline}`}
           </div>
         </div>

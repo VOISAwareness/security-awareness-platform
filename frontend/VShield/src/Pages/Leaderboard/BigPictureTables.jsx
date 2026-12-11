@@ -496,7 +496,7 @@ export function DepartmentPeople({ r, source, name, view, onView, onBack, isDark
         <span aria-hidden className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[9px] bg-[color:var(--bp-soft)] text-[color:var(--bp-ink)]"><Building2 size={15} strokeWidth={2.4} /></span>
         <div className="min-w-0">
           <div className={HEAD_WIDE}>Department</div>
-          <div className="mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap text-[13.5px] font-extrabold text-[color:var(--text)]">{name}</div>
+          <div className="mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap lb-title text-[14px] text-[color:var(--text)]">{name}</div>
         </div>
         {d && (
           <dl className="mb-0 ml-auto mt-0 flex shrink-0 items-center">
