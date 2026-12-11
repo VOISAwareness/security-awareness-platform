@@ -38,7 +38,7 @@ import sys
 from collections import Counter, defaultdict
 
 import boto3
-from boto3.dynamodb.types import TypeDeserializer
+from boto3.dynamodb.types import Binary, TypeDeserializer
 
 HTML_RE = re.compile(r"<\s*(!doctype|html|body|div|p|table|span|a|img|h[1-6])\b", re.I)
 # No leading [a-z0-9-]+ here: on a long unbroken string (a 100 KB column) it
@@ -123,8 +123,21 @@ def id_number(value, prefix):
     return int(m.group(1)) if m else None
 
 
+def _json_default(value):
+    """json.dumps for DynamoDB values: a binary column comes back as a boto3
+    Binary (its str() is bytes, which json can't take), sets and Decimals as
+    themselves. Only the size matters here, so any stand-in will do."""
+    if isinstance(value, Binary):
+        return "b" * len(value.value)
+    if isinstance(value, bytes | bytearray):
+        return "b" * len(value)
+    if isinstance(value, set | frozenset):
+        return sorted(value, key=str)
+    return str(value)
+
+
 def size_of(row):
-    return len(json.dumps(row, default=str).encode("utf-8"))
+    return len(json.dumps(row, default=_json_default).encode("utf-8"))
 
 
 def generic_checks(name, rows, spec, old_domain):
