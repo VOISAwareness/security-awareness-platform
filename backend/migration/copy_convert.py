@@ -2,8 +2,7 @@
 
 It reads the source account's tables (read-only there) and writes the V3 shape
 into the target account, which may be the same account under another prefix
-(a rehearsal) or DynamoDB Local (trying it out). People, lists, senders,
-training and points follow in the next part.
+(a rehearsal) or DynamoDB Local (trying it out).
 
     python backend/migration/copy_convert.py \\
         --source-prefix security-awareness-poc --target-prefix vshield-dev \\
@@ -45,6 +44,23 @@ What it converts now:
   campaign become one: the one that got furthest is kept, the others are
   reported as collisions.
 - events -> events: unchanged, with the new domain.
+- users -> master-user-database, keyed by the lower-cased email (UserID kept
+  as legacyUserId), with V2 names (UserName -> userName, CurrentBadge ->
+  currentBadgeId, GamificationPoint -> totalPoints, HookRate% -> hookRate,
+  ...). Two people with one email become one row (the most recently changed)
+  and the others are reported as collisions.
+- user-lists -> userlists-data (recordStatus ACTIVE, or DELETED);
+  user-list-members -> userlists-recipient-wise with lower-cased emails.
+- sender-identities: id -> senderIdentityId, email lower-cased.
+- training-paths, -videos, -quizzes, -certificates, -packages: PascalCase
+  keys and columns to camelCase (TrainingPathID -> trainingPathId,
+  Thumbnail(CoverImage) -> coverImageId, ...); status PUBLISHED (DELETED if
+  deleted); a certificate's HTML to S3 (certificate-media/).
+- training-assignments, points-ledger: owner -> userEmail (lower-cased),
+  PascalCase IDs to camelCase. The ledger's TOTAL rows are copied too: the
+  leaderboard reads them until the nightly rebuild replaces them.
+- gamification-rules: today's one row per event (Opened, Clicked, ... with
+  PointsAssigned) becomes V2's one DEFAULT row with the events as columns.
 - settings: the ID counters (SC, LP, ANC, ANR) set at or past the highest ID
   copied, never moved backwards.
 
@@ -199,6 +215,12 @@ def mask(value):
         for part in str(value).split("/"))
 
 
+def pseudo(email):
+    """A person in the report without their email: a short one-way hash,
+    unique enough to tell rows apart and to checksum keys."""
+    return "p-" + hashlib.sha256(str(email).strip().lower().encode()).hexdigest()[:10]
+
+
 def keys_checksum(ids):
     return hashlib.sha256("\n".join(sorted(map(str, ids))).encode()).hexdigest()[:16]
 
@@ -341,6 +363,103 @@ def event_outs(row, migrated_at):
     return [Out("events", ("campaignId", "eventId"), item, label="event")]
 
 
+def camel(name):
+    """A PascalCase or odd column name in camelCase: HookRate% -> hookRate,
+    TrainingPathID -> trainingPathId."""
+    cleaned = re.sub(r"[^A-Za-z0-9]", "", name)
+    cleaned = re.sub(r"ID$", "Id", cleaned)
+    return cleaned[:1].lower() + cleaned[1:]
+
+
+def camel_row(row, specials=(), drop=()):
+    specials = dict(specials)
+    return {specials.get(k, camel(k)): v for k, v in row.items() if k not in NEVER_STORED and k not in drop}
+
+
+USER_RENAMES = {"UserName": "userName", "CurrentBadge": "currentBadgeId", "GamificationPoint": "totalPoints",
+                "HookRate%": "hookRate", "ReportRate%": "reportRate", "directory": "directorySource"}
+
+
+def user_outs(row, migrated_at):
+    email = str(row.get("UserEMailID") or row.get("email") or "").strip().lower()
+    if not email:
+        raise ValueError("no email")
+    item = camel_row(row, USER_RENAMES, {"UserEMailID", "email", "UserID", "nameKey"})
+    item["userEmail"] = email
+    if row.get("UserID"):
+        item["legacyUserId"] = row["UserID"]
+    item.setdefault("isActive", True)
+    block_a(item, row, migrated_at, str(row.get("createdBy") or "system:directory"))
+    return [Out("master-user-database", ("userEmail",), item, label="person", identity=("person", email),
+                rank=(str(item["modifiedAt"]), len(row)))]
+
+
+def list_outs(row, migrated_at):
+    item = camel_row(row)
+    item["recordStatus"] = "DELETED" if row.get("deletedAt") else "ACTIVE"
+    block_a(item, row, migrated_at, str(row.get("createdBy") or MIGRATION_AUTHOR).lower())
+    return [Out("userlists-data", ("userListId",), item, label=item["recordStatus"])]
+
+
+def member_outs(row, migrated_at):
+    email = str(row.get("email") or "").strip().lower()
+    if not email:
+        raise ValueError("no email")
+    item = camel_row(row, drop={"email"})
+    item["email"] = email
+    block_a(item, row, migrated_at, "system:recipient-ingest")
+    return [Out("userlists-recipient-wise", ("userListId", "email"), item, label="member",
+                identity=("member", row["userListId"], email), rank=(str(item["modifiedAt"]),))]
+
+
+def sender_outs(row, migrated_at):
+    item = camel_row(row, drop={"id"})
+    item["senderIdentityId"] = row["id"]
+    if item.get("email"):
+        item["email"] = str(item["email"]).strip().lower()
+    block_a(item, row, migrated_at, str(row.get("createdBy") or MIGRATION_AUTHOR).lower())
+    return [Out("sender-identities", ("senderIdentityId",), item, label=str(item.get("status") or "-"))]
+
+
+TRAINING = {
+    # source table: (key, new key, html column, media folder)
+    "training-paths": ("TrainingPathID", "trainingPathId", None, ""),
+    "training-videos": ("TrainingVideoID", "trainingVideoId", None, ""),
+    "training-quizzes": ("TrainingQuizID", "trainingQuizId", None, ""),
+    "training-certificates": ("TrainingCertificateID", "trainingCertificateId", "Certificate(html)", "certificate-media"),
+    "training-packages": ("PackageID", "packageId", None, ""),
+}
+TRAINING_SPECIALS = {"Thumbnail(CoverImage)": "coverImageId"}
+
+
+def training_outs(source):
+    key, new_key, html_col, folder = TRAINING[source]
+
+    def outs(row, migrated_at):
+        item = camel_row(row, TRAINING_SPECIALS, {key, html_col} if html_col else {key})
+        item[new_key] = row[key]
+        block_a(item, row, migrated_at, str(row.get("createdBy") or TEMPLATE_AUTHOR).lower())
+        item["status"] = "DELETED" if row.get("deletedAt") else "PUBLISHED"
+        html = {"certificateKey": h} if html_col and (h := text_html(row.get(html_col))) else {}
+        return [Out(source, (new_key,), item, html, folder, row[key], item["status"])]
+    return outs
+
+
+def owned_outs(target, second_key):
+    """training-assignments and points-ledger: owner -> userEmail."""
+    def outs(row, migrated_at):
+        email = str(row.get("owner") or "").strip().lower()
+        if not email:
+            raise ValueError("no owner")
+        item = camel_row(row, drop={"owner", second_key})
+        item["userEmail"] = email
+        item[second_key] = row[second_key]
+        block_a(item, row, migrated_at, "system:migration")
+        return [Out(target, ("userEmail", second_key), item, label=target,
+                    identity=(target, email, row[second_key]), rank=(str(item["modifiedAt"]),))]
+    return outs
+
+
 class Copier:
     def __init__(self, source_client, target_db, s3, *, source_prefix, target_prefix, bucket,
                  old_domain=None, new_domain=None, dry_run=False, clock=now_iso):
@@ -429,6 +548,41 @@ class Copier:
             "written_keys_checksum": keys_checksum(written + kept + collisions),
         }
 
+    def copy_rules(self):
+        """Today's one row per event -> V2's one DEFAULT row, events as columns."""
+        rows = self.scan("gamification-rules")
+        if not rows:
+            return None
+        item = {"scopeId": "DEFAULT", "scopeType": "DEFAULT", "isLocked": False}
+        failed = []
+        for row in rows:
+            name = str(row.get("EventOperation") or "")
+            try:
+                item[camel(name)] = int(row.get("PointsAssigned"))
+            except (TypeError, ValueError):
+                failed.append(name or "(no event)")
+        latest = max(rows, key=lambda r: str(to_iso(r.get("LastModifiedOn")) or ""))
+        block_a(item, {"modifiedAt": latest.get("LastModifiedOn"), "modifiedBy": latest.get("ModifiedBy")},
+                self.migrated_at, "system:migration")
+        kept = []
+        if not self.dry_run and not failed:
+            try:
+                self.target("gamification-rules").put_item(
+                    Item=item, ConditionExpression="attribute_not_exists(scopeId) OR version <= :v",
+                    ExpressionAttributeValues={":v": COPY_VERSION})
+            except ClientError as e:
+                if e.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                    raise
+                kept = ["DEFAULT"]
+        events = sorted(k for k in item if k not in ("scopeId", "scopeType", "isLocked") and not k.endswith(("At", "By"))
+                        and k not in ("version", "schemaVersion"))
+        return {"source": "gamification-rules", "target": "gamification-rules", "read": len(rows),
+                "written": 0 if failed or kept else 1, "by_target": {"gamification-rules": 0 if failed else 1},
+                "by_status": {"DEFAULT rule (" + ", ".join(events) + ")": 1}, "html_objects": 0,
+                "kept_changed_in_target": kept, "collisions": [], "failed": sorted(failed),
+                "source_keys_checksum": keys_checksum(str(r.get("EventOperation")) for r in rows),
+                "written_keys_checksum": keys_checksum(str(r.get("EventOperation")) for r in rows)}
+
     def copy_counters(self):
         """Each counter at or past the highest ID copied (and today's counter),
         never moved backwards."""
@@ -466,7 +620,23 @@ class Copier:
                              outcome_outs),
             self.copy_source("events", lambda r: r.get("campaignId") and f"{r['campaignId']}/{r.get('eventId', '')}",
                              event_outs),
+            self.copy_source("users", lambda r: r.get("UserID") or (r.get("UserEMailID") and pseudo(r["UserEMailID"])),
+                             user_outs),
+            self.copy_source("user-lists", lambda r: r.get("userListId"), list_outs),
+            self.copy_source("user-list-members",
+                             lambda r: r.get("userListId") and f"{r['userListId']}/{pseudo(r.get('email', ''))}",
+                             member_outs),
+            self.copy_source("sender-identities", lambda r: r.get("id"), sender_outs),
+            *(self.copy_source(t, lambda r, k=key: r.get(k), training_outs(t)) for t, (key, *_) in TRAINING.items()),
+            self.copy_source("training-assignments",
+                             lambda r: r.get("owner") and f"{pseudo(r['owner'])}/{r.get('assignmentId', '')}",
+                             owned_outs("training-assignments", "assignmentId")),
+            self.copy_source("points-ledger", lambda r: r.get("owner") and f"{pseudo(r['owner'])}/{r.get('entryId', '')}",
+                             owned_outs("points-ledger", "entryId")),
         ]
+        rules = self.copy_rules()
+        if rules:
+            tables.append(rules)
         tables = [t for t in tables if t["read"]]
         drafts = Counter(str(r.get("draftId", ""))[:3] for r in self.scan("scenario-drafts"))
         report = {
