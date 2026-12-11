@@ -53,6 +53,14 @@ def env(monkeypatch):
             "announcements": table(db, "src-announcements", [("announcementId", "HASH")]),
             "recipients": table(db, "src-recipients", [("campaignId", "HASH"), ("recipientId", "RANGE")]),
             "events": table(db, "src-events", [("campaignId", "HASH"), ("eventId", "RANGE")]),
+            **{t: table(db, f"src-{t}", [(k, "HASH")]) for t, k in (
+                ("users", "UserID"), ("user-lists", "userListId"), ("sender-identities", "id"),
+                ("training-paths", "TrainingPathID"), ("training-videos", "TrainingVideoID"),
+                ("training-quizzes", "TrainingQuizID"), ("training-certificates", "TrainingCertificateID"),
+                ("training-packages", "PackageID"), ("gamification-rules", "EventOperation"))},
+            "user-list-members": table(db, "src-user-list-members", [("userListId", "HASH"), ("email", "RANGE")]),
+            "training-assignments": table(db, "src-training-assignments", [("owner", "HASH"), ("assignmentId", "RANGE")]),
+            "points-ledger": table(db, "src-points-ledger", [("owner", "HASH"), ("entryId", "RANGE")]),
         }
         dst = {
             "scenarios": table(db, "dst-scenarios", [("scenarioId", "HASH")], V3_INDEXES),
@@ -66,6 +74,15 @@ def env(monkeypatch):
             "announcement-outcome": table(db, "dst-announcement-outcome",
                                           [("rolloutId", "HASH"), ("recipientEmail", "RANGE")]),
             "events": table(db, "dst-events", [("campaignId", "HASH"), ("eventId", "RANGE")]),
+            **{t: table(db, f"dst-{t}", [(k, "HASH")]) for t, k in (
+                ("master-user-database", "userEmail"), ("userlists-data", "userListId"),
+                ("sender-identities", "senderIdentityId"), ("training-paths", "trainingPathId"),
+                ("training-videos", "trainingVideoId"), ("training-quizzes", "trainingQuizId"),
+                ("training-certificates", "trainingCertificateId"), ("training-packages", "packageId"),
+                ("gamification-rules", "scopeId"))},
+            "userlists-recipient-wise": table(db, "dst-userlists-recipient-wise", [("userListId", "HASH"), ("email", "RANGE")]),
+            "training-assignments": table(db, "dst-training-assignments", [("userEmail", "HASH"), ("assignmentId", "RANGE")]),
+            "points-ledger": table(db, "dst-points-ledger", [("userEmail", "HASH"), ("entryId", "RANGE")]),
         }
         yield {"db": db, "s3": s3, "src": src, "dst": dst}
 
@@ -343,3 +360,109 @@ def test_report_ids_never_carry_an_email():
     assert "@" not in cc.mask("CMP-1/jane.doe@example.com")
     assert cc.mask("CMP-1/rec-9") == "CMP-1/rec-9"
     assert cc.mask("CMP-1/Jane.Doe@example.com") == cc.mask("CMP-1/jane.doe@example.com")
+
+
+
+# --- part 3: people, lists, senders, training, assignments, points, rules ------------
+
+def seed_people(env):
+    src = env["src"]
+    src["users"].put_item(Item={"UserID": "U-1", "UserEMailID": "Carol@Example.test", "UserName": "Carol",
+                                "Department": "Finance", "HookRate%": 5, "CurrentBadge": "Level1",
+                                "GamificationPoint": 120, "modifiedAt": "2026-11-01T00:00:00Z"})
+    src["users"].put_item(Item={"UserID": "U-2", "UserEMailID": "carol@example.test", "UserName": "Carol R",
+                                "modifiedAt": "2026-12-01T00:00:00Z"})
+    src["users"].put_item(Item={"UserID": "U-3"})
+    src["user-lists"].put_item(Item={"userListId": "UL-1", "userListName": "Finance"})
+    src["user-lists"].put_item(Item={"userListId": "UL-2", "userListName": "Old", "deletedAt": "2026-10-01T00:00:00Z"})
+    src["user-list-members"].put_item(Item={"userListId": "UL-1", "email": "Dan@Example.test"})
+    src["user-list-members"].put_item(Item={"userListId": "UL-1", "email": "dan@example.test"})
+    src["sender-identities"].put_item(Item={"id": "em-1a2b", "email": "No-Reply@Example.test", "status": "ACTIVE"})
+    src["training-paths"].put_item(Item={"TrainingPathID": "TP-001", "TrainingPathName": "Basics",
+                                         "Thumbnail(CoverImage)": "cover-1", "TrainingVideoAttached": "TV-001"})
+    src["training-certificates"].put_item(Item={"TrainingCertificateID": "TC-001", "TrainingCertificateName": "Cert",
+                                                "Certificate(html)": "<div>Well done</div>"})
+    src["training-videos"].put_item(Item={"TrainingVideoID": "TV-009", "deletedAt": "2026-10-01T00:00:00Z"})
+    src["training-assignments"].put_item(Item={"owner": "Erin@Example.test", "assignmentId": "A-1",
+                                               "TrainingPathID": "TP-001", "trainingStatus": "COMPLETED"})
+    src["points-ledger"].put_item(Item={"owner": "erin@example.test", "entryId": "CMP-1#REPORTED", "points": 80})
+    src["points-ledger"].put_item(Item={"owner": "erin@example.test", "entryId": "TOTAL", "points": 80, "board": "GLOBAL"})
+    for event, points in (("Opened", 0), ("Clicked", -30), ("Compromised", -50), ("Reported", 80)):
+        src["gamification-rules"].put_item(Item={"EventOperation": event, "PointsAssigned": points,
+                                                 "LastModifiedOn": f"2026-11-0{abs(points) % 9 + 1}T00:00:00Z",
+                                                 "ModifiedBy": "admin@example.test"})
+
+
+def report_of(report, source):
+    return next(t for t in report["tables"] if t["source"] == source)
+
+
+def test_people_are_keyed_by_email_and_merged(env):
+    seed_people(env)
+    report = copier(env).run()
+    carol = got(env, "master-user-database", "userEmail", "carol@example.test")
+    assert carol["legacyUserId"] == "U-2" and carol["userName"] == "Carol R"  # the most recently changed
+    users = report_of(report, "users")
+    assert users["collisions"] == ["U-1"] and users["failed"] == ["U-3"]  # U-3 has no email
+    assert users["written"] == 1  # U-1 merged into U-2, U-3 failed: nothing lost silently
+    env["src"]["users"].delete_item(Key={"UserID": "U-2"})
+    env["dst"]["master-user-database"].delete_item(Key={"userEmail": "carol@example.test"})
+    copier(env).run()
+    carol = got(env, "master-user-database", "userEmail", "carol@example.test")
+    assert carol["hookRate"] == 5 and carol["currentBadgeId"] == "Level1" and carol["totalPoints"] == 120
+    assert carol["department"] == "Finance" and carol["isActive"] is True
+    assert not {"UserEMailID", "UserID", "HookRate%", "GamificationPoint"} & set(carol)
+
+
+def test_lists_members_and_senders(env):
+    seed_people(env)
+    report = copier(env).run()
+    assert got(env, "userlists-data", "userListId", "UL-1")["recordStatus"] == "ACTIVE"
+    assert got(env, "userlists-data", "userListId", "UL-2")["recordStatus"] == "DELETED"
+    members = env["dst"]["userlists-recipient-wise"].scan()["Items"]
+    assert [m["email"] for m in members] == ["dan@example.test"]
+    assert len(report_of(report, "user-list-members")["collisions"]) == 1
+    sender = got(env, "sender-identities", "senderIdentityId", "em-1a2b")
+    assert sender["email"] == "no-reply@example.test" and sender["status"] == "ACTIVE" and "id" not in sender
+
+
+def test_training_gets_camel_case_and_the_certificate_html_in_s3(env):
+    seed_people(env)
+    copier(env).run()
+    path = got(env, "training-paths", "trainingPathId", "TP-001")
+    assert path["trainingPathName"] == "Basics" and path["coverImageId"] == "cover-1"
+    assert path["trainingVideoAttached"] == "TV-001" and path["status"] == "PUBLISHED"
+    assert not {"TrainingPathID", "Thumbnail(CoverImage)"} & set(path)
+    cert = got(env, "training-certificates", "trainingCertificateId", "TC-001")
+    assert cert["certificateKey"].startswith("certificate-media/TC-001/") and body(env, cert["certificateKey"]) == \
+        "<div>Well done</div>"
+    assert "Certificate(html)" not in cert and "certificateHtml" not in cert
+    assert got(env, "training-videos", "trainingVideoId", "TV-009")["status"] == "DELETED"
+
+
+def test_assignments_and_points_belong_to_the_email(env):
+    seed_people(env)
+    copier(env).run()
+    a = env["dst"]["training-assignments"].get_item(Key={"userEmail": "erin@example.test", "assignmentId": "A-1"})["Item"]
+    assert a["trainingPathId"] == "TP-001" and a["trainingStatus"] == "COMPLETED" and "owner" not in a
+    total = env["dst"]["points-ledger"].get_item(Key={"userEmail": "erin@example.test", "entryId": "TOTAL"})["Item"]
+    assert total["points"] == 80 and total["board"] == "GLOBAL"
+    assert env["dst"]["points-ledger"].scan()["Count"] == 2
+
+
+def test_rules_become_one_default_row(env):
+    seed_people(env)
+    report = copier(env).run()
+    rule = got(env, "gamification-rules", "scopeId", "DEFAULT")
+    assert (rule["opened"], rule["clicked"], rule["compromised"], rule["reported"]) == (0, -30, -50, 80)
+    assert rule["scopeType"] == "DEFAULT" and rule["modifiedBy"] == "admin@example.test"
+    assert report_of(report, "gamification-rules")["failed"] == []
+
+
+def test_part_three_reruns_the_same_and_reports_no_emails(env):
+    seed_people(env)
+    first = copier(env).run()
+    second = copier(env).run()
+    assert first["tables"] == second["tables"]
+    text = json.dumps(second, default=str) + cc.markdown(second)
+    assert "@" not in text and "carol" not in text.lower() and "erin" not in text.lower()
