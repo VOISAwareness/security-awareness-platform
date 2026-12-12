@@ -55,6 +55,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 |---|---|---|---|---|
 | reference-api: scenarios, landing pages | scenarios, landing-pages | scenarios, landing-page-catalogue, settings (counters), audit-log | 🟨 off | #446, #448, #452 |
 | reference-api: editors' autosave | scenario-drafts | stays on scenario-drafts (M23) | ✅ stays | #454 |
+| reference-api: training content (Training screens, My Training's paths and packages, the bell's path notes) | training-paths, -videos, -quizzes, -certificates, -packages | the same names in V3; certificate pages in S3 (M26, M27) | 🟨 code, no switch yet | training (a) |
 | reference-api: everything else (announcements, training content, senders, users, lists, gamification, leaderboard, notifications, Insights targets, My Training) | about 20 | most V3 tables | ⬜ | |
 | campaigns-api | campaigns, recipients, users, training-assignments | campaigns, campaign-outcome, master-user-database, training-assignments | ⬜ | |
 | email-sender (and send-worker) | campaigns, recipients, user-list-members | campaigns, campaign-outcome, userlists-recipient-wise | ⬜ | |
@@ -78,7 +79,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | points-engine trigger | stream of `events` | stream of V3 `events` (a new trigger, not a variable) | ⬜ |
 | insights-summarise trigger | stream of `recipients` | stream of `campaign-outcome` (and `announcement-outcome` if needed) | ⬜ |
 | IAM | 16 Terraform files grant specific old table ARNs | each Lambda's policy names its V3 tables when it moves | ⬜ (reference-api's policy already covers `<prefix>-*`) |
-| S3 for V3 HTML | — | `scenario-media/`, `landing-page-media/` for reference-api (#446). The other media folders when their Lambdas move | 🟨 |
+| S3 for V3 HTML | — | `scenario-media/`, `landing-page-media/` for reference-api (#446); `certificate-media/` (training (a)). The other media folders when their Lambdas move | 🟨 |
 | API Gateway | — | The same paths. New: `POST /landing-pages/{id}/preview-upload` (#448). The Entra ID authorizer later (Phase 7) | 🟨 |
 | CloudFront | — | No change | ✅ |
 | Frontend | — | Scenarios and landing pages behind `VITE_CONTENT_MODEL=v3` (#447, #448, #453). Every other screen when its Lambda moves | 🟨 |

@@ -31,6 +31,16 @@ data "archive_file" "reference_api" {
     content  = file("${path.module}/../../backend/shared/v3_announcements.py")
     filename = "v3_announcements.py"
   }
+  # V3 training content (used only with TRAINING_MODEL=v3): the store and the
+  # today's-shape mapping it shares with the copy and package-extract.
+  source {
+    content  = file("${path.module}/../../backend/reference-api/v3_train.py")
+    filename = "v3_train.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_training.py")
+    filename = "v3_training.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -193,6 +203,8 @@ resource "aws_iam_role_policy" "reference_api_s3" {
           # V3 announcements (ANNOUNCEMENTS_MODEL=v3): each email body
           "${aws_s3_bucket.assets.arn}/announcement-template-media/*",
           "${aws_s3_bucket.assets.arn}/announcement-rollout-media/*",
+          # V3 training (TRAINING_MODEL=v3): each certificate's page
+          "${aws_s3_bucket.assets.arn}/certificate-media/*",
         ]
       },
       {
