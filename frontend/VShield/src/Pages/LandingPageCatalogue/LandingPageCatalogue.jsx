@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useUserType } from '../../UserTypeContext/UserTypeContext';
@@ -9,6 +9,7 @@ import ViewTabs from '../../GlobalComponents/ViewTabs';
 import { Plus, Eye, X, Edit3, Trash2, Copy, Globe } from 'lucide-react';
 import LandingPageCatalogues from './LandingPageCatalogues.json';
 import { api, contentV3 } from '../../services/api';
+import { useCardPage } from '../../services/useCardPage';
 import { currentActor } from '../../services/identity';
 import LandingPageEditor from './LandingPageEditor';
 import CanvasPageThumbnail from './CanvasPageThumbnail';
@@ -72,6 +73,56 @@ const clonePayload = (row, viewer) => ({
 // V3 lists carry no HTML (decision D1): a row is opened in full before
 // anything shows or edits its page. Today's rows already have it.
 const needsFullRow = (row) => Boolean(contentV3 && row && !getItemContent(row));
+
+// A card's picture: the page itself (today's API, or a V3 page read in full
+// because it has no preview picture yet), else its preview picture.
+function CardPicture({ item, isDark }) {
+  const box = useRef(null);
+  const shown = useCardPage(item, box);
+  return (
+      <div ref={box} className="absolute inset-0 w-full h-full pointer-events-none select-none overflow-hidden z-0">
+        {needsFullRow(shown) ? (
+          shown.previewImageUrl ? (
+            <img
+              src={shown.previewImageUrl}
+              alt=""
+              loading="lazy"
+              className="w-full h-full object-cover object-top bg-white"
+            />
+          ) : (
+            <div className={'w-full h-full ' + (isDark ? 'bg-slate-800' : 'bg-white')} />
+          )
+        ) : isLaidOut(getItemContent(shown)) ? (
+          <CanvasPageThumbnail html={getItemContent(shown)} title={getItemName(shown)} />
+        ) : (
+        <iframe
+          title={getItemName(shown)}
+          srcDoc={
+            '<!DOCTYPE html><html><head><meta charset="utf-8"/><style>' +
+            '* { box-sizing: border-box; }' +
+            'html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }' +
+            'body { display: flex; align-items: center; justify-content: center; background: transparent; }' +
+            'body > * { width: 100% !important; height: 100% !important; min-height: 100% !important; margin: 0 auto !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; text-align: center !important; padding: 16px 24px !important; }' +
+            // A saved canvas colour goes on the body, so the
+            // centring rule below still applies to the page's own blocks.
+            (splitCanvasBg(getItemContent(shown)).bg
+              ? 'body { background: ' + splitCanvasBg(getItemContent(shown)).bg + ' !important; }'
+              : '') +
+            '</style></head><body>' +
+            splitCanvasBg(getItemContent(shown)).html +
+            '</body></html>'
+          }
+          className="w-[200%] h-[200%] border-none pointer-events-none select-none"
+          style={{
+            transform: 'scale(0.5)',
+            transformOrigin: 'top left'
+          }}
+          sandbox="allow-same-origin"
+        />
+        )}
+      </div>
+  );
+}
 
 /**
  * The Landing Page Catalogue, on the Scenarios page's rules:
@@ -487,47 +538,7 @@ const LandingPageCatalogue = () => {
                       }
                     >
                       {/* Center-Aligned HTML Canvas */}
-                      <div className="absolute inset-0 w-full h-full pointer-events-none select-none overflow-hidden z-0">
-                        {needsFullRow(item) ? (
-                          item.previewImageUrl ? (
-                            <img
-                              src={item.previewImageUrl}
-                              alt=""
-                              loading="lazy"
-                              className="w-full h-full object-cover object-top bg-white"
-                            />
-                          ) : (
-                            <div className={'w-full h-full ' + (isDark ? 'bg-slate-800' : 'bg-white')} />
-                          )
-                        ) : isLaidOut(getItemContent(item)) ? (
-                          <CanvasPageThumbnail html={getItemContent(item)} title={getItemName(item)} />
-                        ) : (
-                        <iframe
-                          title={getItemName(item)}
-                          srcDoc={
-                            '<!DOCTYPE html><html><head><meta charset="utf-8"/><style>' +
-                            '* { box-sizing: border-box; }' +
-                            'html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }' +
-                            'body { display: flex; align-items: center; justify-content: center; background: transparent; }' +
-                            'body > * { width: 100% !important; height: 100% !important; min-height: 100% !important; margin: 0 auto !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; text-align: center !important; padding: 16px 24px !important; }' +
-                            // A saved canvas colour goes on the body, so the
-                            // centring rule below still applies to the page's own blocks.
-                            (splitCanvasBg(getItemContent(item)).bg
-                              ? 'body { background: ' + splitCanvasBg(getItemContent(item)).bg + ' !important; }'
-                              : '') +
-                            '</style></head><body>' +
-                            splitCanvasBg(getItemContent(item)).html +
-                            '</body></html>'
-                          }
-                          className="w-[200%] h-[200%] border-none pointer-events-none select-none"
-                          style={{
-                            transform: 'scale(0.5)',
-                            transformOrigin: 'top left'
-                          }}
-                          sandbox="allow-same-origin"
-                        />
-                        )}
-                      </div>
+                      <CardPicture item={item} isDark={isDark} />
                       <div className="relative z-10 p-2.5 flex items-center justify-between pointer-events-auto">
                         <span
                           className={
