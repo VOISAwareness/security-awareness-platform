@@ -52,6 +52,25 @@ assignments_table = dynamodb.Table(ASSIGNMENTS_TABLE)
 users_table = dynamodb.Table(USERS_TABLE)
 announcements_table = dynamodb.Table(ANNOUNCEMENTS_TABLE)
 
+_v3 = None
+
+
+def v3():
+    """With ANNOUNCEMENTS_MODEL=v3 an announcement's people and roll-outs are
+    in the V3 tables (announcement-outcome, announcement-rollout), through
+    shared/v3_rollouts.py in today's shape; the logic is the same either way
+    (decision M24). Phishing campaigns stay on today's tables. Else None."""
+    global _v3
+    if os.environ.get("ANNOUNCEMENTS_MODEL", "").strip().lower() != "v3":
+        return None
+    if _v3 is None:
+        try:  # in the Lambda zip, the module sits next to this file
+            import v3_rollouts
+        except ImportError:  # running from the repository (tests)
+            from shared import v3_rollouts
+        _v3 = v3_rollouts.V3Rollouts()
+    return _v3
+
 
 html_escape = html.escape
 
@@ -1074,17 +1093,21 @@ def record_acknowledgement(recipient, event_timestamp, context):
     when is kept. True the first time, False when it was already acknowledged.
     """
     campaign_id, recipient_id = recipient["campaignId"], recipient["recipientId"]
-    try:
-        recipients_table.update_item(
-            Key={"campaignId": campaign_id, "recipientId": recipient_id},
-            UpdateExpression="SET acknowledgedAt = :at, acknowledged = :yes, updatedAt = :at",
-            ConditionExpression="attribute_not_exists(acknowledgedAt)",
-            ExpressionAttributeValues={":at": event_timestamp, ":yes": "Yes"},
-        )
-    except ClientError as error:
-        if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
-            raise
-        return False
+    if v3():
+        if not v3().acknowledge(campaign_id, recipient["recipientEmail"], event_timestamp):
+            return False
+    else:
+        try:
+            recipients_table.update_item(
+                Key={"campaignId": campaign_id, "recipientId": recipient_id},
+                UpdateExpression="SET acknowledgedAt = :at, acknowledged = :yes, updatedAt = :at",
+                ConditionExpression="attribute_not_exists(acknowledgedAt)",
+                ExpressionAttributeValues={":at": event_timestamp, ":yes": "Yes"},
+            )
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
+            return False
     item = {
         "campaignId": campaign_id,
         "eventId": f"EVT-{uuid.uuid4().hex}",
@@ -1099,12 +1122,15 @@ def record_acknowledgement(recipient, event_timestamp, context):
     try:
         # The roll-out's running count. Best effort: the person's own row is
         # the record, and the outcome is worked out from those rows.
-        announcements_table.update_item(
-            Key={"announcementId": campaign_id},
-            UpdateExpression="ADD acknowledgedYes :one",
-            ConditionExpression="attribute_exists(announcementId)",
-            ExpressionAttributeValues={":one": 1},
-        )
+        if v3():
+            v3().add_count(campaign_id, "acknowledgedYes")
+        else:
+            announcements_table.update_item(
+                Key={"announcementId": campaign_id},
+                UpdateExpression="ADD acknowledgedYes :one",
+                ConditionExpression="attribute_exists(announcementId)",
+                ExpressionAttributeValues={":one": 1},
+            )
     except ClientError as error:
         print(json.dumps({"message": "Acknowledgement not counted on the roll-out", "campaignId": campaign_id,
                           "errorCode": error.response.get("Error", {}).get("Code", ""),
@@ -1293,18 +1319,23 @@ def lambda_handler(event, context):
         )
 
     try:
-        recipient_response = recipients_table.query(
-            IndexName=TRACKING_TOKEN_INDEX,
-            KeyConditionExpression=(
-                Key("trackingToken").eq(tracking_token)
-            ),
-            Limit=1
-        )
+        if v3() and is_acknowledge(event):
+            # an announcement's person: in the V3 table (M24)
+            found = v3().by_token(tracking_token)
+            recipients = [found] if found else []
+        else:
+            recipient_response = recipients_table.query(
+                IndexName=TRACKING_TOKEN_INDEX,
+                KeyConditionExpression=(
+                    Key("trackingToken").eq(tracking_token)
+                ),
+                Limit=1
+            )
 
-        recipients = recipient_response.get(
-            "Items",
-            []
-        )
+            recipients = recipient_response.get(
+                "Items",
+                []
+            )
 
         if not recipients:
             return html_response(

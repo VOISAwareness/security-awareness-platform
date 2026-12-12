@@ -105,6 +105,22 @@ def is_test_campaign(campaign):
     return value is True
 
 
+_v3 = None
+
+
+def v3_rollouts_store():
+    """The V3 roll-outs (ANNOUNCEMENTS_MODEL=v3), in today's shape, through
+    shared/v3_rollouts.py (decision M24)."""
+    global _v3
+    if _v3 is None:
+        try:  # in the Lambda zip, the module sits next to this file
+            import v3_rollouts
+        except ImportError:  # running from the repository (tests)
+            from shared import v3_rollouts
+        _v3 = v3_rollouts.V3Rollouts()
+    return _v3
+
+
 def rollout_as_campaign(row):
     """An announcement roll-out in the shape scoring reads: its title, its
     test tick, and what acknowledging it is worth (0 when unset or junk)."""
@@ -203,8 +219,11 @@ def score(image, context, campaigns):
         key = f"announcement#{campaign_id}"
         if key not in campaigns:
             try:
-                row = dynamodb.Table(table_name("announcements")).get_item(
-                    Key={"announcementId": campaign_id}).get("Item")
+                if os.environ.get("ANNOUNCEMENTS_MODEL", "").strip().lower() == "v3":
+                    row = v3_rollouts_store().load(campaign_id, with_body=False)  # the V3 roll-out (M24)
+                else:
+                    row = dynamodb.Table(table_name("announcements")).get_item(
+                        Key={"announcementId": campaign_id}).get("Item")
             except ClientError as e:
                 # Not allowed to read roll-outs (the role's grant not applied
                 # yet): skip it rather than hold the stream up with retries.
@@ -224,11 +243,15 @@ def score(image, context, campaigns):
     if is_test_campaign(campaign):
         raise Skip("test campaign")
 
-    recipient = (
-        dynamodb.Table(table_name("recipients"))
-        .get_item(Key={"campaignId": campaign_id, "recipientId": recipient_id})
-        .get("Item")
-    )
+    if rule == ACKNOWLEDGED and os.environ.get("ANNOUNCEMENTS_MODEL", "").strip().lower() == "v3":
+        # an announcement's person: in the V3 table (M24)
+        recipient = v3_rollouts_store().person_by_id(campaign_id, recipient_id)
+    else:
+        recipient = (
+            dynamodb.Table(table_name("recipients"))
+            .get_item(Key={"campaignId": campaign_id, "recipientId": recipient_id})
+            .get("Item")
+        )
     email = str((recipient or {}).get("recipientEmail") or (recipient or {}).get("email") or "").strip().lower()
     if not email:
         raise Skip("no recipient email")

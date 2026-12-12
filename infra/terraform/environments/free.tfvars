@@ -58,6 +58,11 @@ v3_tables = true
 content_model          = ""
 allow_request_identity = false
 
+# Announcements from the V3 tables (decision M24): the whole group of six
+# Lambdas at once, in today's shape, so no screen changes. Stays "" until the
+# flip in docs/runbooks/v3-announcements-switch.md.
+announcements_model = ""
+
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
 report_pull_schedule = "rate(3 hours)"

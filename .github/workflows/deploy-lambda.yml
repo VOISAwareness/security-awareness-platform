@@ -72,7 +72,13 @@ jobs:
           set -euo pipefail
           for fn in campaign-reader email-sender tracking report-event approval; do
             name="$NAME_PREFIX-$fn"
-            (cd "backend/$fn" && zip -q -r lambda.zip lambda_function.py)
+            (cd "backend/$fn" && rm -f lambda.zip && zip -q -r lambda.zip lambda_function.py)
+            # tracking's V3 announcement acknowledgements (ANNOUNCEMENTS_MODEL=v3)
+            # import these from next to lambda_function.py (decision M24)
+            if [ "$fn" = tracking ]; then
+              zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_rollouts.py \
+                backend/shared/v3_announcements.py backend/shared/vshield_data.py
+            fi
             aws lambda update-function-code --function-name "$name" \
               --zip-file "fileb://backend/$fn/lambda.zip" --query LastUpdateStatus --output text
             if alias=$(aws lambda get-alias --function-name "$name" --name live 2>&1); then

@@ -16,7 +16,7 @@ resource "aws_iam_role_policy" "tracking_landing_page" {
   role = local.tracking_role_name
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Effect   = "Allow"
         Action   = "dynamodb:GetItem"
@@ -43,6 +43,22 @@ resource "aws_iam_role_policy" "tracking_landing_page" {
         Action   = "dynamodb:UpdateItem"
         Resource = [aws_dynamodb_table.announcements.arn]
       },
-    ]
+      ], [for s in [
+        {
+          # V3 (ANNOUNCEMENTS_MODEL=v3): the person found by their token and
+          # marked, and the count on the roll-out.
+          Effect = "Allow"
+          Action = ["dynamodb:Query", "dynamodb:UpdateItem"]
+          Resource = [
+            lookup(local.v3_table_arns, "announcement-outcome", ""),
+            "${lookup(local.v3_table_arns, "announcement-outcome", "")}/index/trackingToken-index",
+          ]
+        },
+        {
+          Effect   = "Allow"
+          Action   = "dynamodb:UpdateItem"
+          Resource = lookup(local.v3_table_arns, "announcement-rollout", "")
+        },
+    ] : s if var.v3_tables])
   })
 }

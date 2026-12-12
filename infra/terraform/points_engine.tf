@@ -4,9 +4,25 @@
 
 data "archive_file" "points_engine" {
   type        = "zip"
-  source_file = "${path.module}/../../backend/points-engine/lambda_function.py"
   output_path = "${path.module}/build/points-engine.zip"
-  # Same bytes on every machine, so the code hash only changes when the code does.
+
+  source {
+    content  = file("${path.module}/../../backend/points-engine/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 announcements (used only with ANNOUNCEMENTS_MODEL=v3, decision M24).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_rollouts.py")
+    filename = "v3_rollouts.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_announcements.py")
+    filename = "v3_announcements.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -32,7 +48,7 @@ resource "aws_iam_role_policy" "points_engine" {
   role = aws_iam_role.points_engine.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         # Reading the events stream: this table's only, where the AWS managed
         # AWSLambdaDynamoDBExecutionRole would allow every stream.
@@ -70,7 +86,19 @@ resource "aws_iam_role_policy" "points_engine" {
         Action   = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"]
         Resource = aws_dynamodb_table.points_ledger.arn
       },
-    ]
+      ], [for s in [
+        {
+          # V3 (ANNOUNCEMENTS_MODEL=v3): the roll-out, and who acknowledged.
+          Effect   = "Allow"
+          Action   = "dynamodb:GetItem"
+          Resource = lookup(local.v3_table_arns, "announcement-rollout", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "dynamodb:Query"
+          Resource = lookup(local.v3_table_arns, "announcement-outcome", "")
+        },
+    ] : s if var.v3_tables])
   })
 }
 
@@ -89,7 +117,7 @@ resource "aws_lambda_function" "points_engine" {
   environment {
     variables = merge(local.table_env["points-engine"], {
       TABLE_PREFIX = var.name_prefix
-    })
+    }, local.announcements_v3_env) # V3 roll-outs and people (decision M24)
   }
 }
 
