@@ -6,7 +6,7 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 `docs/runbooks/v3-rehearsal.md`. Decisions are in
 `docs/database-v3-migration-decisions.md`.
 
-**Last checked:** 12 Dec 2026, against `main` at #453 (the M23 PR open).
+**Last checked:** 12 Dec 2026, against `main` at #453 (#454, M23, open).
 
 ## Summary
 
@@ -54,7 +54,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | Lambda | Today's tables | V3 tables | Status | PR |
 |---|---|---|---|---|
 | reference-api: scenarios, landing pages | scenarios, landing-pages | scenarios, landing-page-catalogue, settings (counters), audit-log | 🟨 off | #446, #448, #452 |
-| reference-api: editors' autosave | scenario-drafts | stays on scenario-drafts (M23) | ✅ stays | M23 PR |
+| reference-api: editors' autosave | scenario-drafts | stays on scenario-drafts (M23) | ✅ stays | #454 |
 | reference-api: everything else (announcements, training content, senders, users, lists, gamification, leaderboard, notifications, Insights targets, My Training) | about 20 | most V3 tables | ⬜ | |
 | campaigns-api | campaigns, recipients, users, training-assignments | campaigns, campaign-outcome, master-user-database, training-assignments | ⬜ | |
 | email-sender (and send-worker) | campaigns, recipients, user-list-members | campaigns, campaign-outcome, userlists-recipient-wise | ⬜ | |
@@ -86,7 +86,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 ## Before the scenarios and landing pages flip
 
 - [x] #453 merged: screens read the full record before showing, copying or editing its HTML.
-- [ ] M23 PR merged: the editors' autosave keeps working in V3 mode.
+- [ ] #454 merged (M23): the editors' autosave keeps working in V3 mode.
 - [ ] The flip, per `docs/runbooks/v3-content-switch.md`.
 
 ## Open
