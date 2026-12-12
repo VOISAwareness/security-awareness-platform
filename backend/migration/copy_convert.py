@@ -68,7 +68,12 @@ What it converts now:
 - gamification-rules: today's one row per event (Opened, Clicked, ... with
   PointsAssigned) becomes V2's one DEFAULT row with the events as columns.
 - settings: the ID counters (SC, LP, ANC, ANR, SP) set at or past the highest ID
-  copied, never moved backwards.
+  copied, never moved backwards. Every other settings row (the Insights
+  targets, report-pull's place) unchanged (M30).
+- notification-reads: unchanged, under the lower-cased email (M30).
+- Rows copied unchanged carry copiedAt. A re-run writes them again only while
+  the target row is still the copy's own: once the app rewrites one in V3,
+  the app's row stands (M30).
 
 Not converted yet: scenario-drafts. They hold the editor's form, not
 columns; they convert with the frontend's form-to-row mapping when the V3
@@ -116,6 +121,7 @@ MAX_SKIPPED = 50
 SKIP_ORPHAN_RESULT = "orphan_result"  # a result whose campaign or roll-out doesn't exist
 SKIP_NO_EMAIL = "no_email"            # a result that names nobody (V3 keys results by email)
 SKIP_ODD_ID = "odd_id"                # a scenario or landing page whose ID isn't SC-n / LP-n (test entries)
+SKIP_COUNTER = "counter"              # an ID counter: copy_counters sets those (never backwards)
 PROGRESS_EVERY = 500  # rows between progress lines on stderr
 RETRIES = 5           # tries for a call that failed on credentials or the connection
 COPY_VERSION = 1  # the version a copied row starts at; users' edits move it on
@@ -256,8 +262,12 @@ class Out:
     (key attribute -> HTML) and media folder, a label for the report, and,
     for rows that may collide, an identity and a rank (the higher rank wins)."""
 
-    def __init__(self, target, keys, item, html=None, folder="", record_id="", label="", identity=None, rank=()):
+    def __init__(self, target, keys, item, html=None, folder="", record_id="", label="", identity=None, rank=(),
+                 as_is=False):
         self.target, self.keys, self.item, self.html = target, keys, item, html or {}
+        # as_is: a row copied unchanged (M30), written while the target has no
+        # row or still the copy's own (copiedAt), never over one the app wrote
+        self.as_is = as_is
         self.folder, self.record_id, self.label, self.identity, self.rank = folder, record_id, label, identity, rank
         self.error = ""  # why the write failed (the service's code and a short message: never row content)
 
@@ -548,6 +558,25 @@ def training_outs(source):
     return outs
 
 
+def settings_outs(row, migrated_at):
+    """A settings row other than a counter (the Insights targets, report-pull's
+    place), unchanged: V3 keeps the table as it is (M30). Its own `version`
+    (the targets' lock) is kept, so the copy marks it with copiedAt instead."""
+    item = {**row, "copiedAt": migrated_at}
+    return [Out("settings", ("settingId",), item, label=str(row["settingId"]).split("#")[0], as_is=True)]
+
+
+def reads_outs(row, migrated_at):
+    """A person's notification read state, unchanged but for the lower-cased
+    email it is kept under (M30)."""
+    owner = str(row.get("owner") or "").strip().lower()
+    if not owner:
+        raise ValueError("no owner")
+    item = {**row, "owner": owner, "copiedAt": migrated_at}
+    return [Out("notification-reads", ("owner",), item, label="reads", identity=("reads", owner),
+                rank=(str(row.get("readAllAt") or ""), len(row.get("readIds") or ())), as_is=True)]
+
+
 def owned_outs(target, second_key):
     """training-assignments and points-ledger: owner -> userEmail."""
     def outs(row, migrated_at):
@@ -630,13 +659,15 @@ class Copier:
             for key, body in objects:
                 self.retry(lambda key=key, body=body: self.s3.put_object(
                     Bucket=self.bucket, Key=key, Body=body.encode("utf-8"), ContentType="text/html; charset=utf-8"))
+            if out.as_is:
+                guard = {"ConditionExpression": "attribute_not_exists(#k) OR attribute_exists(copiedAt)",
+                         "ExpressionAttributeNames": {"#k": out.keys[0]}}
+            else:
+                guard = {"ConditionExpression": "attribute_not_exists(#k) OR version <= :v",
+                         "ExpressionAttributeNames": {"#k": out.keys[0]},
+                         "ExpressionAttributeValues": {":v": COPY_VERSION}}
             self.retry(lambda: self.db.meta.client.put_item(
-                TableName=f"{self.target_prefix}-{out.target}",
-                Item=out.item,
-                ConditionExpression="attribute_not_exists(#k) OR version <= :v",
-                ExpressionAttributeNames={"#k": out.keys[0]},
-                ExpressionAttributeValues={":v": COPY_VERSION},
-            ))
+                TableName=f"{self.target_prefix}-{out.target}", Item=out.item, **guard))
             return "written"
         except ClientError as e:
             if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
@@ -685,6 +716,8 @@ class Copier:
                 return SKIP_ORPHAN_RESULT
             if not str(row.get("recipientEmail") or "").strip():
                 return SKIP_NO_EMAIL
+        if source == "settings" and str(row.get("settingId", "")).startswith("counter#"):
+            return SKIP_COUNTER
         spec = next((s for s in SPECS if s.source == source), None)
         if spec and not re.fullmatch(rf"{spec.id_prefix}-\d+", str(row.get(spec.key) or "")):
             return SKIP_ODD_ID
@@ -846,6 +879,8 @@ class Copier:
                              owned_outs("training-assignments", "assignmentId")),
             self.copy_source("points-ledger", lambda r: r.get("owner") and f"{pseudo(r['owner'])}/{r.get('entryId', '')}",
                              owned_outs("points-ledger", "entryId")),
+            self.copy_source("settings", lambda r: r.get("settingId"), settings_outs),
+            self.copy_source("notification-reads", lambda r: r.get("owner") and pseudo(r["owner"]), reads_outs),
         ]
         rules = self.copy_rules()
         if rules:
