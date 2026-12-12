@@ -9,9 +9,27 @@
 # addresses receive anything at all.
 
 data "archive_file" "announcement_sender" {
-  type             = "zip"
-  source_file      = "${path.module}/../../backend/announcement-sender/lambda_function.py"
-  output_path      = "${path.module}/build/announcement-sender.zip"
+  type        = "zip"
+  output_path = "${path.module}/build/announcement-sender.zip"
+
+  source {
+    content  = file("${path.module}/../../backend/announcement-sender/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 announcements (used only with ANNOUNCEMENTS_MODEL=v3, decision M24):
+  # the roll-out store and the mapping and data module it uses.
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_rollouts.py")
+    filename = "v3_rollouts.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_announcements.py")
+    filename = "v3_announcements.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -37,7 +55,7 @@ resource "aws_iam_role_policy" "announcement_sender" {
   role = aws_iam_role.announcement_sender.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         # Read the roll-out; move it APPROVED -> SENDING -> SENT/FAILED.
         Effect   = "Allow"
@@ -64,7 +82,25 @@ resource "aws_iam_role_policy" "announcement_sender" {
         Resource  = "*"
         Condition = { StringEquals = { "aws:RequestedRegion" = data.aws_region.current.region } }
       },
-    ]
+      ], [for s in [
+        {
+          # V3 (ANNOUNCEMENTS_MODEL=v3): the same, on the roll-out and outcome
+          # tables, and the roll-out's email body in S3.
+          Effect   = "Allow"
+          Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+          Resource = lookup(local.v3_table_arns, "announcement-rollout", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"]
+          Resource = lookup(local.v3_table_arns, "announcement-outcome", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "s3:GetObject"
+          Resource = "${aws_s3_bucket.assets.arn}/announcement-rollout-media/*"
+        },
+    ] : s if var.v3_tables])
   })
 }
 
@@ -98,8 +134,10 @@ resource "aws_lambda_function" "announcement_sender" {
 
   environment {
     variables = {
-      ANNOUNCEMENTS_TABLE          = aws_dynamodb_table.announcements.name
-      RECIPIENTS_TABLE             = aws_dynamodb_table.recipients.name
+      ANNOUNCEMENTS_TABLE = aws_dynamodb_table.announcements.name
+      RECIPIENTS_TABLE    = aws_dynamodb_table.recipients.name
+      # where a V3 roll-out's email body is (read only with ANNOUNCEMENTS_MODEL=v3)
+      CONTENT_BUCKET               = aws_s3_bucket.assets.bucket
       USER_LIST_MEMBERS_TABLE      = aws_dynamodb_table.user_list_members.name
       SES_REGION                   = data.aws_region.current.region
       ANNOUNCEMENT_SENDING_ENABLED = tostring(var.announcement_sending_enabled)

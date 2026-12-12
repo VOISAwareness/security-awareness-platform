@@ -34,6 +34,11 @@ Safety:
   one by one and are recorded, as for campaigns.
 - Logs carry counts and token fingerprints, never addresses or tokens.
 
+With ANNOUNCEMENTS_MODEL=v3 the roll-out and the people's rows are in the V3
+tables (announcement-rollout, announcement-outcome) through shared/
+v3_rollouts.py, in today's shape: the logic below is the same either way
+(decision M24). List members are still read from user-list-members.
+
 A cancel while sending (reference-api, SENDING -> CANCELLED) is seen between
 batches and stops the send. A run that nears its time limit invokes itself
 to carry on ({"resume": true}); people who already have a row are skipped, so
@@ -85,6 +90,23 @@ members_table = dynamodb.Table(USER_LIST_MEMBERS_TABLE)
 ses_client = boto3.client("ses", region_name=SES_REGION)
 lambda_client = boto3.client("lambda")
 
+_v3 = None
+
+
+def v3():
+    """The V3 store (ANNOUNCEMENTS_MODEL=v3), else None: today's tables."""
+    global _v3
+    if os.environ.get("ANNOUNCEMENTS_MODEL", "").strip().lower() != "v3":
+        return None
+    if _v3 is None:
+        try:  # in the Lambda zip, the module sits next to this file
+            import v3_rollouts
+        except ImportError:  # running from the repository (tests)
+            from shared import v3_rollouts
+        _v3 = v3_rollouts.V3Rollouts()
+    return _v3
+
+
 DEFAULT_NAME = "Colleague"
 USER_NAME = "{{USER_NAME}}"
 
@@ -104,11 +126,15 @@ def fingerprint(token):
 # ---------------------------------------------------------------- the roll-out
 
 def load(announcement_id):
+    if v3():
+        return v3().load(announcement_id)
     return announcements_table.get_item(Key={"announcementId": announcement_id}).get("Item")
 
 
 def move(announcement_id, from_status, to_status, **fields):
     """from_status -> to_status (with fields), only while it is from_status; False when it changed."""
+    if v3():
+        return v3().move(announcement_id, from_status, to_status, fields, now=now_iso())
     names = {"#s": "status"}
     values = {":from": from_status, ":to": to_status, ":now": now_iso()}
     sets = ["#s = :to", "updatedAt = :now"]
@@ -180,6 +206,8 @@ def allowed(email):
 
 def already_have(announcement_id):
     """Addresses that already have a row for this roll-out (a resumed run skips them)."""
+    if v3():
+        return v3().emails(announcement_id)
     out, kwargs = set(), {"KeyConditionExpression": Key("campaignId").eq(announcement_id),
                           "ProjectionExpression": "recipientEmail"}
     while True:
@@ -366,14 +394,27 @@ def send_one(rollout, person, source):
     if paths:
         row["ackPaths"] = paths
     row.update(training)
-    recipients_table.put_item(Item=row, ConditionExpression="attribute_not_exists(recipientId)")
+    if v3():
+        v3().person_put(row)
+    else:
+        recipients_table.put_item(Item=row, ConditionExpression="attribute_not_exists(recipientId)")
 
-    def fail(reason):
+    def mark(fields):
+        """Fields set on this person's row."""
+        if v3():
+            v3().person_update(announcement_id, person["email"], fields)
+            return
+        names = {f"#f{i}": k for i, k in enumerate(fields)}
+        values = {f":f{i}": v for i, v in enumerate(fields.values())}
         recipients_table.update_item(
             Key={"campaignId": announcement_id, "recipientId": recipient_id},
-            UpdateExpression="SET sendStatus = :f, failureReason = :r, failedAt = :t, updatedAt = :t",
-            ExpressionAttributeValues={":f": "FAILED", ":r": reason[:MAX_REASON], ":t": now_iso()},
+            UpdateExpression="SET " + ", ".join(f"#f{i} = :f{i}" for i in range(len(fields))),
+            ExpressionAttributeNames=names, ExpressionAttributeValues=values,
         )
+
+    def fail(reason):
+        stamp = now_iso()
+        mark({"sendStatus": "FAILED", "failureReason": reason[:MAX_REASON], "failedAt": stamp, "updatedAt": stamp})
         return "failed"
 
     if not allowed(person["email"]):
@@ -408,11 +449,7 @@ def send_one(rollout, person, source):
     except BotoCoreError as error:
         return fail(type(error).__name__)
     sent_at = now_iso()
-    recipients_table.update_item(
-        Key={"campaignId": announcement_id, "recipientId": recipient_id},
-        UpdateExpression="SET sendStatus = :s, sentAt = :t, sesMessageId = :m, updatedAt = :t",
-        ExpressionAttributeValues={":s": "SENT", ":t": sent_at, ":m": response["MessageId"]},
-    )
+    mark({"sendStatus": "SENT", "sentAt": sent_at, "sesMessageId": response["MessageId"], "updatedAt": sent_at})
     return "sent"
 
 
@@ -475,11 +512,14 @@ def lambda_handler(event, context):
             log(context, "Announcement send stopped (cancelled)", announcementId=announcement_id, **totals)
             return {"announcementId": announcement_id, "stopped": True, **totals}
         if time_left_ms(context) < RESUME_MARGIN_MS:
-            announcements_table.update_item(
-                Key={"announcementId": announcement_id},
-                UpdateExpression="SET sentSoFar = :s, failedSoFar = :f",
-                ExpressionAttributeValues={":s": totals["sent"], ":f": totals["failed"]},
-            )
+            if v3():
+                v3().set_fields(announcement_id, {"sentSoFar": totals["sent"], "failedSoFar": totals["failed"]})
+            else:
+                announcements_table.update_item(
+                    Key={"announcementId": announcement_id},
+                    UpdateExpression="SET sentSoFar = :s, failedSoFar = :f",
+                    ExpressionAttributeValues={":s": totals["sent"], ":f": totals["failed"]},
+                )
             # as invoked (its "live" alias), so a rolled-back release stays rolled back
             lambda_client.invoke(FunctionName=getattr(context, "invoked_function_arn", None) or context.function_name,
                                  InvocationType="Event",
