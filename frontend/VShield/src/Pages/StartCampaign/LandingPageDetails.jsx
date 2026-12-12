@@ -6,6 +6,7 @@ import { Check, Info, X, ArrowRight } from 'lucide-react';
 import { CAMPAIGN_STEPS } from './ChooseAScenario';
 import { api } from '../../services/api';
 import { fullLandingPage, needsFull } from '../../services/fullRecord';
+import { useCardPage } from '../../services/useCardPage';
 import { isV3 } from '../../services/contentV3';
 import { currentActor } from '../../services/identity';
 import { useCampaignDraft } from '../../services/useCampaignDraft';
@@ -61,6 +62,36 @@ const THIS_STEP = '/start-campaign/landing-page';
 const getItemId = (item) => item?.LandingPageID || item?.landingPageId || item?.id || '';
 const getItemName = (item) => item?.LandingPageName || item?.landingPageName || item?.name || '';
 const getItemContent = (item) => item?.LandingPageContent || item?.landingPageContent || item?.content || '';
+
+// A picker card's picture: the page itself (today's API, or a V3 page read in
+// full because it has no preview picture yet), else its preview picture.
+function PickerPicture({ item }) {
+  const box = useRef(null);
+  const shown = useCardPage(item, box);
+  return (
+    <div ref={box} className="absolute inset-0 w-full h-full pointer-events-none overflow-hidden z-0">
+      {needsFull('landingPage', shown) ? (
+        // V3: the page's preview picture; a page with none yet is read and drawn as today.
+        shown.previewImageUrl ? (
+          <img src={shown.previewImageUrl} alt="" loading="lazy" className="w-full h-full object-cover object-top bg-white" />
+        ) : null
+      ) : isLaidOut(getItemContent(shown)) ? (
+        <CanvasPageThumbnail html={getItemContent(shown)} title={getItemName(shown)} />
+      ) : (
+        <iframe
+          title={getItemName(shown)}
+          srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"/><style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;font-family:'Segoe UI',Arial,sans-serif;}</style></head><body>${getItemContent(shown)}</body></html>`}
+          className="w-[200%] h-[200%] border-none"
+          style={{
+            transform: 'scale(0.5)',
+            transformOrigin: 'top left'
+          }}
+          sandbox=""
+        />
+      )}
+    </div>
+  );
+}
 
 const LandingPageDetails = () => {
   const navigate = useNavigate();
@@ -688,27 +719,7 @@ const LandingPageDetails = () => {
                         }`}
                       >
                         {/* Scaled Preview Frame: a canvas page as the catalogue's cards draw it */}
-                        <div className="absolute inset-0 w-full h-full pointer-events-none overflow-hidden z-0">
-                          {needsFull('landingPage', item) ? (
-                            // V3: the page's preview picture (rows carry no HTML), or a plain card.
-                            item.previewImageUrl ? (
-                              <img src={item.previewImageUrl} alt="" loading="lazy" className="w-full h-full object-cover object-top bg-white" />
-                            ) : null
-                          ) : isLaidOut(getItemContent(item)) ? (
-                            <CanvasPageThumbnail html={getItemContent(item)} title={getItemName(item)} />
-                          ) : (
-                            <iframe
-                              title={getItemName(item)}
-                              srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"/><style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;font-family:'Segoe UI',Arial,sans-serif;}</style></head><body>${getItemContent(item)}</body></html>`}
-                              className="w-[200%] h-[200%] border-none"
-                              style={{
-                                transform: 'scale(0.5)',
-                                transformOrigin: 'top left'
-                              }}
-                              sandbox=""
-                            />
-                          )}
-                        </div>
+                        <PickerPicture item={item} />
 
                         {/* Top ID badge */}
                         <div className="relative z-10 p-2.5 flex items-center justify-between">

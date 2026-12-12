@@ -4248,9 +4248,6 @@ def v3_content_route(route, event, params, context):
     return response
 
 
-V3_RETIRED_ROUTES = DRAFT_ROUTES
-
-
 def handle(event, context):
     route = event.get("routeKey", "")
     params = event.get("pathParameters") or {}
@@ -4259,8 +4256,9 @@ def handle(event, context):
         if v3_enabled():
             if route in v3().ROUTES:
                 return v3_content_route(route, event, params, context)
-            if route in V3_RETIRED_ROUTES:
-                return err(410, "Drafts are saved in the record itself: use ?status=DRAFT on its list")
+            # The editors' autosave (/scenario-drafts, /landing-page-drafts)
+            # stays on today's scenario-drafts table in V3 too: it keeps the
+            # editor's unfinished form, not a record (decision M23).
 
         if route in DRAFT_ROUTES:
             return scenario_drafts(route, event, params, context)

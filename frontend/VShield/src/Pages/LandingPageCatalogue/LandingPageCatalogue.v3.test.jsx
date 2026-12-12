@@ -131,6 +131,8 @@ const fakeDraftServer = () => {
 };
 
 beforeEach(() => {
+  // Built for V3: the build switch the services read, as well as the api mock.
+  vi.stubEnv("VITE_CONTENT_MODEL", "v3");
   localStorage.clear();
   vi.clearAllMocks();
   landingPageDraftSync.resetScenarioDraftSync();
@@ -141,17 +143,21 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe("LandingPageCatalogue on the V3 API", () => {
-  test("a card shows the page's preview picture, or nothing, never a blank page frame", async () => {
+  test("a card shows the page's preview picture; a page with none yet is read and drawn as today", async () => {
+    api.landingPages.get.mockResolvedValue({ ...ROWS[1], LandingPageContent: "<p>HR page</p>" });
     renderAt();
     const withPicture = await card("Microsoft Login");
     expect(withPicture.querySelector("img")).toHaveAttribute("src", "https://s3.example/lp-001.jpg");
     expect(withPicture.querySelector("iframe")).toBeNull();
     const without = await card("HR Portal");
+    await waitFor(() => expect(without.querySelector("iframe")?.getAttribute("srcdoc") || "").toContain("HR page"));
     expect(without.querySelector("img")).toBeNull();
-    expect(without.querySelector("iframe")).toBeNull();
+    expect(api.landingPages.get).toHaveBeenCalledWith("LP-002");
+    expect(api.landingPages.get).not.toHaveBeenCalledWith("LP-001"); // it has a picture: never read for its card
   });
 
   test("Preview reads the page in full first", async () => {

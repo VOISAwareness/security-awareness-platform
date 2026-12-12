@@ -302,10 +302,21 @@ def test_bad_bodies(api):
     assert status == 400
 
 
-@pytest.mark.parametrize("route", ["GET /scenario-drafts", "PUT /landing-page-drafts/{id}"])
-def test_separate_drafts_routes_are_retired(api, route):
+@pytest.mark.parametrize("route", ["GET /scenario-drafts", "GET /scenario-drafts/{id}", "PUT /scenario-drafts/{id}",
+                                   "DELETE /landing-page-drafts/{id}", "PUT /landing-page-drafts/{id}"])
+def test_editor_autosave_stays_on_today_s_drafts_table(api, route, monkeypatch):
+    # M23: the drafts routes are served as today in V3 mode, not by V3 code.
+    calls = []
+    monkeypatch.setattr(api, "scenario_drafts", lambda r, *a: calls.append(r) or api.ok([]))
+    monkeypatch.setattr(api, "v3_content_route", lambda *a: pytest.fail("autosave went to V3 code"))
     status, _, _ = call(api, route, id="SD-1")
-    assert status == 410
+    assert status == 200 and calls == [route]
+
+
+def test_autosave_finds_today_s_drafts_table_with_v3_on(api, monkeypatch):
+    monkeypatch.setenv("V3_TABLE_PREFIX", "t-v3")
+    monkeypatch.setenv("SCENARIO_DRAFTS_TABLE", "t-scenario-drafts")
+    assert api.drafts_table().name == "t-scenario-drafts"
 
 
 def test_a_conflict_never_returns_someone_else_s_draft(api):
