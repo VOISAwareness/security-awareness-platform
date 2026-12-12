@@ -3168,7 +3168,7 @@ def rollout_sent(row, now_s):
     return False
 
 
-def announcement_outcome(row, now):
+def announcement_outcome(row, now, people=None):
     """
     Who a roll-out reached (announcement-sender's rows in recipients; a bounce,
     from announcement-feedback, means it did not), who pressed "I've read
@@ -3182,7 +3182,8 @@ def announcement_outcome(row, now):
     end = rollout_times(row)[1]
     now_s = instant(now)
     ended = end is not None and now_s is not None and now_s > end
-    people = query_all("recipients", KeyConditionExpression=Key("campaignId").eq(row["announcementId"]))
+    if people is None:
+        people = query_all("recipients", KeyConditionExpression=Key("campaignId").eq(row["announcementId"]))
     path = str(row.get("trainingPathAttached") or row.get("trainingPathId")
                or row.get("announcementTrainingPathId") or "").strip()
     done = set()
@@ -3332,20 +3333,92 @@ def announcement_fields(body):
     return fields, None
 
 
+class LegacyAnnouncements:
+    """Today's announcements table and the announcement rows in recipients:
+    what the announcement routes and the notifications read and write.
+    v3_announce.V3Announcements has the same operations on the V3 tables
+    (ANNOUNCEMENTS_MODEL=v3), answering with today's rows."""
+
+    def all(self, with_body=True):
+        return scan_all("announcements")
+
+    def get(self, announcement_id):
+        return table("announcements").get_item(Key={"announcementId": announcement_id}).get("Item")
+
+    def create(self, row):
+        table("announcements").put_item(Item=to_dynamo(row), ConditionExpression="attribute_not_exists(announcementId)")
+        return row
+
+    def put(self, row):
+        table("announcements").put_item(Item=to_dynamo(row))
+        return row
+
+    def set_status(self, announcement_id, new_status, expect, fields):
+        names, values = {"#s": "status"}, {":new": new_status}
+        sets = ["#s = :new"]
+        for i, (name, value) in enumerate(fields.items()):
+            names[f"#f{i}"] = name
+            values[f":f{i}"] = value
+            sets.append(f"#f{i} = :f{i}")
+        for i, status in enumerate(expect):
+            values[f":e{i}"] = status
+        return table("announcements").update_item(
+            Key={"announcementId": announcement_id}, UpdateExpression="SET " + ", ".join(sets),
+            ConditionExpression=f"#s IN ({', '.join(f':e{i}' for i in range(len(expect)))})",
+            ExpressionAttributeNames=names, ExpressionAttributeValues=values, ReturnValues="ALL_NEW",
+        )["Attributes"]
+
+    def delete(self, announcement_id):
+        table("announcements").delete_item(Key={"announcementId": announcement_id})
+
+    def people(self, announcement_id):
+        return query_all("recipients", KeyConditionExpression=Key("campaignId").eq(announcement_id))
+
+    def next_id(self, prefix):
+        return draw_id(prefix, lambda: ids_of("announcements", "announcementId"))
+
+    def next_ids(self, every):
+        return next_announcement_ids(every)
+
+
+_v3_announce = None
+
+
+def announcements_v3():
+    return os.environ.get("ANNOUNCEMENTS_MODEL", "").strip().lower() == "v3"
+
+
+def announcement_store():
+    """Where the announcements are: today's table, or the V3 tables
+    (ANNOUNCEMENTS_MODEL=v3, v3_announce.py), loaded on first use like v3()."""
+    global _v3_announce
+    if not announcements_v3():
+        return LegacyAnnouncements()
+    if _v3_announce is None:
+        try:
+            import v3_announce as module
+        except ImportError:
+            spec = importlib.util.spec_from_file_location("v3_announce", Path(__file__).with_name("v3_announce.py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        _v3_announce = module.V3Announcements(to_dynamo=to_dynamo)
+    return _v3_announce
+
+
 def announcements(route, event, params, context):
-    tbl = table("announcements")
+    store = announcement_store()
     query = event.get("queryStringParameters") or {}
     now = iso_now()
 
     if route == "GET /announcements":
         kind = query.get("kind")
         now_s = time.time()
-        every = scan_all("announcements")
+        every = store.all()
         rows = [r for r in every if not rollout_expired(r, now_s)]
         if kind:
             rows = [r for r in rows if r.get("kind") == kind]
         rows.sort(key=lambda r: str(r.get("createdAt", "")), reverse=True)
-        return ok(rows, count=len(rows), nextIds=next_announcement_ids(every))
+        return ok(rows, count=len(rows), nextIds=store.next_ids(every))
 
     try:
         body = parse_body(event)
@@ -3384,11 +3457,11 @@ def announcements(route, event, params, context):
             item["expiresAt"] = expires
         prefix = ANNOUNCEMENT_KINDS[kind]
         for _ in range(ID_ATTEMPTS):
-            item["announcementId"] = draw_id(prefix, lambda: ids_of("announcements", "announcementId"))
+            item["announcementId"] = store.next_id(prefix)
             if kind == "TEMPLATE":
                 item["announcementScenarioId"] = item["announcementId"]
             try:
-                tbl.put_item(Item=to_dynamo(item), ConditionExpression="attribute_not_exists(announcementId)")
+                store.create(item)
                 break
             except ClientError as e:
                 if not conditional_failed(e):
@@ -3398,7 +3471,7 @@ def announcements(route, event, params, context):
         log(context, "announcement saved", id=item["announcementId"], kind=kind, status=status)
         return respond(201, {"data": item})
 
-    row = tbl.get_item(Key={"announcementId": params["id"]}).get("Item")
+    row = store.get(params["id"])
     if not row:
         return err(404, "No announcement with that id")
 
@@ -3408,7 +3481,7 @@ def announcements(route, event, params, context):
             return err(403, "Only its creator, an Admin or a Campaign Manager can see who it reached")
         if row.get("kind") != "ROLLOUT":
             return err(409, "Only a roll-out has an outcome")
-        return ok(announcement_outcome(row, now))
+        return ok(announcement_outcome(row, now, store.people(params["id"])))
 
     if route == "PUT /announcements/{id}":
         if row.get("kind") == "ROLLOUT" and row.get("status") not in ("PENDING_APPROVAL", "REJECTED"):
@@ -3428,7 +3501,7 @@ def announcements(route, event, params, context):
                 return err(400, problem)
         if (expires := rollout_expiry(merged)) is not None:
             merged["expiresAt"] = expires
-        tbl.put_item(Item=to_dynamo(merged))
+        store.put(merged)
         return ok(merged)
 
     if route == "POST /announcements/{id}/cancel":
@@ -3444,21 +3517,15 @@ def announcements(route, event, params, context):
         if ends is not None and ends <= time.time():
             return err(409, "This announcement has already ended")
         try:
-            updated = tbl.update_item(
-                Key={"announcementId": params["id"]},
-                UpdateExpression="SET #s = :new, cancelledBy = :actor, cancelledAt = :now, cancelReason = :r, updatedAt = :now",
-                ConditionExpression="#s IN (:approved, :sending)",  # a send in progress stops between batches
-                ExpressionAttributeNames={"#s": "status"},
-                ExpressionAttributeValues={":new": "CANCELLED", ":actor": actor, ":now": now, ":r": reason,
-                                           ":approved": "APPROVED", ":sending": "SENDING"},
-                ReturnValues="ALL_NEW",
-            )
+            # a send in progress stops between batches
+            updated = store.set_status(params["id"], "CANCELLED", ("APPROVED", "SENDING"), {
+                "cancelledBy": actor, "cancelledAt": now, "cancelReason": reason, "updatedAt": now})
         except ClientError as e:
             if not conditional_failed(e):
                 raise
             return err(409, "Only an approved or sending announcement that has not ended can be cancelled")
         log(context, "announcement cancelled", id=params["id"])
-        return ok(updated["Attributes"])
+        return ok(updated)
 
     if route == "DELETE /announcements/{id}":
         role = str(query.get("role") or body.get("role") or "")
@@ -3466,7 +3533,7 @@ def announcements(route, event, params, context):
             return err(403, "Only its creator, an Admin or a Campaign Manager can delete it")
         if rollout_sent(row, time.time()):
             return err(409, "An announcement that has been sent cannot be deleted")
-        tbl.delete_item(Key={"announcementId": params["id"]})
+        store.delete(params["id"])
         return respond(204, {"data": None})
 
     # POST /announcements/{id}/decision
@@ -3485,15 +3552,8 @@ def announcements(route, event, params, context):
     new_status = "APPROVED" if decision == "approve" else "REJECTED"
     who = "approved" if decision == "approve" else "rejected"
     try:
-        updated = tbl.update_item(
-            Key={"announcementId": params["id"]},
-            UpdateExpression=f"SET #s = :new, {who}By = :actor, {who}At = :now, decisionComments = :c, updatedAt = :now",
-            ConditionExpression="#s = :pending",
-            ExpressionAttributeNames={"#s": "status"},
-            ExpressionAttributeValues={":new": new_status, ":actor": actor, ":now": now, ":c": comments,
-                                       ":pending": "PENDING_APPROVAL"},
-            ReturnValues="ALL_NEW",
-        )["Attributes"]
+        updated = store.set_status(params["id"], new_status, ("PENDING_APPROVAL",), {
+            f"{who}By": actor, f"{who}At": now, "decisionComments": comments, "updatedAt": now})
     except ClientError as e:
         if conditional_failed(e):
             return err(409, "Only a roll-out waiting for approval can be approved or rejected")
@@ -3555,6 +3615,20 @@ ACHIEVEMENT_NAMES = {
     "point-collector": "Point Collector", "comeback": "Comeback", "lifelong-learner": "Lifelong Learner",
 }
 ROMAN = {1: "I", 2: "II", 3: "III"}
+
+
+def announcement_rows():
+    """Every announcement for the notifications (no bodies), at most once a
+    minute per instance, from wherever they are (announcement_store)."""
+    if not announcements_v3():
+        return shared_rows("announcements")
+    now = time.monotonic()
+    hit = _notify_cache.get("v3:announcements")
+    if hit and now - hit[0] < NOTIFY_SHARED_TTL_SECONDS:
+        return hit[1]
+    rows = announcement_store().all(with_body=False)
+    _notify_cache["v3:announcements"] = (now, rows)
+    return rows
 
 
 def shared_rows(name, **scan_kwargs):
@@ -3852,12 +3926,15 @@ def notifications(route, event, context):
         ledger = query_all("points-ledger", KeyConditionExpression=Key("owner").eq(viewer))
         received = query_all("recipients", IndexName="recipientEmail-index",
                              KeyConditionExpression=Key("recipientEmail").eq(viewer))
+        if announcements_v3():
+            # roll-outs are in the V3 tables; campaign rows are still here
+            received = [r for r in received if r.get("kind") != "ANNOUNCEMENT"] + announcement_store().received(viewer)
         rank, _ = rank_of(board_totals(), viewer)
         items = (
             campaign_notes(campaign_rows(), viewer, role, now, people)
             + training_notes(owner_assignments(viewer), {p.get("TrainingPathID"): p.get("TrainingPathName") for p in paths}, now)
             + path_notes(paths, viewer, role, people)
-            + announcement_notes(shared_rows("announcements"), received, viewer, role, people)
+            + announcement_notes(announcement_rows(), received, viewer, role, people)
             + achievement_notes(ledger, rank)
         )
         reads = table("notification-reads").get_item(Key={"owner": viewer}).get("Item") or {}

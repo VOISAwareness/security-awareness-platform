@@ -263,7 +263,7 @@ def seed_campaigns(env):
     a.put_item(Item={"announcementId": "ANC-001", "kind": "TEMPLATE", "announcementScenarioName": "Kickoff",
                      "announcementTrainingPathId": "TP-002", "announcementEmailBody": "<p>Hello</p>"})
     a.put_item(Item={"announcementId": "ANR-001", "kind": "ROLLOUT", "announcementCampaignTitle": "Wave 1",
-                     "selectedListId": "UL-1", "announcementStartTime": "2026-12-01T09:00:00Z", "status": "ONGOING",
+                     "selectedListId": "UL-1", "announcementStartTime": "2026-12-01T09:00", "startAt": "2026-12-01T09:00:00Z", "status": "ONGOING",
                      "createdBy": ALICE, "announcementEmailBody": "<p>Ack please</p>", "trainingPathAttached": "TP-002"})
     a.put_item(Item={"announcementId": "ANR-002", "kind": "ROLLOUT", "status": "DRAFT", "createdBy": ALICE})
     a.put_item(Item={"announcementId": "XYZ-1"})
@@ -307,6 +307,7 @@ def test_announcements_split_into_templates_and_rollouts(env):
     assert body(env, t["emailBodyKey"]) == "<p>Hello</p>" and t["emailBodyKey"].startswith("announcement-template-media/")
     ro = got(env, "announcement-rollout", "rolloutId", "ANR-001")
     assert ro["rolloutTitle"] == "Wave 1" and ro["userListId"] == "UL-1" and ro["startAt"] == "2026-12-01T09:00:00Z"
+    assert ro["startLocalTime"] == "2026-12-01T09:00"  # the wizard's wall-clock time, kept beside the instant
     assert ro["trainingPathId"] == "TP-002" and ro["status"] == "ONGOING" and "draftOwner" not in ro
     assert got(env, "announcement-rollout", "rolloutId", "ANR-002")["draftOwner"] == ALICE
     (ann,) = (t for t in report["tables"] if t["source"] == "announcements")

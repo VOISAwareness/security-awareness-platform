@@ -21,6 +21,16 @@ data "archive_file" "reference_api" {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
   }
+  # V3 announcements (used only with ANNOUNCEMENTS_MODEL=v3): the store and
+  # the today's-shape mapping it shares with the other announcement Lambdas.
+  source {
+    content  = file("${path.module}/../../backend/reference-api/v3_announce.py")
+    filename = "v3_announce.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_announcements.py")
+    filename = "v3_announcements.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -180,6 +190,9 @@ resource "aws_iam_role_policy" "reference_api_s3" {
         Resource = [
           "${aws_s3_bucket.assets.arn}/scenario-media/*",
           "${aws_s3_bucket.assets.arn}/landing-page-media/*",
+          # V3 announcements (ANNOUNCEMENTS_MODEL=v3): each email body
+          "${aws_s3_bucket.assets.arn}/announcement-template-media/*",
+          "${aws_s3_bucket.assets.arn}/announcement-rollout-media/*",
         ]
       },
       {
@@ -187,7 +200,7 @@ resource "aws_iam_role_policy" "reference_api_s3" {
         Action   = ["s3:ListBucket"]
         Resource = aws_s3_bucket.assets.arn
         Condition = {
-          StringLike = { "s3:prefix" = ["scenario-media/*", "landing-page-media/*"] }
+          StringLike = { "s3:prefix" = ["scenario-media/*", "landing-page-media/*", "announcement-template-media/*", "announcement-rollout-media/*"] }
         }
       },
       {
