@@ -6,8 +6,7 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 `docs/runbooks/v3-rehearsal.md`. Decisions are in
 `docs/database-v3-migration-decisions.md`.
 
-**Last checked:** 12 Dec 2026, against `main` at #448 (#453 and the M23 PR
-open).
+**Last checked:** 12 Dec 2026, against `main` at #453 (the M23 PR open).
 
 ## Summary
 
@@ -86,7 +85,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 
 ## Before the scenarios and landing pages flip
 
-- [ ] #453 merged: screens read the full record before showing, copying or editing its HTML.
+- [x] #453 merged: screens read the full record before showing, copying or editing its HTML.
 - [ ] M23 PR merged: the editors' autosave keeps working in V3 mode.
 - [ ] The flip, per `docs/runbooks/v3-content-switch.md`.
 
