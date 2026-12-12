@@ -252,6 +252,7 @@ class Out:
     def __init__(self, target, keys, item, html=None, folder="", record_id="", label="", identity=None, rank=()):
         self.target, self.keys, self.item, self.html = target, keys, item, html or {}
         self.folder, self.record_id, self.label, self.identity, self.rank = folder, record_id, label, identity, rank
+        self.error = ""  # why the write failed (the service's code and a short message: never row content)
 
 
 def block_a(item, row, migrated_at, author):
@@ -554,8 +555,11 @@ class Copier:
         except ClientError as e:
             if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
                 return "kept"
+            error = e.response.get("Error", {})
+            out.error = f"{error.get('Code', 'ClientError')}: {str(error.get('Message', ''))[:150]}"
             return "failed"
-        except BotoCoreError:
+        except BotoCoreError as e:
+            out.error = f"{type(e).__name__}: {str(e)[:150]}"
             return "failed"
 
     def scan(self, short):
@@ -606,6 +610,7 @@ class Copier:
         rows = self.scan(source)
         result, targets = Counter(), Counter()
         failed, kept, written, collisions, already = [], [], [], [], []
+        reasons = Counter()  # why writes failed -> how many
         skipped = defaultdict(list)  # reason -> IDs
         outs = []
         for row in rows:
@@ -648,6 +653,7 @@ class Copier:
                     self.progress(source, i, len(todo))
                 if status == "failed":
                     failed.append(out.record_id)
+                    reasons[out.error] += 1
                     continue
                 result["html_objects"] += len(out.html)
                 if status == "kept":
@@ -658,7 +664,7 @@ class Copier:
                 result[out.label] += 1
         return {
             "source": source, "target": " / ".join(sorted(targets)) or "-", "read": len(rows),
-            "written": len(written), "already_there": len(already), "by_target": dict(targets),
+            "written": len(written), "already_there": len(already), "failed_reasons": dict(reasons), "by_target": dict(targets),
             "by_status": {k: v for k, v in result.items() if k != "html_objects"},
             "html_objects": result["html_objects"], "kept_changed_in_target": sorted(map(mask, kept)),
             "collisions": sorted(map(mask, collisions)), "failed": sorted(map(mask, failed)),
@@ -781,6 +787,9 @@ def markdown(report):
                      f"{len(t['kept_changed_in_target'])} | {len(t['collisions'])} | "
                      f"{', '.join(f'{k} {len(v)}' for k, v in t.get('skipped', {}).items()) or '-'} | "
                      f"{len(t['failed'])} {', '.join(t['failed'][:5])} | {match} |")
+    for t in report["tables"]:
+        for reason, count in sorted(t.get("failed_reasons", {}).items()):
+            lines += ["", f"Why {t['source']} rows failed: {count} x {reason}"]
     if report["counters"]:
         lines += ["", "Counters set: " + ", ".join(f"{k} {v}" for k, v in report["counters"].items())]
     for name, counts in report["not_converted_yet"].items():
