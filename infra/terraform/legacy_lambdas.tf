@@ -20,9 +20,9 @@ locals {
     approval = {
       timeout = 3
       memory  = 128
-      env = {
+      env = merge({
         CAMPAIGNS_TABLE = aws_dynamodb_table.campaigns.name
-      }
+      }, local.lists_v3_env) # V3 lists: is the chosen list ready (decision M29)
     }
     campaign-reader = {
       timeout = 3
@@ -40,7 +40,7 @@ locals {
       # path the code keeps when it has no queue.
       timeout = 900
       memory  = 256
-      env = {
+      env = merge({
         API_BASE_URL            = aws_apigatewayv2_api.main.api_endpoint
         CAMPAIGNS_TABLE         = aws_dynamodb_table.campaigns.name
         RECIPIENTS_TABLE        = aws_dynamodb_table.recipients.name
@@ -56,7 +56,7 @@ locals {
         # after that Terraform leaves them as set in AWS.
         SES_SENDER_EMAIL    = var.email_sender_from
         SES_RECIPIENT_EMAIL = var.email_sender_smoke_recipient
-      }
+      }, local.lists_v3_env) # V3 list members (decision M29)
     }
     report-event = {
       timeout = 3

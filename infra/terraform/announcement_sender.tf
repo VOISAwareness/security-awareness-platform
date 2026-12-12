@@ -100,6 +100,12 @@ resource "aws_iam_role_policy" "announcement_sender" {
           Action   = "s3:GetObject"
           Resource = "${aws_s3_bucket.assets.arn}/announcement-rollout-media/*"
         },
+        {
+          # V3 (LISTS_MODEL=v3): the roll-out's recipient list
+          Effect   = "Allow"
+          Action   = "dynamodb:Query"
+          Resource = lookup(local.v3_table_arns, "userlists-recipient-wise", "")
+        },
     ] : s if var.v3_tables])
   })
 }
@@ -150,6 +156,6 @@ resource "aws_lambda_function" "announcement_sender" {
       API_BASE_URL = aws_apigatewayv2_api.main.api_endpoint
       # Delivery, bounce and complaint events (announcement_feedback.tf)
       ANNOUNCEMENT_CONFIGURATION_SET = aws_ses_configuration_set.announcements.name
-    }, local.announcements_v3_env) # V3 roll-outs (decision M24)
+    }, local.announcements_v3_env, local.lists_v3_env) # V3 roll-outs (M24) and list members (M29)
   }
 }

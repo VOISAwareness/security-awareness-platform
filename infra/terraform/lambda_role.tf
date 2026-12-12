@@ -40,6 +40,30 @@ resource "aws_iam_role_policy" "legacy_lambda_list_members" {
   })
 }
 
+# V3 (LISTS_MODEL=v3, decision M29): approval reads the chosen list and
+# email-sender its members from the V3 tables. Only with the V3 tables (a
+# policy can't be empty, so the whole policy goes when they do).
+resource "aws_iam_role_policy" "legacy_lambda_v3_lists" {
+  count = var.v3_tables ? 1 : 0
+  name  = "v3-lists-read"
+  role  = aws_iam_role.legacy_lambda.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "dynamodb:GetItem"
+        Resource = lookup(local.v3_table_arns, "userlists-data", "")
+      },
+      {
+        Effect   = "Allow"
+        Action   = "dynamodb:Query"
+        Resource = lookup(local.v3_table_arns, "userlists-recipient-wise", "")
+      },
+    ]
+  })
+}
+
 # The original POC's access: the email template, campaigns, sending,
 # recipients (and the tracking-token index) and events.
 resource "aws_iam_role_policy" "legacy_lambda_app" {

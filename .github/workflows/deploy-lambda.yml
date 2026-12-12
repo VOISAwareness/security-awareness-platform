@@ -81,6 +81,10 @@ jobs:
                 backend/shared/v3_announcements.py backend/shared/vshield_data.py \
                 backend/shared/v3_people.py
             fi
+            # approval's and email-sender's V3 lists (LISTS_MODEL=v3, decision M29)
+            if [ "$fn" = approval ] || [ "$fn" = email-sender ]; then
+              zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_lists.py backend/shared/vshield_data.py
+            fi
             aws lambda update-function-code --function-name "$name" \
               --zip-file "fileb://backend/$fn/lambda.zip" --query LastUpdateStatus --output text
             if alias=$(aws lambda get-alias --function-name "$name" --name live 2>&1); then

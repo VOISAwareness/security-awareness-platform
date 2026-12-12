@@ -387,6 +387,24 @@ variable "people_model" {
   }
 }
 
+variable "lists_model" {
+  description = <<-EOT
+    Which tables serve user lists, their members and the sender addresses.
+    "" is today's tables (the default). "v3" is the V3 tables
+    (userlists-data, userlists-recipient-wise, sender-identities) for every
+    Lambda that uses them at once: reference-api, recipient-ingest, approval,
+    email-sender and announcement-sender. Each answers in today's shape, so no
+    screen changes (decision M29). Needs var.v3_tables
+    (docs/runbooks/v3-lists-switch.md).
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = contains(["", "v3"], var.lists_model)
+    error_message = "lists_model must be \"\" (today's tables) or \"v3\"."
+  }
+}
+
 variable "training_model" {
   description = <<-EOT
     Which tables serve training content (paths, videos, quizzes, certificates,

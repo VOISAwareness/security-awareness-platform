@@ -73,6 +73,12 @@ training_model = ""
 # docs/runbooks/v3-people-switch.md.
 people_model = ""
 
+# Lists, their members and sender addresses from the V3 tables (decision M29):
+# reference-api, recipient-ingest, approval, email-sender and
+# announcement-sender at once, in today's shape. Stays "" until the flip in
+# docs/runbooks/v3-lists-switch.md.
+lists_model = ""
+
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
 report_pull_schedule = "rate(3 hours)"
