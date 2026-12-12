@@ -51,6 +51,13 @@ table_backups             = false
 # this back off does not remove them.
 v3_tables = true
 
+# Scenarios and landing pages from the V3 tables. Stays "" (today's tables) until
+# the flip in docs/runbooks/v3-content-switch.md, which also needs the frontend
+# built with VITE_CONTENT_MODEL=v3. Then: content_model = "v3" and
+# allow_request_identity = true (the sandbox has no sign-in yet).
+content_model          = ""
+allow_request_identity = false
+
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
 report_pull_schedule = "rate(3 hours)"

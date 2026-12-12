@@ -169,16 +169,29 @@ ANNOUNCEMENT_TEMPLATES = Entity(
 
 
 def table_name(name):
-    """The table called `name`: its own variable when set (LANDING_PAGES_TABLE
-    for "landing-pages"), else <TABLE_PREFIX>-<name>. The same rule the
-    Lambdas use (G2)."""
-    variable = name.upper().replace("-", "_") + "_TABLE"
-    own = os.environ.get(variable)
+    """The table called `name`. In order:
+
+    1. V3_<NAME>_TABLE (V3_LANDING_PAGE_CATALOGUE_TABLE), the one table;
+    2. <V3_TABLE_PREFIX>-<name>, when V3_TABLE_PREFIX is set: the V3 tables as
+       a set. A Lambda that still serves other routes from today's tables
+       (reference-api, whose SETTINGS_TABLE is today's) names the V3 ones this
+       way, so the two never meet;
+    3. <NAME>_TABLE (LANDING_PAGES_TABLE for "landing-pages");
+    4. <TABLE_PREFIX>-<name>. The same rule the Lambdas use (G2).
+    """
+    suffix = name.upper().replace("-", "_") + "_TABLE"
+    own = os.environ.get("V3_" + suffix)
+    if own:
+        return own
+    v3_prefix = os.environ.get("V3_TABLE_PREFIX", "")
+    if v3_prefix:
+        return f"{v3_prefix}-{name}"
+    own = os.environ.get(suffix)
     if own:
         return own
     prefix = os.environ.get("TABLE_PREFIX", "")
     if not prefix:
-        raise KeyError(f"Set {variable} or TABLE_PREFIX")
+        raise KeyError(f"Set {suffix} or TABLE_PREFIX")
     return f"{prefix}-{name}"
 
 

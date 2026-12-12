@@ -92,12 +92,15 @@ import hashlib
 import json
 import re
 import sys
+import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 import boto3
 from boto3.dynamodb.types import TypeDeserializer
-from botocore.exceptions import ClientError
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 
 SCHEMA_VERSION = 3
 # Rows the copy leaves behind on purpose (docs/database-v3-migration-decisions.md, M1-M3).
@@ -107,6 +110,8 @@ MAX_SKIPPED = 50
 SKIP_ORPHAN_RESULT = "orphan_result"  # a result whose campaign or roll-out doesn't exist
 SKIP_NO_EMAIL = "no_email"            # a result that names nobody (V3 keys results by email)
 SKIP_ODD_ID = "odd_id"                # a scenario or landing page whose ID isn't SC-n / LP-n (test entries)
+PROGRESS_EVERY = 500  # rows between progress lines on stderr
+RETRIES = 5           # tries for a call that failed on credentials or the connection
 COPY_VERSION = 1  # the version a copied row starts at; users' edits move it on
 TEMPLATE_AUTHOR = "system:template"
 MIGRATION_AUTHOR = "system:migration"  # a row that never recorded who made it
@@ -247,6 +252,7 @@ class Out:
     def __init__(self, target, keys, item, html=None, folder="", record_id="", label="", identity=None, rank=()):
         self.target, self.keys, self.item, self.html = target, keys, item, html or {}
         self.folder, self.record_id, self.label, self.identity, self.rank = folder, record_id, label, identity, rank
+        self.error = ""  # why the write failed (the service's code and a short message: never row content)
 
 
 def block_a(item, row, migrated_at, author):
@@ -477,21 +483,94 @@ def owned_outs(target, second_key):
 class Copier:
     def __init__(self, source_client, target_db, s3, *, source_prefix, target_prefix, bucket,
                  old_domain=None, new_domain=None, dry_run=False, clock=now_iso,
-                 strict=False, max_skipped=MAX_SKIPPED):
+                 strict=False, max_skipped=MAX_SKIPPED, resume=False, workers=1, progress=None):
         self.src, self.db, self.s3 = source_client, target_db, s3
         self.source_prefix, self.target_prefix, self.bucket = source_prefix, target_prefix, bucket
         self.old, self.new, self.dry_run = old_domain, new_domain, dry_run
         self.migrated_at = clock()
         self.deser = TypeDeserializer()
         self.strict, self.max_skipped = strict, max_skipped
+        self.resume, self.workers, self.progress = resume, max(1, workers), progress
         self._campaign_ids = None
+
+    @staticmethod
+    def retry(call):
+        """call(), tried again after a credentials or connection failure (a
+        CloudShell session that can't refresh its credentials for a moment
+        raises one). A ClientError is the service answering: not retried here."""
+        for attempt in range(RETRIES):
+            try:
+                return call()
+            except BotoCoreError:
+                if attempt == RETRIES - 1:
+                    raise
+                time.sleep(2 ** attempt)
+
+    def existing_keys(self, outs):
+        """target -> the keys already in that target table, for --resume: one
+        key-only scan per table instead of a write per row."""
+        names = {}
+        for out in outs:
+            names.setdefault(out.target, out.keys)
+        found = {}
+        for target, keys in names.items():
+            kwargs = {"TableName": f"{self.target_prefix}-{target}", "ConsistentRead": True,
+                      "ProjectionExpression": ", ".join(f"#k{i}" for i in range(len(keys))),
+                      "ExpressionAttributeNames": {f"#k{i}": k for i, k in enumerate(keys)}}
+            have = set()
+            while True:
+                resp = self.retry(lambda kwargs=kwargs: self.db.meta.client.scan(**kwargs))
+                have |= {tuple(i[k] for k in keys) for i in resp.get("Items", [])}
+                if not resp.get("LastEvaluatedKey"):
+                    break
+                kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+            found[target] = have
+        return found
+
+    def write_one(self, out, present):
+        """One converted row into the target: 'written', 'present' (--resume
+        and it is already there), 'kept' (changed in the target since a copy:
+        theirs stands) or 'failed'."""
+        try:
+            objects = []
+            for key_attr, body in out.html.items():
+                key = html_key(out.folder, out.record_id, key_attr, body)
+                out.item[key_attr] = key
+                objects.append((key, body))
+            # A NULL is not a value an index can hold (a campaign with no start
+            # time would be refused for status-startAt-index): leave it out.
+            out.item = {k: v for k, v in out.item.items() if v is not None}
+            if self.dry_run:
+                return "written"
+            if tuple(out.item[k] for k in out.keys) in present.get(out.target, ()):
+                return "present"
+            for key, body in objects:
+                self.retry(lambda key=key, body=body: self.s3.put_object(
+                    Bucket=self.bucket, Key=key, Body=body.encode("utf-8"), ContentType="text/html; charset=utf-8"))
+            self.retry(lambda: self.db.meta.client.put_item(
+                TableName=f"{self.target_prefix}-{out.target}",
+                Item=out.item,
+                ConditionExpression="attribute_not_exists(#k) OR version <= :v",
+                ExpressionAttributeNames={"#k": out.keys[0]},
+                ExpressionAttributeValues={":v": COPY_VERSION},
+            ))
+            return "written"
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                return "kept"
+            error = e.response.get("Error", {})
+            out.error = f"{error.get('Code', 'ClientError')}: {str(error.get('Message', ''))[:150]}"
+            return "failed"
+        except BotoCoreError as e:
+            out.error = f"{type(e).__name__}: {str(e)[:150]}"
+            return "failed"
 
     def scan(self, short):
         """Every row of a source table; [] if it doesn't exist."""
         rows, kwargs = [], {"TableName": f"{self.source_prefix}-{short}"}
         try:
             while True:
-                resp = self.src.scan(**kwargs)
+                resp = self.retry(lambda: self.src.scan(**kwargs))
                 rows += [{k: self.deser.deserialize(v) for k, v in i.items()} for i in resp.get("Items", [])]
                 if not resp.get("LastEvaluatedKey"):
                     return rows
@@ -533,7 +612,8 @@ class Copier:
         target. -> this source's part of the report."""
         rows = self.scan(source)
         result, targets = Counter(), Counter()
-        failed, kept, written, collisions = [], [], [], []
+        failed, kept, written, collisions, already = [], [], [], [], []
+        reasons = Counter()  # why writes failed -> how many
         skipped = defaultdict(list)  # reason -> IDs
         outs = []
         for row in rows:
@@ -562,36 +642,32 @@ class Copier:
                 continue
             if out.identity not in best or out.rank > best[out.identity].rank:
                 best[out.identity] = out
+        todo = []
         for out in outs:
             if out.identity is not None and best[out.identity] is not out:
                 collisions.append(out.record_id)
-                continue
-            try:
-                for key_attr, body in out.html.items():
-                    key = html_key(out.folder, out.record_id, key_attr, body)
-                    if not self.dry_run:
-                        self.s3.put_object(Bucket=self.bucket, Key=key, Body=body.encode("utf-8"),
-                                           ContentType="text/html; charset=utf-8")
-                    out.item[key_attr] = key
-                    result["html_objects"] += 1
-                if not self.dry_run:
-                    self.target(out.target).put_item(
-                        Item=out.item,
-                        ConditionExpression="attribute_not_exists(#k) OR version <= :v",
-                        ExpressionAttributeNames={"#k": out.keys[0]},
-                        ExpressionAttributeValues={":v": COPY_VERSION},
-                    )
-                written.append(out.record_id)
+            else:
+                todo.append(out)
+        present_keys = self.existing_keys(todo) if self.resume and not self.dry_run else {}
+        with ThreadPoolExecutor(max_workers=self.workers) as pool:
+            results = pool.map(lambda o: self.write_one(o, present_keys), todo)
+            for i, (out, status) in enumerate(zip(todo, results, strict=True), 1):
+                if self.progress and i % PROGRESS_EVERY == 0:
+                    self.progress(source, i, len(todo))
+                if status == "failed":
+                    failed.append(out.record_id)
+                    reasons[out.error] += 1
+                    continue
+                result["html_objects"] += len(out.html)
+                if status == "kept":
+                    kept.append(out.record_id)  # changed in the target after a copy: theirs stands
+                    continue
+                (already if status == "present" else written).append(out.record_id)
                 targets[out.target] += 1
                 result[out.label] += 1
-            except ClientError as e:
-                if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
-                    kept.append(out.record_id)  # changed in the target after a copy: theirs stands
-                else:
-                    failed.append(out.record_id)
         return {
             "source": source, "target": " / ".join(sorted(targets)) or "-", "read": len(rows),
-            "written": len(written), "by_target": dict(targets),
+            "written": len(written), "already_there": len(already), "failed_reasons": dict(reasons), "by_target": dict(targets),
             "by_status": {k: v for k, v in result.items() if k != "html_objects"},
             "html_objects": result["html_objects"], "kept_changed_in_target": sorted(map(mask, kept)),
             "collisions": sorted(map(mask, collisions)), "failed": sorted(map(mask, failed)),
@@ -599,7 +675,7 @@ class Copier:
             "source_keys_checksum": keys_checksum(k for r in rows if (k := key_of(r))),
             # every source row is accounted for: written, kept, merged or skipped
             "written_keys_checksum": keys_checksum(
-                written + kept + collisions + [i for ids in skipped.values() for i in ids]),
+                written + already + kept + collisions + [i for ids in skipped.values() for i in ids]),
         }
 
     def copy_rules(self):
@@ -694,7 +770,7 @@ class Copier:
         tables = [t for t in tables if t["read"]]
         drafts = Counter(str(r.get("draftId", ""))[:3] for r in self.scan("scenario-drafts"))
         report = {
-            "migratedAt": self.migrated_at, "dryRun": self.dry_run, "tables": tables,
+            "migratedAt": self.migrated_at, "dryRun": self.dry_run, "resume": self.resume, "tables": tables,
             "counters": self.copy_counters(),
             "not_converted_yet": {"scenario-drafts": dict(drafts)} if drafts else {},
         }
@@ -704,15 +780,19 @@ class Copier:
 
 def markdown(report):
     lines = ["# V3 copy report", "", f"Run at {report['migratedAt']}" + (" (dry run: nothing written)" if report["dryRun"] else ""),
-             "", "| Source | Target | Read | Written | By status | HTML files | Kept (changed in target) | Merged (collisions) | Skipped | Failed | Keys match |",
-             "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "", "| Source | Target | Read | Written |" + (" Already there |" if report.get("resume") else "") + " By status | HTML files | Kept (changed in target) | Merged (collisions) | Skipped | Failed | Keys match |",
+             "|---|---|---|---|---|---|---|---|---|---|---|" + ("---|" if report.get("resume") else "")]
     for t in report["tables"]:
         status = ", ".join(f"{k} {v}" for k, v in sorted(t["by_status"].items()))
         match = "yes" if t["source_keys_checksum"] == t["written_keys_checksum"] else "**no**"
-        lines.append(f"| {t['source']} | {t['target']} | {t['read']} | {t['written']} | {status} | {t['html_objects']} | "
+        there = f" {t.get('already_there', 0)} |" if report.get("resume") else ""
+        lines.append(f"| {t['source']} | {t['target']} | {t['read']} | {t['written']} |{there} {status} | {t['html_objects']} | "
                      f"{len(t['kept_changed_in_target'])} | {len(t['collisions'])} | "
                      f"{', '.join(f'{k} {len(v)}' for k, v in t.get('skipped', {}).items()) or '-'} | "
                      f"{len(t['failed'])} {', '.join(t['failed'][:5])} | {match} |")
+    for t in report["tables"]:
+        for reason, count in sorted(t.get("failed_reasons", {}).items()):
+            lines += ["", f"Why {t['source']} rows failed: {count} x {reason}"]
     if report["counters"]:
         lines += ["", "Counters set: " + ", ".join(f"{k} {v}" for k, v in report["counters"].items())]
     for name, counts in report["not_converted_yet"].items():
@@ -738,16 +818,31 @@ def main(argv=None):
                         "copied or fail like any other row")
     p.add_argument("--max-skipped", type=int, default=MAX_SKIPPED,
                    help=f"most rows one source table may skip before the run fails (default {MAX_SKIPPED})")
+    p.add_argument("--resume", action="store_true",
+                   help="leave rows already in the target as they are, without writing them again: a run "
+                        "that was cut off carries on from where it stopped. (A row copied earlier is not "
+                        "refreshed from a changed source; without this flag it is.)")
+    p.add_argument("--workers", type=int, default=8, help="writes in flight at once (default 8)")
     p.add_argument("--out", default="v3-copy")
     a = p.parse_args(argv)
     if a.source_prefix == a.target_prefix and not a.target_endpoint and a.source_profile == a.target_profile:
         p.error("source and target are the same tables")
     source = boto3.Session(profile_name=a.source_profile, region_name=a.region)
     target = boto3.Session(profile_name=a.target_profile, region_name=a.region)
-    copier = Copier(source.client("dynamodb"), target.resource("dynamodb", endpoint_url=a.target_endpoint),
-                    target.client("s3"), source_prefix=a.source_prefix, target_prefix=a.target_prefix,
+    # Time out a dead connection and retry throttling, instead of waiting for ever.
+    config = Config(connect_timeout=10, read_timeout=30, max_pool_connections=max(10, a.workers * 2),
+                    retries={"max_attempts": 10, "mode": "adaptive"})
+
+    def progress(table, done, total):
+        sys.stderr.write(f"{datetime.now(UTC):%H:%M:%S} {table}: {done}/{total}\n")
+        sys.stderr.flush()
+
+    copier = Copier(source.client("dynamodb", config=config),
+                    target.resource("dynamodb", endpoint_url=a.target_endpoint, config=config),
+                    target.client("s3", config=config), source_prefix=a.source_prefix, target_prefix=a.target_prefix,
                     bucket=a.target_bucket, old_domain=a.old_domain, new_domain=a.new_domain, dry_run=a.dry_run,
-                    strict=a.strict, max_skipped=a.max_skipped)
+                    strict=a.strict, max_skipped=a.max_skipped, resume=a.resume, workers=a.workers,
+                    progress=progress)
     report = copier.run()
     with open(f"{a.out}.json", "w") as fh:
         json.dump(report, fh, indent=1, default=str)

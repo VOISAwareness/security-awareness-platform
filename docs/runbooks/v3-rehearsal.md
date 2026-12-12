@@ -59,6 +59,24 @@ only needs boto3, which CloudShell has.
    CloudFront domain.
 5. Download `v3-copy.md` and send it to Claude. Don't commit it to git.
 
+**A long run: use `nohup`, and `--resume` if it is cut off.** The real copy
+writes about 30,000 rows. Run it in the background, with a log, and watch the log:
+
+```bash
+nohup python3 copy_convert.py --source-prefix security-awareness-poc --target-prefix security-awareness-poc-v3 --target-bucket security-awareness-poc-satyajit-2026 --out v3-copy > v3-copy.log 2>&1 &
+tail -n 5 v3-copy.log
+```
+
+The log gets a progress line every 500 rows (`<table>: <done>/<total>`); the
+report follows at the end. It writes 8 rows at once (`--workers`), retries a
+credentials or connection failure, and times out a dead connection. If
+CloudShell closes anyway, run the same command again **with `--resume`**: a row
+already in the V3 table is left alone, without a write, and the run carries on
+with what is missing. (Without `--resume` a repeat walks every row again, one
+conditional write each, and refreshes unedited copied rows from the source: the
+right thing for the top-up just before a switch, slow for a restart. With
+`--resume` the report has an "Already there" column.)
+
 The copy is safe to repeat. A row someone changed in a V3 table afterwards is
 kept, not overwritten (M8). `scenario-drafts` are not converted yet (M15), and
 `notification-reads`, `insights-summaries`, `stats-daily` and `people-snapshots`

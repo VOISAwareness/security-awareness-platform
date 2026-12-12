@@ -316,6 +316,22 @@ def test_table_names_follow_the_per_table_variables(monkeypatch):
         vd.table_name("scenarios")
 
 
+def test_the_v3_tables_are_named_apart_from_the_variables_of_todays_tables(monkeypatch):
+    # reference-api keeps SCENARIOS_TABLE / SETTINGS_TABLE pointing at today's tables for its other routes
+    monkeypatch.setenv("TABLE_PREFIX", "p")
+    monkeypatch.setenv("SCENARIOS_TABLE", "p-scenarios")
+    monkeypatch.setenv("SETTINGS_TABLE", "p-settings")
+    monkeypatch.setenv("V3_TABLE_PREFIX", "p-v3")
+    assert vd.table_name("scenarios") == "p-v3-scenarios"
+    assert vd.table_name("settings") == "p-v3-settings"
+    assert vd.table_name("audit-log") == "p-v3-audit-log"
+    monkeypatch.setenv("V3_LANDING_PAGE_CATALOGUE_TABLE", "vf-landing")
+    assert vd.table_name("landing-page-catalogue") == "vf-landing"
+    monkeypatch.delenv("V3_TABLE_PREFIX")
+    monkeypatch.delenv("V3_LANDING_PAGE_CATALOGUE_TABLE")
+    assert vd.table_name("scenarios") == "p-scenarios"
+
+
 def test_logs_carry_ids_never_content(data, caplog):
     caplog.set_level(logging.INFO, logger="vshield_data")
     row = draft(data, emailSubject="Secret quarterly bonus")
