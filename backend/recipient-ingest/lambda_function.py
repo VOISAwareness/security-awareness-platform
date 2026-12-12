@@ -21,6 +21,10 @@ goes UPLOADING -> PROCESSING -> READY (or FAILED, with the reason), with
 for an older upload (the list was uploaded again meanwhile) stops at once.
 Addresses are kept in lower case, so the same person is one member however
 the file spells them. Nothing is logged but counts and ids.
+
+With LISTS_MODEL=v3 the list and its members are on the V3 tables
+(userlists-data, userlists-recipient-wise) through shared/v3_lists_store.py
+(decision M29); what is written is the same.
 """
 import csv
 import io
@@ -54,6 +58,33 @@ lambda_client = boto3.client("lambda")
 
 lists_table = dynamodb.Table(table_name("user-lists"))
 members_table = dynamodb.Table(table_name("user-list-members"))
+_v3 = None
+
+
+def lists_v3():
+    return os.environ.get("LISTS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_store():
+    global _v3
+    if _v3 is None:
+        try:  # in the Lambda zip, the module sits next to this file
+            import v3_lists_store
+        except ImportError:  # running from the repository (tests)
+            from shared import v3_lists_store
+        _v3 = v3_lists_store.V3Lists(dynamodb=dynamodb)
+    return _v3
+
+
+def members():
+    """The members table: today's, or V3's (same keys and column names)."""
+    return v3_store().table("user-list-members") if lists_v3() else members_table
+
+
+def get_list(list_id):
+    if lists_v3():
+        return v3_store().get("user-lists", list_id)
+    return lists_table.get_item(Key={"userListId": list_id}).get("Item")
 
 # Start the next piece when less than this much time is left in a run.
 RESERVE_MS = int(os.environ.get("INGEST_RESERVE_MS", "15000"))
@@ -122,6 +153,9 @@ def set_list(list_id, run, **fields):
     names = {f"#{k}": k for k in fields}
     values = {f":{k}": v for k, v in fields.items()}
     try:
+        if lists_v3():
+            v3_store().update_list(list_id, fields, expect={"ingestRun": run})
+            return True
         lists_table.update_item(
             Key={"userListId": list_id},
             UpdateExpression="SET " + ", ".join(f"#{k} = :{k}" for k in fields),
@@ -153,7 +187,7 @@ def write_rows(job, context):
     body = s3.get_object(Bucket=job["bucket"], Key=job["key"])["Body"].read().decode("utf-8-sig")
     rows = csv.DictReader(io.StringIO(body))
     start, skipped, n = job.get("start", 0), job.get("skipped", 0), 0
-    with members_table.batch_writer(overwrite_by_pkeys=["userListId", "email"]) as batch:
+    with members().batch_writer(overwrite_by_pkeys=["userListId", "email"]) as batch:
         for idx, raw in enumerate(rows):
             if idx >= MAX_ROWS:
                 set_list(job["listId"], job["run"], status="FAILED",
@@ -189,8 +223,8 @@ def finish(job, context):
     if job.get("after"):
         kwargs["ExclusiveStartKey"] = job["after"]
     while True:
-        page = members_table.query(**kwargs)
-        with members_table.batch_writer() as batch:
+        page = members().query(**kwargs)
+        with members().batch_writer() as batch:
             for m in page.get("Items", []):
                 if m.get("ingestRun") != job["run"]:
                     batch.delete_item(Key={"userListId": job["listId"], "email": m["email"]})
@@ -219,7 +253,7 @@ def finish(job, context):
 
 
 def run_job(job, context):
-    lst = lists_table.get_item(Key={"userListId": job["listId"]}).get("Item")
+    lst = get_list(job["listId"])
     if not lst or lst.get("ingestRun") != job["run"]:
         log(context, "ingest superseded", listId=job["listId"])
         return {"done": False, "superseded": True}
@@ -249,6 +283,19 @@ def lambda_handler(event, context):
             log(context, "Skipping unrecognised key")
             continue
         run = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        if lists_v3():
+            # V3: only a list that exists (nothing starts an upload this way
+            # now; reference-api invokes with "ingest")
+            try:
+                v3_store().update_list(list_id, {"status": "PROCESSING", "ingestRun": run, "processedRows": 0,
+                                                 "s3Key": key, "s3Bucket": bucket}, removes=("error",))
+            except ClientError as e:
+                if e.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                    raise
+                log(None, "Skipping a file for a list that does not exist")
+                continue
+            run_job({"listId": list_id, "bucket": bucket, "key": key, "run": run, "phase": "write", "start": 0}, context)
+            continue
         lists_table.update_item(
             Key={"userListId": list_id},
             UpdateExpression="SET #s = :p, ingestRun = :run, processedRows = :z, s3Key = :k, s3Bucket = :b REMOVE #e",

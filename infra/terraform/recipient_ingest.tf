@@ -6,8 +6,24 @@
 
 data "archive_file" "recipient_ingest" {
   type        = "zip"
-  source_file = "${path.module}/../../backend/recipient-ingest/lambda_function.py"
   output_path = "${path.module}/build/recipient-ingest.zip"
+  source {
+    content  = file("${path.module}/../../backend/recipient-ingest/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 lists and members (used only with LISTS_MODEL=v3, decision M29).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_lists_store.py")
+    filename = "v3_lists_store.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_lists.py")
+    filename = "v3_lists.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -35,7 +51,7 @@ resource "aws_iam_role_policy" "recipient_ingest" {
   role = aws_iam_role.recipient_ingest.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Effect   = "Allow"
         Action   = ["s3:GetObject"]
@@ -59,7 +75,17 @@ resource "aws_iam_role_policy" "recipient_ingest" {
           "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${var.name_prefix}-recipient-ingest:live",
         ]
       },
-    ]
+      ], [for s in [
+        {
+          # V3 (LISTS_MODEL=v3): the same list and member rows in the V3 tables
+          Effect = "Allow"
+          Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:DeleteItem", "dynamodb:BatchWriteItem"]
+          Resource = [
+            lookup(local.v3_table_arns, "userlists-data", ""),
+            lookup(local.v3_table_arns, "userlists-recipient-wise", ""),
+          ]
+        },
+    ] : s if var.v3_tables])
   })
 }
 

@@ -52,7 +52,9 @@ What it converts now:
   and the others are reported as collisions.
 - user-lists -> userlists-data (recordStatus ACTIVE, or DELETED);
   user-list-members -> userlists-recipient-wise with lower-cased emails.
-- sender-identities: id -> senderIdentityId, email lower-cased.
+- user-lists and sender-identities rows keep legacyColumns, their columns'
+  names today (M29).
+- sender-identities: id -> senderIdentityId, the email as typed (M29).
 - training-paths, -videos, -quizzes, -certificates, -packages: PascalCase
   keys and columns to camelCase (TrainingPathID -> trainingPathId,
   Thumbnail(CoverImage) -> coverImageId, ...), each row with legacyColumns,
@@ -443,11 +445,43 @@ def user_outs(row, migrated_at):
                 rank=(str(item["modifiedAt"]), len(row)))]
 
 
-def list_outs(row, migrated_at):
-    item = camel_row(row)
-    item["recordStatus"] = "DELETED" if row.get("deletedAt") else "ACTIVE"
-    block_a(item, row, migrated_at, str(row.get("createdBy") or MIGRATION_AUTHOR).lower())
-    return [Out("userlists-data", ("userListId",), item, label=item["recordStatus"])]
+# A list or sender row holds whatever the screens send, so, as for training
+# (M26), each V3 row records its columns' names today (legacyColumns, M29).
+# Kept equal to backend/shared/v3_lists.py by backend/tests/test_v3_lists.py.
+LIST_KINDS = {"user-lists": ("userListId", "userListId", "userlists-data"),
+              "sender-identities": ("id", "senderIdentityId", "sender-identities")}
+
+
+def list_v3(source, row):
+    """Today's list or sender row -> the V3 item (with legacyColumns)."""
+    key, new_key, _ = LIST_KINDS[source]
+    item, columns = {}, {}
+    for name, value in row.items():
+        if name == key or name in NEVER_STORED:
+            continue
+        new = camel(name)
+        item[new] = value
+        columns[new] = name
+    item[new_key] = row[key]
+    if source == "user-lists":
+        item["recordStatus"] = "DELETED" if row.get("deletedAt") else "ACTIVE"
+    item["legacyColumns"] = columns
+    return item
+
+
+def kept_columns_outs(source, label):
+    _, new_key, target = LIST_KINDS[source]
+
+    def outs(row, migrated_at):
+        item = list_v3(source, row)
+        own = {k: item[k] for k in item["legacyColumns"]}
+        block_a(item, row, migrated_at, str(row.get("createdBy") or MIGRATION_AUTHOR).lower())
+        item.update(own)  # today's columns win (updatedAt is kept)
+        return [Out(target, (new_key,), item, label=label(item))]
+    return outs
+
+
+list_outs = kept_columns_outs("user-lists", lambda item: item["recordStatus"])
 
 
 def member_outs(row, migrated_at):
@@ -461,13 +495,8 @@ def member_outs(row, migrated_at):
                 identity=("member", row["userListId"], email), rank=(str(item["modifiedAt"]),))]
 
 
-def sender_outs(row, migrated_at):
-    item = camel_row(row, drop={"id"})
-    item["senderIdentityId"] = row["id"]
-    if item.get("email"):
-        item["email"] = str(item["email"]).strip().lower()
-    block_a(item, row, migrated_at, str(row.get("createdBy") or MIGRATION_AUTHOR).lower())
-    return [Out("sender-identities", ("senderIdentityId",), item, label=str(item.get("status") or "-"))]
+# A sender's email stays as typed: SES knows the address that way (M29).
+sender_outs = kept_columns_outs("sender-identities", lambda item: str(item.get("status") or "-"))
 
 
 TRAINING = {

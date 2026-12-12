@@ -1328,6 +1328,86 @@ MEMBERS_ALL_MAX = 5000
 MEMBERS_SEARCH_BUDGET = 20000
 
 
+# --- where the lists, their members and the sender addresses are ----------
+# Today's tables, or the V3 ones (LISTS_MODEL=v3, shared/v3_lists_store.py,
+# decision M29). Both answer with today's rows, so the routes keep their logic.
+LIST_KEYS = {"user-lists": "userListId", "sender-identities": "id"}
+
+
+class LegacyLists:
+    """Today's user-lists, user-list-members and sender-identities.
+    v3_lists_store.V3Lists has the same operations on the V3 tables."""
+
+    def table(self, name):
+        return table(name)
+
+    def all(self, name):
+        return scan_all(name)
+
+    def get(self, name, row_id):
+        return get_one(name, {LIST_KEYS[name]: row_id})
+
+    def put(self, name, row):
+        table(name).put_item(Item=row)
+        return row
+
+    def delete(self, name, row_id):
+        table(name).delete_item(Key={LIST_KEYS[name]: row_id})
+
+    def update_list(self, list_id, sets, removes=(), expect=None, return_new=False):
+        attr, values = {}, {}
+        parts = []
+        for i, (name, value) in enumerate(sets.items()):
+            attr[f"#s{i}"], values[f":s{i}"] = name, value
+            parts.append(f"#s{i} = :s{i}")
+        expr = "SET " + ", ".join(parts)
+        if removes:
+            attr.update({f"#r{i}": name for i, name in enumerate(removes)})
+            expr += " REMOVE " + ", ".join(f"#r{i}" for i in range(len(removes)))
+        kwargs = {}
+        if expect:
+            for i, (name, value) in enumerate(expect.items()):
+                attr[f"#c{i}"], values[f":c{i}"] = name, value
+            kwargs["ConditionExpression"] = " AND ".join(f"#c{i} = :c{i}" for i in range(len(expect)))
+        got = table("user-lists").update_item(
+            Key={"userListId": list_id}, UpdateExpression=expr, ExpressionAttributeNames=attr,
+            ExpressionAttributeValues=values, ReturnValues="ALL_NEW" if return_new else "NONE", **kwargs,
+        )
+        return got["Attributes"] if return_new else None
+
+
+_v3_lists = None
+
+
+def lists_v3():
+    return os.environ.get("LISTS_MODEL", "").strip().lower() == "v3"
+
+
+def lists_store():
+    """Where the lists, members and senders are (LISTS_MODEL), loaded on first use."""
+    global _v3_lists
+    if not lists_v3():
+        return LegacyLists()
+    if _v3_lists is None:
+        try:  # in the Lambda zip, the module sits next to this file
+            import v3_lists_store as module
+        except ImportError:  # running from the repository (tests)
+            from shared import v3_lists_store as module
+        _v3_lists = module.V3Lists(dynamodb=dynamodb)
+    return _v3_lists
+
+
+def member_rows(items):
+    """Member rows as today's (the copy's bookkeeping left out in V3)."""
+    if not lists_v3():
+        return items
+    try:
+        import v3_lists as module
+    except ImportError:
+        from shared import v3_lists as module
+    return [module.member_to_legacy(i) for i in items]
+
+
 def members_page(list_id, size=None, after=None, q=None):
     """(members, next): up to `size` of a list's members after `after`."""
     try:
@@ -1342,13 +1422,15 @@ def members_page(list_id, size=None, after=None, q=None):
         kwargs["ExclusiveStartKey"] = {"userListId": list_id, "email": str(after)}
     members, read = [], 0
     while True:
-        page = table("user-list-members").query(Limit=min(1000, MEMBERS_SEARCH_BUDGET - read) if needle else 1000, **kwargs)
+        page = lists_store().table("user-list-members").query(
+            Limit=min(1000, MEMBERS_SEARCH_BUDGET - read) if needle else 1000, **kwargs)
         read += page.get("ScannedCount", 0)
-        for item in page.get("Items", []):
+        items = member_rows(page.get("Items", []))
+        for i, item in enumerate(items):
             members.append(item)
             if len(members) == size:
                 # more may follow: carry on after the last one handed out
-                more = page.get("LastEvaluatedKey") or item is not page["Items"][-1]
+                more = page.get("LastEvaluatedKey") or i < len(items) - 1
                 return members, (item["email"] if more else None)
         last = page.get("LastEvaluatedKey")
         if not last:
@@ -2293,19 +2375,19 @@ def with_status(item, statuses):
 
 
 def sender_identities(route, event, params, context):
-    tbl = table("sender-identities")
+    store = lists_store()
 
     if route == "GET /sender-identities":
-        rows = scan_all("sender-identities")
+        rows = store.all("sender-identities")
         statuses = verification_statuses([r.get("email") for r in rows], context)
         return ok([with_status(r, statuses) for r in rows], count=len(rows))
 
     if route == "DELETE /sender-identities/{id}":
-        tbl.delete_item(Key={"id": params["id"]})
+        store.delete("sender-identities", params["id"])
         return respond(204, {"data": None})
 
     if route == "POST /sender-identities/{id}/verify":
-        item = get_one("sender-identities", {"id": params["id"]})
+        item = store.get("sender-identities", params["id"])
         if not item:
             return err(404, "Not found")
         status = verification_statuses([item.get("email")], context).get(item.get("email"))
@@ -2326,7 +2408,7 @@ def sender_identities(route, event, params, context):
 
     existing = None
     if route == "PUT /sender-identities/{id}":
-        existing = get_one("sender-identities", {"id": params["id"]})
+        existing = store.get("sender-identities", params["id"])
         if not existing:
             return err(404, "Not found")
 
@@ -2339,7 +2421,7 @@ def sender_identities(route, event, params, context):
 
     if not unchanged:
         taken = [
-            r for r in scan_all("sender-identities")
+            r for r in store.all("sender-identities")
             if str(r.get("email", "")).lower() == email.lower() and r.get("id") != params.get("id")
         ]
         if taken:
@@ -2354,7 +2436,7 @@ def sender_identities(route, event, params, context):
     else:
         item = {**existing, **{k: v for k, v in body.items() if k not in ("verificationStatus", "verificationEmailSent", "verificationError")}}
         item.update(email=email, id=params["id"])
-    tbl.put_item(Item=item)
+    store.put("sender-identities", item)
     log(context, "sender identity saved", senderId=item["id"], created=existing is None)
 
     # A new or changed address is sent its verification link, unless SES
@@ -4472,7 +4554,12 @@ def handle(event, context):
 
         if route in LIST_ROUTES:
             name = LIST_ROUTES[route]
-            items = training_store().all(name) if name in TRAINING_KEYS else scan_all(name)
+            if name in TRAINING_KEYS:
+                items = training_store().all(name)
+            elif name in LIST_KEYS:
+                items = lists_store().all(name)
+            else:
+                items = scan_all(name)
             if route in ("GET /training/videos", "GET /training/certificates"):
                 items = [sign_media(route.rsplit("/", 1)[1], i) for i in items]
             if route == "GET /training/quizzes":
@@ -4487,7 +4574,7 @@ def handle(event, context):
 
         if route in GET_BY_ID:
             name, key_attr = GET_BY_ID[route]
-            item = get_one(name, {key_attr: params["id"]})
+            item = lists_store().get(name, params["id"]) if name in LIST_KEYS else get_one(name, {key_attr: params["id"]})
             if not item:
                 return err(404, "Not found")
             return ok(sign_cover(item) if name == "scenarios" else item)
@@ -4839,8 +4926,9 @@ def handle(event, context):
             s3_key = f"uploads/recipients/{list_id}/{safe_name(raw_name)}"
             now = datetime.now(UTC).isoformat()
 
-            table("user-lists").put_item(
-                Item={
+            lists_store().put(
+                "user-lists",
+                {
                     "userListId": list_id,
                     "id": list_id,
                     "name": body["name"],
@@ -4852,7 +4940,7 @@ def handle(event, context):
                     "s3Bucket": UPLOAD_BUCKET,
                     "totalUsers": 0,
                     "createdDate": now,
-                }
+                },
             )
             upload_url = s3_client.generate_presigned_url(
                 "put_object",
@@ -4875,20 +4963,17 @@ def handle(event, context):
         if route == "POST /user-lists/{id}/ingest":
             if not INGEST_FUNCTION:
                 return err(500, "Ingest function is not configured")
-            lst = get_one("user-lists", {"userListId": params["id"]})
+            lst = lists_store().get("user-lists", params["id"])
             if not lst:
                 return err(404, "List not found")
             key, bucket = lst.get("s3Key"), lst.get("s3Bucket")
             if not key or not bucket:
                 return err(400, "List has no uploaded file yet")
             run = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-            updated = table("user-lists").update_item(
-                Key={"userListId": params["id"]},
-                UpdateExpression="SET #s = :p, ingestRun = :run, processedRows = :z REMOVE #e",
-                ExpressionAttributeNames={"#s": "status", "#e": "error"},
-                ExpressionAttributeValues={":p": "PROCESSING", ":run": run, ":z": 0},
-                ReturnValues="ALL_NEW",
-            )["Attributes"]
+            updated = lists_store().update_list(
+                params["id"], {"status": "PROCESSING", "ingestRun": run, "processedRows": 0}, removes=("error",),
+                return_new=True,
+            )
             job = {"listId": params["id"], "bucket": bucket, "key": key, "run": run, "phase": "write", "start": 0}
             lambda_client.invoke(
                 FunctionName=INGEST_FUNCTION,
@@ -4900,19 +4985,20 @@ def handle(event, context):
 
         if route == "PUT /user-lists/{id}":
             body = parse_body(event)
-            existing = get_one("user-lists", {"userListId": params["id"]})
+            existing = lists_store().get("user-lists", params["id"])
             if not existing:
                 return err(404, "List not found")
             merged = {**existing, **body, "userListId": params["id"]}
-            table("user-lists").put_item(Item=merged)
+            lists_store().put("user-lists", merged)
             return ok(merged)
 
         if route == "DELETE /user-lists/{id}":
             list_id = params["id"]
-            existing = get_one("user-lists", {"userListId": list_id})
+            store = lists_store()
+            existing = store.get("user-lists", list_id)
             # Remove the cached member rows: every page of them (a large list
             # has more than one query page).
-            members_tbl = table("user-list-members")
+            members_tbl = store.table("user-list-members")
             kwargs = {"KeyConditionExpression": Key("userListId").eq(list_id), "ProjectionExpression": "email"}
             with members_tbl.batch_writer() as batch:
                 while True:
@@ -4927,7 +5013,7 @@ def handle(event, context):
             bucket = (existing or {}).get("s3Bucket") or UPLOAD_BUCKET
             if bucket:
                 delete_s3_prefix(bucket, f"uploads/recipients/{list_id}/")
-            table("user-lists").delete_item(Key={"userListId": list_id})
+            store.delete("user-lists", list_id)
             return respond(204, {"data": None})
 
         return err(404, f"No handler for route: {route}")

@@ -46,6 +46,15 @@ data "archive_file" "reference_api" {
     content  = file("${path.module}/../../backend/shared/v3_people.py")
     filename = "v3_people.py"
   }
+  # V3 lists and members (used only with LISTS_MODEL=v3, decision M29).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_lists_store.py")
+    filename = "v3_lists_store.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_lists.py")
+    filename = "v3_lists.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
