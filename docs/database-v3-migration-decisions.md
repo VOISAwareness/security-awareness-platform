@@ -234,6 +234,42 @@ decision, add a new entry that supersedes the old one and mark the old one
   converted) still holds. Moving autosave onto V3 is a separate piece of work
   for later, with the form-to-row mapping M15 postponed.
 
+### M24. Announcements move with today's shape kept in the Lambdas
+
+- **Decision:** the announcement Lambdas read and write the three V3 tables
+  (`announcement-templates`, `announcement-rollout`, `announcement-outcome`)
+  but answer exactly as today: the same routes, fields and logic. The mapping
+  is `backend/shared/v3_announcements.py`, used by every announcement Lambda.
+  The screens don't change. One switch, `ANNOUNCEMENTS_MODEL=v3`, moves the
+  whole group together, because the sender writes the rows that tracking and
+  feedback update.
+- **Why:** people's screens stay the same ("same fields, same logic"). A test
+  runs the same requests against today's tables and the V3 tables and
+  compares every answer.
+- **Costs:**
+  - The list reads each email body back from S3 to keep its fields (D1 keeps
+    bodies out of rows). That's fine at today's size; later the screens can
+    open one at a time.
+  - New IDs have five digits (ANC-00012, P1).
+  - SES feedback will find a row by its SES message ID, not by a recipient ID
+    in the email's tags.
+
+### M25. A roll-out keeps both its wall-clock times and its instants
+
+- **Decision:** `announcementStartTime` and `announcementEndTime` (the UK
+  wall-clock times picked in the wizard) become `startLocalTime` and
+  `endLocalTime` in V3. `startAt` and `endAt` (the instants the server works
+  out, and the scheduler's index) keep their names.
+  `announcementTrainingPathId`, an older second name for the training path,
+  keeps its own name too.
+- **Why:** the first copy renamed the wall-clock times to `startAt`/`endAt`,
+  so they collided with the instants, and which one survived depended on
+  column order. The two training path names collided the same way. The
+  scheduler and the edit screen need both times, and the way back to today's
+  shape must be exact.
+- **Action:** after this is merged, re-run the copy for the sandbox without
+  `--resume`. Unedited roll-outs are rewritten (M8), now with both times.
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role

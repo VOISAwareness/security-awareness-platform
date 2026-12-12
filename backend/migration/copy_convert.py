@@ -314,12 +314,19 @@ ANNOUNCEMENT_COMMON = {"announcementEmailSubject": "emailSubject", "announcement
                        "announcementSenderName": "senderName", "CoverImageID": "coverImageId"}
 TEMPLATE_RENAMES = {**ANNOUNCEMENT_COMMON, "announcementScenarioName": "templateName",
                     "announcementTrainingPathId": "suggestedTrainingPathId"}
+# The wizard's UK wall-clock times keep their own columns: startAt / endAt are
+# the real instants the server worked out from them (and the scheduler's
+# index), so the two must not collide. Kept equal to backend/shared/
+# v3_announcements.py by backend/tests/test_v3_announcements.py.
 ROLLOUT_RENAMES = {**ANNOUNCEMENT_COMMON, "announcementCampaignTitle": "rolloutTitle",
-                   "announcementStartTime": "startAt", "announcementEndTime": "endAt",
+                   "announcementStartTime": "startLocalTime", "announcementEndTime": "endLocalTime",
                    "isAnnouncementTestCampaign": "isTestRollout", "selectedListId": "userListId",
                    "trainingPathAttached": "trainingPathId", "trainingExpireType": "trainingExpirationType",
                    "trainingExpireDate": "trainingExpirationDate", "mandatory": "trainingMandatory",
-                   "announcementScenarioId": "templateId", "announcementTrainingPathId": "trainingPathId"}
+                   # announcementTrainingPathId, an older name for the training path that
+                   # some roll-outs also carry, keeps its own name: mapping it onto
+                   # trainingPathId as well would make the way back ambiguous.
+                   "announcementScenarioId": "templateId"}
 
 
 def announcement_outs(row, migrated_at):
