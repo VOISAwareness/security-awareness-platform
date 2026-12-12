@@ -175,6 +175,18 @@ def log_step(context, step, **fields):
     log.info(json.dumps({"step": step, "requestId": getattr(context, "aws_request_id", None), **fields}))
 
 
+def user_rows():
+    """Every person in today's shape: today's table, or the V3 one with
+    PEOPLE_MODEL=v3 (shared/v3_people.py, decision M28)."""
+    if os.environ.get("PEOPLE_MODEL", "").strip().lower() != "v3":
+        return scan_all(users_table)
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_people
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_people
+    return v3_people.V3People(dynamodb=dynamodb).all()
+
+
 def training_paths():
     """Every training path in today's shape: today's table, or the V3 one
     with TRAINING_MODEL=v3 (shared/v3_training.py, decision M26)."""
@@ -562,7 +574,7 @@ def build_programmes(training, path_names, now):
 def load_people():
     """email -> {id, name, department} for everyone active in the users table."""
     people = {}
-    for u in scan_all(users_table):
+    for u in user_rows():
         if u.get("active", True) is False:
             continue
         email = str(u.get("UserEMailID", "")).lower()

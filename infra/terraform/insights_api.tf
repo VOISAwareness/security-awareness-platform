@@ -22,6 +22,10 @@ data "archive_file" "insights_api" {
     filename = "v3_training.py"
   }
   source {
+    content  = file("${path.module}/../../backend/shared/v3_people.py")
+    filename = "v3_people.py"
+  }
+  source {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
   }
@@ -129,6 +133,12 @@ resource "aws_iam_role_policy" "insights_api" {
           Action   = ["dynamodb:Scan"]
           Resource = lookup(local.v3_table_arns, "training-paths", "")
         },
+        {
+          # V3 (PEOPLE_MODEL=v3): everyone, for names and departments
+          Effect   = "Allow"
+          Action   = ["dynamodb:Scan"]
+          Resource = lookup(local.v3_table_arns, "master-user-database", "")
+        },
     ] : s if var.v3_tables])
   })
 }
@@ -155,7 +165,7 @@ resource "aws_lambda_function" "insights_api" {
       SNAPSHOT_BUCKET = aws_s3_bucket.assets.id
       SNAPSHOT_PREFIX = local.insights_snapshot_prefix
       SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
-    }, local.training_v3_env) # V3 training paths (decision M26)
+    }, local.training_v3_env, local.people_v3_env) # V3 training paths and people (M26, M28)
   }
 }
 

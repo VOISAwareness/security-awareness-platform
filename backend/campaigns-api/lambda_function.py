@@ -429,18 +429,35 @@ def query_all(table, **kwargs):
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
 
 
+_v3_people = None
+
+
+def person_by_email(email):
+    """The users row for this email (today's columns), or {}. With
+    PEOPLE_MODEL=v3, from the V3 table through shared/v3_people.py (M28)."""
+    global _v3_people
+    if os.environ.get("PEOPLE_MODEL", "").strip().lower() == "v3":
+        if _v3_people is None:
+            try:  # in the Lambda zip, the module sits next to this file
+                import v3_people
+            except ImportError:  # running from the repository (tests)
+                from shared import v3_people
+            _v3_people = v3_people.V3People(dynamodb=dynamodb)
+        return _v3_people.get(email) or {}
+    rows = users_table.query(
+        IndexName="email-index", KeyConditionExpression=Key("UserEMailID").eq(email), Limit=1
+    ).get("Items", [])
+    return rows[0] if rows else {}
+
+
 def people_by_email(emails):
     """email -> (department, country) for recipients whose row has neither
     (campaigns sent before the row carried them). One read per person."""
     found = {}
     for email in sorted(emails)[:1000]:
-        rows = users_table.query(
-            IndexName="email-index",
-            KeyConditionExpression=Key("UserEMailID").eq(email),
-            Limit=1,
-        ).get("Items", [])
-        if rows:
-            found[email] = (rows[0].get("Department"), rows[0].get("Country"))
+        row = person_by_email(email)
+        if row:
+            found[email] = (row.get("Department"), row.get("Country"))
     return found
 
 

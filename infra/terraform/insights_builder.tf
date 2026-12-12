@@ -51,7 +51,7 @@ resource "aws_lambda_function" "insights_builder" {
       SNAPSHOT_BUCKET = aws_s3_bucket.assets.id
       SNAPSHOT_PREFIX = local.insights_snapshot_prefix
       SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
-    }, local.training_v3_env) # V3 training paths (decision M26)
+    }, local.training_v3_env, local.people_v3_env) # V3 training paths and people (M26, M28)
   }
 }
 
