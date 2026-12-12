@@ -309,6 +309,32 @@ decision, add a new entry that supersedes the old one and mark the old one
 - **Action:** after this is merged, re-run the copy for the sandbox's
   training tables without `--resume`.
 
+### M28. People keep the directory index, keyed by email
+
+- **Decision:** V3 `master-user-database` gets a `directory-index`
+  (`directory`, `nameKey`), like today's users table, holding only what the
+  directory shows. Each person keeps `directory = "ALL"` and `searchText`.
+  `nameKey` is the lower-case name + `#` + the email: V3's key, where today
+  has the UserID. The Lambdas that read people (reference-api, campaigns-api,
+  tracking, tracking-worker, and the Insights Lambdas) answer in today's
+  shape through `backend/shared/v3_people.py`. One switch,
+  `PEOPLE_MODEL=v3`, moves them together.
+- **Why:** the paged directory, the recipient pickers and the login picker
+  page through that index. The first copy took `directory` for where a person
+  came from (renamed it `directorySource`) and dropped `nameKey`, so in V3 the
+  directory would have been empty.
+- **Costs:**
+  - A person is found by their email in any case. Today a mixed-case
+    address in the users table is found only when typed in the same case.
+  - `GET /users/{id}` (nothing in the app calls it) answers with the
+    directory's columns only, and finds the person with a filtered scan.
+  - A `next` token issued before the flip is refused once after it; the
+    screen starts the list again.
+  - `backfill_user_directory.py` and the seed scripts still write today's
+    users table.
+- **Action:** after this is merged, re-run the copy for the sandbox without
+  `--resume`, so every person has the directory attributes.
+
 ### M29. Lists and senders record their column names; members map one to one
 
 - **Decision:**

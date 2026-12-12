@@ -68,6 +68,11 @@ announcements_model = ""
 # until the flip in docs/runbooks/v3-training-switch.md.
 training_model = ""
 
+# People from the V3 table (decision M28): every Lambda that reads people at
+# once, in today's shape. Stays "" until the flip in
+# docs/runbooks/v3-people-switch.md.
+people_model = ""
+
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
 report_pull_schedule = "rate(3 hours)"

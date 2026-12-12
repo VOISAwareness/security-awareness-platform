@@ -47,7 +47,8 @@ What it converts now:
 - users -> master-user-database, keyed by the lower-cased email (UserID kept
   as legacyUserId), with V2 names (UserName -> userName, CurrentBadge ->
   currentBadgeId, GamificationPoint -> totalPoints, HookRate% -> hookRate,
-  ...). Two people with one email become one row (the most recently changed)
+  ...), and the directory-index attributes (directory "ALL", nameKey by name
+  then email, searchText; M28). Two people with one email become one row (the most recently changed)
   and the others are reported as collisions.
 - user-lists -> userlists-data (recordStatus ACTIVE, or DELETED);
   user-list-members -> userlists-recipient-wise with lower-cased emails.
@@ -410,15 +411,32 @@ def camel_row(row, specials=(), drop=()):
 
 
 USER_RENAMES = {"UserName": "userName", "CurrentBadge": "currentBadgeId", "GamificationPoint": "totalPoints",
-                "HookRate%": "hookRate", "ReportRate%": "reportRate", "directory": "directorySource"}
+                "HookRate%": "hookRate", "ReportRate%": "reportRate"}
+
+
+def user_directory(name, email, department):
+    """The people directory's index attributes (M28): `directory` is the
+    directory-index's one partition ("ALL"), not where a person came from;
+    nameKey sorts by name, then by the email (V3's key, where today has the
+    UserID); searchText is what search matches. Kept equal to
+    backend/shared/v3_people.py's directory_attrs by a test."""
+    name = " ".join(str(name or "").split())
+    email = str(email or "").strip().lower()
+    department = " ".join(str(department or "").split())
+    return {
+        "directory": "ALL",
+        "nameKey": f"{(name or email).lower()}#{email}",
+        "searchText": " ".join(p for p in (name.lower(), email, department.lower()) if p),
+    }
 
 
 def user_outs(row, migrated_at):
     email = str(row.get("UserEMailID") or row.get("email") or "").strip().lower()
     if not email:
         raise ValueError("no email")
-    item = camel_row(row, USER_RENAMES, {"UserEMailID", "email", "UserID", "nameKey"})
+    item = camel_row(row, USER_RENAMES, {"UserEMailID", "email", "UserID", "directory", "nameKey", "searchText"})
     item["userEmail"] = email
+    item.update(user_directory(row.get("UserName"), email, row.get("Department")))
     if row.get("UserID"):
         item["legacyUserId"] = row["UserID"]
     item.setdefault("isActive", True)

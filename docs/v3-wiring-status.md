@@ -6,7 +6,7 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 `docs/runbooks/v3-rehearsal.md`. Decisions are in
 `docs/database-v3-migration-decisions.md`.
 
-**Last checked:** 12 Dec 2026, against `main` at #461 (the training switch PR open).
+**Last checked:** 12 Dec 2026, against `main` at #463 (lists (b) open).
 
 ## Summary
 
@@ -57,12 +57,15 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: editors' autosave | scenario-drafts | stays on scenario-drafts (M23) | ✅ stays | #454 |
 | reference-api: announcements and their notifications | announcements, recipients | announcement-templates, announcement-rollout, announcement-outcome, settings (counters) | 🟨 off | #457 |
 | reference-api: training content (Training screens, My Training's paths and packages, the bell's path notes) | training-paths, -videos, -quizzes, -certificates, -packages | the same names in V3; certificate pages in S3 (M26, M27) | 🟨 off | #461 |
+| reference-api: people (directory, login picker, lookup, names for the bell and My Training) | users | master-user-database (directory-index, M28) | 🟨 off | #463 |
 | reference-api: lists, their members, sender addresses | user-lists, user-list-members, sender-identities | userlists-data, userlists-recipient-wise, sender-identities (M29) | 🟨 code, no switch yet | lists (b) |
-| reference-api: everything else (users, gamification, leaderboard, other notifications, Insights targets, My Training's assignments) | the rest | most V3 tables | ⬜ | |
-| campaigns-api | campaigns, recipients, users, training-assignments | campaigns, campaign-outcome, master-user-database, training-assignments | ⬜ | |
+| reference-api: everything else (gamification, leaderboard, other notifications, Insights targets, My Training's assignments) | the rest | most V3 tables | ⬜ | |
+| campaigns-api: a recipient's department and country | users | master-user-database | 🟨 off | #463 |
+| campaigns-api: everything else | campaigns, recipients, training-assignments | campaigns, campaign-outcome, training-assignments | ⬜ | |
 | email-sender (and send-worker) | campaigns, recipients, user-list-members | campaigns, campaign-outcome, userlists-recipient-wise | ⬜ | |
 | tracking: an announcement's "I've read this" link | recipients, announcements | announcement-outcome, announcement-rollout (events stay on today's table) | 🟨 off | switch PR |
-| tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events, users, training-assignments, landing-pages | campaigns, campaign-outcome, events, master-user-database, training-assignments, landing-page-catalogue | ⬜ | |
+| tracking (and tracking-worker): a person's department and country | users | master-user-database | 🟨 off | #463 |
+| tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events, training-assignments, landing-pages | campaigns, campaign-outcome, events, training-assignments, landing-page-catalogue | ⬜ | |
 | campaign-reader | campaigns | campaigns | ⬜ | |
 | approval | campaigns, user-lists | campaigns, userlists-data | ⬜ | |
 | campaign-scheduler: roll-outs | announcements | announcement-rollout | 🟨 off | #458 |
@@ -73,10 +76,11 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | report-pull | recipients, events, settings | campaign-outcome, events, settings | ⬜ | |
 | points-engine: acknowledgements | announcements, recipients | announcement-rollout, announcement-outcome | 🟨 off | switch PR |
 | points-engine: everything else | points-ledger, gamification-rules, campaigns, recipients | points-ledger, gamification-rules, campaigns, campaign-outcome | ⬜ | |
-| insights-api, insights-builder, insights-summarise: training paths' names | training-paths | training-paths | 🟨 off | switch PR |
-| insights-api, insights-builder, insights-summarise: everything else | campaigns, recipients, users, training-assignments, points-ledger, gamification-rules, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
+| insights-api, insights-builder, insights-summarise: training paths' names | training-paths | training-paths | 🟨 off | #462 |
+| insights-api, insights-builder, insights-summarise: people | users | master-user-database | 🟨 off | #463 |
+| insights-api, insights-builder, insights-summarise: everything else | campaigns, recipients, training-assignments, points-ledger, gamification-rules, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
 | recipient-ingest | user-lists, user-list-members | userlists-data, userlists-recipient-wise | 🟨 code, no switch yet | lists (b) |
-| package-extract | training-packages | training-packages | 🟨 off | switch PR |
+| package-extract | training-packages | training-packages | 🟨 off | #462 |
 
 ## Infrastructure tied to a table
 
@@ -107,10 +111,17 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 ## Before the training flip
 
 - [x] #461 merged: the shared mapping, the copy fix (M26, M27), and reference-api's training content.
-- [ ] The switch PR merged: package-extract, the Insights path names and `training_model`.
+- [x] #462 merged: package-extract, the Insights path names and `training_model`.
 - [ ] The sandbox copy re-run without `--resume`, so paths keep their approval and every row has `legacyColumns`.
 - [ ] Unfinished packages unpacked before the flip (`extract_training_packages.py` reads today's table only).
 - [ ] The flip, per `docs/runbooks/v3-training-switch.md`.
+
+## Before the people flip
+
+- [x] #463 merged: the directory-index on V3, the copy fix (M28), every reader and `people_model`.
+- [ ] `terraform apply` with the setting off: the V3 table gets its directory-index (built in the background).
+- [ ] The sandbox copy re-run without `--resume`, so every person has the directory attributes.
+- [ ] The flip, per `docs/runbooks/v3-people-switch.md`.
 
 ## Open
 
