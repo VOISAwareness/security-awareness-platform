@@ -537,6 +537,9 @@ class Copier:
                 key = html_key(out.folder, out.record_id, key_attr, body)
                 out.item[key_attr] = key
                 objects.append((key, body))
+            # A NULL is not a value an index can hold (a campaign with no start
+            # time would be refused for status-startAt-index): leave it out.
+            out.item = {k: v for k, v in out.item.items() if v is not None}
             if self.dry_run:
                 return "written"
             if tuple(out.item[k] for k in out.keys) in present.get(out.target, ()):

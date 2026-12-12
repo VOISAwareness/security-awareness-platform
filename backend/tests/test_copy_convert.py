@@ -679,3 +679,15 @@ def test_a_refused_write_is_reported_with_the_services_reason_and_no_row_content
     text = cc.markdown(report)
     assert "Why campaigns rows failed:" in text and "ValidationException" in text
     assert "@" not in text
+
+
+def test_a_null_column_is_left_out_so_an_index_key_is_never_null(env):
+    # 10 sandbox campaigns had StartTime = NULL; the real table's status-startAt index refused them
+    seed_campaigns(env)
+    env["src"]["campaigns"].put_item(Item={"campaignId": "CMP-nostart", "CampaignTitle": "No start", "StartTime": None,
+                                           "status": "DRAFT", "createdBy": ALICE})
+    report = copier(env).run()
+    assert table_report(report, "campaigns")["failed"] == []
+    row = env["dst"]["campaigns"].get_item(Key={"campaignId": "CMP-nostart"})["Item"]
+    assert "startAt" not in row and row["status"] == "DRAFT"
+    assert env["dst"]["campaigns"].get_item(Key={"campaignId": "CMP-3f9a"})["Item"]["status"]
