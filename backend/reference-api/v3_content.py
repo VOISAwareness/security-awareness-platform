@@ -37,9 +37,10 @@ and the same under /landing-pages, plus
                                    posts the picture, then saves the draft with
                                    {"previewImageKey": key}
 
-The separate drafts routes
-(/scenario-drafts, /landing-page-drafts) answer 410 in this mode: drafts are
-rows of the record's own table.
+The editors' autosave routes (/scenario-drafts, /landing-page-drafts) are
+not here: they keep the editor's unfinished form in today's scenario-drafts
+table, in V3 too (decision M23). A record saved from the editor is a DRAFT
+row of its own table until it is published.
 
 handle() returns (status, body) and leaves the HTTP response to
 lambda_function, so the two modes answer in the same format.
