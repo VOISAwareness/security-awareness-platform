@@ -91,7 +91,24 @@ resource "aws_lambda_function" "reference_api" {
       # The ready-made scenario covers (scorm_cdn.tf: /covers/*). GET
       # /cover-images hands these URLs to the picker.
       COVER_BASE_URL = "https://${aws_cloudfront_distribution.scorm.domain_name}/covers"
-    })
+      },
+      # V3 mode for scenarios and landing pages (backend/reference-api/v3_content.py).
+      # Nothing is added while content_model is "": the Lambda is exactly as before.
+      # V3_TABLE_PREFIX names the V3 tables as a set, apart from SETTINGS_TABLE and the
+      # others above, which stay today's for the routes still served from them.
+      var.content_model == "v3" ? {
+        CONTENT_MODEL          = "v3"
+        V3_TABLE_PREFIX        = local.v3_table_prefix
+        ALLOW_REQUEST_IDENTITY = tostring(var.allow_request_identity)
+      } : {}
+    )
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.content_model != "v3" || var.v3_tables
+      error_message = "content_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
+    }
   }
 }
 

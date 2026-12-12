@@ -179,7 +179,11 @@ resource "aws_dynamodb_table" "v3" {
   }
 }
 
+locals {
+  v3_table_prefix = var.v3_tables ? "${var.name_prefix}-v3" : ""
+}
+
 output "v3_table_prefix" {
   description = "TABLE_PREFIX for the V3 tables (empty while var.v3_tables is off)."
-  value       = var.v3_tables ? "${var.name_prefix}-v3" : ""
+  value       = local.v3_table_prefix
 }
