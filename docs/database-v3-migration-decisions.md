@@ -216,6 +216,24 @@ decision, add a new entry that supersedes the old one and mark the old one
 - **Cost:** none. A reader that finds no column treats it as unset, as it does
   for any other optional column.
 
+### M23. The editors' autosave stays on `scenario-drafts` in V3, for now
+
+- **Decision:** in V3 mode, `/scenario-drafts` and `/landing-page-drafts`
+  are served as today, from today's `scenario-drafts` table. They no longer
+  answer 410. A scenario or landing page **saved** from the editor is a
+  `DRAFT` row of its own V3 table until it is published.
+- **Why:** an autosave keeps the editor's unfinished form: fields that are
+  never stored on a record (the landing page source chosen, the outcome text,
+  a cover waiting to be attached again), the step and what is being edited,
+  plus offline work and conflicts kept as separate drafts. Putting that into
+  `DRAFT` rows means rewriting the draft kit and keeping a form blob, HTML
+  included, on the row. That breaks D1 (HTML in S3) and risks the 400 KB
+  row limit. The two layers (autosave, then saved but unpublished) are what
+  people use today, so nothing changes for them.
+- **Cost:** `scenario-drafts` stays until this is revisited. M15 (drafts not
+  converted) still holds. Moving autosave onto V3 is a separate piece of work
+  for later, with the form-to-row mapping M15 postponed.
+
 ### M24. Announcements move with today's shape kept in the Lambdas
 
 - **Decision:** the announcement Lambdas read and write the three V3 tables
@@ -361,6 +379,6 @@ insight summaries, 10,400 people snapshots and 1,791 daily stats. Dropped: 10
 
 - The 4 scenarios whose landing page is missing, and the 8 `Thumbnail(CoverImage)`
   values (table above).
-- Converting `scenario-drafts` (M15), with the V3 editor change.
+- Converting `scenario-drafts` (M15) and moving the editors' autosave onto V3 (M23), with the V3 editor change.
 - The V3 campaign status list (M11).
 - The open product questions in `docs/database-v3-migration.md` §9.

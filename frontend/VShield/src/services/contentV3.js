@@ -143,7 +143,12 @@ export function mergeLists(kind, published, drafts, viewer) {
   const rows = [...(drafts || []), ...(published || [])].map((row) => fromV3(kind, row, viewer));
   const revised = new Set(rows.filter((r) => r.ownership === 'myRevision').map((r) => r.replaces));
   const id = KINDS[kind].legacyId;
-  return rows.filter((r) => r.ownership === 'myRevision' || !revised.has(String(r[id])));
+  // Oldest first, in ID order: a stable order like today's list (screens that
+  // sort, sort it themselves). Not "drafts first", which today's API never did.
+  return rows
+    .filter((r) => r.ownership === 'myRevision' || !revised.has(String(r[id])))
+    .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+      || String(a[id]).localeCompare(String(b[id]), undefined, { numeric: true }));
 }
 
 /** Every page of a list: `fetchPage(next)` resolves to { data, next }. */

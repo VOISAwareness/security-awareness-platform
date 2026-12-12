@@ -142,7 +142,8 @@ V3 mode:
 - fields are V3's: `scenarioId`, `emailBodyHtml`, `browserPageHtml`,
   `landingPageId`, `landingPageName`, `landingPageHtml`, `coverImageId`.
   The HTML goes to S3 (`scenario-media/`, `landing-page-media/`);
-- `/scenario-drafts` and `/landing-page-drafts` answer 410;
+- `/scenario-drafts` and `/landing-page-drafts` (the editors' autosave) are
+  served as today, from today's `scenario-drafts` table (decision M23);
 - the caller comes from the sign-in token, or from the request's
   `actor`/`viewer` and `role` only where `ALLOW_REQUEST_IDENTITY=true`.
 

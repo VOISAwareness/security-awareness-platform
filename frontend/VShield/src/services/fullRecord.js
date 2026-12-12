@@ -37,6 +37,23 @@ export function fullScenario(row, options = {}) {
   return full('scenario', row, read, row?.scenarioId, options);
 }
 
+// Pages read for cards, by ID and version: a card scrolled back into view, or
+// shown on two screens, is not read twice.
+const cardPages = new Map();
+
+/** fullLandingPage, read once per page version (for gallery cards). */
+export function cachedFullLandingPage(row, options = {}) {
+  const key = `${row?.LandingPageID ?? row?.landingPageId}@${row?.version ?? ''}`;
+  if (!cardPages.has(key)) {
+    const read = fullLandingPage(row, options).catch((error) => {
+      cardPages.delete(key);
+      throw error;
+    });
+    cardPages.set(key, read);
+  }
+  return cardPages.get(key);
+}
+
 /** The landing page with its HTML. */
 export function fullLandingPage(row, options = {}) {
   const read = options.read || ((id) => api.landingPages.get(id));
