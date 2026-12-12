@@ -3,6 +3,7 @@ import { useUserType } from "../../../UserTypeContext/UserTypeContext";
 import Toast from "../../../GlobalComponents/Toast";
 import ReviewPublishDashboard from "./ReviewPublishTab/ReviewPublishDashboard";
 import { api } from "../../../services/api";
+import { fullScenario, needsFull } from "../../../services/fullRecord";
 import {
   catalogueCoverName,
   landingPageChoice,
@@ -268,7 +269,8 @@ const needsOwnId = (edit, form) => {
 async function loadScenarioToEdit(scenarioId, viewer) {
   const rows = await api.scenarios.list({ viewer }).catch(() => null);
   const listed = rowToEdit(rows, scenarioId, viewer);
-  if (listed) return listed;
+  // On V3 a list row has no email: the editor opens the full scenario.
+  if (listed) return fullScenario(listed);
   const row = await api.scenarios.get(scenarioId);
   if (!canOpenForEdit(row, viewer))
     throw new Error("it isn't one of the scenarios you can see");
@@ -324,9 +326,12 @@ const ScenarioEditor = ({ opening }) => {
   });
   // The scenario handed over can open at once, unless it is a template whose
   // new version's ID needs the scenario list first (opened by address).
+  // On V3 the list's row has no email body or browser page: it is read in
+  // full first (below), so the editor never opens, or saves, an empty email.
   const [editRowReady] = useState(
     () =>
       Boolean(editRequest?.row) &&
+      !needsFull("scenario", editRequest.row) &&
       (editContext(editRequest.row, viewer).mode !== "copy" ||
         Boolean(editRequest.takenIds)),
   );
@@ -484,7 +489,7 @@ const ScenarioEditor = ({ opening }) => {
     if (!editRequest || editRowReady) return undefined;
     let active = true;
     (editRequest.row
-      ? Promise.resolve(editRequest.row)
+      ? fullScenario(editRequest.row)
       : loadScenarioToEdit(editRequest.scenarioId, viewer)
     )
       .then(async (row) => {

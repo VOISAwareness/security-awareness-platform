@@ -16,6 +16,7 @@ import { useUserType } from "../../UserTypeContext/UserTypeContext";
 import Toast from "../../GlobalComponents/Toast";
 import scenarioData from "./ScenariosData.json";
 import { api } from "../../services/api";
+import { fullScenario } from "../../services/fullRecord";
 import { currentActor } from "../../services/identity";
 import {
   DELETE_KINDS,
@@ -627,8 +628,9 @@ const Scenarios = () => {
     runCardAction(
       scenario,
       async () => {
+        // On V3 a list row has no email: the clone is made from the full one.
         const made = await api.scenarios.create(
-          clonePayload(scenario._row, viewer),
+          clonePayload(await fullScenario(scenario._row), viewer),
         );
         const newId = String(made?.scenarioId || "");
         if (!newId) throw new Error("The clone was not given an ID.");
@@ -642,13 +644,21 @@ const Scenarios = () => {
 
   // Someone else's scenario (or a template) isn't edited: its card opens its
   // details, where Clone makes a draft of the viewer's own.
-  const openDetails = (scenario, themeKey, theme, cardIndex) =>
-    setDetailModalItem({
-      ...scenario,
-      _themeKey: themeKey,
-      _theme: theme,
-      _cardIndex: cardIndex,
-    });
+  // On V3 the email is read when the details open (list rows have none).
+  const openDetails = async (scenario, themeKey, theme, cardIndex) => {
+    const card = { _themeKey: themeKey, _theme: theme, _cardIndex: cardIndex };
+    setDetailModalItem({ ...scenario, ...card });
+    try {
+      const opened = await fullScenario(scenario);
+      if (opened === scenario) return;
+      setDetailModalItem((shown) =>
+        shown && shown.scenarioId === scenario.scenarioId ? { ...opened, ...card } : shown,
+      );
+    } catch {
+      setDetailModalItem(null);
+      setCardError({ id: String(scenario.scenarioId), message: "Couldn't open this scenario. Try again." });
+    }
+  };
 
   return (
     <>

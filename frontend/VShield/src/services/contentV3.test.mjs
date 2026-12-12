@@ -317,3 +317,49 @@ test('the preview frame: the page\'s own width, and nothing that runs', () => {
   assert.match(doc, /<h1>Hi<\/h1>/);
   assert.doesNotMatch(doc, /script/i);
 });
+
+// --- the full record before HTML is used ----------------------------------------
+
+import { fullLandingPage, fullScenario, needsFull } from './fullRecord.js';
+
+test('a V3 list row is opened before its HTML is used; a full row or today\'s API never is', async () => {
+  assert.equal(needsFull('scenario', { scenarioId: 'SC-1' }, { v3: true }), true);
+  assert.equal(needsFull('scenario', { scenarioId: 'SC-1', emailBody: '' }, { v3: true }), false);
+  assert.equal(needsFull('scenario', { scenarioId: 'SC-1' }, { v3: false }), false);
+  assert.equal(needsFull('landingPage', null, { v3: true }), false);
+
+  const reads = [];
+  const read = async (id) => { reads.push(id); return { scenarioId: id, emailBody: '<p>full</p>', version: 4 }; };
+  const card = { scenarioId: 'SC-7', ownership: 'shared', _theme: 'red' };
+  const opened = await fullScenario(card, { v3: true, read });
+  assert.deepEqual(reads, ['SC-7']);
+  assert.equal(opened.emailBody, '<p>full</p>');
+  assert.equal(opened._theme, 'red'); // the card's own annotations stay
+  assert.equal(await fullScenario(card, { v3: false, read }), card);
+  assert.deepEqual(reads, ['SC-7']); // no read on today's API
+
+  const page = await fullLandingPage({ LandingPageID: 'LP-2' }, { v3: true, read: async () => ({ LandingPageID: 'LP-2' }) });
+  assert.equal(page.LandingPageContent, ''); // a page read in full that has none is still "full"
+});
+
+test('a save\'s answer carries the HTML that was just saved', async () => {
+  const { api } = fakeApi([
+    page_({ version: 1 }), // GET (version unseen)
+    page_({ version: 2 }), // PUT answer: keys, no HTML
+  ]);
+  const row = await api.landingPages.update('LP-00003', { LandingPageContent: '<h1>Saved</h1>' });
+  assert.equal(row.LandingPageContent, '<h1>Saved</h1>');
+
+  const made = fakeApi([page_({ landingPageId: 'LP-00009' })]);
+  const created = await made.api.landingPages.create({ LandingPageName: 'New', LandingPageContent: '<p>new</p>' });
+  assert.equal(created.LandingPageContent, '<p>new</p>');
+
+  const copied = fakeApi([page_({ landingPageId: 'LP-00010', copyOf: 'LP-1' }), page_({ landingPageId: 'LP-00010', version: 2 })]);
+  const copy = await copied.api.landingPages.create({ copyOf: 'LP-1', LandingPageName: 'Copy', LandingPageContent: '' });
+  assert.equal('LandingPageContent' in copy, false); // an empty one from a list row was not sent, so not claimed
+});
+
+function page_(over = {}) {
+  return { landingPageId: 'LP-00003', landingPageName: 'Login', status: 'DRAFT', draftOwner: ALICE, createdBy: ALICE,
+    createdAt: '2026-12-11T15:05:00.000Z', version: 1, ...over };
+}
