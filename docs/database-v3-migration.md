@@ -128,6 +128,33 @@ so the old table stays current and rollback loses nothing.
 G2, G3 and G4 must be merged before step 1. G5 runs before step 1, and its
 findings may add rows to §9.
 
+### 2.1 reference-api in V3 mode (scenarios and landing pages)
+
+`backend/reference-api/v3_content.py` serves the scenario and landing page
+routes from the V3 tables through `vshield_data` when the function has
+`CONTENT_MODEL=v3`. Without it, reference-api behaves exactly as before. In
+V3 mode:
+
+- the paths stay the same. `GET` lists published records, `?status=DRAFT`
+  lists the caller's own drafts (never cached), and `?limit=` and `?next=` page.
+  `POST` takes `copyOf` or `revisionOf`. `PUT`, `publish` and `DELETE` need the
+  `version` that was read: a stale one is a 409 carrying the current row;
+- fields are V3's: `scenarioId`, `emailBodyHtml`, `browserPageHtml`,
+  `landingPageId`, `landingPageName`, `landingPageHtml`, `coverImageId`.
+  The HTML goes to S3 (`scenario-media/`, `landing-page-media/`);
+- `/scenario-drafts` and `/landing-page-drafts` answer 410;
+- the caller comes from the sign-in token, or from the request's
+  `actor`/`viewer` and `role` only where `ALLOW_REQUEST_IDENTITY=true`.
+
+To turn it on, the function needs:
+
+- `CONTENT_MODEL=v3`;
+- `SCENARIOS_TABLE`, `LANDING_PAGE_CATALOGUE_TABLE` and `AUDIT_LOG_TABLE` set to
+  the V3 tables. The ID counters stay in `settings`.
+
+Turn it on only together with the frontend change (step 1c): today's screens
+use the old field names and drafts routes.
+
 ---
 
 ## 3. Order of the steps

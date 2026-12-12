@@ -4,8 +4,23 @@
 
 data "archive_file" "reference_api" {
   type        = "zip"
-  source_file = "${path.module}/../../backend/reference-api/lambda_function.py"
   output_path = "${path.module}/build/reference-api.zip"
+
+  source {
+    content  = file("${path.module}/../../backend/reference-api/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 scenarios and landing pages (used only with CONTENT_MODEL=v3) and the
+  # data-access module they go through, bundled rather than a layer
+  # (docs/database-v3-migration.md, G3).
+  source {
+    content  = file("${path.module}/../../backend/reference-api/v3_content.py")
+    filename = "v3_content.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -138,6 +153,25 @@ resource "aws_iam_role_policy" "reference_api_s3" {
         Effect   = "Allow"
         Action   = ["lambda:InvokeFunction"]
         Resource = [aws_lambda_alias.callee["recipient-ingest"].arn, aws_lambda_alias.callee["package-extract"].arn]
+      },
+      {
+        # V3 (CONTENT_MODEL=v3): each scenario's and landing page's HTML is
+        # an object in its own folder, written on save, read when one record
+        # is opened, removed with a deleted draft (vshield_data).
+        Effect = "Allow"
+        Action = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
+        Resource = [
+          "${aws_s3_bucket.assets.arn}/scenario-media/*",
+          "${aws_s3_bucket.assets.arn}/landing-page-media/*",
+        ]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = aws_s3_bucket.assets.arn
+        Condition = {
+          StringLike = { "s3:prefix" = ["scenario-media/*", "landing-page-media/*"] }
+        }
       },
       {
         # Deleting a package also removes the files package-extract unpacked.
