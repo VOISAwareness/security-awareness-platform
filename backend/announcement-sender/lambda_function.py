@@ -162,11 +162,25 @@ def truthy(value):
 
 
 # ------------------------------------------------------------------ who gets it
+def lists_v3():
+    return os.environ.get("LISTS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_members_table():
+    """The V3 members table (LISTS_MODEL=v3, decision M29): the same keys and
+    column names as today's, so only the table changes."""
+    try:  # in the Lambda zip, the module sits next to this file
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import vshield_data
+    return dynamodb.Table(vshield_data.table_name("userlists-recipient-wise"))
+
+
 
 def list_members(list_id):
     out, kwargs = [], {"KeyConditionExpression": Key("userListId").eq(list_id)}
     while True:
-        page = members_table.query(**kwargs)
+        page = (v3_members_table() if lists_v3() else members_table).query(**kwargs)
         for item in page.get("Items", []):
             if item.get("email"):
                 out.append({

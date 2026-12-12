@@ -125,6 +125,20 @@ def has_started(campaign):
     return start is not None and start <= utc_now()
 
 
+def list_row(list_id):
+    """The list's row in today's shape: today's table, or the V3 one with
+    LISTS_MODEL=v3 (shared/v3_lists.py, decision M29)."""
+    if os.environ.get("LISTS_MODEL", "").strip().lower() != "v3":
+        return user_lists_table.get_item(Key={"userListId": list_id}).get("Item")
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_lists
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_lists, vshield_data
+    item = dynamodb.Table(vshield_data.table_name("userlists-data")).get_item(Key={"userListId": list_id}).get("Item")
+    return v3_lists.to_legacy(v3_lists.LISTS, item) if item else None
+
+
 def recipient_list_problem(list_id):
     """
     Why the chosen recipient list can't be sent to, or None. Only what is
@@ -135,7 +149,7 @@ def recipient_list_problem(list_id):
     sender still refuses an empty list visibly at the start time.
     """
     try:
-        item = user_lists_table.get_item(Key={"userListId": list_id}).get("Item")
+        item = list_row(list_id)
     except (ClientError, BotoCoreError) as error:
         code = error.response.get("Error", {}).get("Code") if isinstance(error, ClientError) else type(error).__name__
         print(json.dumps({"message": "Recipient list not checked", "code": code}))

@@ -141,6 +141,8 @@ resource "aws_lambda_function" "reference_api" {
       local.training_v3_env,
       # V3 people (shared/v3_people.py, decision M28)
       local.people_v3_env,
+      # V3 lists, members and senders (shared/v3_lists_store.py, decision M29)
+      local.lists_v3_env,
     )
   }
 
@@ -160,6 +162,10 @@ resource "aws_lambda_function" "reference_api" {
     precondition {
       condition     = var.people_model != "v3" || var.v3_tables
       error_message = "people_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
+    }
+    precondition {
+      condition     = var.lists_model != "v3" || var.v3_tables
+      error_message = "lists_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
     }
   }
 }

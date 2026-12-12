@@ -106,7 +106,7 @@ resource "aws_lambda_function" "recipient_ingest" {
   environment {
     variables = merge(local.table_env["recipient-ingest"], {
       TABLE_PREFIX = var.name_prefix
-    })
+    }, local.lists_v3_env) # V3 lists and members (decision M29)
   }
 }
 

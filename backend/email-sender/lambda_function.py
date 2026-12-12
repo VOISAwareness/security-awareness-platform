@@ -75,6 +75,25 @@ members_table = (
 )
 
 
+def lists_v3():
+    return os.environ.get("LISTS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_members_table():
+    """The V3 members table (LISTS_MODEL=v3, decision M29): the same keys and
+    column names as today's, so only the table changes."""
+    try:  # in the Lambda zip, the module sits next to this file
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import vshield_data
+    return dynamodb.Table(vshield_data.table_name("userlists-recipient-wise"))
+
+
+def list_members_table():
+    """Where a list's members are: V3's table, or today's (None when unset)."""
+    return v3_members_table() if lists_v3() else members_table
+
+
 # ---------------------------------------------------------------------------
 # Template contract
 # ---------------------------------------------------------------------------
@@ -498,7 +517,7 @@ def iter_list_members(list_id, limit=None):
         query_kwargs["Limit"] = limit
 
     while True:
-        response = members_table.query(**query_kwargs)
+        response = list_members_table().query(**query_kwargs)
         for item in response.get("Items", []):
             email = item.get("email")
             if email:
@@ -537,7 +556,7 @@ def resolve_recipients(campaign):
     single_email = campaign.get("selectedSingleUserEmail")
 
     if list_id:
-        if members_table is None:
+        if list_members_table() is None:
             raise ValueError(
                 "USER_LIST_MEMBERS_TABLE is not configured; "
                 "cannot resolve the recipient list"
@@ -554,7 +573,7 @@ def iter_recipients(campaign):
     """resolve_recipients, without holding a whole list in memory."""
     list_id = campaign.get("selectedListId")
     if list_id and not uses_test_recipients(campaign):
-        if members_table is None:
+        if list_members_table() is None:
             raise ValueError(
                 "USER_LIST_MEMBERS_TABLE is not configured; "
                 "cannot resolve the recipient list"
@@ -567,7 +586,7 @@ def has_recipients(campaign):
     """True when the campaign has anyone to send to (reads one member of a list)."""
     list_id = campaign.get("selectedListId")
     if list_id and not uses_test_recipients(campaign):
-        if members_table is None:
+        if list_members_table() is None:
             raise ValueError(
                 "USER_LIST_MEMBERS_TABLE is not configured; "
                 "cannot resolve the recipient list"

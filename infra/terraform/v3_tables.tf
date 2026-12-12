@@ -204,6 +204,12 @@ locals {
     V3_TABLE_PREFIX     = local.v3_table_prefix
   } : {}
 
+  # The list Lambdas' V3 switch (var.lists_model), the same way.
+  lists_v3_env = var.lists_model == "v3" ? {
+    LISTS_MODEL     = "v3"
+    V3_TABLE_PREFIX = local.v3_table_prefix
+  } : {}
+
   # The people readers' V3 switch (var.people_model), the same way.
   people_v3_env = var.people_model == "v3" ? {
     PEOPLE_MODEL    = "v3"
