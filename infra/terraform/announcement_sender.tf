@@ -133,7 +133,7 @@ resource "aws_lambda_function" "announcement_sender" {
   memory_size      = 256
 
   environment {
-    variables = {
+    variables = merge({
       ANNOUNCEMENTS_TABLE = aws_dynamodb_table.announcements.name
       RECIPIENTS_TABLE    = aws_dynamodb_table.recipients.name
       # where a V3 roll-out's email body is (read only with ANNOUNCEMENTS_MODEL=v3)
@@ -150,6 +150,6 @@ resource "aws_lambda_function" "announcement_sender" {
       API_BASE_URL = aws_apigatewayv2_api.main.api_endpoint
       # Delivery, bounce and complaint events (announcement_feedback.tf)
       ANNOUNCEMENT_CONFIGURATION_SET = aws_ses_configuration_set.announcements.name
-    }
+    }, local.announcements_v3_env) # V3 roll-outs (decision M24)
   }
 }

@@ -1,8 +1,8 @@
 """v3_rollouts: the roll-out and per-person operations the announcement
 Lambdas share, on the V3 tables, in today's shape (ANNOUNCEMENTS_MODEL=v3).
 
-campaign-scheduler, announcement-sender, and later announcement-feedback,
-tracking and points-engine each do a few of these on today's `announcements`
+campaign-scheduler, announcement-sender, announcement-feedback, tracking and
+points-engine each do a few of these on today's `announcements`
 table and the announcement rows in `recipients`. Here they are on
 `announcement-rollout` and `announcement-outcome`, taking and giving today's
 rows (shared/v3_announcements does the mapping), so each Lambda keeps its
@@ -13,7 +13,7 @@ recipientId, which is still kept on the row for the screens and SES tags).
 Index keys are never written as NULL (M22).
 """
 
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
 try:  # in a Lambda zip, the modules sit side by side
@@ -139,6 +139,43 @@ class V3Rollouts:
             ExpressionAttributeValues=values,
         )
 
+    def acknowledge(self, rollout_id, email, at):
+        """acknowledgedAt and acknowledged = Yes on a person's row, the first
+        time only (tracking). -> False when it was already acknowledged."""
+        try:
+            self.outcomes.update_item(
+                Key={"rolloutId": rollout_id, "recipientEmail": str(email).strip().lower()},
+                UpdateExpression="SET acknowledgedAt = :at, acknowledged = :yes, modifiedAt = :at",
+                ConditionExpression="attribute_exists(recipientEmail) AND attribute_not_exists(acknowledgedAt)",
+                ExpressionAttributeValues={":at": at, ":yes": "Yes"},
+            )
+            return True
+        except ClientError as error:
+            if not _conditional_failed(error):
+                raise
+            return False
+
+    def person_apply(self, rollout_id, email, set_clause, values):
+        """An SES event's SET clause (announcement-feedback) on a person's row
+        that exists; a ClientError (condition) when it doesn't. The clause
+        names today's columns; updatedAt is modifiedAt in V3."""
+        clause = set_clause.replace("updatedAt", "modifiedAt")
+        self.outcomes.update_item(
+            Key={"rolloutId": rollout_id, "recipientEmail": str(email).strip().lower()},
+            UpdateExpression=f"SET {clause}", ConditionExpression="attribute_exists(recipientEmail)",
+            ExpressionAttributeValues=values,
+        )
+
+    def add_count(self, rollout_id, field, amount=1):
+        """ADD to a count on the roll-out (today's name), if it exists; a
+        ClientError (condition) when it doesn't."""
+        name = va.legacy_names(va.ROLLOUTS, [field])[field]
+        self.rollouts.update_item(
+            Key={"rolloutId": rollout_id}, UpdateExpression="ADD #c :n",
+            ConditionExpression="attribute_exists(rolloutId)", ExpressionAttributeNames={"#c": name},
+            ExpressionAttributeValues={":n": amount},
+        )
+
     def _query(self, **kwargs):
         rows = []
         while True:
@@ -152,6 +189,15 @@ class V3Rollouts:
         """The addresses that already have a row for this roll-out."""
         return {str(i.get("recipientEmail", "")).lower() for i in self._query(
             KeyConditionExpression=Key("rolloutId").eq(rollout_id), ProjectionExpression="recipientEmail")}
+
+    def person_by_id(self, rollout_id, recipient_id):
+        """Today's recipients row for this roll-out and recipientId (an event
+        names the person by it, points-engine), or None. Searches the
+        roll-out's rows: the ID kept on the row, or the one the copy kept."""
+        rows = self._query(KeyConditionExpression=Key("rolloutId").eq(rollout_id),
+                           FilterExpression=Attr("recipientId").eq(recipient_id)
+                           | Attr("legacyRecipientId").eq(recipient_id))
+        return va.outcome_to_legacy(rows[0]) if rows else None
 
     def by_token(self, token):
         """Today's recipients row with this tracking token, or None."""

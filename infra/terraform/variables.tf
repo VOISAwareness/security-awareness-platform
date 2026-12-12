@@ -353,6 +353,23 @@ variable "content_model" {
   }
 }
 
+variable "announcements_model" {
+  description = <<-EOT
+    Which tables serve announcements. "" is today's tables (the default). "v3"
+    is the V3 tables (announcement-templates, announcement-rollout,
+    announcement-outcome) for the whole group at once: reference-api,
+    campaign-scheduler, announcement-sender, announcement-feedback, tracking and
+    points-engine. Each answers in today's shape, so no screen changes
+    (decision M24). Needs var.v3_tables (docs/runbooks/v3-announcements-switch.md).
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = contains(["", "v3"], var.announcements_model)
+    error_message = "announcements_model must be \"\" (today's tables) or \"v3\"."
+  }
+}
+
 variable "allow_request_identity" {
   description = <<-EOT
     V3 mode: take who is calling from the request (the picked profile) instead of
