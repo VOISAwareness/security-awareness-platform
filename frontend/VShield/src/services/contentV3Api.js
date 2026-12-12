@@ -95,6 +95,18 @@ export function createContentV3Api({ request, who, preview = null }) {
       return mergeLists(kind, published, drafts, viewer);
     }
 
+    // The HTML a save just sent, in the screens' names, laid over the save's
+    // answer: the API answers with the row (object keys, no HTML), and screens
+    // read the page they just saved from that answer (a landing page made
+    // from a campaign or the scenario wizard is attached with its content).
+    // Only what was sent; a copy's empty HTML from a list row was not sent.
+    const sentHtml = (fields, { skipEmpty = false } = {}) =>
+      Object.fromEntries(
+        KINDS[kind].html
+          .filter((name) => typeof fields?.[name] === 'string' && !(skipEmpty && fields[name] === ''))
+          .map((name) => [name, fields[name]])
+      );
+
     async function get(id) {
       return shaped(await request(withWho(idPath(id)), { fresh: true }));
     }
@@ -106,11 +118,14 @@ export function createContentV3Api({ request, who, preview = null }) {
         if (!from) {
           const row = await request(withWho(base), { method: 'POST', body: toV3(kind, item) });
           const picture = await previewFields(row[KINDS[kind].id], item);
-          if (!Object.keys(picture).length) return shaped(row, viewer);
-          return shaped(await request(withWho(idPath(row[KINDS[kind].id])), {
-            method: 'PUT',
-            body: { ...picture, version: row.version },
-          }), viewer);
+          if (!Object.keys(picture).length) return { ...shaped(row, viewer), ...sentHtml(item) };
+          return {
+            ...shaped(await request(withWho(idPath(row[KINDS[kind].id])), {
+              method: 'PUT',
+              body: { ...picture, version: row.version },
+            }), viewer),
+            ...sentHtml(item),
+          };
         }
         let row = await request(withWho(base), { method: 'POST', body: from });
         const edits = { ...withoutEmptyHtml(kind, toV3(kind, item)), ...(await previewFields(row[KINDS[kind].id], item)) };
@@ -120,7 +135,7 @@ export function createContentV3Api({ request, who, preview = null }) {
             body: { ...edits, version: row.version },
           });
         }
-        return shaped(row, viewer);
+        return { ...shaped(row, viewer), ...sentHtml(item, { skipEmpty: true }) };
       }, viewer);
     }
 
@@ -132,7 +147,7 @@ export function createContentV3Api({ request, who, preview = null }) {
           method: 'PUT',
           body: { ...toV3(kind, patch), ...picture, version },
         });
-        return shaped(row, actor);
+        return { ...shaped(row, actor), ...sentHtml(patch) };
       }, actor);
     }
 

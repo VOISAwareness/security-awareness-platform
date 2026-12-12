@@ -4,6 +4,7 @@ import { useUserType } from "../../UserTypeContext/UserTypeContext";
 import { ExternalLink, ArrowRight, Eye, X } from "lucide-react";
 import scenariosJsonData from "../Scenarios/ScenariosData.json";
 import { api } from "../../services/api";
+import { fullScenario } from "../../services/fullRecord";
 import {
   openCampaignDraft,
   parkCampaignDraft,
@@ -575,6 +576,35 @@ const ChooseAScenario = () => {
   // A template the user asked for while the draft already holds their own email,
   // landing page or training edits; confirmed in the "Replace your edits?" dialog.
   const [replaceTarget, setReplaceTarget] = useState(null);
+  // A scenario that could not be opened (V3: its email is read when it is
+  // picked, so a campaign never copies an empty one).
+  const [openError, setOpenError] = useState("");
+
+  // The scenario with its email body and browser page (V3 list rows have
+  // none). Start Fresh has nothing to read.
+  const withContent = async (scenario) => {
+    if (!scenario || scenario.scenarioId === START_FRESH_ID) return scenario;
+    try {
+      return await fullScenario(scenario);
+    } catch (e) {
+      console.error(e);
+      setOpenError(`Could not open ${scenario.scenarioId}. Try again.`);
+      return null;
+    }
+  };
+
+  // The details view shows the email: read it in full when opened.
+  const openDetails = async (scenario, theme) => {
+    setDetailModalItem({ ...scenario, _theme: theme });
+    const opened = await withContent(scenario);
+    if (!opened) {
+      setDetailModalItem(null);
+      return;
+    }
+    setDetailModalItem((shown) =>
+      shown && shown.scenarioId === scenario.scenarioId ? { ...opened, _theme: theme } : shown,
+    );
+  };
 
   const goToDetails = async (fields) => {
     try {
@@ -604,10 +634,14 @@ const ChooseAScenario = () => {
   // changes the campaign being worked on instead: picking its own scenario
   // keeps every edit, and switching to another one replaces the email, landing
   // page and training, so it asks first when the user has changed any of them.
-  const handleUseScenario = async (scenario) => {
+  const handleUseScenario = async (picked) => {
     // Until the draft is known nothing can be compared, so nothing is applied.
-    if (!scenario || loading) return;
-    pickScenario(scenario.scenarioId);
+    if (!picked || loading) return;
+    pickScenario(picked.scenarioId);
+    // Its email and pages are copied into the campaign: never from a row
+    // without them.
+    const scenario = await withContent(picked);
+    if (!scenario) return;
     const pick = templatePick({
       editing: editingCampaign,
       draft,
@@ -661,6 +695,10 @@ const ChooseAScenario = () => {
           duration={6000}
           onClose={clearSavedNotice}
         />
+      )}
+
+      {openError && (
+        <Toast message={openError} type="error" title="Not opened" duration={6000} onClose={() => setOpenError("")} />
       )}
 
       {/* Screen Shell */}
@@ -954,10 +992,7 @@ const ChooseAScenario = () => {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setDetailModalItem({
-                                ...scenario,
-                                _theme: theme,
-                              });
+                              openDetails(scenario, theme);
                             }}
                             className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
                             title="View Full Scenario Details"

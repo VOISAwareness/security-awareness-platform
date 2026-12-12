@@ -29,6 +29,36 @@ old API does the same.
   `SETTINGS_TABLE` and the rest, so they never read today's tables by accident.
 - A plan with `content_model = "v3"` and `v3_tables = false` is refused.
 
+## Before the flip: what must be merged first
+
+V3 list rows carry no HTML (D1), so every screen that shows, copies or edits a
+scenario's email or a landing page reads the full record first:
+
+- [x] **Screens read the full record** (`src/services/fullRecord.js`). This
+  covers:
+  - Start New Campaign: copying a scenario into a campaign, the scenario
+    details, the landing page step and its picker;
+  - the Scenarios page: details and Clone;
+  - the scenario editor, when it opens an existing scenario.
+
+  Without it, a campaign would get an empty email, and the editor would open
+  a scenario empty and could save over it.
+- [ ] **Draft autosave on V3.** The scenario and landing page editors still
+  autosave to `/scenario-drafts` and `/landing-page-drafts`, which answer 410
+  in V3 mode. Until that change is in, autosave and the Drafts tabs fail
+  after the flip.
+
+**Why a campaign must carry its own landing page.** The tracking Lambda
+serves the campaign's own copy of the page (`landingPageContent`) first. Only
+without one does it look the page up by ID, and only in **today's**
+`landing-pages` table, which has no page made after the flip and none of the
+changes made to a page in V3. So in V3 the landing page step:
+
+- always puts the page's HTML into the campaign;
+- refuses to go on with a page it could not read.
+
+Campaigns created before the flip keep working as they are.
+
 ## The flip (separate PR, when you are ready)
 
 1. Merge the flip PR: `content_model = "v3"` and `allow_request_identity = true`
@@ -51,7 +81,7 @@ old API does the same.
 | Scenarios | create, edit, save, publish | it gets the next ID (SC-139 or later); publish works |
 | Scenarios | copy one; start a revision of your own | a draft appears in your drafts only |
 | Scenarios | delete your draft | it is gone; a published one needs the confirm |
-| Landing pages | the same six steps | the same; catalogue cards show (previews come with #448) |
+| Landing pages | the same six steps | the same; cards show each page's preview picture once the page is saved in V3 (copied pages have none until then) |
 | Start New Campaign | steps 3 and 4 | scenarios and landing pages load and can be picked |
 | Two tabs | save the same draft in both | the second gets "someone else changed this, reload" |
 

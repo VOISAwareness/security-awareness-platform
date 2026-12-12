@@ -5,6 +5,8 @@ import { useUserType } from '../../UserTypeContext/UserTypeContext';
 import { Check, Info, X, ArrowRight } from 'lucide-react';
 import { CAMPAIGN_STEPS } from './ChooseAScenario';
 import { api } from '../../services/api';
+import { fullLandingPage, needsFull } from '../../services/fullRecord';
+import { isV3 } from '../../services/contentV3';
 import { currentActor } from '../../services/identity';
 import { useCampaignDraft } from '../../services/useCampaignDraft';
 import { IN_WIZARD } from '../../services/campaignWizard';
@@ -163,7 +165,12 @@ const LandingPageDetails = () => {
       : landingForCanvas(draft.landingPageContent || getItemContent(selectedLandingPage));
   // Mount once the draft is in, and the catalogue too unless the draft
   // already carries the page: the canvas opens on the right page.
-  const canvasReady = Boolean(serverDraft) && (Boolean(draft.landingPageContent) || cataloguesLoaded);
+  // On V3 a catalogue row has no HTML: the page is read in full first (below).
+  const canvasReady =
+    Boolean(serverDraft) &&
+    (Boolean(draft.landingPageContent) ||
+      (cataloguesLoaded && !needsFull('landingPage', selectedLandingPage)));
+
 
   // The canvas's latest HTML (null until it reports one), and the page as
   // it was opened. The canvas reports a laid-out copy of a page that was not
@@ -180,6 +187,33 @@ const LandingPageDetails = () => {
   const [isAttachModalOpen, setIsAttachModalOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const showError = (message, title = 'Input Required') => setToast({ message, type: 'error', title });
+  // V3: the page attached when it could not be read (its HTML is unknown).
+  const [unreadPageId, setUnreadPageId] = useState('');
+
+  // V3: the page this step opens on (the scenario's, LP-001 on Start Fresh),
+  // read in full, so the canvas and the campaign get its HTML.
+  const openingPageId =
+    serverDraft && cataloguesLoaded && !draft.landingPageContent && needsFull('landingPage', selectedLandingPage)
+      ? getItemId(selectedLandingPage)
+      : '';
+  useEffect(() => {
+    if (!openingPageId) return undefined;
+    let active = true;
+    fullLandingPage(selectedLandingPage)
+      .then((page) => {
+        if (active) setSelectedLandingPage(page);
+      })
+      .catch(() => {
+        if (!active) return;
+        setToast({ message: `Could not open ${openingPageId}. Attach a landing page to go on.`, type: 'error', title: 'Not opened' });
+        setUnreadPageId(openingPageId);
+        setSelectedLandingPage({ ...selectedLandingPage, LandingPageContent: '' });
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openingPageId]);
 
   // From the moment it mounts the canvas owns the page: later draft saves
   // never hand it a new value (which would reset it and its undo history).
@@ -215,8 +249,18 @@ const LandingPageDetails = () => {
     };
   }, [isAttachModalOpen]);
 
-  // Put a catalogue page on the canvas, as a fresh start (not an edit).
-  const attachPage = (item) => {
+  // Put a catalogue page on the canvas, as a fresh start (not an edit). On V3
+  // the page is read in full first: the campaign keeps its own copy of it,
+  // which the tracking page serves.
+  const attachPage = async (picked) => {
+    let item;
+    try {
+      item = await fullLandingPage(picked);
+    } catch {
+      showError(`Could not open ${getItemId(picked)}. Try again.`, 'Not opened');
+      return;
+    }
+    setUnreadPageId('');
     const content = landingForCanvas(getItemContent(item));
     const id = getItemId(item);
     const name = getItemName(item);
@@ -281,6 +325,12 @@ const LandingPageDetails = () => {
     const finalHtml = landingForSave(currentHtml());
     if (!landingPageId.trim() && !finalHtml.trim()) {
       showError('Please attach or design a Landing Page');
+      return;
+    }
+    // On V3 the campaign must carry the page itself: tracking still looks a
+    // page up by ID in today's table only, where a V3 page is not.
+    if (isV3() && (!finalHtml.trim() || (unreadPageId && unreadPageId === landingPageId && !isEdited()))) {
+      showError('This landing page could not be read. Attach it again, or design one.');
       return;
     }
     const bytes = landingBytes(finalHtml);
@@ -639,7 +689,12 @@ const LandingPageDetails = () => {
                       >
                         {/* Scaled Preview Frame: a canvas page as the catalogue's cards draw it */}
                         <div className="absolute inset-0 w-full h-full pointer-events-none overflow-hidden z-0">
-                          {isLaidOut(getItemContent(item)) ? (
+                          {needsFull('landingPage', item) ? (
+                            // V3: the page's preview picture (rows carry no HTML), or a plain card.
+                            item.previewImageUrl ? (
+                              <img src={item.previewImageUrl} alt="" loading="lazy" className="w-full h-full object-cover object-top bg-white" />
+                            ) : null
+                          ) : isLaidOut(getItemContent(item)) ? (
                             <CanvasPageThumbnail html={getItemContent(item)} title={getItemName(item)} />
                           ) : (
                             <iframe
