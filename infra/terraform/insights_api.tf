@@ -9,9 +9,22 @@
 # (docs/insights-totals.md). Both share this role.
 
 data "archive_file" "insights_api" {
-  type             = "zip"
-  source_file      = "${path.module}/../../backend/insights-api/lambda_function.py"
-  output_path      = "${path.module}/build/insights-api.zip"
+  type        = "zip"
+  output_path = "${path.module}/build/insights-api.zip"
+
+  source {
+    content  = file("${path.module}/../../backend/insights-api/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 training paths' names (used only with TRAINING_MODEL=v3, decision M26).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_training.py")
+    filename = "v3_training.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -37,7 +50,7 @@ resource "aws_iam_role_policy" "insights_api" {
   role = aws_iam_role.insights_api.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       # the builder's pass over the tables (and a request's, while no
       # snapshot has been saved yet)
       {
@@ -108,7 +121,15 @@ resource "aws_iam_role_policy" "insights_api" {
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject"]
         Resource = ["${aws_s3_bucket.assets.arn}/${local.insights_snapshot_prefix}*"]
-    }]
+      },
+      ], [for s in [
+        {
+          # V3 (TRAINING_MODEL=v3): the training paths' names
+          Effect   = "Allow"
+          Action   = ["dynamodb:Scan"]
+          Resource = lookup(local.v3_table_arns, "training-paths", "")
+        },
+    ] : s if var.v3_tables])
   })
 }
 
@@ -134,7 +155,7 @@ resource "aws_lambda_function" "insights_api" {
       SNAPSHOT_BUCKET = aws_s3_bucket.assets.id
       SNAPSHOT_PREFIX = local.insights_snapshot_prefix
       SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
-    })
+    }, local.training_v3_env) # V3 training paths (decision M26)
   }
 }
 

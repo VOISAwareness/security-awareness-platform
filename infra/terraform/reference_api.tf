@@ -123,6 +123,8 @@ resource "aws_lambda_function" "reference_api" {
       } : {},
       # V3 announcements (v3_announce.py, decision M24), with the rest of the group
       local.announcements_v3_env,
+      # V3 training content (v3_train.py, decisions M26 and M27)
+      local.training_v3_env,
     )
   }
 
@@ -134,6 +136,10 @@ resource "aws_lambda_function" "reference_api" {
     precondition {
       condition     = var.announcements_model != "v3" || var.v3_tables
       error_message = "announcements_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
+    }
+    precondition {
+      condition     = var.training_model != "v3" || var.v3_tables
+      error_message = "training_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
     }
   }
 }

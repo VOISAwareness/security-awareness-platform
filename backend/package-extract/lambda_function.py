@@ -21,6 +21,10 @@ packages saved before this existed). It
   ContentPrefix, LaunchPath, ScormVersion ("1.2", "2004" or none for plain
   HTML5), ContentFiles, ContentBytes, ExtractedAt; ContentError when FAILED.
 
+With TRAINING_MODEL=v3 the row is the V3 training-packages one (camelCase,
+with legacyColumns, decision M26), read and written through
+shared/v3_training.py; what it records is the same.
+
 Every row write is conditional on the row still holding the same zip, so a
 package deleted or replaced meanwhile is never brought back; its unpacked
 files are removed instead. Running it again for a package rewrites the same
@@ -115,8 +119,53 @@ def log(context, message, **fields):
     print(json.dumps({"message": message, "requestId": getattr(context, "aws_request_id", None), **fields}))
 
 
+def training_v3():
+    return os.environ.get("TRAINING_MODEL", "").strip().lower() == "v3"
+
+
+def v3_modules():
+    """(v3_training, vshield_data), for TRAINING_MODEL=v3 only."""
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_training
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_training, vshield_data
+    return v3_training, vshield_data
+
+
 def table():
+    if training_v3():
+        return dynamodb.Table(v3_modules()[1].table_name("training-packages"))
     return dynamodb.Table(table_name("training-packages"))
+
+
+def get_row(package_id):
+    """The package's row in today's shape, or None."""
+    if not training_v3():
+        return table().get_item(Key={"PackageID": package_id}).get("Item")
+    vt = v3_modules()[0]
+    item = table().get_item(Key={"packageId": package_id}).get("Item")
+    return vt.to_legacy("training-packages", item) if item else None
+
+
+def v3_update(package_id, values, remove):
+    """set_row's update for the V3 row: each of today's names as its V3 name,
+    and legacyColumns kept in step so the way back stays exact (M26)."""
+    vt = v3_modules()[0]
+    v3 = vt.update_names([*values, *remove, "PackageKey"])
+    names = {"#lc": vt.LEGACY_COLUMNS, "#key": v3["PackageKey"]}
+    sets, values_out = ["modifiedAt = :now"], {":now": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    for i, (name, value) in enumerate(values.items()):
+        names[f"#f{i}"] = v3[name]
+        values_out.update({f":f{i}": value, f":n{i}": name})
+        sets += [f"#f{i} = :f{i}", f"#lc.#f{i} = :n{i}"]
+    removes = []
+    for i, name in enumerate(remove):
+        names[f"#r{i}"] = v3[name]
+        removes += [f"#r{i}", f"#lc.#r{i}"]
+    expr = "SET " + ", ".join(sets) + (" REMOVE " + ", ".join(removes) if removes else "")
+    return {"Key": {"packageId": package_id}, "UpdateExpression": expr, "ExpressionAttributeNames": names,
+            "ExpressionAttributeValues": values_out}
 
 
 def content_type(path):
@@ -320,20 +369,20 @@ def upload_all(zip_path, entries, prefix):
 def set_row(package_id, key, values, remove=()):
     """Update the row only while it still holds this zip; False when it
     no longer does (deleted or replaced meanwhile)."""
-    names = {f"#{k}": k for k in values}
-    names["#key"] = "PackageKey"
-    expr = "SET " + ", ".join(f"#{k} = :{k}" for k in values)
-    if remove:
-        names.update({f"#{k}": k for k in remove})
-        expr += " REMOVE " + ", ".join(f"#{k}" for k in remove)
+    if training_v3():
+        update = v3_update(package_id, values, remove)
+    else:
+        names = {f"#{k}": k for k in values}
+        names["#key"] = "PackageKey"
+        expr = "SET " + ", ".join(f"#{k} = :{k}" for k in values)
+        if remove:
+            names.update({f"#{k}": k for k in remove})
+            expr += " REMOVE " + ", ".join(f"#{k}" for k in remove)
+        update = {"Key": {"PackageID": package_id}, "UpdateExpression": expr, "ExpressionAttributeNames": names,
+                  "ExpressionAttributeValues": {f":{k}": v for k, v in values.items()}}
+    update["ExpressionAttributeValues"][":key"] = key
     try:
-        table().update_item(
-            Key={"PackageID": package_id},
-            UpdateExpression=expr,
-            ConditionExpression="#key = :key",
-            ExpressionAttributeNames=names,
-            ExpressionAttributeValues={**{f":{k}": v for k, v in values.items()}, ":key": key},
-        )
+        table().update_item(ConditionExpression="#key = :key", **update)
         return True
     except ClientError as e:
         if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
@@ -344,7 +393,7 @@ def set_row(package_id, key, values, remove=()):
 def extract(package_id, context=None):
     """Unpack one package. Returns the row's new content fields (or None when
     there is nothing to do: no such row, or not a zip this API made)."""
-    row = table().get_item(Key={"PackageID": package_id}).get("Item")
+    row = get_row(package_id)
     key = (row or {}).get("PackageKey")
     match = PACKAGE_KEY_RE.fullmatch(key or "")
     if not match:
