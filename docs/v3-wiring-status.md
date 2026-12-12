@@ -6,7 +6,7 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 `docs/runbooks/v3-rehearsal.md`. Decisions are in
 `docs/database-v3-migration-decisions.md`.
 
-**Last checked:** 12 Dec 2026, against `main` at #458 (the announcements switch PR open).
+**Last checked:** 12 Dec 2026, against `main` at #461 (the training switch PR open).
 
 ## Summary
 
@@ -56,7 +56,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: scenarios, landing pages | scenarios, landing-pages | scenarios, landing-page-catalogue, settings (counters), audit-log | 🟨 off | #446, #448, #452 |
 | reference-api: editors' autosave | scenario-drafts | stays on scenario-drafts (M23) | ✅ stays | #454 |
 | reference-api: announcements and their notifications | announcements, recipients | announcement-templates, announcement-rollout, announcement-outcome, settings (counters) | 🟨 off | #457 |
-| reference-api: training content (Training screens, My Training's paths and packages, the bell's path notes) | training-paths, -videos, -quizzes, -certificates, -packages | the same names in V3; certificate pages in S3 (M26, M27) | 🟨 code, no switch yet | training (a) |
+| reference-api: training content (Training screens, My Training's paths and packages, the bell's path notes) | training-paths, -videos, -quizzes, -certificates, -packages | the same names in V3; certificate pages in S3 (M26, M27) | 🟨 off | #461 |
 | reference-api: everything else (senders, users, lists, gamification, leaderboard, other notifications, Insights targets, My Training's assignments) | the rest | most V3 tables | ⬜ | |
 | campaigns-api | campaigns, recipients, users, training-assignments | campaigns, campaign-outcome, master-user-database, training-assignments | ⬜ | |
 | email-sender (and send-worker) | campaigns, recipients, user-list-members | campaigns, campaign-outcome, userlists-recipient-wise | ⬜ | |
@@ -72,9 +72,10 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | report-pull | recipients, events, settings | campaign-outcome, events, settings | ⬜ | |
 | points-engine: acknowledgements | announcements, recipients | announcement-rollout, announcement-outcome | 🟨 off | switch PR |
 | points-engine: everything else | points-ledger, gamification-rules, campaigns, recipients | points-ledger, gamification-rules, campaigns, campaign-outcome | ⬜ | |
-| insights-api, insights-builder, insights-summarise | campaigns, recipients, users, training-assignments, training-paths, points-ledger, gamification-rules, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
+| insights-api, insights-builder, insights-summarise: training paths' names | training-paths | training-paths | 🟨 off | switch PR |
+| insights-api, insights-builder, insights-summarise: everything else | campaigns, recipients, users, training-assignments, points-ledger, gamification-rules, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
 | recipient-ingest | user-lists, user-list-members | userlists-data, userlists-recipient-wise | ⬜ | |
-| package-extract | training-packages | training-packages | ⬜ | |
+| package-extract | training-packages | training-packages | 🟨 off | switch PR |
 
 ## Infrastructure tied to a table
 
@@ -83,7 +84,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | points-engine trigger | stream of `events` | stream of V3 `events` (a new trigger, not a variable) | ⬜ |
 | insights-summarise trigger | stream of `recipients` | stream of `campaign-outcome` (and `announcement-outcome` if needed) | ⬜ |
 | IAM | 16 Terraform files grant specific old table ARNs | each Lambda's policy names its V3 tables when it moves | ⬜ (reference-api's policy already covers `<prefix>-*`) |
-| S3 for V3 HTML | — | `scenario-media/`, `landing-page-media/` for reference-api (#446); `certificate-media/` (training (a)). The other media folders when their Lambdas move | 🟨 |
+| S3 for V3 HTML | — | `scenario-media/`, `landing-page-media/` for reference-api (#446); `certificate-media/` (#461). The other media folders when their Lambdas move | 🟨 |
 | API Gateway | — | The same paths. New: `POST /landing-pages/{id}/preview-upload` (#448). The Entra ID authorizer later (Phase 7) | 🟨 |
 | CloudFront | — | No change | ✅ |
 | Frontend | — | Scenarios and landing pages behind `VITE_CONTENT_MODEL=v3` (#447, #448, #453). Every other screen when its Lambda moves | 🟨 |
@@ -98,9 +99,17 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 
 - [x] #457 merged: the shared mapping, and reference-api's announcements and notifications.
 - [x] #458 merged: the scheduler and the sender.
-- [ ] The switch PR merged: feedback, tracking, points-engine and `announcements_model`.
+- [x] #460 merged: feedback, tracking, points-engine and `announcements_model`.
 - [ ] The sandbox copy re-run without `--resume`, so roll-outs keep both their times (M25).
 - [ ] The flip, per `docs/runbooks/v3-announcements-switch.md`.
+
+## Before the training flip
+
+- [x] #461 merged: the shared mapping, the copy fix (M26, M27), and reference-api's training content.
+- [ ] The switch PR merged: package-extract, the Insights path names and `training_model`.
+- [ ] The sandbox copy re-run without `--resume`, so paths keep their approval and every row has `legacyColumns`.
+- [ ] Unfinished packages unpacked before the flip (`extract_training_packages.py` reads today's table only).
+- [ ] The flip, per `docs/runbooks/v3-training-switch.md`.
 
 ## Open
 

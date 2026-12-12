@@ -192,6 +192,12 @@ locals {
     ANNOUNCEMENTS_MODEL = "v3"
     V3_TABLE_PREFIX     = local.v3_table_prefix
   } : {}
+
+  # The training Lambdas' V3 switch (var.training_model), the same way.
+  training_v3_env = var.training_model == "v3" ? {
+    TRAINING_MODEL  = "v3"
+    V3_TABLE_PREFIX = local.v3_table_prefix
+  } : {}
 }
 
 output "v3_table_prefix" {

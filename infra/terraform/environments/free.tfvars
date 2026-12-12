@@ -63,6 +63,11 @@ allow_request_identity = false
 # flip in docs/runbooks/v3-announcements-switch.md.
 announcements_model = ""
 
+# Training content from the V3 tables (decisions M26, M27): reference-api,
+# package-extract and the Insights Lambdas at once, in today's shape. Stays ""
+# until the flip in docs/runbooks/v3-training-switch.md.
+training_model = ""
+
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
 report_pull_schedule = "rate(3 hours)"

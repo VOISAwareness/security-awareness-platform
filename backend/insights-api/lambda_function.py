@@ -175,6 +175,20 @@ def log_step(context, step, **fields):
     log.info(json.dumps({"step": step, "requestId": getattr(context, "aws_request_id", None), **fields}))
 
 
+def training_paths():
+    """Every training path in today's shape: today's table, or the V3 one
+    with TRAINING_MODEL=v3 (shared/v3_training.py, decision M26)."""
+    if os.environ.get("TRAINING_MODEL", "").strip().lower() != "v3":
+        return scan_all(paths_table)
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_training
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_training, vshield_data
+    v3_table = dynamodb.Table(vshield_data.table_name("training-paths"))
+    return [v3_training.to_legacy("training-paths", i) for i in scan_all(v3_table)]
+
+
 def scan_all(table, **kwargs):
     items, start = [], None
     while True:
@@ -563,7 +577,7 @@ def load(now=None):
     now = now or datetime.now(UTC)
     people = load_people()
     path_names = {p["TrainingPathID"]: p.get("TrainingPathName") or p["TrainingPathID"]
-                  for p in scan_all(paths_table) if p.get("TrainingPathID")}
+                  for p in training_paths() if p.get("TrainingPathID")}
     raw_training = scan_all(assignments_table)
     training = [training_view(a) for a in raw_training]
     trained_ids = {a.get("assignmentId") for a in raw_training if a.get("status") == "COMPLETED"}

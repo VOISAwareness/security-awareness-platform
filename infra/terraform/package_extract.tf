@@ -7,9 +7,22 @@
 # cannot be played is marked FAILED without an error, so it is not retried.
 
 data "archive_file" "package_extract" {
-  type             = "zip"
-  source_file      = "${path.module}/../../backend/package-extract/lambda_function.py"
-  output_path      = "${path.module}/build/package-extract.zip"
+  type        = "zip"
+  output_path = "${path.module}/build/package-extract.zip"
+
+  source {
+    content  = file("${path.module}/../../backend/package-extract/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 training (used only with TRAINING_MODEL=v3, decisions M26 and M27).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_training.py")
+    filename = "v3_training.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -35,7 +48,7 @@ resource "aws_iam_role_policy" "package_extract" {
   role = aws_iam_role.package_extract.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         # read the uploaded zips; never write or delete them
         Effect   = "Allow"
@@ -58,7 +71,14 @@ resource "aws_iam_role_policy" "package_extract" {
         Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
         Resource = aws_dynamodb_table.training_packages.arn
       },
-    ]
+      ], [for s in [
+        {
+          # V3 (TRAINING_MODEL=v3): the same package row in the V3 table
+          Effect   = "Allow"
+          Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+          Resource = lookup(local.v3_table_arns, "training-packages", "")
+        },
+    ] : s if var.v3_tables])
   })
 }
 
@@ -84,6 +104,6 @@ resource "aws_lambda_function" "package_extract" {
     variables = merge(local.table_env["package-extract"], {
       TABLE_PREFIX  = var.name_prefix
       UPLOAD_BUCKET = aws_s3_bucket.assets.bucket
-    })
+    }, local.training_v3_env) # V3 package rows (decision M26)
   }
 }
