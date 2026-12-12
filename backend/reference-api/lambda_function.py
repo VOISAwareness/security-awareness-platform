@@ -8,6 +8,7 @@ Responses are JSON with a {data,...}/{error} envelope; DynamoDB numbers are seri
 the API-Gateway level, so responses carry no Access-Control headers themselves.
 """
 import decimal
+import importlib.util
 import json
 import math
 import os
@@ -18,6 +19,7 @@ import zlib
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from datetime import UTC, datetime
 from html import escape as html_escape
+from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 import boto3
@@ -3914,9 +3916,13 @@ SHARED_CACHE_SECONDS = {
 
 
 def cache_headers(route, response):
-    """The response with the Cache-Control a shared cache must follow."""
+    """The response with the Cache-Control a shared cache must follow. A
+    response that already says no-store keeps it (a V3 list of the caller's
+    own drafts, on a route whose published list may be cached)."""
     seconds = SHARED_CACHE_SECONDS.get(route)
     headers = dict(response.get("headers") or {})
+    if headers.get("Cache-Control") == "no-store":
+        return {**response, "headers": headers}
     if seconds and response.get("statusCode") == 200:
         headers["Cache-Control"] = f"public, max-age=0, s-maxage={seconds}"
     else:
@@ -4085,11 +4091,93 @@ def lambda_handler(event, context):
     return cache_headers(event.get("routeKey", ""), handle(event, context))
 
 
+# --- V3 scenarios and landing pages (v3_content.py) ---------------------------
+#
+# With CONTENT_MODEL=v3 the scenario and landing page routes are served from
+# the V3 tables through vshield_data, and the separate drafts routes are gone
+# (drafts are rows of the record's own table). Without it, nothing changes.
+
+_v3 = None
+
+
+def v3():
+    """v3_content, loaded on first use: from the Lambda zip, or from this
+    file's folder when the tests load this module by path."""
+    global _v3
+    if _v3 is None:
+        try:
+            import v3_content as module
+        except ImportError:
+            spec = importlib.util.spec_from_file_location("v3_content", Path(__file__).with_name("v3_content.py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        _v3 = module
+    return _v3
+
+
+def v3_enabled():
+    return os.environ.get("CONTENT_MODEL", "").strip().lower() == "v3"
+
+
+def present_v3(row):
+    """A V3 row for the response: an uploaded cover as a presigned GET, its
+    key alongside (coverImageKey, response only), as sign_cover does today."""
+    key = (row or {}).get("coverImageId", "")
+    if not UPLOAD_BUCKET or not str(key).startswith("uploads/"):
+        return row
+    signed = dict(row)
+    signed["coverImageId"] = s3_client.generate_presigned_url(
+        "get_object", Params={"Bucket": UPLOAD_BUCKET, "Key": key}, ExpiresIn=3600)
+    signed["coverImageKey"] = key
+    return signed
+
+
+def clean_v3(fields):
+    """A V3 save's fields: a presigned cover sent back becomes its key again,
+    and response-only fields are never stored."""
+    out = {k: v for k, v in fields.items() if k not in ("coverImageKey", "ownership", "isShared")}
+    if "coverImageId" in out:
+        out["coverImageId"] = cover_key_from_url(out["coverImageId"])
+    return out
+
+
+def v3_content_route(route, event, params, context):
+    try:
+        body = parse_body(event)
+    except ValueError:
+        return err(400, "Body must be JSON")
+    if not isinstance(body, dict):
+        return err(400, "Body must be a JSON object")
+    try:
+        status, payload = v3().handle(route, event, params, body, present=present_v3, clean=clean_v3)
+    except ClientError as e:
+        # The row itself is small (its HTML is in S3); only an author's own
+        # fields can make it too large for DynamoDB.
+        error = e.response.get("Error", {})
+        if error.get("Code") == "ValidationException" and "size" in error.get("Message", "").lower():
+            return err(413, "This is too large to save; shorten the description or other text fields")
+        raise
+    log(context, "v3 content", route=route, status=status, id=params.get("id"))
+    response = respond(status, payload)
+    if route.startswith("GET ") and str((event.get("queryStringParameters") or {}).get("status", "")).upper() == "DRAFT":
+        response["headers"]["Cache-Control"] = "no-store"
+    return response
+
+
+V3_RETIRED_ROUTES = DRAFT_ROUTES
+
+
 def handle(event, context):
     route = event.get("routeKey", "")
     params = event.get("pathParameters") or {}
 
     try:
+        if v3_enabled():
+            if route in v3().ROUTES:
+                return v3_content_route(route, event, params, context)
+            if route in V3_RETIRED_ROUTES:
+                return err(410, "Drafts are saved in the record itself: use ?status=DRAFT on its list")
+
         if route in DRAFT_ROUTES:
             return scenario_drafts(route, event, params, context)
 
