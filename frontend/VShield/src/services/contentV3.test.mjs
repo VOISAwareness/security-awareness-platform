@@ -94,7 +94,16 @@ test('the merged list: a pending revision stands in for what it revises', () => 
     scenario({ scenarioId: 'SC-00008', status: 'DRAFT' })];
   const rows = mergeLists('scenario', published, drafts, ALICE);
   assert.deepEqual(rows.map((r) => [r.scenarioId, r.ownership]),
-    [['SC-00007', 'myRevision'], ['SC-00008', 'mine'], ['SC-00002', 'shared']]);
+    [['SC-00002', 'shared'], ['SC-00007', 'myRevision'], ['SC-00008', 'mine']]);
+});
+
+test('the merged list is oldest first, in ID order, as a stable order like today\'s', () => {
+  const rows = mergeLists('scenario', [
+    scenario({ scenarioId: 'SC-00010', createdAt: '2026-05-01T00:00:00.000Z' }),
+    scenario({ scenarioId: 'SC-00002', createdAt: '2026-01-01T00:00:00.000Z' }),
+  ], [scenario({ scenarioId: 'SC-00011', status: 'DRAFT', createdAt: '2026-06-01T00:00:00.000Z' }),
+    scenario({ scenarioId: 'SC-00009', status: 'DRAFT', createdAt: '2026-05-01T00:00:00.000Z' })], ALICE);
+  assert.deepEqual(rows.map((r) => r.scenarioId), ['SC-00002', 'SC-00009', 'SC-00010', 'SC-00011']);
 });
 
 test('every page of a list', async () => {
@@ -151,7 +160,7 @@ test('list reads every page of published and drafts, as the caller', async () =>
     { data: [scenario({ scenarioId: 'SC-00004', status: 'DRAFT' })], next: null },
   ]);
   const rows = await api.scenarios.list({ viewer: ALICE });
-  assert.deepEqual(rows.map((r) => r.scenarioId), ['SC-00004', 'SC-00001']);
+  assert.deepEqual(rows.map((r) => r.scenarioId), ['SC-00001', 'SC-00004']);
   assert.match(calls[0].path, /^\/scenarios\?limit=200&actor=alice%40example\.test&role=Campaign\+Creator$/);
   assert.match(calls[1].path, /^\/scenarios\?status=DRAFT&limit=200&actor=/);
 });

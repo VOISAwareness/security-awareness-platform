@@ -123,6 +123,10 @@ describe("Start New Campaign: Landing Page, on the V3 API", () => {
     await screen.findAllByRole("button", { name: /select/i });
     const pictures = [...document.querySelectorAll('img[src="https://s3.example/lp-001.jpg"]')];
     expect(pictures.length).toBeGreaterThan(0);
+    // LP-002 has no picture yet (a copied page): read and drawn as today
+    await waitFor(() =>
+      expect([...document.querySelectorAll("iframe")].some((f) => (f.getAttribute("srcdoc") || "").includes("Oops"))).toBe(true)
+    );
   });
 
   test("a page that can't be read stops the step: no campaign without its page", async () => {
