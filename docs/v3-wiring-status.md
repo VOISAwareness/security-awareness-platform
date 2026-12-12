@@ -59,9 +59,11 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: training content (Training screens, My Training's paths and packages, the bell's path notes) | training-paths, -videos, -quizzes, -certificates, -packages | the same names in V3; certificate pages in S3 (M26, M27) | 🟨 off | #461 |
 | reference-api: people (directory, login picker, lookup, names for the bell and My Training) | users | master-user-database (directory-index, M28) | 🟨 off | #463 |
 | reference-api: lists, their members, sender addresses | user-lists, user-list-members, sender-identities | userlists-data, userlists-recipient-wise, sender-identities (M29) | 🟨 off | #464, lists (c) |
-| reference-api: everything else (gamification, leaderboard, other notifications, Insights targets, My Training's assignments) | the rest | most V3 tables | ⬜ | |
+| reference-api: assignments, the ledger and the rules (My Training, the training report, the Leaderboard and standing, the Gamification screen, the bell's achievements) | training-assignments, points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 code, no switch yet | progress (a) |
+| reference-api: everything else (other notifications, Insights targets) | the rest | most V3 tables | ⬜ | |
 | campaigns-api: a recipient's department and country | users | master-user-database | 🟨 off | #463 |
-| campaigns-api: everything else | campaigns, recipients, training-assignments | campaigns, campaign-outcome, training-assignments | ⬜ | |
+| campaigns-api: whether a click's training was completed | training-assignments | training-assignments (M31) | 🟨 code, no switch yet | progress (a) |
+| campaigns-api: everything else | campaigns, recipients | campaigns, campaign-outcome | ⬜ | |
 | email-sender: a campaign's list members | user-list-members | userlists-recipient-wise (M29) | 🟨 off | lists (c) |
 | email-sender (and send-worker): everything else | campaigns, recipients | campaigns, campaign-outcome | ⬜ | |
 | tracking: an announcement's "I've read this" link | recipients, announcements | announcement-outcome, announcement-rollout (events stay on today's table) | 🟨 off | switch PR |
@@ -80,7 +82,8 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | points-engine: everything else | points-ledger, gamification-rules, campaigns, recipients | points-ledger, gamification-rules, campaigns, campaign-outcome | ⬜ | |
 | insights-api, insights-builder, insights-summarise: training paths' names | training-paths | training-paths | 🟨 off | #462 |
 | insights-api, insights-builder, insights-summarise: people | users | master-user-database | 🟨 off | #463 |
-| insights-api, insights-builder, insights-summarise: everything else | campaigns, recipients, training-assignments, points-ledger, gamification-rules, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
+| insights-api, insights-builder, insights-summarise: assignments, the ledger's totals and the rules | training-assignments, points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 code, no switch yet | progress (a) |
+| insights-api, insights-builder, insights-summarise: everything else | campaigns, recipients, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
 | recipient-ingest | user-lists, user-list-members | userlists-data, userlists-recipient-wise | 🟨 off | #464, lists (c) |
 | package-extract | training-packages | training-packages | 🟨 off | #462 |
 

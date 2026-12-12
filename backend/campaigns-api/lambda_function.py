@@ -461,21 +461,36 @@ def people_by_email(emails):
     return found
 
 
+def progress_v3():
+    return os.environ.get("PROGRESS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_assignments_table():
+    """The V3 training-assignments table (PROGRESS_MODEL=v3, decision M31)."""
+    try:  # in the Lambda zip, the module sits next to this file
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import vshield_data
+    return dynamodb.Table(vshield_data.table_name("training-assignments"))
+
+
 def completed_trainings(rows):
     """The (owner, assignmentId) pairs among the rows' trainings that were
     completed with the quiz passed (a failed quiz is not trained)."""
     keys = sorted({(str(r["recipientEmail"]).strip().lower(), r["trainingAssignmentId"]) for r in rows
                    if r.get("trainingAssignmentId") and r.get("recipientEmail")})
     done = set()
+    # today's table keys an assignment by owner; V3's by userEmail (M31)
+    tbl, owner = (v3_assignments_table(), "userEmail") if progress_v3() else (assignments_table, "owner")
     for i in range(0, len(keys), 100):
-        batch = [{"owner": o, "assignmentId": a} for o, a in keys[i:i + 100]]
-        request = {assignments_table.name: {"Keys": batch, "ProjectionExpression": "#o, assignmentId, #s, quizPassed",
-                                            "ExpressionAttributeNames": {"#o": "owner", "#s": "status"}}}
+        batch = [{owner: o, "assignmentId": a} for o, a in keys[i:i + 100]]
+        request = {tbl.name: {"Keys": batch, "ProjectionExpression": "#o, assignmentId, #s, quizPassed",
+                              "ExpressionAttributeNames": {"#o": owner, "#s": "status"}}}
         while request:
             resp = dynamodb.batch_get_item(RequestItems=request)
-            for item in resp.get("Responses", {}).get(assignments_table.name, []):
+            for item in resp.get("Responses", {}).get(tbl.name, []):
                 if item.get("status") == "COMPLETED" and item.get("quizPassed") is True:
-                    done.add((item["owner"], item["assignmentId"]))
+                    done.add((item[owner], item["assignmentId"]))
             request = resp.get("UnprocessedKeys") or None
     return done
 

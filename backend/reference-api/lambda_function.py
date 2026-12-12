@@ -1455,8 +1455,9 @@ def board_totals():
         "KeyConditionExpression": Key("board").eq("GLOBAL"),
         "ScanIndexForward": False,
     }
+    ledger = owned_table("points-ledger")
     while len(totals) < BOARD_READ_MAX:
-        resp = table("points-ledger").query(**kwargs)
+        resp = ledger.query(**kwargs)
         totals.extend((str(i["owner"]), int(i.get("points", 0))) for i in resp.get("Items", []))
         if not resp.get("LastEvaluatedKey"):
             break
@@ -1464,6 +1465,170 @@ def board_totals():
     totals = sorted(totals[:BOARD_READ_MAX], key=lambda t: (-t[1], t[0]))
     _board_cache.update(at=now, totals=totals)
     return totals
+
+
+# --- where assignments, the points ledger and the rules are ---------------------
+# Today's tables, or the V3 ones (PROGRESS_MODEL=v3, shared/v3_progress.py,
+# decisions M31, M32). Both answer with today's rows, so the routes keep
+# their logic.
+
+def progress_v3():
+    return os.environ.get("PROGRESS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_progress():
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_progress as module
+        import vshield_data as data
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_progress as module
+        from shared import vshield_data as data
+    return module, data
+
+
+class V3Owned:
+    """A V3 assignments or ledger table behind today's call shapes (query,
+    get_item, put_item, update_item, scan): keys renamed on the way in, rows
+    mapped back on the way out, and `version` moved on by every write (M31)."""
+
+    def __init__(self, name):
+        self.vp, data = v3_progress()
+        self.name = name
+        self.tbl = dynamodb.Table(data.table_name(name))
+
+    def _key(self, key):
+        return self.vp.key(self.name, key["owner"], key[self.vp.SECOND_KEY[self.name]])
+
+    def _back(self, item):
+        return self.vp.to_legacy(self.name, item) if item else item
+
+    def _page(self, resp):
+        return {**resp, "Items": [self._back(i) for i in resp.get("Items", [])]}
+
+    def query(self, **kwargs):
+        if kwargs.get("IndexName") == "path-assignedAt-index":
+            kwargs["KeyConditionExpression"] = Key("trainingPathId").eq(kwargs.pop("path_id"))
+        elif "owner" in kwargs:
+            kwargs["KeyConditionExpression"] = Key("userEmail").eq(str(kwargs.pop("owner")).lower())
+        return self._page(self.tbl.query(**kwargs))
+
+    def scan(self, **kwargs):
+        return self._page(self.tbl.scan(**kwargs))
+
+    def get_item(self, Key, **kwargs):  # noqa: N803 - boto3's own name
+        item = self.tbl.get_item(Key=self._key(Key), **kwargs).get("Item")
+        return {"Item": self._back(item)} if item else {}
+
+    def put_item(self, Item, **kwargs):  # noqa: N803
+        self.tbl.put_item(Item={**self.vp.to_v3(self.name, Item), "version": 1}, **kwargs)
+        return {}
+
+    def update_item(self, Key, UpdateExpression, **kwargs):  # noqa: N803
+        values = {**kwargs.pop("ExpressionAttributeValues", {}), ":vOne": 1}
+        expr = UpdateExpression + (", version :vOne" if " ADD " in UpdateExpression else " ADD version :vOne")
+        resp = self.tbl.update_item(Key=self._key(Key), UpdateExpression=expr, ExpressionAttributeValues=values,
+                                    **kwargs)
+        return {**resp, "Attributes": self._back(resp["Attributes"])} if "Attributes" in resp else resp
+
+
+class LegacyOwned:
+    """Today's table with the same call shapes as V3Owned."""
+
+    def __init__(self, name):
+        self.tbl = table(name)
+
+    def query(self, **kwargs):
+        if kwargs.get("IndexName") == "path-assignedAt-index":
+            kwargs["KeyConditionExpression"] = Key("TrainingPathID").eq(kwargs.pop("path_id"))
+        elif "owner" in kwargs:
+            kwargs["KeyConditionExpression"] = Key("owner").eq(kwargs.pop("owner"))
+        return self.tbl.query(**kwargs)
+
+    def scan(self, **kwargs):
+        return self.tbl.scan(**kwargs)
+
+    def get_item(self, **kwargs):
+        return self.tbl.get_item(**kwargs)
+
+    def put_item(self, **kwargs):
+        return self.tbl.put_item(**kwargs)
+
+    def update_item(self, **kwargs):
+        return self.tbl.update_item(**kwargs)
+
+
+def owned_table(name):
+    """training-assignments or points-ledger, where PROGRESS_MODEL says."""
+    return V3Owned(name) if progress_v3() else LegacyOwned(name)
+
+
+def owned_query(name, **kwargs):
+    """Every row of a query (owner=..., or IndexName and path_id=...), paged."""
+    rows, tbl = [], owned_table(name)
+    while True:
+        resp = tbl.query(**kwargs)
+        rows.extend(resp.get("Items", []))
+        if not resp.get("LastEvaluatedKey"):
+            return rows
+        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+
+
+def owned_scan(name):
+    rows, tbl, kwargs = [], owned_table(name), {}
+    while True:
+        resp = tbl.scan(**kwargs)
+        rows.extend(resp.get("Items", []))
+        if not resp.get("LastEvaluatedKey"):
+            return rows
+        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+
+
+def rules_rows():
+    """The gamification rules as today's rows (one per event)."""
+    if not progress_v3():
+        return scan_all("gamification-rules")
+    vp, data = v3_progress()
+    item = dynamodb.Table(data.table_name("gamification-rules")).get_item(
+        Key={"scopeId": vp.DEFAULT_SCOPE}).get("Item")
+    return vp.rules_to_legacy(item)
+
+
+def set_rule_points(event_operation, points, by, on):
+    """One rule's new points -> today's row, or None for no such rule (only
+    the seeded rules exist; an unknown name must not quietly create one)."""
+    if not progress_v3():
+        try:
+            return table("gamification-rules").update_item(
+                Key={"EventOperation": event_operation},
+                UpdateExpression="SET PointsAssigned = :points, ModifiedBy = :by, LastModifiedOn = :on",
+                ConditionExpression="attribute_exists(EventOperation)",
+                ExpressionAttributeValues={":points": points, ":by": by, ":on": on},
+                ReturnValues="ALL_NEW",
+            )["Attributes"]
+        except ClientError as e:
+            if conditional_failed(e):
+                return None
+            raise
+    vp, data = v3_progress()
+    tbl = dynamodb.Table(data.table_name("gamification-rules"))
+    column = vp.rule_column(tbl.get_item(Key={"scopeId": vp.DEFAULT_SCOPE}).get("Item"), event_operation)
+    if not column:
+        return None
+    try:
+        item = tbl.update_item(
+            Key={"scopeId": vp.DEFAULT_SCOPE},
+            UpdateExpression="SET #c = :points, #lr.#c.ModifiedBy = :by, #lr.#c.LastModifiedOn = :on, "
+            "modifiedAt = :at, modifiedBy = :by ADD version :one",
+            ConditionExpression="attribute_exists(#lr.#c)",
+            ExpressionAttributeNames={"#c": column, "#lr": vp.LEGACY_RULES},
+            ExpressionAttributeValues={":points": points, ":by": by, ":on": on, ":one": 1, ":at": iso_now()},
+            ReturnValues="ALL_NEW",
+        )["Attributes"]
+    except ClientError as e:
+        if conditional_failed(e):
+            return None
+        raise
+    return next(r for r in vp.rules_to_legacy(item) if r.get("EventOperation") == event_operation)
 
 
 # --- the people directory (GET /users) ---------------------------------------
@@ -1815,13 +1980,7 @@ def standing(route, event, context):
                     return err(400, "page and size must be numbers")
                 return ok(leaderboard_page(board_totals(), people_by_email(), viewer, query.get("role"), page, size))
             return ok(leaderboard_view(board_totals(), people_by_email(), viewer, query.get("role")))
-        rows, kwargs = [], {"KeyConditionExpression": Key("owner").eq(viewer)}
-        while True:
-            resp = table("points-ledger").query(**kwargs)
-            rows.extend(resp.get("Items", []))
-            if not resp.get("LastEvaluatedKey"):
-                break
-            kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+        rows = owned_query("points-ledger", owner=viewer)
         view = standing_view(viewer, rows)
         rank, total = rank_of(board_totals(), viewer)
         entries = sorted(
@@ -2725,14 +2884,7 @@ def iso_now():
 
 
 def owner_assignments(owner):
-    rows, kwargs = [], {"KeyConditionExpression": Key("owner").eq(owner)}
-    tbl = table("training-assignments")
-    while True:
-        resp = tbl.query(**kwargs)
-        rows.extend(resp.get("Items", []))
-        if not resp.get("LastEvaluatedKey"):
-            return rows
-        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+    return owned_query("training-assignments", owner=owner)
 
 
 def latest_for_path(rows, path_id):
@@ -2963,7 +3115,7 @@ def report_records():
     now = time.monotonic()
     if _report_cache["records"] is not None and now - _report_cache["at"] < REPORT_TTL_SECONDS:
         return _report_cache["records"]
-    rows = scan_all("training-assignments")
+    rows = owned_scan("training-assignments")
     rows.sort(key=lambda r: str(r.get("assignedAt", "")), reverse=True)
     people = people_by_email()
     records = [report_record(a, people) for a in rows]
@@ -3020,16 +3172,8 @@ def my_training(route, event, context):
             # everyone's assignments in one answer went over Lambda's response limit
             # and named every learner; the whole list is the paged GET /training/report
             return err(400, "path is required: one training path's assignments")
-        rows, kwargs = [], {"IndexName": "path-assignedAt-index",
-                            "KeyConditionExpression": Key("TrainingPathID").eq(path_id),
-                            "ScanIndexForward": False}
-        tbl = table("training-assignments")
-        while True:
-            resp = tbl.query(**kwargs)
-            rows.extend(resp.get("Items", []))
-            if not resp.get("LastEvaluatedKey"):
-                break
-            kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+        rows = owned_query("training-assignments", IndexName="path-assignedAt-index", path_id=path_id,
+                           ScanIndexForward=False)
         people = people_by_email()
         rows = [{**r, "UserName": people.get(r.get("owner"), ("", ""))[0]} for r in enrich_assignments(rows)]
         rows.sort(key=lambda r: str(r.get("assignedAt", "")), reverse=True)
@@ -3057,7 +3201,7 @@ def my_training(route, event, context):
     path = training_store().get("training-paths", path_id)
     if not path:
         return err(404, "No training path with that id")
-    tbl = table("training-assignments")
+    tbl = owned_table("training-assignments")
     current = latest_for_path(owner_assignments(viewer), path_id)
     now = iso_now()
 
@@ -3387,9 +3531,8 @@ def announcement_outcome(row, now, people=None):
                or row.get("announcementTrainingPathId") or "").strip()
     done = set()
     if path:
-        done = {str(a.get("owner", "")).lower() for a in query_all(
-            "training-assignments", IndexName="path-assignedAt-index",
-            KeyConditionExpression=Key("TrainingPathID").eq(path)) if a.get("status") == "COMPLETED"}
+        done = {str(a.get("owner", "")).lower() for a in owned_query(
+            "training-assignments", IndexName="path-assignedAt-index", path_id=path) if a.get("status") == "COMPLETED"}
     rows = []
     for p in sorted(people, key=lambda x: str(x.get("recipientEmail", "")).lower()):
         email = str(p.get("recipientEmail", ""))
@@ -4138,7 +4281,7 @@ def notifications(route, event, context):
         now = time.time()
         people = people_by_email()
         paths = training_path_rows()
-        ledger = query_all("points-ledger", KeyConditionExpression=Key("owner").eq(viewer))
+        ledger = owned_query("points-ledger", owner=viewer)
         received = query_all("recipients", IndexName="recipientEmail-index",
                              KeyConditionExpression=Key("recipientEmail").eq(viewer))
         if announcements_v3():
@@ -4558,6 +4701,8 @@ def handle(event, context):
                 items = training_store().all(name)
             elif name in LIST_KEYS:
                 items = lists_store().all(name)
+            elif name == "gamification-rules":
+                items = rules_rows()
             else:
                 items = scan_all(name)
             if route in ("GET /training/videos", "GET /training/certificates"):
@@ -4594,27 +4739,11 @@ def handle(event, context):
             if problem:
                 return err(400, problem)
             now = datetime.now(UTC)
-            try:
-                # Only the six seeded rules exist; an unknown name must not
-                # quietly create a seventh.
-                resp = table("gamification-rules").update_item(
-                    Key={"EventOperation": params["id"]},
-                    UpdateExpression=(
-                        "SET PointsAssigned = :points, ModifiedBy = :by, LastModifiedOn = :on"
-                    ),
-                    ConditionExpression="attribute_exists(EventOperation)",
-                    ExpressionAttributeValues={
-                        ":points": points,
-                        ":by": str(body.get("ModifiedBy") or "unknown"),
-                        ":on": f"{now.day}-{now.strftime('%b-%y')}",
-                    },
-                    ReturnValues="ALL_NEW",
-                )
-            except ClientError as e:
-                if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
-                    return err(404, f"No gamification rule named {params['id']}")
-                raise
-            return ok(resp["Attributes"])
+            row = set_rule_points(params["id"], points, str(body.get("ModifiedBy") or "unknown"),
+                                  f"{now.day}-{now.strftime('%b-%y')}")
+            if row is None:
+                return err(404, f"No gamification rule named {params['id']}")
+            return ok(row)
 
         # --- landing-pages (catalogue screen): the scenario rules --------
         # A page without createdBy is a template (the seeded catalogue and

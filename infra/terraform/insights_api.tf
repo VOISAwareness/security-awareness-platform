@@ -25,6 +25,11 @@ data "archive_file" "insights_api" {
     content  = file("${path.module}/../../backend/shared/v3_people.py")
     filename = "v3_people.py"
   }
+  # V3 assignments, ledger and rules (used only with PROGRESS_MODEL=v3, M31, M32).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_progress.py")
+    filename = "v3_progress.py"
+  }
   source {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
@@ -138,6 +143,17 @@ resource "aws_iam_role_policy" "insights_api" {
           Effect   = "Allow"
           Action   = ["dynamodb:Scan"]
           Resource = lookup(local.v3_table_arns, "master-user-database", "")
+        },
+        {
+          # V3 (PROGRESS_MODEL=v3): every assignment, the rules row, and the
+          # ledger's TOTAL rows through the board index only (M31, M32)
+          Effect = "Allow"
+          Action = ["dynamodb:Scan", "dynamodb:GetItem", "dynamodb:Query"]
+          Resource = [
+            lookup(local.v3_table_arns, "training-assignments", ""),
+            lookup(local.v3_table_arns, "gamification-rules", ""),
+            "${lookup(local.v3_table_arns, "points-ledger", "")}/index/board-points-index",
+          ]
         },
     ] : s if var.v3_tables])
   })

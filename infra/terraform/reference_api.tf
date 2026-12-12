@@ -41,6 +41,11 @@ data "archive_file" "reference_api" {
     content  = file("${path.module}/../../backend/shared/v3_training.py")
     filename = "v3_training.py"
   }
+  # V3 assignments, ledger and rules (used only with PROGRESS_MODEL=v3, M31, M32).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_progress.py")
+    filename = "v3_progress.py"
+  }
   # V3 people (used only with PEOPLE_MODEL=v3, decision M28).
   source {
     content  = file("${path.module}/../../backend/shared/v3_people.py")

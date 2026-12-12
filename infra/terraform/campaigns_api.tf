@@ -78,6 +78,12 @@ resource "aws_iam_role_policy" "campaigns_api" {
           Action   = "dynamodb:GetItem"
           Resource = lookup(local.v3_table_arns, "master-user-database", "")
         },
+        {
+          # V3 (PROGRESS_MODEL=v3): whether each click's training was completed
+          Effect   = "Allow"
+          Action   = "dynamodb:BatchGetItem"
+          Resource = lookup(local.v3_table_arns, "training-assignments", "")
+        },
     ] : s if var.v3_tables])
   })
 }
