@@ -3417,7 +3417,9 @@ def announcements(route, event, params, context):
         rows = [r for r in every if not rollout_expired(r, now_s)]
         if kind:
             rows = [r for r in rows if r.get("kind") == kind]
-        rows.sort(key=lambda r: str(r.get("createdAt", "")), reverse=True)
+        # Newest first. Two rows made in the same second are ordered by ID, so the
+        # list is the same whichever table order the store returns them in.
+        rows.sort(key=lambda r: (str(r.get("createdAt", "")), str(r.get("announcementId", ""))), reverse=True)
         return ok(rows, count=len(rows), nextIds=store.next_ids(every))
 
     try:
