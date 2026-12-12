@@ -6,7 +6,7 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 `docs/runbooks/v3-rehearsal.md`. Decisions are in
 `docs/database-v3-migration-decisions.md`.
 
-**Last checked:** 12 Dec 2026, against `main` at #453 (#454, M23, open).
+**Last checked:** 12 Dec 2026, against `main` at #457 (#458 and the announcements switch PR open).
 
 ## Summary
 
@@ -55,18 +55,22 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 |---|---|---|---|---|
 | reference-api: scenarios, landing pages | scenarios, landing-pages | scenarios, landing-page-catalogue, settings (counters), audit-log | 🟨 off | #446, #448, #452 |
 | reference-api: editors' autosave | scenario-drafts | stays on scenario-drafts (M23) | ✅ stays | #454 |
-| reference-api: everything else (announcements, training content, senders, users, lists, gamification, leaderboard, notifications, Insights targets, My Training) | about 20 | most V3 tables | ⬜ | |
+| reference-api: announcements and their notifications | announcements, recipients | announcement-templates, announcement-rollout, announcement-outcome, settings (counters) | 🟨 off | #457 |
+| reference-api: everything else (training content, senders, users, lists, gamification, leaderboard, other notifications, Insights targets, My Training) | about 18 | most V3 tables | ⬜ | |
 | campaigns-api | campaigns, recipients, users, training-assignments | campaigns, campaign-outcome, master-user-database, training-assignments | ⬜ | |
 | email-sender (and send-worker) | campaigns, recipients, user-list-members | campaigns, campaign-outcome, userlists-recipient-wise | ⬜ | |
-| tracking (and tracking-worker) | campaigns, recipients, events, users, training-assignments, announcements, landing-pages | campaigns, campaign-outcome, announcement-outcome, events, master-user-database, training-assignments, announcement-rollout, landing-page-catalogue | ⬜ | |
+| tracking: an announcement's "I've read this" link | recipients, announcements | announcement-outcome, announcement-rollout (events stay on today's table) | 🟨 off | switch PR |
+| tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events, users, training-assignments, landing-pages | campaigns, campaign-outcome, events, master-user-database, training-assignments, landing-page-catalogue | ⬜ | |
 | campaign-reader | campaigns | campaigns | ⬜ | |
 | approval | campaigns, user-lists | campaigns, userlists-data | ⬜ | |
-| campaign-scheduler | campaigns, announcements | campaigns, announcement-rollout | ⬜ | |
-| announcement-sender | announcements, recipients, user-list-members | announcement-templates, announcement-rollout, announcement-outcome, userlists-recipient-wise | ⬜ | |
-| announcement-feedback | recipients | announcement-outcome | ⬜ | |
+| campaign-scheduler: roll-outs | announcements | announcement-rollout | 🟨 off | #458 |
+| campaign-scheduler: campaigns | campaigns | campaigns | ⬜ | |
+| announcement-sender | announcements, recipients, user-list-members | announcement-rollout, announcement-outcome (list members stay on today's table until lists move) | 🟨 off | #458 |
+| announcement-feedback | recipients | announcement-outcome (found by SES message) | 🟨 off | switch PR |
 | report-event | events, recipients | events, campaign-outcome | ⬜ | |
 | report-pull | recipients, events, settings | campaign-outcome, events, settings | ⬜ | |
-| points-engine | points-ledger, gamification-rules, announcements, campaigns, recipients | points-ledger, gamification-rules, announcement-rollout, campaigns, campaign-outcome | ⬜ | |
+| points-engine: acknowledgements | announcements, recipients | announcement-rollout, announcement-outcome | 🟨 off | switch PR |
+| points-engine: everything else | points-ledger, gamification-rules, campaigns, recipients | points-ledger, gamification-rules, campaigns, campaign-outcome | ⬜ | |
 | insights-api, insights-builder, insights-summarise | campaigns, recipients, users, training-assignments, training-paths, points-ledger, gamification-rules, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
 | recipient-ingest | user-lists, user-list-members | userlists-data, userlists-recipient-wise | ⬜ | |
 | package-extract | training-packages | training-packages | ⬜ | |
@@ -86,8 +90,16 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 ## Before the scenarios and landing pages flip
 
 - [x] #453 merged: screens read the full record before showing, copying or editing its HTML.
-- [ ] #454 merged (M23): the editors' autosave keeps working in V3 mode.
+- [x] #454 merged (M23): the editors' autosave keeps working in V3 mode.
 - [ ] The flip, per `docs/runbooks/v3-content-switch.md`.
+
+## Before the announcements flip
+
+- [x] #457 merged: the shared mapping, and reference-api's announcements and notifications.
+- [ ] #458 merged: the scheduler and the sender.
+- [ ] The switch PR merged: feedback, tracking, points-engine and `announcements_model`.
+- [ ] The sandbox copy re-run without `--resume`, so roll-outs keep both their times (M25).
+- [ ] The flip, per `docs/runbooks/v3-announcements-switch.md`.
 
 ## Open
 

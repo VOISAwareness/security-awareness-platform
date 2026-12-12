@@ -31,6 +31,24 @@ RECIPIENTS_TABLE = os.environ["RECIPIENTS_TABLE"]
 dynamodb = boto3.resource("dynamodb")
 recipients_table = dynamodb.Table(RECIPIENTS_TABLE)
 
+_v3 = None
+
+
+def v3():
+    """With ANNOUNCEMENTS_MODEL=v3 the people's rows are in announcement-outcome
+    (keyed by roll-out and email), found by the event's SES message ID through
+    shared/v3_rollouts.py (decision M24). Else None: today's recipients rows."""
+    global _v3
+    if os.environ.get("ANNOUNCEMENTS_MODEL", "").strip().lower() != "v3":
+        return None
+    if _v3 is None:
+        try:  # in the Lambda zip, the module sits next to this file
+            import v3_rollouts
+        except ImportError:  # running from the repository (tests)
+            from shared import v3_rollouts
+        _v3 = v3_rollouts.V3Rollouts()
+    return _v3
+
 BOUNCE_TYPES = {"Permanent", "Transient", "Undetermined"}
 MAX_SUBTYPE = 40
 
@@ -91,14 +109,24 @@ def lambda_handler(event, context):
             skipped += 1
             continue
         announcement_id, recipient_id, sets, values = change
+        now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         try:
-            recipients_table.update_item(
-                Key={"campaignId": announcement_id, "recipientId": recipient_id},
-                UpdateExpression=f"SET {sets}, updatedAt = :now",
-                ConditionExpression="attribute_exists(recipientId) AND kind = :ann",
-                ExpressionAttributeValues={**values, ":now": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                           ":ann": "ANNOUNCEMENT"},
-            )
+            if v3():
+                # the row this SES message went to; it must be the one the
+                # email's tags name, else it is skipped as today
+                row = v3().by_message(str((message.get("mail") or {}).get("messageId") or ""))
+                if not row or (row["campaignId"], row["recipientId"]) != (announcement_id, recipient_id):
+                    skipped += 1
+                    continue
+                v3().person_apply(announcement_id, row["recipientEmail"], f"{sets}, updatedAt = :now",
+                                  {**values, ":now": now})
+            else:
+                recipients_table.update_item(
+                    Key={"campaignId": announcement_id, "recipientId": recipient_id},
+                    UpdateExpression=f"SET {sets}, updatedAt = :now",
+                    ConditionExpression="attribute_exists(recipientId) AND kind = :ann",
+                    ExpressionAttributeValues={**values, ":now": now, ":ann": "ANNOUNCEMENT"},
+                )
             applied += 1
             log(context, "Announcement email feedback", announcementId=announcement_id, recipientId=recipient_id,
                 eventType=message.get("eventType") or message.get("notificationType"))

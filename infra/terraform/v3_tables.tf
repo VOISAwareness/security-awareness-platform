@@ -185,6 +185,13 @@ locals {
   v3_table_arns = { for name, t in aws_dynamodb_table.v3 : name => t.arn }
 
   v3_table_prefix = var.v3_tables ? "${var.name_prefix}-v3" : ""
+
+  # The announcement Lambdas' V3 switch (var.announcements_model): nothing is
+  # added while it is "", so each Lambda's settings are exactly as before.
+  announcements_v3_env = var.announcements_model == "v3" ? {
+    ANNOUNCEMENTS_MODEL = "v3"
+    V3_TABLE_PREFIX     = local.v3_table_prefix
+  } : {}
 }
 
 output "v3_table_prefix" {

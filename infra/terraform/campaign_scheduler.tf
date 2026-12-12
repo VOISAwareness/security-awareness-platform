@@ -119,7 +119,7 @@ resource "aws_lambda_function" "campaign_scheduler" {
   memory_size      = 128
 
   environment {
-    variables = {
+    variables = merge({
       CAMPAIGNS_TABLE       = aws_dynamodb_table.campaigns.name
       EMAIL_SENDER_FUNCTION = aws_lambda_alias.legacy_live["email-sender"].arn
       STATUS_INDEX          = "status-index"
@@ -132,7 +132,7 @@ resource "aws_lambda_function" "campaign_scheduler" {
       ANNOUNCEMENTS_TABLE          = aws_dynamodb_table.announcements.name
       ANNOUNCEMENT_SENDER_FUNCTION = aws_lambda_alias.callee["announcement-sender"].arn
       ANNOUNCEMENT_SENDING_ENABLED = tostring(var.announcement_sending_enabled)
-    }
+    }, local.announcements_v3_env) # V3 roll-outs (decision M24)
   }
 }
 

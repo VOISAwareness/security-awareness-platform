@@ -110,7 +110,9 @@ resource "aws_lambda_function" "reference_api" {
         CONTENT_MODEL          = "v3"
         V3_TABLE_PREFIX        = local.v3_table_prefix
         ALLOW_REQUEST_IDENTITY = tostring(var.allow_request_identity)
-      } : {}
+      } : {},
+      # V3 announcements (v3_announce.py, decision M24), with the rest of the group
+      local.announcements_v3_env,
     )
   }
 
@@ -118,6 +120,10 @@ resource "aws_lambda_function" "reference_api" {
     precondition {
       condition     = var.content_model != "v3" || var.v3_tables
       error_message = "content_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
+    }
+    precondition {
+      condition     = var.announcements_model != "v3" || var.v3_tables
+      error_message = "announcements_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
     }
   }
 }
