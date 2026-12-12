@@ -180,6 +180,10 @@ resource "aws_dynamodb_table" "v3" {
 }
 
 locals {
+  # Each V3 table's ARN (empty while var.v3_tables is off): what a Lambda's
+  # policy grants once it can run on V3 (e.g. ANNOUNCEMENTS_MODEL=v3).
+  v3_table_arns = { for name, t in aws_dynamodb_table.v3 : name => t.arn }
+
   v3_table_prefix = var.v3_tables ? "${var.name_prefix}-v3" : ""
 }
 

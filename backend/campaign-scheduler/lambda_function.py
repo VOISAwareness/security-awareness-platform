@@ -46,6 +46,24 @@ campaigns_table = dynamodb.Table(CAMPAIGNS_TABLE)
 announcements_table = dynamodb.Table(ANNOUNCEMENTS_TABLE) if ANNOUNCEMENTS_TABLE else None
 lambda_client = boto3.client("lambda")
 
+_v3 = None
+
+
+def v3():
+    """With ANNOUNCEMENTS_MODEL=v3 the roll-outs are in the V3 table
+    (announcement-rollout), through shared/v3_rollouts.py in today's shape:
+    the logic below is the same either way (decision M24). Else None."""
+    global _v3
+    if os.environ.get("ANNOUNCEMENTS_MODEL", "").strip().lower() != "v3":
+        return None
+    if _v3 is None:
+        try:  # in the Lambda zip, the module sits next to this file
+            import v3_rollouts
+        except ImportError:  # running from the repository (tests)
+            from shared import v3_rollouts
+        _v3 = v3_rollouts.V3Rollouts()
+    return _v3
+
 
 def utc_now():
     return datetime.now(UTC)
@@ -156,6 +174,9 @@ def rollout_start(rollout):
 
 
 def approved_rollouts():
+    if v3():
+        yield from v3().approved()
+        return
     kwargs = {"IndexName": STATUS_INDEX, "KeyConditionExpression": Key("status").eq("APPROVED")}
     while True:
         response = announcements_table.query(**kwargs)
@@ -168,6 +189,9 @@ def approved_rollouts():
 
 def fail_rollout(announcement_id, reason, now):
     stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    if v3():
+        v3().move(announcement_id, "APPROVED", "FAILED", {"failureReason": reason, "failedAt": stamp}, now=stamp)
+        return
     try:
         announcements_table.update_item(
             Key={"announcementId": announcement_id},

@@ -7,9 +7,27 @@
 # for points-engine.
 
 data "archive_file" "campaign_scheduler" {
-  type             = "zip"
-  source_file      = "${path.module}/../../backend/campaign-scheduler/lambda_function.py"
-  output_path      = "${path.module}/build/campaign-scheduler.zip"
+  type        = "zip"
+  output_path = "${path.module}/build/campaign-scheduler.zip"
+
+  source {
+    content  = file("${path.module}/../../backend/campaign-scheduler/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 announcements (used only with ANNOUNCEMENTS_MODEL=v3, decision M24):
+  # the roll-out store and the mapping and data module it uses.
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_rollouts.py")
+    filename = "v3_rollouts.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_announcements.py")
+    filename = "v3_announcements.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -35,7 +53,7 @@ resource "aws_iam_role_policy" "campaign_scheduler" {
   role = aws_iam_role.campaign_scheduler.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         # Read the APPROVED campaigns from the status index; nothing else.
         Effect   = "Allow"
@@ -72,7 +90,19 @@ resource "aws_iam_role_policy" "campaign_scheduler" {
         Action   = "lambda:InvokeFunction"
         Resource = aws_lambda_alias.callee["announcement-sender"].arn
       },
-    ]
+      ], [for s in [
+        {
+          # V3 (ANNOUNCEMENTS_MODEL=v3): the same on the roll-out table.
+          Effect   = "Allow"
+          Action   = "dynamodb:Query"
+          Resource = "${lookup(local.v3_table_arns, "announcement-rollout", "")}/index/status-startAt-index"
+        },
+        {
+          Effect   = "Allow"
+          Action   = "dynamodb:UpdateItem"
+          Resource = lookup(local.v3_table_arns, "announcement-rollout", "")
+        },
+    ] : s if var.v3_tables])
   })
 }
 
