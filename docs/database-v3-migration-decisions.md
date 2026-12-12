@@ -15,7 +15,7 @@ decision, add a new entry that supersedes the old one and mark the old one
 | | |
 |---|---|
 | First written | 11 Dec 2026, after the first dry run against the sandbox |
-| Status | Agreed by the project owner on 11 Dec 2026 (M1-M5, M9). M6-M8 and M10-M18 record decisions already built into the tools and merged. M19-M21 added 11 Dec 2026 with the rehearsal runbook (`docs/runbooks/v3-rehearsal.md`) |
+| Status | Agreed by the project owner on 11 Dec 2026 (M1-M5, M9). M6-M8 and M10-M18 record decisions already built into the tools and merged. M19-M21 added 11 Dec 2026 with the rehearsal runbook, M22 on 12 Dec 2026 after the first real copy (`docs/runbooks/v3-rehearsal.md`) |
 | Where the code is | `backend/migration/dry_run_report.py`, `backend/migration/copy_convert.py`, `backend/shared/vshield_data.py` |
 | How to run | `docs/runbooks/v3-dry-run.md` |
 
@@ -199,6 +199,22 @@ decision, add a new entry that supersedes the old one and mark the old one
 - **Why:** a draft holds the editor's form, not columns. Converting it needs the
   form-to-row mapping of the V3 editor, which is a frontend change. Guessing
   the mapping now risks corrupting people's drafts.
+
+### M22. A NULL column is left out of the V3 row
+
+- **Decision:** a column whose value is NULL in today's row is not written to the
+  V3 row at all. "Not set" is an absent column, never a NULL.
+- **Why:** found by the first real copy (12 Dec 2026). 10 campaigns had
+  `StartTime` NULL, so the copy wrote `startAt` as NULL, and DynamoDB refused it
+  for `status-startAt-index` ("Type mismatch for Index Key startAt Expected: S
+  Actual: NULL"). An index key must be a real value or absent. The dry run could
+  not see this, because it writes nothing. The same holds for every index key
+  (`status`, `modifiedAt`, `draftOwner`, `startAt`), so the rule is general, not a
+  patch for one column.
+- **For the code that comes next:** when the API switches to the V3 campaigns
+  table, a draft saves **without** `startAt` until a start time is chosen.
+- **Cost:** none. A reader that finds no column treats it as unset, as it does
+  for any other optional column.
 
 ## D. The dry-run report
 
