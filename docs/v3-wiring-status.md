@@ -6,7 +6,7 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 `docs/runbooks/v3-rehearsal.md`. Decisions are in
 `docs/database-v3-migration-decisions.md`.
 
-**Last checked:** 12 Dec 2026, against `main` at #457 (#458 and the announcements switch PR open).
+**Last checked:** 12 Dec 2026, against `main` at #458 (the announcements switch PR open).
 
 ## Summary
 
@@ -96,7 +96,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 ## Before the announcements flip
 
 - [x] #457 merged: the shared mapping, and reference-api's announcements and notifications.
-- [ ] #458 merged: the scheduler and the sender.
+- [x] #458 merged: the scheduler and the sender.
 - [ ] The switch PR merged: feedback, tracking, points-engine and `announcements_model`.
 - [ ] The sandbox copy re-run without `--resume`, so roll-outs keep both their times (M25).
 - [ ] The flip, per `docs/runbooks/v3-announcements-switch.md`.
