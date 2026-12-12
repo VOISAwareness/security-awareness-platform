@@ -337,3 +337,28 @@ variable "v3_tables" {
   type        = bool
   default     = false
 }
+
+variable "content_model" {
+  description = <<-EOT
+    Which tables serve scenarios and landing pages. "" is today's tables (the
+    default). "v3" is the V3 tables, through reference-api's V3 mode: it needs
+    var.v3_tables, and the frontend built with VITE_CONTENT_MODEL=v3, because the
+    rows have a different shape. Flip both together (docs/runbooks/v3-content-switch.md).
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = contains(["", "v3"], var.content_model)
+    error_message = "content_model must be \"\" (today's tables) or \"v3\"."
+  }
+}
+
+variable "allow_request_identity" {
+  description = <<-EOT
+    V3 mode: take who is calling from the request (the picked profile) instead of
+    the sign-in token. For the sandbox only, until Entra ID sign-in is in; never
+    in the Vodafone account.
+  EOT
+  type        = bool
+  default     = false
+}
