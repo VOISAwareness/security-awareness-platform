@@ -92,6 +92,11 @@ are rebuilt or stay as they are (M12).
 
 ## Phase 4: switch, one table at a time (separate PRs)
 
+Track each move in `docs/v3-wiring-status.md`: which Lambdas, streams and
+policies still use today's tables. Only `events`, `settings` and
+`notification-reads` keep their row shape, so for every other table the
+Lambda's code changes first and the variable second.
+
 Each switch is its own small PR, reviewed and merged on its own (decision D7).
 The order is §3 of the migration runbook. Each PR must:
 
