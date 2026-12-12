@@ -309,6 +309,34 @@ decision, add a new entry that supersedes the old one and mark the old one
 - **Action:** after this is merged, re-run the copy for the sandbox's
   training tables without `--resume`.
 
+### M29. Lists and senders record their column names; members map one to one
+
+- **Decision:**
+  - **Lists and senders:** each V3 row in `userlists-data` and
+    `sender-identities` has `legacyColumns`, as training rows do (M26).
+    A list's V3 `recordStatus` (ACTIVE, or DELETED for a soft-deleted one)
+    sits beside today's `status` (UPLOADING … READY), which keeps its name.
+    A sender's email is kept as typed.
+  - **Members:** a member in `userlists-recipient-wise` keeps today's names,
+    which are already V3's. Only the copy's who-and-when fields are left out
+    on the way back.
+  - **Who uses it:** reference-api and recipient-ingest read and write
+    through `backend/shared/v3_lists_store.py`. The mapping is
+    `backend/shared/v3_lists.py`. One switch, `LISTS_MODEL=v3`, moves them
+    together with approval, email-sender and announcement-sender (lists (c)).
+- **Why:**
+  - A list's row holds whatever the screens send (PUT merges the body), so a
+    fixed rename list can't be exact. The first copy's who-and-when step also
+    dropped the list's own `updatedAt`.
+  - A sender's address is what SES verified. Lower-casing it, as the first
+    copy did, could show a verified address as "Not verified".
+- **Costs:**
+  - recipient-ingest's S3-event start (unused: no bucket notification) only
+    starts an upload for a list that exists in V3. Today it would make a bare
+    list row.
+- **Action:** after this is merged, re-run the copy for the sandbox without
+  `--resume`.
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role

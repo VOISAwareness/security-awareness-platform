@@ -57,7 +57,8 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: editors' autosave | scenario-drafts | stays on scenario-drafts (M23) | ✅ stays | #454 |
 | reference-api: announcements and their notifications | announcements, recipients | announcement-templates, announcement-rollout, announcement-outcome, settings (counters) | 🟨 off | #457 |
 | reference-api: training content (Training screens, My Training's paths and packages, the bell's path notes) | training-paths, -videos, -quizzes, -certificates, -packages | the same names in V3; certificate pages in S3 (M26, M27) | 🟨 off | #461 |
-| reference-api: everything else (senders, users, lists, gamification, leaderboard, other notifications, Insights targets, My Training's assignments) | the rest | most V3 tables | ⬜ | |
+| reference-api: lists, their members, sender addresses | user-lists, user-list-members, sender-identities | userlists-data, userlists-recipient-wise, sender-identities (M29) | 🟨 code, no switch yet | lists (b) |
+| reference-api: everything else (users, gamification, leaderboard, other notifications, Insights targets, My Training's assignments) | the rest | most V3 tables | ⬜ | |
 | campaigns-api | campaigns, recipients, users, training-assignments | campaigns, campaign-outcome, master-user-database, training-assignments | ⬜ | |
 | email-sender (and send-worker) | campaigns, recipients, user-list-members | campaigns, campaign-outcome, userlists-recipient-wise | ⬜ | |
 | tracking: an announcement's "I've read this" link | recipients, announcements | announcement-outcome, announcement-rollout (events stay on today's table) | 🟨 off | switch PR |
@@ -74,7 +75,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | points-engine: everything else | points-ledger, gamification-rules, campaigns, recipients | points-ledger, gamification-rules, campaigns, campaign-outcome | ⬜ | |
 | insights-api, insights-builder, insights-summarise: training paths' names | training-paths | training-paths | 🟨 off | switch PR |
 | insights-api, insights-builder, insights-summarise: everything else | campaigns, recipients, users, training-assignments, points-ledger, gamification-rules, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
-| recipient-ingest | user-lists, user-list-members | userlists-data, userlists-recipient-wise | ⬜ | |
+| recipient-ingest | user-lists, user-list-members | userlists-data, userlists-recipient-wise | 🟨 code, no switch yet | lists (b) |
 | package-extract | training-packages | training-packages | 🟨 off | switch PR |
 
 ## Infrastructure tied to a table

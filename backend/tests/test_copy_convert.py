@@ -424,7 +424,10 @@ def test_lists_members_and_senders(env):
     assert [m["email"] for m in members] == ["dan@example.test"]
     assert len(report_of(report, "user-list-members")["collisions"]) == 1
     sender = got(env, "sender-identities", "senderIdentityId", "em-1a2b")
-    assert sender["email"] == "no-reply@example.test" and sender["status"] == "ACTIVE" and "id" not in sender
+    # as typed: SES knows the address that way (M29); legacyColumns keeps the way back
+    assert sender["email"] == "No-Reply@Example.test" and sender["status"] == "ACTIVE" and "id" not in sender
+    assert sender["legacyColumns"] == {"email": "email", "status": "status"}
+    assert got(env, "userlists-data", "userListId", "UL-1")["legacyColumns"] == {"userListName": "userListName"}
 
 
 def test_training_gets_camel_case_and_the_certificate_html_in_s3(env):
