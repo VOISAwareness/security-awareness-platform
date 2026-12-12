@@ -1841,6 +1841,85 @@ def insights_targets(route, event, context):
         return err(503, "Settings are busy right now; try again shortly", code="BUSY")
 
 
+# --- where the training content is -----------------------------------------
+# Today's five training tables, or the V3 ones (TRAINING_MODEL=v3,
+# v3_train.py). Both answer with today's rows, so the routes, a learner's
+# training and the notifications keep their logic.
+TRAINING_KEYS = {
+    "training-paths": "TrainingPathID",
+    "training-videos": "TrainingVideoID",
+    "training-quizzes": "TrainingQuizID",
+    "training-certificates": "TrainingCertificateID",
+    "training-packages": "PackageID",
+}
+
+
+class LegacyTraining:
+    """Today's training tables. v3_train.V3Training has the same operations
+    on the V3 tables."""
+
+    def all(self, name):
+        return scan_all(name)
+
+    def get(self, name, row_id):
+        return get_one(name, {TRAINING_KEYS[name]: row_id})
+
+    def put(self, name, row):
+        table(name).put_item(Item=to_dynamo(row))
+        return row
+
+    def delete(self, name, row_id):
+        table(name).delete_item(Key={TRAINING_KEYS[name]: row_id})
+
+    def next_package_id(self):
+        return draw_id("SP", lambda: ids_of("training-packages", "PackageID"))
+
+    def create_package(self, row):
+        table("training-packages").put_item(Item=row, ConditionExpression="attribute_not_exists(PackageID)")
+        return row
+
+    def restart_extract(self, package_id, status, busy):
+        return table("training-packages").update_item(
+            Key={"PackageID": package_id},
+            UpdateExpression="SET ContentStatus = :p REMOVE ContentError",
+            ConditionExpression="attribute_exists(PackageID) AND "
+            "(attribute_not_exists(ContentStatus) OR ContentStatus <> :x)",
+            ExpressionAttributeValues={":p": status, ":x": busy},
+            ReturnValues="ALL_NEW",
+        )["Attributes"]
+
+
+_v3_training = None
+
+
+def training_v3():
+    return os.environ.get("TRAINING_MODEL", "").strip().lower() == "v3"
+
+
+def training_store():
+    """Where the training content is (TRAINING_MODEL), loaded on first use
+    like announcement_store()."""
+    global _v3_training
+    if not training_v3():
+        return LegacyTraining()
+    if _v3_training is None:
+        try:
+            import v3_train as module
+        except ImportError:
+            spec = importlib.util.spec_from_file_location("v3_train", Path(__file__).with_name("v3_train.py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        _v3_training = module.V3Training(to_dynamo=to_dynamo)
+    return _v3_training
+
+
+def package_order(row):
+    """Newest package first: by the number in SP-N (SP-003 before SP-00004
+    would be wrong as text), then by the ID itself."""
+    m = re.fullmatch(r"SP-(\d+)", str(row.get("PackageID", "")))
+    return (int(m.group(1)) if m else -1, str(row.get("PackageID", "")))
+
+
 # --- training packages (SCORM / HTML5 zips) ------------------------------
 # A package is a zip the Training screen unpacks and plays in the browser.
 # The zip itself goes straight from the browser to S3 through a presigned PUT
@@ -1992,11 +2071,11 @@ def start_extract(package_id, context):
 def training_packages(route, event, params, context):
     if not UPLOAD_BUCKET:
         return err(500, "Upload bucket is not configured")
-    tbl = table("training-packages")
+    store = training_store()
     try:
         if route == "GET /training/packages":
-            rows = scan_all("training-packages")
-            rows.sort(key=lambda r: str(r.get("PackageID", "")), reverse=True)
+            rows = store.all("training-packages")
+            rows.sort(key=package_order, reverse=True)
             return ok([sign_package(r) for r in rows], count=len(rows))
 
         if route == "POST /training/packages/upload":
@@ -2049,9 +2128,9 @@ def training_packages(route, event, params, context):
             # SP-00N, as the screen numbers them, from the counter (draw_id);
             # the write refuses a taken one and draws the next.
             for _ in range(ID_ATTEMPTS):
-                item["PackageID"] = draw_id("SP", lambda: ids_of("training-packages", "PackageID"))
+                item["PackageID"] = store.next_package_id()
                 try:
-                    tbl.put_item(Item=item, ConditionExpression="attribute_not_exists(PackageID)")
+                    store.create_package(item)
                     break
                 except ClientError as e:
                     if not conditional_failed(e):
@@ -2066,19 +2145,12 @@ def training_packages(route, event, params, context):
         if route == "POST /training/packages/{id}/extract":
             if not EXTRACT_FUNCTION:
                 return err(500, "Unpacking is not configured")
-            item = tbl.get_item(Key={"PackageID": params["id"]}).get("Item")
+            item = store.get("training-packages", params["id"])
             if not item or not is_package_key(item.get("PackageKey")):
                 return err(404, "No package with that id")
             # one run at a time: a package being unpacked is left to finish
             try:
-                item = tbl.update_item(
-                    Key={"PackageID": params["id"]},
-                    UpdateExpression="SET ContentStatus = :p REMOVE ContentError",
-                    ConditionExpression="attribute_exists(PackageID) AND "
-                    "(attribute_not_exists(ContentStatus) OR ContentStatus <> :x)",
-                    ExpressionAttributeValues={":p": "PENDING", ":x": "EXTRACTING"},
-                    ReturnValues="ALL_NEW",
-                )["Attributes"]
+                item = store.restart_extract(params["id"], "PENDING", "EXTRACTING")
             except ClientError as e:
                 if not conditional_failed(e):
                     raise
@@ -2088,10 +2160,10 @@ def training_packages(route, event, params, context):
             return ok(sign_package(item))
 
         # DELETE /training/packages/{id}
-        item = tbl.get_item(Key={"PackageID": params["id"]}).get("Item")
+        item = store.get("training-packages", params["id"])
         if not item:
             return respond(204, {"data": None})
-        tbl.delete_item(Key={"PackageID": params["id"]})
+        store.delete("training-packages", params["id"])
         if is_package_key(item.get("PackageKey")):
             delete_s3_prefix(UPLOAD_BUCKET, package_folder(item["PackageKey"]))
             delete_s3_prefix(UPLOAD_BUCKET, content_folder(item["PackageKey"]))
@@ -2406,7 +2478,7 @@ def training_content(route, event, params, context):
         kind = path.split("/")[2]
         name, id_attr, _ = TRAINING_KINDS[kind]
         row_id = params.get("id", "")
-        tbl = table(name)
+        store = training_store()
 
         if method == "PUT":
             try:
@@ -2417,7 +2489,7 @@ def training_content(route, event, params, context):
             if problem:
                 return err(400, problem)
             media_field = MEDIA_FIELDS.get(kind)
-            old = tbl.get_item(Key={id_attr: row_id}).get("Item") or {}
+            old = store.get(name, row_id) or {}
             new_key = row.get(media_field) if media_field else None
             if new_key and new_key != old.get(media_field):
                 if not UPLOAD_BUCKET:
@@ -2435,7 +2507,7 @@ def training_content(route, event, params, context):
                 )
                 if not row["statusChangedAt"]:
                     row.pop("statusChangedAt")
-            tbl.put_item(Item=to_dynamo(row))
+            store.put(name, row)
             old_key = old.get(media_field) if media_field else None
             if is_media_key(old_key) and old_key != new_key and UPLOAD_BUCKET:
                 delete_s3_prefix(UPLOAD_BUCKET, media_folder(old_key))
@@ -2443,9 +2515,9 @@ def training_content(route, event, params, context):
             return ok(sign_media(kind, row))
 
         # DELETE
-        old = tbl.get_item(Key={id_attr: row_id}).get("Item")
+        old = store.get(name, row_id)
         if old:
-            tbl.delete_item(Key={id_attr: row_id})
+            store.delete(name, row_id)
             key = old.get(MEDIA_FIELDS.get(kind, ""))
             if is_media_key(key) and UPLOAD_BUCKET:
                 delete_s3_prefix(UPLOAD_BUCKET, media_folder(key))
@@ -2544,7 +2616,7 @@ def latest_for_path(rows, path_id):
 def path_quiz(path):
     """The quiz attached to a path, or None."""
     quiz_id = ((path or {}).get("TrainingQuizAttached") or [None])[0]
-    return get_one("training-quizzes", {"TrainingQuizID": quiz_id}) if quiz_id else None
+    return training_store().get("training-quizzes", quiz_id) if quiz_id else None
 
 
 def without_answers(quiz):
@@ -2593,11 +2665,12 @@ def learner_package(row):
 
 def enrich_assignments(rows):
     """Each row with its path's name and quiz (or package), and its campaign's title."""
-    paths = {p.get("TrainingPathID"): p for p in scan_all("training-paths")}
+    store = training_store()
+    paths = {p.get("TrainingPathID"): p for p in store.all("training-paths")}
     wanted = {path_package_id(paths.get(r.get("TrainingPathID"))) for r in rows} - {None}
     packages = {}
     if wanted:
-        packages = {p.get("PackageID"): p for p in scan_all("training-packages") if p.get("PackageID") in wanted}
+        packages = {p.get("PackageID"): p for p in store.all("training-packages") if p.get("PackageID") in wanted}
     titles = {}
     out = []
     for r in rows:
@@ -2855,7 +2928,7 @@ def my_training(route, event, context):
         return err(400, "viewer is required")
     if not isinstance(path_id, str) or not path_id:
         return err(400, "TrainingPathID is required")
-    path = get_one("training-paths", {"TrainingPathID": path_id})
+    path = training_store().get("training-paths", path_id)
     if not path:
         return err(404, "No training path with that id")
     tbl = table("training-assignments")
@@ -3291,7 +3364,7 @@ def rollout_training(item):
     path_id = str(item.get("trainingPathAttached") or "").strip()
     if not path_id:
         return None, "trainingPathAttached is required when training is Yes"
-    path = get_one("training-paths", {"TrainingPathID": path_id})
+    path = training_store().get("training-paths", path_id)
     if not path:
         return None, "No training path with that id"
     if item.get("mandatory") not in ("Yes", "No"):
@@ -3633,6 +3706,20 @@ def announcement_rows():
     return rows
 
 
+def training_path_rows():
+    """Every training path for the notifications, at most once a minute per
+    instance, from wherever they are (training_store)."""
+    if not training_v3():
+        return shared_rows("training-paths")
+    now = time.monotonic()
+    hit = _notify_cache.get("v3:training-paths")
+    if hit and now - hit[0] < NOTIFY_SHARED_TTL_SECONDS:
+        return hit[1]
+    rows = training_store().all("training-paths")
+    _notify_cache["v3:training-paths"] = (now, rows)
+    return rows
+
+
 def shared_rows(name, **scan_kwargs):
     """A shared table's rows, read at most once a minute per instance."""
     now = time.monotonic()
@@ -3924,7 +4011,7 @@ def notifications(route, event, context):
             return err(400, "viewer is required")
         now = time.time()
         people = people_by_email()
-        paths = shared_rows("training-paths")
+        paths = training_path_rows()
         ledger = query_all("points-ledger", KeyConditionExpression=Key("owner").eq(viewer))
         received = query_all("recipients", IndexName="recipientEmail-index",
                              KeyConditionExpression=Key("recipientEmail").eq(viewer))
@@ -4340,7 +4427,8 @@ def handle(event, context):
             return ok(found, count=len(found))
 
         if route in LIST_ROUTES:
-            items = scan_all(LIST_ROUTES[route])
+            name = LIST_ROUTES[route]
+            items = training_store().all(name) if name in TRAINING_KEYS else scan_all(name)
             if route in ("GET /training/videos", "GET /training/certificates"):
                 items = [sign_media(route.rsplit("/", 1)[1], i) for i in items]
             if route == "GET /training/quizzes":

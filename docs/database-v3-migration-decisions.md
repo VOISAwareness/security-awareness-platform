@@ -270,6 +270,45 @@ decision, add a new entry that supersedes the old one and mark the old one
 - **Action:** after this is merged, re-run the copy for the sandbox without
   `--resume`. Unedited roll-outs are rewritten (M8), now with both times.
 
+### M26. A training row records the names of its own columns
+
+- **Decision:** each V3 training row (paths, videos, quizzes, certificates,
+  packages) has `legacyColumns`, a map from each V3 column name to today's
+  name for it (`{"coverImageId": "Thumbnail(CoverImage)", ...}`). The way
+  back to today's shape reads it. The mapping is
+  `backend/shared/v3_training.py`, and the copy keeps its own copy of it
+  (a test fails if the two differ).
+- **Why:** training rows have no fixed set of columns: reference-api stores
+  whatever the Training screens send. So a fixed rename list like the
+  announcements' can't work, and the camelCase rule can't be undone
+  (`TrainingPathName` and `trainingPathName` both become `trainingPathName`).
+  With the map, every column comes back under its own name, including ones
+  the screens add later.
+- **Costs:**
+  - Each row is a little larger (the map repeats the column names).
+  - The copy previously dropped `updatedAt` from training rows, along with
+    its other who-and-when bookkeeping. It now keeps the training row's own
+    columns.
+
+### M27. A path's approval is kept as approvalStatus
+
+- **Decision:** today's `status` on a training path is its approval
+  (`Pending`, `Published`, `Rejected`). In V3 it is kept as
+  `approvalStatus`. V3's own `status` follows it: `PENDING_APPROVAL`,
+  `PUBLISHED`, `REJECTED`, or `DELETED` for a soft-deleted row. Rows without
+  an approval (videos, quizzes, certificates, packages) are `PUBLISHED`.
+- **Why:** the first copy set every training row's `status` to `PUBLISHED`
+  (or `DELETED`), overwriting a path's approval. A path waiting for approval
+  would have looked approved.
+- **Also:** a certificate's HTML page moves to S3 (`certificate-media/`, D1)
+  and is read back for the list, so the list's fields stay as they are.
+  Client-chosen IDs (TP-, TV-, TQ-, TC-) are kept as sent. New packages are
+  numbered from the V3 counter with five digits (SP-00004, P1), and the list
+  sorts packages by that number, so SP-003 and SP-00004 stay in order. The
+  copy sets the SP counter past the highest package ID.
+- **Action:** after this is merged, re-run the copy for the sandbox's
+  training tables without `--resume`.
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role

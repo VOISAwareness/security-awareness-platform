@@ -54,14 +54,17 @@ What it converts now:
 - sender-identities: id -> senderIdentityId, email lower-cased.
 - training-paths, -videos, -quizzes, -certificates, -packages: PascalCase
   keys and columns to camelCase (TrainingPathID -> trainingPathId,
-  Thumbnail(CoverImage) -> coverImageId, ...); status PUBLISHED (DELETED if
-  deleted); a certificate's HTML to S3 (certificate-media/).
+  Thumbnail(CoverImage) -> coverImageId, ...), each row with legacyColumns,
+  its columns' names today (M26); a path's status (its approval) kept as
+  approvalStatus, and V3's status from it: PENDING_APPROVAL, PUBLISHED,
+  REJECTED, or DELETED if deleted (M27); a certificate's HTML to S3
+  (certificate-media/).
 - training-assignments, points-ledger: owner -> userEmail (lower-cased),
   PascalCase IDs to camelCase. The ledger's TOTAL rows are copied too: the
   leaderboard reads them until the nightly rebuild replaces them.
 - gamification-rules: today's one row per event (Opened, Clicked, ... with
   PointsAssigned) becomes V2's one DEFAULT row with the events as columns.
-- settings: the ID counters (SC, LP, ANC, ANR) set at or past the highest ID
+- settings: the ID counters (SC, LP, ANC, ANR, SP) set at or past the highest ID
   copied, never moved backwards.
 
 Not converted yet: scenario-drafts. They hold the editor's form, not
@@ -145,7 +148,8 @@ LANDING_PAGES = Spec(
 )
 SPECS = [SCENARIOS, LANDING_PAGES]
 COUNTER_SOURCES = {"SC": ("scenarios", "scenarioId"), "LP": ("landing-pages", "LandingPageID"),
-                   "ANC": ("announcements", "announcementId"), "ANR": ("announcements", "announcementId")}
+                   "ANC": ("announcements", "announcementId"), "ANR": ("announcements", "announcementId"),
+                   "SP": ("training-packages", "PackageID")}
 
 
 def now_iso():
@@ -456,18 +460,43 @@ TRAINING = {
     "training-certificates": ("TrainingCertificateID", "trainingCertificateId", "Certificate(html)", "certificate-media"),
     "training-packages": ("PackageID", "packageId", None, ""),
 }
-TRAINING_SPECIALS = {"Thumbnail(CoverImage)": "coverImageId"}
+# Training rows have no fixed columns (reference-api stores what the screens
+# send) and the camelCase rule can't be undone, so each V3 row records where
+# each column came from (legacyColumns, M26). Today's status is a path's
+# approval (Pending/Published/Rejected): kept as approvalStatus, and V3's
+# status follows it (M27). Kept equal to backend/shared/v3_training.py by
+# backend/tests/test_v3_training.py.
+TRAINING_SPECIALS = {"Thumbnail(CoverImage)": "coverImageId", "status": "approvalStatus"}
+APPROVAL_TO_STATUS = {"Pending": "PENDING_APPROVAL", "Rejected": "REJECTED", "Published": "PUBLISHED"}
+
+
+def training_v3(source, row):
+    """Today's training row -> (V3 item, certificate HTML or None)."""
+    key, new_key, html_col, _ = TRAINING[source]
+    item, columns = {}, {}
+    for name, value in row.items():
+        if name in (key, html_col) or name in NEVER_STORED:
+            continue
+        new = TRAINING_SPECIALS.get(name) or camel(name)
+        item[new] = value
+        columns[new] = name
+    item[new_key] = row[key]
+    item["status"] = ("DELETED" if row.get("deletedAt")
+                      else APPROVAL_TO_STATUS.get(str(row.get("status") or ""), "PUBLISHED"))
+    item["legacyColumns"] = columns
+    html = row.get(html_col) if html_col and isinstance(row.get(html_col), str) and row[html_col].strip() else None
+    return item, html
 
 
 def training_outs(source):
     key, new_key, html_col, folder = TRAINING[source]
 
     def outs(row, migrated_at):
-        item = camel_row(row, TRAINING_SPECIALS, {key, html_col} if html_col else {key})
-        item[new_key] = row[key]
+        item, h = training_v3(source, row)
+        own = {k: item[k] for k in item["legacyColumns"]}
         block_a(item, row, migrated_at, str(row.get("createdBy") or TEMPLATE_AUTHOR).lower())
-        item["status"] = "DELETED" if row.get("deletedAt") else "PUBLISHED"
-        html = {"certificateKey": h} if html_col and (h := text_html(row.get(html_col))) else {}
+        item.update(own)  # today's columns win (ModifiedAt is modifiedAt; nothing of today's is dropped)
+        html = {"certificateKey": h} if h else {}
         return [Out(source, (new_key,), item, html, folder, row[key], item["status"])]
     return outs
 
