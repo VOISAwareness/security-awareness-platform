@@ -137,11 +137,26 @@ export async function waitForList(id, { onProgress, read = (x) => api.userLists.
   throw new Error('The list is still being processed; check the User DLs page in a few minutes.');
 }
 
+// A landing page's preview picture to S3 with the presigned POST the API gave
+// (the file goes last in an S3 form).
+async function postPreview(signed, blob) {
+  const form = new FormData();
+  Object.entries(signed.fields || {}).forEach(([k, v]) => form.append(k, v));
+  form.append('file', blob, 'preview.jpg');
+  const res = await fetch(uploadTarget(signed.url), { method: 'POST', body: form });
+  if (!res.ok) throw new Error(`Preview upload failed (${res.status})`);
+}
+
 // Scenarios and landing pages on the V3 API (contentV3Api.js), when the app is
 // built with VITE_CONTENT_MODEL=v3: the same methods, so the screens are
 // unchanged. Off by default: today's API below.
 export const contentV3 = isV3()
-  ? createContentV3Api({ request, who: () => ({ actor: currentActor(), role: currentRole() }) })
+  ? createContentV3Api({
+      request,
+      who: () => ({ actor: currentActor(), role: currentRole() }),
+      // loaded on the first save that needs it, not with every page
+      preview: { render: (html) => import('./landingPreview.js').then((m) => m.renderLandingPreview(html)), upload: postPreview },
+    })
   : null;
 
 export const api = {

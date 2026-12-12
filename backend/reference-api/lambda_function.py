@@ -4121,21 +4121,28 @@ def v3_enabled():
 
 def present_v3(row):
     """A V3 row for the response: an uploaded cover as a presigned GET, its
-    key alongside (coverImageKey, response only), as sign_cover does today."""
-    key = (row or {}).get("coverImageId", "")
-    if not UPLOAD_BUCKET or not str(key).startswith("uploads/"):
+    key alongside (coverImageKey, response only), as sign_cover does today;
+    and a landing page's preview picture as a presigned GET (previewImageUrl,
+    response only), so a gallery shows the page without its HTML."""
+    if not row or not UPLOAD_BUCKET:
         return row
     signed = dict(row)
-    signed["coverImageId"] = s3_client.generate_presigned_url(
-        "get_object", Params={"Bucket": UPLOAD_BUCKET, "Key": key}, ExpiresIn=3600)
-    signed["coverImageKey"] = key
+    key = str(row.get("coverImageId") or "")
+    if key.startswith("uploads/"):
+        signed["coverImageId"] = s3_client.generate_presigned_url(
+            "get_object", Params={"Bucket": UPLOAD_BUCKET, "Key": key}, ExpiresIn=3600)
+        signed["coverImageKey"] = key
+    preview = str(row.get("previewImageKey") or "")
+    if preview.startswith("landing-page-media/"):
+        signed["previewImageUrl"] = s3_client.generate_presigned_url(
+            "get_object", Params={"Bucket": UPLOAD_BUCKET, "Key": preview}, ExpiresIn=3600)
     return signed
 
 
 def clean_v3(fields):
     """A V3 save's fields: a presigned cover sent back becomes its key again,
     and response-only fields are never stored."""
-    out = {k: v for k, v in fields.items() if k not in ("coverImageKey", "ownership", "isShared")}
+    out = {k: v for k, v in fields.items() if k not in ("coverImageKey", "previewImageUrl", "ownership", "isShared")}
     if "coverImageId" in out:
         out["coverImageId"] = cover_key_from_url(out["coverImageId"])
     return out

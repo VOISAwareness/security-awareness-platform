@@ -155,6 +155,27 @@ To turn it on, the function needs:
 Turn it on only together with the frontend change (step 1c): today's screens
 use the old field names and drafts routes.
 
+**Landing page previews (decision: a picture made at save).** V3 lists carry
+no HTML, so the landing page catalogue shows a picture of each page instead:
+
+- **Drawing it.** When a page is saved with its HTML, the browser draws its top
+  as a 480 px JPEG (`src/services/landingPreview.js`, in a frame that runs no
+  scripts).
+- **Upload.** It asks `POST /landing-pages/{id}/preview-upload` for a presigned
+  upload into the page's own folder, `landing-page-media/<id>/`, up to 512 KB,
+  JPEG, PNG or WebP. It then saves the key as `previewImageKey` with the same
+  save.
+- **Showing it.** Every list returns `previewImageUrl`, a presigned link, so a
+  card shows the picture.
+- **Copies.** Clones, revisions and published revisions get their own copy of
+  the picture (`vshield_data`).
+- **Rules.** `previewImageKey` must name a file in the record's own folder.
+- **Best effort.** A page whose pictures can't be read (another site's,
+  without CORS) gets no preview and shows a plain card. A failed preview
+  never stops a save.
+- **Opening in full.** The preview modal and the designer read the page in
+  full first, and Clone asks the server to copy it.
+
 ---
 
 ## 3. Order of the steps

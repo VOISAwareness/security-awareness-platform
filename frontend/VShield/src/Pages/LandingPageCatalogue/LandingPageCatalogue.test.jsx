@@ -28,7 +28,7 @@ const { api } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../../services/api", () => ({ api }));
+vi.mock("../../services/api", () => ({ api, contentV3: null }));
 vi.mock("../../services/identity", () => ({ currentActor: () => "alice@example.test" }));
 vi.mock("../../UserTypeContext/UserTypeContext", () => ({ useUserType: vi.fn() }));
 vi.mock("../../appConfig", () => ({ APP_URL: "http://localhost" }));

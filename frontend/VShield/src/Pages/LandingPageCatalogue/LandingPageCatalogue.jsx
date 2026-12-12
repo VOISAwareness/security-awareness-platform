@@ -8,7 +8,7 @@ import DraftCards from '../../GlobalComponents/DraftCards';
 import ViewTabs from '../../GlobalComponents/ViewTabs';
 import { Plus, Eye, X, Edit3, Trash2, Copy, Globe } from 'lucide-react';
 import LandingPageCatalogues from './LandingPageCatalogues.json';
-import { api } from '../../services/api';
+import { api, contentV3 } from '../../services/api';
 import { currentActor } from '../../services/identity';
 import LandingPageEditor from './LandingPageEditor';
 import CanvasPageThumbnail from './CanvasPageThumbnail';
@@ -59,13 +59,19 @@ const getItemDesc = (item) => item?.LandingPageDescription || item?.landingPageD
 const getItemContent = (item) => item?.LandingPageContent || item?.landingPageContent || item?.content || '';
 const getItemDate = (item) => item?.CreatedDate || item?.createdDate || item?.date || '';
 
-// Clone takes the page's content, as a new page of the viewer's own.
+// Clone takes the page's content, as a new page of the viewer's own. On the
+// V3 API the server copies it (copyOf): a list row has no HTML to send.
 const clonePayload = (row, viewer) => ({
   LandingPageName: getItemName(row),
   LandingPageDescription: getItemDesc(row),
   LandingPageContent: getItemContent(row),
   createdBy: viewer,
+  ...(contentV3 ? { copyOf: getItemId(row) } : {}),
 });
+
+// V3 lists carry no HTML (decision D1): a row is opened in full before
+// anything shows or edits its page. Today's rows already have it.
+const needsFullRow = (row) => Boolean(contentV3 && row && !getItemContent(row));
 
 /**
  * The Landing Page Catalogue, on the Scenarios page's rules:
@@ -152,6 +158,18 @@ const LandingPageCatalogue = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFilter, setSearchFilter] = useState('Name'); // 'Name' or 'ID'
   const [previewModalItem, setPreviewModalItem] = useState(null);
+  // The preview shows the page itself: on V3, read in full when opened.
+  const openPreview = async (item) => {
+    setPreviewModalItem(item);
+    if (!needsFullRow(item)) return;
+    try {
+      const full = await api.landingPages.get(getItemId(item));
+      setPreviewModalItem((shown) => (shown && getItemId(shown) === getItemId(item) ? full : shown));
+    } catch {
+      showToast('Could not open this landing page. Try again.', 'error');
+      setPreviewModalItem(null);
+    }
+  };
   const [confirm, setConfirm] = useState(null); // { item, kind }
   const [busyId, setBusyId] = useState('');
 
@@ -470,7 +488,18 @@ const LandingPageCatalogue = () => {
                     >
                       {/* Center-Aligned HTML Canvas */}
                       <div className="absolute inset-0 w-full h-full pointer-events-none select-none overflow-hidden z-0">
-                        {isLaidOut(getItemContent(item)) ? (
+                        {needsFullRow(item) ? (
+                          item.previewImageUrl ? (
+                            <img
+                              src={item.previewImageUrl}
+                              alt=""
+                              loading="lazy"
+                              className="w-full h-full object-cover object-top bg-white"
+                            />
+                          ) : (
+                            <div className={'w-full h-full ' + (isDark ? 'bg-slate-800' : 'bg-white')} />
+                          )
+                        ) : isLaidOut(getItemContent(item)) ? (
                           <CanvasPageThumbnail html={getItemContent(item)} title={getItemName(item)} />
                         ) : (
                         <iframe
@@ -576,7 +605,7 @@ const LandingPageCatalogue = () => {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setPreviewModalItem(item)}
+                          onClick={() => openPreview(item)}
                           className="px-3 py-1 rounded-lg bg-black text-white dark:bg-white dark:text-black font-voda font-bold text-[10px] uppercase tracking-wider shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer flex-shrink-0 flex items-center gap-1.5"
                         >
                           <Eye className="w-3 h-3" />
@@ -731,8 +760,27 @@ function EditorLoading({ isDark }) {
 
 // Which draft the designer opens on, decided before it renders (read from
 // the server when this browser doesn't have it), as for the scenario editor.
-function EditorGate({ request, ...props }) {
+function EditorGate({ request, row, ...props }) {
   const actor = props.viewer;
+  const { showToast } = props;
+  // On V3 the page edited is read in full first: the list's row has no HTML,
+  // and the designer must never start (and save) from an empty page.
+  const [fullRow, setFullRow] = useState(() => (needsFullRow(row) ? undefined : row));
+  useEffect(() => {
+    if (fullRow !== undefined) return undefined;
+    let active = true;
+    api.landingPages
+      .get(getItemId(row))
+      .then((full) => active && setFullRow(full))
+      .catch(() => {
+        if (!active) return;
+        showToast?.('Could not open this landing page. Try again.', 'error');
+        setFullRow(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fullRow, row, showToast]);
   const [opening, setOpening] = useState(() =>
     landingPageOpeningNeedsServer(request, actor) ? null : landingPageEditorOpening(request, actor)
   );
@@ -746,8 +794,8 @@ function EditorGate({ request, ...props }) {
       active = false;
     };
   }, [opening, request, actor]);
-  if (!opening) return <EditorLoading isDark={props.isDark} />;
-  return <LandingPageEditor opening={opening} {...props} />;
+  if (!opening || fullRow === undefined) return <EditorLoading isDark={props.isDark} />;
+  return <LandingPageEditor opening={opening} row={fullRow} {...props} />;
 }
 
 export default LandingPageCatalogue;
