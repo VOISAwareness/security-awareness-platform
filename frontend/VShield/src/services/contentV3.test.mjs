@@ -215,3 +215,105 @@ test('landing pages take the viewer as today (a string)', async () => {
   assert.deepEqual(await api.landingPages.list(BOB), []);
   assert.match(calls[0].path, /^\/landing-pages\?/);
 });
+
+// --- landing page previews ---------------------------------------------------
+
+import { withoutEmptyHtml } from './contentV3.js';
+import { pageWidthOf, previewDocument } from './landingPreview.js';
+
+const page = (over = {}) => ({
+  landingPageId: 'LP-00003', landingPageName: 'Login', status: 'DRAFT', draftOwner: ALICE, createdBy: ALICE,
+  createdAt: '2026-12-11T15:05:00.000Z', version: 1, ...over,
+});
+
+function previewApi(answers, { render = async () => new Blob(['jpeg'], { type: 'image/jpeg' }), upload } = {}) {
+  const calls = [];
+  const uploads = [];
+  const request = async (path, options = {}) => {
+    calls.push({ path, method: options.method || 'GET', body: options.body });
+    const answer = answers.shift();
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  const api = createContentV3Api({
+    request,
+    who: () => ({ actor: ALICE, role: 'Campaign Creator' }),
+    preview: { render, upload: upload || (async (signed, blob) => uploads.push([signed.key, blob.type])) },
+  });
+  return { api, calls, uploads };
+}
+
+test('saving a page with its HTML uploads a new preview and saves its key with it', async () => {
+  const signed = { key: 'landing-page-media/LP-00003/preview-image-abc.jpg', url: 'https://s3', fields: {} };
+  const { api, calls, uploads } = previewApi([
+    page(), // GET (version unseen)
+    signed, // preview-upload
+    page({ version: 2, previewImageKey: signed.key, previewImageUrl: 'https://signed' }), // PUT
+  ]);
+  const row = await api.landingPages.update('LP-00003', { LandingPageName: 'Login', LandingPageContent: '<h1>Hi</h1>' });
+  assert.deepEqual(calls.map((c) => [c.method, c.path.split('?')[0]]), [
+    ['GET', '/landing-pages/LP-00003'],
+    ['POST', '/landing-pages/LP-00003/preview-upload'],
+    ['PUT', '/landing-pages/LP-00003'],
+  ]);
+  assert.deepEqual(calls[1].body, { contentType: 'image/jpeg' });
+  assert.deepEqual(calls[2].body, {
+    landingPageName: 'Login', landingPageHtml: '<h1>Hi</h1>', previewImageKey: signed.key, version: 1,
+  });
+  assert.deepEqual(uploads, [[signed.key, 'image/jpeg']]);
+  assert.equal(row.previewImageUrl, 'https://signed');
+});
+
+test('a save without HTML, or a preview that cannot be made, saves the page without one', async () => {
+  const { api, calls } = previewApi([page(), page({ version: 2 })]);
+  await api.landingPages.update('LP-00003', { LandingPageName: 'Renamed' });
+  assert.equal(calls.length, 2); // no upload asked for
+
+  const failing = previewApi([page(), page({ version: 2 })], { render: async () => { throw new Error('no canvas'); } });
+  await failing.api.landingPages.update('LP-00003', { LandingPageContent: '<h1>Hi</h1>' });
+  assert.deepEqual(failing.calls[1].body, { landingPageHtml: '<h1>Hi</h1>', version: 1 });
+
+  const refused = previewApi([page(), { key: 'k', url: 'u', fields: {} }, page({ version: 2 })], {
+    upload: async () => { throw new Error('Preview upload failed (403)'); },
+  });
+  await refused.api.landingPages.update('LP-00003', { LandingPageContent: '<h1>Hi</h1>' });
+  assert.equal(refused.calls[2].body.previewImageKey, undefined);
+});
+
+test('a new page gets its preview right after the first save gives it an ID', async () => {
+  const signed = { key: 'landing-page-media/LP-00004/preview-image-x.jpg', url: 'u', fields: {} };
+  const { api, calls } = previewApi([
+    page({ landingPageId: 'LP-00004' }),
+    signed,
+    page({ landingPageId: 'LP-00004', version: 2, previewImageKey: signed.key }),
+  ]);
+  const row = await api.landingPages.create({ LandingPageName: 'New', LandingPageContent: '<p/>', createdBy: ALICE });
+  assert.equal(row.LandingPageID, 'LP-00004');
+  assert.deepEqual(calls[2].body, { previewImageKey: signed.key, version: 1 });
+});
+
+test('a copy from a list row never clears the copied page', async () => {
+  const { api, calls } = previewApi([
+    page({ landingPageId: 'LP-00005', copyOf: 'LP-00001' }),
+    page({ landingPageId: 'LP-00005', version: 2 }),
+  ]);
+  await api.landingPages.create({
+    copyOf: 'LP-00001', LandingPageName: 'Login', LandingPageDescription: '', LandingPageContent: '', createdBy: ALICE,
+  });
+  assert.deepEqual(calls[1].body, { landingPageName: 'Login', description: '', version: 1 });
+  assert.deepEqual(withoutEmptyHtml('scenario', { emailBodyHtml: '', browserPageHtml: null, scenarioName: '' }),
+    { scenarioName: '' });
+});
+
+test('the preview link is response only', () => {
+  assert.deepEqual(toV3('landingPage', { previewImageUrl: 'https://signed', previewImageKey: 'k' }), { previewImageKey: 'k' });
+});
+
+test('the preview frame: the page\'s own width, and nothing that runs', () => {
+  assert.equal(pageWidthOf('<div class="vshield-page" data-page-width="960">'), 960);
+  assert.equal(pageWidthOf('<h1>Hi</h1>'), 1280);
+  assert.equal(pageWidthOf('<div data-page-width="99999">'), 1280);
+  const doc = previewDocument('<h1>Hi</h1><script>alert(1)</script><SCRIPT src="x"></SCRIPT >');
+  assert.match(doc, /<h1>Hi<\/h1>/);
+  assert.doesNotMatch(doc, /script/i);
+});

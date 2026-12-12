@@ -74,6 +74,10 @@ STATUS_INDEX = "status-modifiedAt-index"
 DRAFTS_INDEX = "draftOwner-modifiedAt-index"
 
 ID_DIGITS = 5
+
+# Files the browser may upload into a record's folder (file_upload).
+FILE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+FILE_MAX_BYTES = 512 * 1024
 COUNTER_PREFIX = "counter#"
 ID_ATTEMPTS = 5
 
@@ -137,6 +141,9 @@ class Entity:
     content_fields: tuple = field(default=())  # copied by clone/revision; () = every non-system field
     media_folder: str = ""  # S3 folder for this record's files (docs/database-v2.md, S3 folders)
     html_fields: tuple = ()  # (field, key attribute) pairs kept in S3, e.g. ("emailBodyHtml", "emailBodyKey")
+    # Attributes holding the key of a file the browser uploaded into the
+    # record's own folder (file_upload), e.g. a landing page's preview image.
+    file_fields: tuple = ()
 
     @property
     def html_keys(self):
@@ -151,6 +158,9 @@ SCENARIOS = Entity(
 LANDING_PAGES = Entity(
     "landing-page-catalogue", "landingPageId", "LP", ("landingPageName",), "landing page",
     media_folder="landing-page-media", html_fields=(("landingPageHtml", "landingPageKey"),),
+    # The gallery's picture of the page, drawn by the browser when it saves
+    # (so a list never needs the HTML).
+    file_fields=("previewImageKey",),
 )
 ANNOUNCEMENT_TEMPLATES = Entity(
     "announcement-templates", "templateId", "ANC", ("templateName",), "template",
@@ -468,7 +478,10 @@ class Data:
         content = self._author_fields(entity, fields)
         now = self.clock()
         if record_id is None:
+            # a file needs the record's folder, so it comes after the first save
+            content = {k: v for k, v in content.items() if k not in entity.file_fields}
             return self._create(entity, content, viewer, now, active_step=active_step)
+        self._check_files(entity, record_id, content)
         if version is None:
             raise Invalid("version is required to save changes")
         content, written = self._store_html(entity, record_id, int(version) + 1, content)
@@ -505,11 +518,15 @@ class Data:
         never overwrite a row; if the drawn ID is somehow taken (a row typed
         by hand), the next one is drawn."""
         row = None
+        files_from = extra.pop("files_from", None)
+        content = {k: v for k, v in content.items() if k not in entity.file_fields}
         for _ in range(ID_ATTEMPTS):
             record_id = self.next_id(entity.id_prefix)
             stored, written = self._store_html(entity, record_id, 1, content)
+            files, copied = self._copy_files(entity, files_from, record_id)
+            written += copied
             row = {
-                **stored, entity.key: record_id, "status": DRAFT, "draftOwner": viewer, "version": 1,
+                **stored, **files, entity.key: record_id, "status": DRAFT, "draftOwner": viewer, "version": 1,
                 "createdAt": now, "createdBy": viewer, "modifiedAt": now, "modifiedBy": viewer,
                 **{k: v for k, v in extra.items() if k != "active_step" and v is not None},
             }
@@ -582,7 +599,32 @@ class Data:
         if not viewer:
             raise Forbidden("Sign in to clone")
         source = self.get(entity, record_id, who, with_html=True)
-        return self._create(entity, self._author_fields(entity, source), viewer, self.clock(), copyOf=record_id)
+        return self._create(entity, self._author_fields(entity, source), viewer, self.clock(), copyOf=record_id,
+                            files_from=source)
+
+    def file_upload(self, entity, record_id, who, field, content_type, expires=900):
+        """A presigned POST for one file of the viewer's own draft, into the
+        record's folder, under a key nobody else chooses. The browser posts
+        the file, then saves the draft with the key in `field`.
+        -> {"key", "url", "fields", "maxBytes"}"""
+        require(who, "save")
+        if field not in entity.file_fields:
+            raise Invalid(f"A {entity.noun} has no file {field}")
+        if content_type not in FILE_TYPES:
+            raise Invalid("Only JPEG, PNG or WebP pictures can be uploaded")
+        row = self.get(entity, record_id, who)
+        if row.get("status") != DRAFT:
+            raise Conflict(f"Only a draft {entity.noun} can take a new file", row)
+        if not self.bucket:
+            raise RuntimeError("Set CONTENT_BUCKET (or UPLOAD_BUCKET) to upload files")
+        slug = re.sub(r"(?<!^)(?=[A-Z])", "-", field.removesuffix("Key")).lower()
+        key = f"{entity.media_folder}/{record_id}/{slug}-{uuid.uuid4().hex[:12]}{FILE_TYPES[content_type]}"
+        post = self.s3.generate_presigned_post(
+            Bucket=self.bucket, Key=key, Fields={"Content-Type": content_type},
+            Conditions=[{"Content-Type": content_type}, ["content-length-range", 1, FILE_MAX_BYTES]],
+            ExpiresIn=expires,
+        )
+        return {"key": key, "url": post["url"], "fields": post["fields"], "maxBytes": FILE_MAX_BYTES}
 
     def start_revision(self, entity, record_id, who):
         """A draft that will replace the viewer's own published record when it
@@ -595,7 +637,7 @@ class Data:
         if source.get("createdBy") != viewer:
             raise Forbidden(f"Only the author can revise this {entity.noun}; clone it instead")
         return self._create(entity, self._author_fields(entity, source), viewer, self.clock(),
-                            revisionOf=record_id, revisionOfVersion=source["version"])
+                            revisionOf=record_id, revisionOfVersion=source["version"], files_from=source)
 
     def _publish_revision(self, entity, revision, who, version):
         """The revision's content onto the original, and the revision removed,
@@ -612,9 +654,12 @@ class Data:
             raise Invalid(f"Fill in {', '.join(missing)} before publishing")
         # The revision's HTML is copied into the original's own folder, so the
         # original never points at files under the revision's ID.
-        content, written = self._store_html(
-            entity, original_id, int(revision["revisionOfVersion"]) + 1,
-            self._author_fields(entity, self._with_html(entity, revision)))
+        authored = {k: v for k, v in self._author_fields(entity, self._with_html(entity, revision)).items()
+                    if k not in entity.file_fields}
+        content, written = self._store_html(entity, original_id, int(revision["revisionOfVersion"]) + 1, authored)
+        files, copied = self._copy_files(entity, revision, original_id)
+        content.update(files)
+        written += copied
         removed = [k for k in self._content(entity, original) if k not in content]
         names, values, sets = {"#status": "status"}, {}, []
         for i, (k, v) in enumerate(sorted(content.items())):
@@ -780,6 +825,43 @@ class Data:
                                ContentType="text/html; charset=utf-8")
             written.append(key)
             out[key_attr] = key
+        return out, written
+
+    def _check_files(self, entity, record_id, content):
+        """A file field may only name an object in the record's own folder, so a
+        record can never be pointed at another record's file. Empty clears it."""
+        folder = f"{entity.media_folder}/{record_id}/"
+        for name in entity.file_fields:
+            if name not in content:
+                continue
+            value = content[name]
+            if value in (None, ""):
+                content[name] = None
+                continue
+            if (not isinstance(value, str) or not value.startswith(folder)
+                    or not re.fullmatch(r"[A-Za-z0-9._-]+", value[len(folder):])):
+                raise Invalid(f"{name} must be a file uploaded for this {entity.noun}")
+
+    def _copy_files(self, entity, row, record_id):
+        """Copies of `row`'s files into `record_id`'s folder (a clone, a
+        revision, a revision published onto its original), so a record never
+        points at a file under another record's ID, which the sweep or a
+        deleted draft would remove. -> (fields with the new keys, keys written)"""
+        out, written = {}, []
+        for name in entity.file_fields:
+            key = (row or {}).get(name)
+            if not key:
+                continue
+            ext = os.path.splitext(key)[1]
+            slug = re.sub(r"(?<!^)(?=[A-Z])", "-", name.removesuffix("Key")).lower()
+            new_key = f"{entity.media_folder}/{record_id}/{slug}-{uuid.uuid4().hex[:12]}{ext}"
+            try:
+                self.s3.copy_object(Bucket=self.bucket, Key=new_key, CopySource={"Bucket": self.bucket, "Key": key})
+            except ClientError:
+                emit("file_not_copied", key=key)  # the copy goes without it; the next save adds a new one
+                continue
+            out[name] = new_key
+            written.append(new_key)
         return out, written
 
     def _with_html(self, entity, row):

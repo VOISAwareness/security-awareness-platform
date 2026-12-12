@@ -17,13 +17,21 @@
  *  - who is calling: the sign-in token where there is one; until then the API
  *    accepts the picked profile (actor and role) in the sandbox only.
  *
- * `request(path, options)` is api.js's; `who()` returns { actor, role }.
+ *  - a landing page saved with its HTML gets a new preview picture
+ *    (landingPreview.js): drawn here, uploaded into the page's folder, and
+ *    saved with the page, so the gallery shows it without the HTML. Best
+ *    effort: a preview that can't be made never stops the save.
+ *
+ * `request(path, options)` is api.js's; `who()` returns { actor, role };
+ * `preview` is { render(html) -> Blob | null, upload(signedPost, blob) }.
  */
-import { allPages, conflictError, createVersionBook, fromV3, mergeLists, toV3, KINDS } from './contentV3.js';
+import {
+  allPages, conflictError, createVersionBook, fromV3, mergeLists, toV3, withoutEmptyHtml, KINDS,
+} from './contentV3.js';
 
 const PAGE = 200;
 
-export function createContentV3Api({ request, who }) {
+export function createContentV3Api({ request, who, preview = null }) {
   const versions = createVersionBook();
 
   const withWho = (path, extra = {}) => {
@@ -59,6 +67,25 @@ export function createContentV3Api({ request, who }) {
       return Number(row?.version);
     }
 
+    // A new preview picture for a landing page saved with its HTML ->
+    // { previewImageKey } to save with it, or {} (no HTML, or no picture).
+    async function previewFields(id, fields) {
+      const html = fields?.LandingPageContent;
+      if (kind !== 'landingPage' || !preview || !String(html || '').trim()) return {};
+      try {
+        const blob = await preview.render(html);
+        if (!blob) return {};
+        const signed = await request(withWho(`${idPath(id)}/preview-upload`), {
+          method: 'POST',
+          body: { contentType: blob.type || 'image/jpeg' },
+        });
+        await preview.upload(signed, blob);
+        return { previewImageKey: signed.key };
+      } catch {
+        return {};
+      }
+    }
+
     async function list(arg) {
       const viewer = viewerOf(typeof arg === 'string' ? arg : arg?.viewer);
       const page = (status) => (next) =>
@@ -77,10 +104,16 @@ export function createContentV3Api({ request, who }) {
       return call(async () => {
         const from = item.copyOf ? { copyOf: item.copyOf } : item.revisionOf ? { revisionOf: item.revisionOf } : null;
         if (!from) {
-          return shaped(await request(withWho(base), { method: 'POST', body: toV3(kind, item) }), viewer);
+          const row = await request(withWho(base), { method: 'POST', body: toV3(kind, item) });
+          const picture = await previewFields(row[KINDS[kind].id], item);
+          if (!Object.keys(picture).length) return shaped(row, viewer);
+          return shaped(await request(withWho(idPath(row[KINDS[kind].id])), {
+            method: 'PUT',
+            body: { ...picture, version: row.version },
+          }), viewer);
         }
         let row = await request(withWho(base), { method: 'POST', body: from });
-        const edits = toV3(kind, item);
+        const edits = { ...withoutEmptyHtml(kind, toV3(kind, item)), ...(await previewFields(row[KINDS[kind].id], item)) };
         if (Object.keys(edits).length) {
           row = await request(withWho(idPath(row[KINDS[kind].id])), {
             method: 'PUT',
@@ -94,7 +127,11 @@ export function createContentV3Api({ request, who }) {
     async function update(id, patch = {}, actor) {
       return call(async () => {
         const version = await versionOf(id);
-        const row = await request(withWho(idPath(id)), { method: 'PUT', body: { ...toV3(kind, patch), version } });
+        const picture = await previewFields(id, patch);
+        const row = await request(withWho(idPath(id)), {
+          method: 'PUT',
+          body: { ...toV3(kind, patch), ...picture, version },
+        });
         return shaped(row, actor);
       }, actor);
     }

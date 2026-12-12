@@ -246,6 +246,9 @@ locals {
     "PUT /landing-pages/{id}",
     "DELETE /landing-pages/{id}",
     "POST /landing-pages/{id}/publish",
+    # V3 only (CONTENT_MODEL=v3): a presigned POST for a draft's preview
+    # picture; without V3 the function answers 404.
+    "POST /landing-pages/{id}/preview-upload",
     "GET /user-lists",
     "GET /user-lists/{id}/members",
     "GET /user-lists/{id}",

@@ -62,7 +62,7 @@ const NEVER_SENT = new Set([
   'ownership', 'isShared', 'replaces', 'publishedAt', 'sharedAt', 'sharedBy', 'deletedAt',
   'CreatedOn', 'CreatedDate', 'createdBy', 'actor', 'viewer', 'status', 'draftOwner', 'version',
   'createdAt', 'modifiedAt', 'modifiedBy', 'copyOf', 'revisionOf', 'revisionOfVersion', 'activeStep',
-  'emailBodyKey', 'browserPageKey', 'landingPageKey',
+  'emailBodyKey', 'browserPageKey', 'landingPageKey', 'previewImageUrl',
 ]);
 
 /** "11-Dec-26", the date the scenario screens show (CreatedOn). */
@@ -111,6 +111,16 @@ export function fromV3(kind, row, viewer) {
   out[spec.date] = (spec.date === 'CreatedOn' ? shortDate : longDate)(row.createdAt);
   if (row.status === V3_PUBLISHED) out.sharedAt = row.modifiedAt;
   return { ...out, ...ownershipOfV3(row, viewer) };
+}
+
+/**
+ * The edits saved onto a fresh copy: an empty HTML field there comes from a
+ * list row (V3 lists carry no HTML), so it is left out rather than sent as
+ * "clear the copy's page".
+ */
+export function withoutEmptyHtml(kind, body) {
+  const html = new Set(KINDS[kind].html.map((name) => KINDS[kind].names[name] || name));
+  return Object.fromEntries(Object.entries(body).filter(([k, v]) => !(html.has(k) && (v == null || v === ''))));
 }
 
 /** A screen's fields as a V3 request body: V3 names, nothing the API owns. */

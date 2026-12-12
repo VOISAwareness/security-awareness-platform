@@ -513,3 +513,68 @@ def test_internal_jobs_are_audited_as_internal(data):
     data.publish(SCENARIOS, row["scenarioId"], ALICE, row["version"])
     (entry,) = audit_rows(data)
     assert entry["source"] == "internal" and entry["roles"] == []
+
+
+# --- files the browser uploads (a landing page's preview picture) ---------------
+
+PAGES = vd.LANDING_PAGES
+
+
+def page_draft(data, who=ALICE, **fields):
+    return data.save_draft(PAGES, {"landingPageName": "Login", "landingPageHtml": "<h1>Hi</h1>", **fields}, who)
+
+
+def put_preview(data, page_id, name="preview-image-abc.jpg"):
+    key = f"landing-page-media/{page_id}/{name}"
+    data.s3.put_object(Bucket=BUCKET, Key=key, Body=b"\xff\xd8jpeg")
+    return key
+
+
+def test_a_preview_upload_is_for_the_owner_s_draft_in_its_own_folder(data):
+    row = page_draft(data)
+    up = data.file_upload(PAGES, row["landingPageId"], ALICE, "previewImageKey", "image/jpeg")
+    assert up["key"].startswith(f"landing-page-media/{row['landingPageId']}/preview-image-") and up["key"].endswith(".jpg")
+    assert up["fields"]["Content-Type"] == "image/jpeg" and up["maxBytes"] == vd.FILE_MAX_BYTES
+    with pytest.raises(vd.NotFound):  # someone else's draft does not exist for them
+        data.file_upload(PAGES, row["landingPageId"], BOB, "previewImageKey", "image/jpeg")
+    with pytest.raises(vd.Invalid):
+        data.file_upload(PAGES, row["landingPageId"], ALICE, "previewImageKey", "image/svg+xml")
+    with pytest.raises(vd.Invalid):
+        data.file_upload(PAGES, row["landingPageId"], ALICE, "landingPageKey", "image/jpeg")
+    pub = data.publish(PAGES, row["landingPageId"], ALICE, row["version"])
+    with pytest.raises(vd.Conflict):
+        data.file_upload(PAGES, pub["landingPageId"], ALICE, "previewImageKey", "image/jpeg")
+
+
+def test_a_saved_preview_must_be_in_the_record_s_folder(data):
+    row = page_draft(data)
+    other = page_draft(data, BOB)
+    good = put_preview(data, row["landingPageId"])
+    saved = data.save_draft(PAGES, {"previewImageKey": good}, ALICE, row["landingPageId"], row["version"])
+    assert saved["previewImageKey"] == good
+    for bad in (put_preview(data, other["landingPageId"]), f"landing-page-media/{row['landingPageId']}/../x.jpg",
+                "scenario-media/SC-1/preview.jpg", 42):
+        with pytest.raises(vd.Invalid):
+            data.save_draft(PAGES, {"previewImageKey": bad}, ALICE, row["landingPageId"], saved["version"])
+    cleared = data.save_draft(PAGES, {"previewImageKey": ""}, ALICE, row["landingPageId"], saved["version"])
+    assert cleared.get("previewImageKey") is None
+    # a first save has no folder yet, so a preview can't come with it
+    assert "previewImageKey" not in page_draft(data, previewImageKey=good)
+
+
+def test_clones_and_revisions_get_their_own_copy_of_the_preview(data):
+    row = page_draft(data)
+    key = put_preview(data, row["landingPageId"])
+    row = data.save_draft(PAGES, {"previewImageKey": key}, ALICE, row["landingPageId"], row["version"])
+    pub = data.publish(PAGES, row["landingPageId"], ALICE, row["version"])
+
+    copy = data.clone(PAGES, pub["landingPageId"], BOB)
+    assert copy["previewImageKey"].startswith(f"landing-page-media/{copy['landingPageId']}/preview-image-")
+
+    rev = data.start_revision(PAGES, pub["landingPageId"], ALICE)
+    assert rev["previewImageKey"].startswith(f"landing-page-media/{rev['landingPageId']}/")
+    out = data.publish(PAGES, rev["landingPageId"], ALICE, rev["version"])
+    assert out["previewImageKey"].startswith(f"landing-page-media/{pub['landingPageId']}/")
+    assert out["previewImageKey"] != key
+    assert out["previewImageKey"] in objects(data, f"landing-page-media/{pub['landingPageId']}/")
+    assert objects(data, f"landing-page-media/{rev['landingPageId']}/") == []

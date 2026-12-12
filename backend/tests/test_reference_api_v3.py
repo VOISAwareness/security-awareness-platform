@@ -329,3 +329,35 @@ def test_mode_off_serves_today_s_routes(api, monkeypatch):
 
 def test_environment_is_untouched():
     assert os.environ.get("CONTENT_MODEL") is None
+
+
+def test_preview_upload_and_the_gallery_s_picture(api):
+    status, out, _ = call(api, "POST /landing-pages", body={"landingPageName": "Login", "landingPageHtml": "<h1>Hi</h1>"})
+    page = out["data"]
+    pid = page["landingPageId"]
+    status, out, _ = call(api, "POST /landing-pages/{id}/preview-upload", id=pid, body={"contentType": "image/jpeg"})
+    assert status == 201
+    key = out["data"]["key"]
+    assert key.startswith(f"landing-page-media/{pid}/") and out["data"]["url"] and out["data"]["fields"]
+    status, _, _ = call(api, "POST /landing-pages/{id}/preview-upload", who=BOB, id=pid, body={"contentType": "image/jpeg"})
+    assert status == 404
+    status, _, _ = call(api, "POST /landing-pages/{id}/preview-upload", id=pid, body={"contentType": "text/html"})
+    assert status == 400
+
+    boto3.client("s3", region_name="ap-south-1").put_object(Bucket=BUCKET, Key=key, Body=b"\xff\xd8")
+    status, out, _ = call(api, "PUT /landing-pages/{id}", id=pid,
+                          body={"version": 1, "previewImageKey": key, "previewImageUrl": "https://old.example/x"})
+    assert status == 200 and out["data"]["previewImageUrl"].startswith("https://")
+    call(api, "POST /landing-pages/{id}/publish", id=pid, body={"version": 2})
+    status, out, _ = call(api, "GET /landing-pages", who=BOB, role="User")
+    assert [r["landingPageId"] for r in out["data"]] == [pid]
+    assert out["data"][0]["previewImageUrl"].startswith("https://") and "landingPageHtml" not in out["data"][0]
+    stored = boto3.resource("dynamodb", region_name="ap-south-1").Table("t-landing-page-catalogue").get_item(
+        Key={"landingPageId": pid})["Item"]
+    assert "previewImageUrl" not in stored  # response only
+
+
+def test_preview_upload_is_v3_only(api, monkeypatch):
+    monkeypatch.delenv("CONTENT_MODEL")
+    status, _, _ = call(api, "POST /landing-pages/{id}/preview-upload", id="LP-00001", body={"contentType": "image/jpeg"})
+    assert status == 404

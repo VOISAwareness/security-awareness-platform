@@ -29,7 +29,15 @@ Routes keep today's paths:
   POST   /scenarios/{id}/publish   {"version": n}
   DELETE /scenarios/{id}?version=n
 
-and the same under /landing-pages. The separate drafts routes
+and the same under /landing-pages, plus
+
+  POST   /landing-pages/{id}/preview-upload   {"contentType": "image/jpeg"}
+                                   a presigned POST for the gallery's picture
+                                   of the caller's own draft; the browser
+                                   posts the picture, then saves the draft with
+                                   {"previewImageKey": key}
+
+The separate drafts routes
 (/scenario-drafts, /landing-page-drafts) answer 410 in this mode: drafts are
 rows of the record's own table.
 
@@ -49,12 +57,14 @@ except ImportError:  # running from the repository (tests)
 
 ENTITIES = {"scenarios": vd.SCENARIOS, "landing-pages": vd.LANDING_PAGES}
 
+PREVIEW_UPLOAD = "POST /landing-pages/{id}/preview-upload"
+
 ROUTES = frozenset(
     f"{verb} /{path}{suffix}"
     for path in ENTITIES
     for verb, suffix in (("GET", ""), ("GET", "/{id}"), ("POST", ""), ("PUT", "/{id}"),
                          ("POST", "/{id}/publish"), ("DELETE", "/{id}"))
-)
+) | {PREVIEW_UPLOAD}
 
 # Request fields that steer the call and are never stored.
 CONTROL_FIELDS = frozenset({"version", "activeStep", "actor", "viewer", "role", "copyOf", "revisionOf"})
@@ -177,6 +187,10 @@ def handle(route, event, params, body, present=lambda row: row, clean=lambda fie
         query = event.get("queryStringParameters") or {}
         record_id = (params or {}).get("id")
         db = data()
+
+        if route == PREVIEW_UPLOAD:
+            upload = db.file_upload(entity, record_id, who, "previewImageKey", body.get("contentType"))
+            return 201, {"data": upload}
 
         if route.startswith("GET ") and not record_id:
             limit = parse_limit(query.get("limit"))

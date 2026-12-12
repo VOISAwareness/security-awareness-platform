@@ -329,7 +329,7 @@ export function buildPrintableCertificateHtml(renderedHtml, title = 'VShield-Cer
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${safeTitle}</title>${printCss}</head><body><div class='cert-card' style='width:${cardW}px;height:${cardH}px;position:relative;overflow:hidden;'>${html}</div></body></html>`;
 }
 
-const waitForFrameAssets = (doc, maxWaitMs = 4000) => {
+export const waitForFrameAssets = (doc, maxWaitMs = 4000) => {
   const waits = [];
   if (doc?.fonts?.ready) {
     waits.push(doc.fonts.ready.catch(() => {}));
@@ -512,7 +512,14 @@ const dataUrlToUint8Array = (dataUrl) => {
   return bytes;
 };
 
-const renderDocumentToJpeg = async (doc, width, height) => {
+/**
+ * A same-origin frame's document drawn into a JPEG (no library: SVG
+ * foreignObject onto a canvas). `scale` is output pixels per CSS pixel and
+ * `quality` the JPEG quality. -> { jpegBytes, pixelWidth, pixelHeight }, or
+ * null when an image or style could not be inlined (a cross-origin asset).
+ * Also used for landing page previews (landingPreview.js).
+ */
+export const renderDocumentToJpeg = async (doc, width, height, { scale = PDF_CAPTURE_SCALE, quality = 0.96 } = {}) => {
   const inlined = await inlineFrameAssets(doc);
   if (!inlined) return null;
 
@@ -535,8 +542,8 @@ const renderDocumentToJpeg = async (doc, width, height) => {
   }
 
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(width * PDF_CAPTURE_SCALE));
-  canvas.height = Math.max(1, Math.round(height * PDF_CAPTURE_SCALE));
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
@@ -546,7 +553,7 @@ const renderDocumentToJpeg = async (doc, width, height) => {
 
   if (typeof canvas.toBlob === 'function') {
     const jpegBlob = await new Promise((resolve) =>
-      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.96),
+      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality),
     );
     if (jpegBlob) {
       return {
@@ -557,7 +564,7 @@ const renderDocumentToJpeg = async (doc, width, height) => {
     }
   }
 
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.96);
+  const dataUrl = canvas.toDataURL('image/jpeg', quality);
   if (!dataUrl || !dataUrl.startsWith('data:image/jpeg')) return null;
   return {
     jpegBytes: dataUrlToUint8Array(dataUrl),
