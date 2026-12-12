@@ -363,6 +363,34 @@ decision, add a new entry that supersedes the old one and mark the old one
 - **Action:** after this is merged, re-run the copy for the sandbox without
   `--resume`.
 
+### M30. Settings and the notification read state are copied unchanged
+
+- **Decision:**
+  - **settings:** every row other than an ID counter (the Insights
+    `insights-targets`, report-pull's `report-pull#state`) goes to V3
+    `settings` unchanged, with the row's own `version` kept (the targets'
+    lock). The counters stay with M9.
+  - **notification-reads:** each person's read state goes to V3 unchanged,
+    under the lower-cased email.
+  - **Re-runs:** a copied row carries `copiedAt`. A re-run writes it again
+    only while the target has no row, or still the copy's own (it carries
+    `copiedAt`).
+- **Why:**
+  - Without these, the Insights targets would be gone after report-pull's or
+    reference-api's move, and everyone's bell would show every notification
+    as unread once.
+  - The copy's usual rule (M8: write while the target's `version` is at most
+    the copy's) can't apply to these. The targets' `version` is their own
+    lock, often past the copy's, and the copy can't stamp its own on it.
+- **Costs:**
+  - **Changes made in V3:** the app's rewrite of the targets replaces the
+    whole row, so `copiedAt` goes and a re-run leaves it. The notification
+    read state is updated in place, so when reference-api's notifications
+    move, their V3 writes must remove `copiedAt` too, or a later re-run would
+    bring back today's read state.
+  - **Two rows for one email in different case** become one: the one marked
+    read most recently.
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role
