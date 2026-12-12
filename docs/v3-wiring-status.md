@@ -6,16 +6,27 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 `docs/runbooks/v3-rehearsal.md`. Decisions are in
 `docs/database-v3-migration-decisions.md`.
 
-**Last checked:** 12 Dec 2026, against `main` at #464 (lists (c) open).
+**Last checked:** 12 Dec 2026, against `main` at #465 (the copy-gaps PR open).
 
 ## Summary
 
 - **Tables:** the 26 V3 tables exist in the sandbox (#445) and hold the copied
-  data (#449–#451). Nothing in the app reads them yet.
-- **Lambdas:** 1 of 15 has V3 code (reference-api, scenarios and landing pages
-  only), and it is switched off (`content_model = ""`).
+  data (#449–#451). Nothing in the app reads them yet: every switch is off.
+- **Switches with their code merged, all off:**
+  - `content_model`: scenarios and landing pages;
+  - `announcements_model`: announcements;
+  - `training_model`: training content;
+  - `people_model`: people;
+  - `lists_model`: lists, members and senders.
+
+  Each has a runbook in `docs/runbooks/`.
+- **Still on today's tables, with no V3 code yet:**
+  - campaigns, their results and events;
+  - training assignments, the points ledger and the gamification rules;
+  - reference-api's notifications read state and the Insights targets.
 - **Frontend:** scenarios and landing pages are ready behind
-  `VITE_CONTENT_MODEL=v3`. Nothing else is.
+  `VITE_CONTENT_MODEL=v3`. Every other move keeps today's shape in the
+  Lambdas, so the screens don't change.
 - **Why most moves need code, not just a variable:** only `events`,
   `settings` and `notification-reads` keep the same row shape in V3. Every
   other table changed its key, its column names, or where its HTML lives (D1),
@@ -40,8 +51,8 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 | training-assignments | training-assignments | No: `owner` → `userEmail` | Yes |
 | points-ledger | points-ledger | No: `owner` → `userEmail` | Yes, `TOTAL` rows too (M13) |
 | gamification-rules | gamification-rules | No: one `DEFAULT` row (M14) | Yes |
-| settings | settings | Yes | **ID counters only.** The Insights targets row is not copied (open, below) |
-| notification-reads | notification-reads | Yes | **No** (open, below) |
+| settings | settings | Yes | Yes: the ID counters set past the highest ID (M9); every other row unchanged (M30) |
+| notification-reads | notification-reads | Yes | Yes, unchanged (M30) |
 | insights-summaries, stats-daily, people-snapshots | same names | Yes | No: rebuilt by the builders (M12) |
 | scenario-drafts | stays | — | No: the editors' autosave stays here (M15, M23) |
 | campaigns-catalog | dropped | — | No (D6) |
@@ -137,12 +148,6 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 
 ## Open
 
-- **Insights targets.** The copy moves only the ID counters out of `settings`.
-  The `insights-targets` row (and any other setting) must be copied before
-  report-pull or reference-api's targets read V3 `settings`.
-- **Notification read state.** `notification-reads` is not copied. Copy it
-  before reference-api's notifications move, or everyone's notifications show
-  as unread once.
 - **Stream triggers.** Moving points-engine and insights-summarise means new
   triggers on the V3 streams, and a moment where both old and new may fire.
   Plan it with the double write (rehearsal runbook, phase 4).

@@ -61,6 +61,7 @@ def env(monkeypatch):
             "user-list-members": table(db, "src-user-list-members", [("userListId", "HASH"), ("email", "RANGE")]),
             "training-assignments": table(db, "src-training-assignments", [("owner", "HASH"), ("assignmentId", "RANGE")]),
             "points-ledger": table(db, "src-points-ledger", [("owner", "HASH"), ("entryId", "RANGE")]),
+            "notification-reads": table(db, "src-notification-reads", [("owner", "HASH")]),
         }
         dst = {
             "scenarios": table(db, "dst-scenarios", [("scenarioId", "HASH")], V3_INDEXES),
@@ -83,6 +84,7 @@ def env(monkeypatch):
             "userlists-recipient-wise": table(db, "dst-userlists-recipient-wise", [("userListId", "HASH"), ("email", "RANGE")]),
             "training-assignments": table(db, "dst-training-assignments", [("userEmail", "HASH"), ("assignmentId", "RANGE")]),
             "points-ledger": table(db, "dst-points-ledger", [("userEmail", "HASH"), ("entryId", "RANGE")]),
+            "notification-reads": table(db, "dst-notification-reads", [("owner", "HASH")]),
         }
         yield {"db": db, "s3": s3, "src": src, "dst": dst}
 
@@ -695,3 +697,47 @@ def test_a_null_column_is_left_out_so_an_index_key_is_never_null(env):
     row = env["dst"]["campaigns"].get_item(Key={"campaignId": "CMP-nostart"})["Item"]
     assert "startAt" not in row and row["status"] == "DRAFT"
     assert env["dst"]["campaigns"].get_item(Key={"campaignId": "CMP-3f9a"})["Item"]["status"]
+
+
+# --- rows copied unchanged: settings and notification-reads (M30) ----------------
+
+TARGETS = {"settingId": "insights-targets", "targets": {"clickRate": 10}, "version": 3,
+           "modifiedBy": "admin@example.test", "modifiedAt": "2026-11-01T00:00:00+00:00"}
+
+
+def seed_settings(env):
+    env["src"]["settings"].put_item(Item={"settingId": "counter#SC", "n": 40})
+    env["src"]["settings"].put_item(Item=TARGETS)
+    env["src"]["settings"].put_item(Item={"settingId": "report-pull#state", "lastPulledAt": "2026-12-01T00:00:00Z"})
+    env["src"]["notification-reads"].put_item(Item={"owner": "Erin@Example.test", "readIds": {"camp:CMP-1", "ann:ANR-2"},
+                                                    "readAllAt": "2026-12-01T00:00:00Z"})
+
+
+def test_settings_and_read_state_are_copied_unchanged(env):
+    seed_settings(env)
+    report = copier(env).run()
+    targets = got(env, "settings", "settingId", "insights-targets")
+    assert {k: v for k, v in targets.items() if k != "copiedAt"} == TARGETS  # its own version kept: the lock
+    assert targets["copiedAt"] == "2026-12-11T09:00:00.000Z"
+    assert got(env, "settings", "settingId", "report-pull#state")["lastPulledAt"] == "2026-12-01T00:00:00Z"
+    assert got(env, "settings", "settingId", "counter#SC")["n"] == 40  # set by the counters step, not copied
+    settings = report_of(report, "settings")
+    assert settings["skipped"] == {"counter": ["counter#SC"]} and settings["written"] == 2
+    reads = got(env, "notification-reads", "owner", "erin@example.test")
+    assert reads["readIds"] == {"camp:CMP-1", "ann:ANR-2"} and reads["readAllAt"] == "2026-12-01T00:00:00Z"
+    for t in report["tables"]:
+        assert t["source_keys_checksum"] == t["written_keys_checksum"], t["source"]
+
+
+def test_a_re_run_refreshes_the_copy_s_rows_but_never_the_app_s(env):
+    seed_settings(env)
+    copier(env).run()
+    # today's targets change before the flip: a re-run brings the change
+    env["src"]["settings"].put_item(Item={**TARGETS, "targets": {"clickRate": 8}, "version": 4})
+    copier(env).run()
+    assert got(env, "settings", "settingId", "insights-targets")["version"] == 4
+    # after the flip the app saves the targets in V3 (no copiedAt): a re-run leaves them
+    env["dst"]["settings"].put_item(Item={**TARGETS, "targets": {"clickRate": 5}, "version": 5})
+    report = copier(env).run()
+    assert got(env, "settings", "settingId", "insights-targets")["targets"] == {"clickRate": 5}
+    assert report_of(report, "settings")["kept_changed_in_target"]

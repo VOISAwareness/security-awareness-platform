@@ -79,8 +79,9 @@ right thing for the top-up just before a switch, slow for a restart. With
 
 The copy is safe to repeat. A row someone changed in a V3 table afterwards is
 kept, not overwritten (M8). `scenario-drafts` are not converted yet (M15), and
-`notification-reads`, `insights-summaries`, `stats-daily` and `people-snapshots`
-are rebuilt or stay as they are (M12).
+`insights-summaries`, `stats-daily` and `people-snapshots` are rebuilt (M12).
+`settings` (other than the counters) and `notification-reads` are copied
+unchanged (M30).
 
 ## Phase 3: check
 
