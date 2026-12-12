@@ -553,3 +553,106 @@ def test_a_missing_campaigns_table_does_not_turn_every_result_into_an_orphan(env
     env["src"]["campaigns"].delete_item(Key={"campaignId": "CMP-3f9a"})
     report = copier(env, max_skipped=2).run()
     assert report["ok"] is False
+
+
+# --- a faster, resumable run -------------------------------------------------
+
+
+def comparable(report):
+    """A report without the one field that tells a resumed run apart."""
+    return [{k: v for k, v in t.items() if k not in ("written", "already_there")} for t in report["tables"]]
+
+
+def test_several_workers_make_the_same_target_as_one(env):
+    seed_people(env)
+    one = copier(env).run()
+    again = copier(env, workers=4).run()
+    assert one["tables"] == again["tables"]
+
+
+def test_resume_leaves_rows_already_there_and_writes_only_the_missing(env):
+    seed_people(env)
+    seed_campaigns(env)
+    full = copier(env).run()
+    env["dst"]["points-ledger"].delete_item(Key={"userEmail": "erin@example.test", "entryId": "CMP-1#REPORTED"})
+    resumed = copier(env, resume=True, workers=4).run()
+    ledger = table_report(resumed, "points-ledger")
+    assert ledger["written"] == 1 and ledger["already_there"] == 1
+    assert env["dst"]["points-ledger"].get_item(
+        Key={"userEmail": "erin@example.test", "entryId": "CMP-1#REPORTED"}).get("Item")
+    # every other table is just "already there", and the report still adds up
+    for t in resumed["tables"]:
+        if t["source"] not in ("points-ledger", "gamification-rules"):
+            assert t["written"] == 0
+        if not t["failed"]:
+            assert t["source_keys_checksum"] == t["written_keys_checksum"]
+    assert comparable(resumed) == comparable(full)
+
+
+def test_resume_does_not_write_or_upload_rows_that_are_there(env, monkeypatch):
+    seed(env)
+    copier(env).run()
+    writes = []
+    original = env["db"].meta.client.put_item
+    monkeypatch.setattr(env["db"].meta.client, "put_item", lambda **kw: writes.append(kw) or original(**kw))
+    uploads = []
+    original_put = env["s3"].put_object
+    monkeypatch.setattr(env["s3"], "put_object", lambda **kw: uploads.append(kw) or original_put(**kw))
+    copier(env, resume=True).run()
+    assert writes == [] and uploads == []
+
+
+def test_without_resume_a_changed_source_still_refreshes_an_unedited_row(env):
+    seed(env)
+    copier(env).run()
+    env["src"]["scenarios"].update_item(Key={"scenarioId": "SC-046"}, UpdateExpression="SET scenarioName = :n",
+                                        ExpressionAttributeValues={":n": "Renamed at the source"})
+    copier(env).run()
+    assert got(env, "scenarios", "scenarioId", "SC-046")["scenarioName"] == "Renamed at the source"
+    env["src"]["scenarios"].update_item(Key={"scenarioId": "SC-046"}, UpdateExpression="SET scenarioName = :n",
+                                        ExpressionAttributeValues={":n": "Renamed again"})
+    copier(env, resume=True).run()
+    assert got(env, "scenarios", "scenarioId", "SC-046")["scenarioName"] == "Renamed at the source"
+
+
+def test_the_report_shows_the_already_there_column_only_when_resuming(env):
+    seed(env)
+    assert "Already there" not in cc.markdown(copier(env).run())
+    text = cc.markdown(copier(env, resume=True).run())
+    assert "Already there" in text
+    header, divider = text.splitlines()[4:6]
+    assert header.count("|") == divider.count("|")
+
+
+def test_a_credentials_hiccup_is_retried_and_a_lasting_one_fails_the_row_not_the_run(env, monkeypatch):
+    from botocore.exceptions import CredentialRetrievalError
+    seed(env)
+    monkeypatch.setattr(cc.time, "sleep", lambda s: None)
+    client = env["db"].meta.client
+    original = client.put_item
+    calls = {"n": 0}
+
+    def flaky(**kw):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise CredentialRetrievalError(provider="container-role", error_msg="500")
+        return original(**kw)
+
+    monkeypatch.setattr(client, "put_item", flaky)
+    report = copier(env).run()
+    assert report["ok"] is True and calls["n"] > 2
+
+    def broken(**kw):
+        raise CredentialRetrievalError(provider="container-role", error_msg="500")
+
+    monkeypatch.setattr(client, "put_item", broken)
+    report = copier(env).run()
+    assert report["ok"] is False and any(t["failed"] for t in report["tables"])
+
+
+def test_progress_is_reported_every_so_many_rows(env, monkeypatch):
+    seed_campaigns(env)
+    monkeypatch.setattr(cc, "PROGRESS_EVERY", 1)
+    seen = []
+    copier(env, progress=lambda table, done, total: seen.append((table, done, total))).run()
+    assert ("recipients", 1, 3) in seen
