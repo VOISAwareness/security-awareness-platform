@@ -59,6 +59,12 @@ resource "aws_iam_role_policy" "tracking_landing_page" {
           Action   = "dynamodb:UpdateItem"
           Resource = lookup(local.v3_table_arns, "announcement-rollout", "")
         },
+        {
+          # V3 (PEOPLE_MODEL=v3): the person's department and country, by email
+          Effect   = "Allow"
+          Action   = "dynamodb:GetItem"
+          Resource = lookup(local.v3_table_arns, "master-user-database", "")
+        },
     ] : s if var.v3_tables])
   })
 }

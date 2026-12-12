@@ -370,6 +370,23 @@ variable "announcements_model" {
   }
 }
 
+variable "people_model" {
+  description = <<-EOT
+    Which table serves people (the directory, the login picker, a person's
+    department and country). "" is today's users table (the default). "v3" is
+    the V3 master-user-database for every Lambda that reads people at once:
+    reference-api, campaigns-api, tracking, tracking-worker and the Insights
+    Lambdas. Each answers in today's shape, so no screen changes (decision
+    M28). Needs var.v3_tables (docs/runbooks/v3-people-switch.md).
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = contains(["", "v3"], var.people_model)
+    error_message = "people_model must be \"\" (today's tables) or \"v3\"."
+  }
+}
+
 variable "training_model" {
   description = <<-EOT
     Which tables serve training content (paths, videos, quizzes, certificates,

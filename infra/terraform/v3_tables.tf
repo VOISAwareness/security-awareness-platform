@@ -71,7 +71,18 @@ locals {
     # --- people and audiences
     "master-user-database" = {
       hash = "userEmail"
-      gsis = [{ name = "department-index", hash = "department", range = "userEmail" }]
+      gsis = [
+        { name = "department-index", hash = "department", range = "userEmail" },
+        # The people directory, A to Z (decision M28): directory = "ALL" on
+        # every row, nameKey = lower-case name + "#" + email. Only what the
+        # directory shows, as today's users directory-index.
+        {
+          name    = "directory-index"
+          hash    = "directory"
+          range   = "nameKey"
+          include = ["userName", "department", "country", "role", "active", "hookRate", "reportRate", "searchText", "legacyUserId"]
+        },
+      ]
     }
     "userlists-data" = { hash = "userListId" }
     "userlists-recipient-wise" = {
@@ -191,6 +202,12 @@ locals {
   announcements_v3_env = var.announcements_model == "v3" ? {
     ANNOUNCEMENTS_MODEL = "v3"
     V3_TABLE_PREFIX     = local.v3_table_prefix
+  } : {}
+
+  # The people readers' V3 switch (var.people_model), the same way.
+  people_v3_env = var.people_model == "v3" ? {
+    PEOPLE_MODEL    = "v3"
+    V3_TABLE_PREFIX = local.v3_table_prefix
   } : {}
 
   # The training Lambdas' V3 switch (var.training_model), the same way.

@@ -41,6 +41,11 @@ data "archive_file" "reference_api" {
     content  = file("${path.module}/../../backend/shared/v3_training.py")
     filename = "v3_training.py"
   }
+  # V3 people (used only with PEOPLE_MODEL=v3, decision M28).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_people.py")
+    filename = "v3_people.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -125,6 +130,8 @@ resource "aws_lambda_function" "reference_api" {
       local.announcements_v3_env,
       # V3 training content (v3_train.py, decisions M26 and M27)
       local.training_v3_env,
+      # V3 people (shared/v3_people.py, decision M28)
+      local.people_v3_env,
     )
   }
 
@@ -140,6 +147,10 @@ resource "aws_lambda_function" "reference_api" {
     precondition {
       condition     = var.training_model != "v3" || var.v3_tables
       error_message = "training_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
+    }
+    precondition {
+      condition     = var.people_model != "v3" || var.v3_tables
+      error_message = "people_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
     }
   }
 }

@@ -3,8 +3,20 @@
 
 data "archive_file" "campaigns_api" {
   type        = "zip"
-  source_file = "${path.module}/../../backend/campaigns-api/lambda_function.py"
   output_path = "${path.module}/build/campaigns-api.zip"
+  source {
+    content  = file("${path.module}/../../backend/campaigns-api/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 people (used only with PEOPLE_MODEL=v3, decision M28).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_people.py")
+    filename = "v3_people.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -32,7 +44,7 @@ resource "aws_iam_role_policy" "campaigns_api" {
   role = aws_iam_role.campaigns_api.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = concat([{
       Effect = "Allow"
       Action = [
         "dynamodb:GetItem",
@@ -59,7 +71,14 @@ resource "aws_iam_role_policy" "campaigns_api" {
           "${aws_dynamodb_table.users.arn}/index/email-index",
           aws_dynamodb_table.training_assignments.arn,
         ]
-    }]
+        }], [for s in [
+        {
+          # V3 (PEOPLE_MODEL=v3): a person, found by their email (the key)
+          Effect   = "Allow"
+          Action   = "dynamodb:GetItem"
+          Resource = lookup(local.v3_table_arns, "master-user-database", "")
+        },
+    ] : s if var.v3_tables])
   })
 }
 
@@ -78,7 +97,7 @@ resource "aws_lambda_function" "campaigns_api" {
   environment {
     variables = merge(local.table_env["campaigns-api"], {
       TABLE_PREFIX = var.name_prefix
-    })
+    }, local.people_v3_env) # V3 people (decision M28)
   }
 }
 

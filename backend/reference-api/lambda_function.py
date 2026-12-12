@@ -1405,11 +1405,39 @@ EVERYONE_ROLE = "Regular User"
 _users_cache = {"at": 0.0, "rows": None}
 
 
+_v3_people = None
+
+
+def people_v3():
+    return os.environ.get("PEOPLE_MODEL", "").strip().lower() == "v3"
+
+
+def v3_people_module():
+    """shared/v3_people.py (PEOPLE_MODEL=v3, decision M28)."""
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_people as module
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_people as module
+    return module
+
+
+def v3_people():
+    """People on the V3 table, answered as today's rows."""
+    global _v3_people
+    if _v3_people is None:
+        _v3_people = v3_people_module().V3People(dynamodb=dynamodb)
+    return _v3_people
+
+
 def user_rows():
     """Every users row, USER_FIELDS only; cached."""
     now = time.monotonic()
     if _users_cache["rows"] is not None and now - _users_cache["at"] < PEOPLE_TTL_SECONDS:
         return _users_cache["rows"]
+    if people_v3():
+        rows = v3_people().all(USER_FIELDS)
+        _users_cache.update(at=now, rows=rows)
+        return rows
     names = {f"#u{i}": f for i, f in enumerate(USER_FIELDS)}
     rows = scan_all("users", ProjectionExpression=", ".join(names), ExpressionAttributeNames=names)
     _users_cache.update(at=now, rows=rows)
@@ -1433,7 +1461,8 @@ def users_view(rows, role=None):
 # UserID, searchText = lower-case name, email and department. A request reads
 # at most DIRECTORY_READ_PAGES index pages (each up to 1 MB), so a search that
 # matches few people still answers quickly: it returns what it found so far
-# and a `next` token to carry on from there.
+# and a `next` token to carry on from there. With PEOPLE_MODEL=v3 the same
+# index is on the V3 table, with the email in nameKey and the token (M28).
 DIRECTORY_INDEX = "directory-index"
 DIRECTORY_KEY = "ALL"
 DIRECTORY_DEFAULT_LIMIT = 50
@@ -1459,6 +1488,9 @@ def directory_limit(raw):
 
 def encode_page_token(row):
     """The token for the page after `row` (its directory-index key, nothing else)."""
+    if people_v3():
+        raw = json.dumps({"n": str(row["nameKey"]), "e": str(row["userEmail"])}, separators=(",", ":"))
+        return urlsafe_b64encode(raw.encode()).decode().rstrip("=")
     raw = json.dumps({"n": str(row["nameKey"]), "u": str(row["UserID"])}, separators=(",", ":"))
     return urlsafe_b64encode(raw.encode()).decode().rstrip("=")
 
@@ -1470,17 +1502,19 @@ def decode_page_token(token):
     try:
         text = str(token)
         data = json.loads(urlsafe_b64decode(text + "=" * (-len(text) % 4)).decode())
-        name_key, user_id = data["n"], data["u"]
+        name_key, user_id = data["n"], data["e" if people_v3() else "u"]
     except (ValueError, KeyError, TypeError, UnicodeDecodeError):
         raise ValueError("next is not a valid page token") from None
     if not (isinstance(name_key, str) and isinstance(user_id, str)) or not name_key or not user_id \
-            or len(name_key) > 512 or len(user_id) > 128:
+            or len(name_key) > 512 or len(user_id) > 320:
         raise ValueError("next is not a valid page token")
-    return {"directory": DIRECTORY_KEY, "nameKey": name_key, "UserID": user_id}
+    return {"directory": DIRECTORY_KEY, "nameKey": name_key, "userEmail" if people_v3() else "UserID": user_id}
 
 
 def directory_row(row, role=None):
     """A directory row as the screens read it: login fields for the picker."""
+    if people_v3():
+        row = v3_people_module().to_legacy(row)
     fields = LOGIN_FIELDS if role else USER_FIELDS
     return {k: row[k] for k in fields if k in row}
 
@@ -1511,7 +1545,7 @@ def directory_page(limit=None, next_token=None, q=None, role=None):
     for _ in range(DIRECTORY_READ_PAGES):
         if last:
             kwargs["ExclusiveStartKey"] = last
-        resp = table("users").query(**kwargs)
+        resp = directory_table().query(**kwargs)
         for row in resp.get("Items", []):
             found.append(row)
             if len(found) == n:
@@ -1524,6 +1558,20 @@ def directory_page(limit=None, next_token=None, q=None, role=None):
     return {"items": [directory_row(r, role) for r in found], "next": encode_page_token(last)}
 
 
+def directory_table():
+    return v3_people().table if people_v3() else table("users")
+
+
+def person_row(email):
+    """The users row for this email, today's columns, or None."""
+    if people_v3():
+        return v3_people().get(email)
+    rows = table("users").query(
+        IndexName="email-index", KeyConditionExpression=Key("UserEMailID").eq(email), Limit=1,
+    ).get("Items", [])
+    return rows[0] if rows else None
+
+
 def lookup_people(emails):
     """The people with these emails (case ignored), USER_FIELDS; unknown emails
     are left out. ValueError for more than LOOKUP_MAX at once."""
@@ -1534,11 +1582,9 @@ def lookup_people(emails):
         raise ValueError(f"at most {LOOKUP_MAX} emails at a time")
     found = []
     for email in wanted:
-        rows = table("users").query(
-            IndexName="email-index", KeyConditionExpression=Key("UserEMailID").eq(email), Limit=1,
-        ).get("Items", [])
-        if rows:
-            found.append({k: rows[0][k] for k in USER_FIELDS if k in rows[0]})
+        row = person_row(email)
+        if row:
+            found.append({k: row[k] for k in USER_FIELDS if k in row})
     return found
 
 
@@ -2740,10 +2786,8 @@ def package_result(fields):
 
 def person_of(email):
     """(department, country) from the users table, or ('', '')."""
-    rows = table("users").query(
-        IndexName="email-index", KeyConditionExpression=Key("UserEMailID").eq(email), Limit=1
-    ).get("Items", [])
-    return (rows[0].get("Department", ""), rows[0].get("Country", "")) if rows else ("", "")
+    row = person_row(email)
+    return (row.get("Department", ""), row.get("Country", "")) if row else ("", "")
 
 
 def record_training_event(row, event_type, at):
@@ -4436,6 +4480,10 @@ def handle(event, context):
                 if role not in QUIZ_EDITOR_ROLES:
                     items = [without_answers(i) for i in items]
             return ok(items, count=len(items))
+
+        if route == "GET /users/{id}" and people_v3():
+            item = v3_people().by_user_id(params["id"])
+            return ok(item) if item else err(404, "Not found")
 
         if route in GET_BY_ID:
             name, key_attr = GET_BY_ID[route]

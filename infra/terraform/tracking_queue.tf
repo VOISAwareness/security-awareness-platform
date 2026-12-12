@@ -43,9 +43,21 @@ resource "aws_iam_role_policy" "tracking_send_followups" {
 }
 
 data "archive_file" "tracking_worker" {
-  type             = "zip"
-  source_file      = "${path.module}/../../backend/tracking/lambda_function.py"
-  output_path      = "${path.module}/build/tracking-worker.zip"
+  type        = "zip"
+  output_path = "${path.module}/build/tracking-worker.zip"
+  source {
+    content  = file("${path.module}/../../backend/tracking/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 people (used only with PEOPLE_MODEL=v3, decision M28).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_people.py")
+    filename = "v3_people.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -71,7 +83,7 @@ resource "aws_iam_role_policy" "tracking_worker" {
   role = aws_iam_role.tracking_worker.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         # the click or compromise: the recipient's summary and the event
         Effect   = "Allow"
@@ -94,7 +106,14 @@ resource "aws_iam_role_policy" "tracking_worker" {
         Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
         Resource = aws_sqs_queue.tracking_followups.arn
       },
-    ]
+      ], [for s in [
+        {
+          # V3 (PEOPLE_MODEL=v3): the person's department and country, by email
+          Effect   = "Allow"
+          Action   = "dynamodb:GetItem"
+          Resource = lookup(local.v3_table_arns, "master-user-database", "")
+        },
+    ] : s if var.v3_tables])
   })
 }
 
@@ -111,11 +130,11 @@ resource "aws_lambda_function" "tracking_worker" {
   memory_size      = 256
 
   environment {
-    variables = {
+    variables = merge({
       RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
       EVENTS_TABLE         = aws_dynamodb_table.events.name
       TRACKING_TOKEN_INDEX = "trackingToken-index"
-    }
+    }, local.people_v3_env) # V3 people (decision M28)
   }
 }
 
