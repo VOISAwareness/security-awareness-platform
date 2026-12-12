@@ -656,3 +656,26 @@ def test_progress_is_reported_every_so_many_rows(env, monkeypatch):
     seen = []
     copier(env, progress=lambda table, done, total: seen.append((table, done, total))).run()
     assert ("recipients", 1, 3) in seen
+
+
+def test_a_refused_write_is_reported_with_the_services_reason_and_no_row_content(env, monkeypatch):
+    from botocore.exceptions import ClientError
+    seed_campaigns(env)
+    client = env["db"].meta.client
+    original = client.put_item
+
+    def refuse(**kw):
+        if kw["TableName"] == "dst-campaigns":
+            raise ClientError({"Error": {"Code": "ValidationException",
+                                         "Message": "One or more parameter values are not valid."}}, "PutItem")
+        return original(**kw)
+
+    monkeypatch.setattr(client, "put_item", refuse)
+    report = copier(env).run()
+    campaigns = table_report(report, "campaigns")
+    assert campaigns["failed"]
+    assert sum(campaigns["failed_reasons"].values()) == len(campaigns["failed"])
+    assert any(r.startswith("ValidationException") for r in campaigns["failed_reasons"])
+    text = cc.markdown(report)
+    assert "Why campaigns rows failed:" in text and "ValidationException" in text
+    assert "@" not in text
