@@ -210,6 +210,33 @@ def progress_rows(name, **kwargs):
     return [vp.to_legacy(name, r) for r in rows]
 
 
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_campaigns():
+    """(shared/v3_campaigns.py, shared/v3_outcomes.py), for CAMPAIGNS_MODEL=v3 (M33, M34)."""
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_campaigns
+        import v3_outcomes
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_campaigns, v3_outcomes
+    return v3_campaigns, v3_outcomes
+
+
+def campaigns_tbl():
+    """The campaigns: today's table, or V3's in today's shape (M33). Insights
+    reads no HTML, so V3's is read without its S3 pages."""
+    if not campaigns_v3():
+        return campaigns_table
+    return v3_campaigns()[0].V3Campaigns(dynamodb=dynamodb, html="none")
+
+
+def results_tbl():
+    """A campaign's results: today's recipients, or V3's campaign-outcome (M34)."""
+    return v3_campaigns()[1].V3Outcomes(dynamodb) if campaigns_v3() else recipients_table
+
+
 def training_paths():
     """Every training path in today's shape: today's table, or the V3 one
     with TRAINING_MODEL=v3 (shared/v3_training.py, decision M26)."""
@@ -617,7 +644,7 @@ def load(now=None):
     training = [training_view(a) for a in raw_training]
     trained_ids = {a.get("assignmentId") for a in raw_training if a.get("status") == "COMPLETED"}
 
-    sent = [c for c in scan_all(campaigns_table)
+    sent = [c for c in scan_all(campaigns_tbl())
             if c.get("status") in SENT_STATUSES and not c.get("isTestCampaign")]
     wanted = {c["campaignId"] for c in sent}
     rows_by_campaign = defaultdict(list)
@@ -1713,6 +1740,15 @@ def summary_key(campaign_id, recipient_id):
     return f"{campaign_id}#{recipient_id}"
 
 
+def summary_key_of(row):
+    """A summary's key: campaignId#recipientId today; campaignId#email with
+    CAMPAIGNS_MODEL=v3, V3's own key, the only one a REMOVE record on its
+    stream carries (M36). The summaries are rebuilt at the switch."""
+    if campaigns_v3():
+        return summary_key(row["campaignId"], str(row["recipientEmail"]).strip().lower())
+    return summary_key(row["campaignId"], row["recipientId"])
+
+
 def summary_of(row):
     """A recipient row as its summary item, or None for a row Insights never
     reads (an announcement roll-out's row, or one without an address)."""
@@ -1721,7 +1757,7 @@ def summary_of(row):
     if not (row.get("campaignId") and row.get("recipientId") and row.get("recipientEmail")):
         return None
     item = {f: row[f] for f in SUMMARY_FIELDS if row.get(f) not in (None, "")}
-    item["k"] = summary_key(row["campaignId"], row["recipientId"])
+    item["k"] = summary_key_of(row)
     return item
 
 
@@ -1729,17 +1765,21 @@ _deserialize = TypeDeserializer().deserialize
 
 
 def summarise_handler(event, context):
-    """insights-summarise: the recipients table's stream (insights_summaries.tf).
+    """insights-summarise: the recipients table's stream, or V3
+    campaign-outcome's with CAMPAIGNS_MODEL=v3 (insights_summaries.tf, M36).
     Mirrors each change into the summaries table: a new or changed row is
     put again whole (so a repeat is harmless), a deleted one is deleted.
-    A failure raises, and the stream retries the batch (split in halves)."""
+    A record from the other table (today's draining after the switch) is
+    left alone. A failure raises, and the stream retries the batch (split
+    in halves)."""
     puts, deletes = {}, {}
+    person = "recipientEmail" if campaigns_v3() else "recipientId"
     for record in (event or {}).get("Records", []):
         data = record.get("dynamodb", {})
         keys = {k: _deserialize(v) for k, v in data.get("Keys", {}).items()}
-        if not keys.get("campaignId") or not keys.get("recipientId"):
+        if not keys.get("campaignId") or not keys.get(person):
             continue
-        key = summary_key(keys["campaignId"], keys["recipientId"])
+        key = summary_key_of(keys)
         item = None
         if record.get("eventName") != "REMOVE":
             item = summary_of({k: _deserialize(v) for k, v in data.get("NewImage", {}).items()})
@@ -1774,7 +1814,7 @@ def recipient_rows():
     backfill has finished, else the recipients table."""
     if summaries_ready():
         return [r for r in scan_all(summaries_table) if r.get("k") != SUMMARIES_READY_KEY]
-    return scan_all(recipients_table)
+    return scan_all(results_tbl())
 
 
 # --- the Leaderboard's boards and Big Picture -----------------------------------
@@ -1979,7 +2019,7 @@ def live_campaigns(now=None):
     for status in ("SENDING", "SENT"):
         kwargs = {"IndexName": "status-index", "KeyConditionExpression": Key("status").eq(status)}
         while True:
-            page = campaigns_table.query(**kwargs)
+            page = campaigns_tbl().query(**kwargs)
             for c in page.get("Items", []):
                 if c.get("isTestCampaign"):
                     continue
@@ -2000,8 +2040,8 @@ def campaign_outcomes(campaign_id, trained_ids):
     """One campaign's recipient rows as outcomes (a Query on its partition)."""
     rows, start = [], None
     while True:
-        page = recipients_table.query(KeyConditionExpression=Key("campaignId").eq(campaign_id),
-                                      **({"ExclusiveStartKey": start} if start else {}))
+        page = results_tbl().query(KeyConditionExpression=Key("campaignId").eq(campaign_id),
+                                   **({"ExclusiveStartKey": start} if start else {}))
         for r in page.get("Items", []):
             x = outcome(r, trained_ids)
             if x["sentAt"]:

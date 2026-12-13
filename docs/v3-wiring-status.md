@@ -18,11 +18,12 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
   - `training_model`: training content;
   - `people_model`: people;
   - `lists_model`: lists, members and senders;
-  - `progress_model`: training assignments, the points ledger and the rules.
+  - `progress_model`: training assignments, the points ledger and the rules;
+  - `campaigns_model` (with `campaigns_v3_streams` first): campaigns, their
+    results and events, once campaigns (a) to (d) are merged.
 
   Each has a runbook in `docs/runbooks/`.
 - **Still on today's tables, with no V3 code yet:**
-  - campaigns, their results and events;
   - reference-api's notifications read state and the Insights targets.
 - **Frontend:** scenarios and landing pages are ready behind
   `VITE_CONTENT_MODEL=v3`. Every other move keeps today's shape in the
@@ -71,35 +72,36 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: people (directory, login picker, lookup, names for the bell and My Training) | users | master-user-database (directory-index, M28) | 🟨 off | #463 |
 | reference-api: lists, their members, sender addresses | user-lists, user-list-members, sender-identities | userlists-data, userlists-recipient-wise, sender-identities (M29) | 🟨 off | #464, lists (c) |
 | reference-api: assignments, the ledger and the rules (My Training, the training report, the Leaderboard and standing, the Gamification screen, the bell's achievements) | training-assignments, points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 off | #467, progress (b) |
+| reference-api: campaigns (the scenarios they use, My Training's campaign titles, the bell's campaign notes) and TRAINED / EVALUATED events | campaigns, events | campaigns (no HTML read), events with the person's email (M33, M35) | 🟨 off | campaigns (d) |
 | reference-api: everything else (other notifications, Insights targets) | the rest | most V3 tables | ⬜ | |
 | campaigns-api: a recipient's department and country | users | master-user-database | 🟨 off | #463 |
 | campaigns-api: whether a click's training was completed | training-assignments | training-assignments (M31) | 🟨 off | #467, progress (b) |
-| campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 code, no switch yet | campaigns (a) |
-| campaigns-api: results | recipients | campaign-outcome (M34) | 🟨 code, no switch yet | campaigns (b) |
+| campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 off | campaigns (a), (d) |
+| campaigns-api: results | recipients | campaign-outcome (M34) | 🟨 off | campaigns (b), (d) |
 | email-sender: a campaign's list members | user-list-members | userlists-recipient-wise (M29) | 🟨 off | lists (c) |
-| email-sender (and send-worker): the campaign and its results | campaigns, recipients | campaigns, campaign-outcome (M33, M34) | 🟨 code, no switch yet | campaigns (b) |
+| email-sender (and send-worker): the campaign and its results | campaigns, recipients | campaigns, campaign-outcome (M33, M34) | 🟨 off | campaigns (b), (d) |
 | tracking: an announcement's "I've read this" link | recipients, announcements | announcement-outcome, announcement-rollout (events stay on today's table) | 🟨 off | switch PR |
 | tracking (and tracking-worker): a person's department and country | users | master-user-database | 🟨 off | #463 |
 | tracking (and tracking-worker): the training a click or an acknowledgement assigns | training-assignments | training-assignments (M31) | 🟨 off | progress (b) |
-| tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events | campaigns, campaign-outcome, events (M33-M35) | 🟨 code, no switch yet | campaigns (c) |
+| tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events | campaigns, campaign-outcome, events (M33-M35) | 🟨 off | campaigns (c), (d) |
 | tracking: a campaign's catalogue landing page | landing-pages | landing-page-catalogue (with `content_model`) | ⬜ | |
-| campaign-reader | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
+| campaign-reader | campaigns | campaigns (M33) | 🟨 off | campaigns (a), (d) |
 | approval: is the chosen list ready | user-lists | userlists-data (M29) | 🟨 off | lists (c) |
-| approval: a campaign's submit, approve, reject, withdraw | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
+| approval: a campaign's submit, approve, reject, withdraw | campaigns | campaigns (M33) | 🟨 off | campaigns (a), (d) |
 | campaign-scheduler: roll-outs | announcements | announcement-rollout | 🟨 off | #458 |
-| campaign-scheduler: campaigns | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
+| campaign-scheduler: campaigns | campaigns | campaigns (M33) | 🟨 off | campaigns (a), (d) |
 | announcement-sender | announcements, recipients, user-list-members | announcement-rollout, announcement-outcome; list members in userlists-recipient-wise with `lists_model` (M29) | 🟨 off | #458, lists (c) |
 | announcement-feedback | recipients | announcement-outcome (found by SES message) | 🟨 off | switch PR |
-| report-event | events, recipients | events, campaign-outcome (M34, M35) | 🟨 code, no switch yet | campaigns (c) |
-| report-pull: the report on the result, and its event | recipients, events | campaign-outcome, events (M34, M35) | 🟨 code, no switch yet | campaigns (c) |
+| report-event | events, recipients | events, campaign-outcome (M34, M35) | 🟨 off | campaigns (c), (d) |
+| report-pull: the report on the result, and its event | recipients, events | campaign-outcome, events (M34, M35) | 🟨 off | campaigns (c), (d) |
 | report-pull: its place (settings) | settings | settings (copied unchanged, M30) | ⬜ | |
 | points-engine: acknowledgements | announcements, recipients | announcement-rollout, announcement-outcome | 🟨 off | switch PR |
 | points-engine: the ledger and the rules | points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 off | progress (b) |
-| points-engine: everything else (and its trigger) | campaigns, recipients, the events stream | campaigns, campaign-outcome, the V3 events stream | ⬜ | |
+| points-engine: the campaign and the person (and its trigger) | campaigns, recipients, the events stream | campaigns, campaign-outcome by the event's email, the V3 events stream (M36) | 🟨 off | campaigns (d) |
 | insights-api, insights-builder, insights-summarise: training paths' names | training-paths | training-paths | 🟨 off | #462 |
 | insights-api, insights-builder, insights-summarise: people | users | master-user-database | 🟨 off | #463 |
 | insights-api, insights-builder, insights-summarise: assignments, the ledger's totals and the rules | training-assignments, points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 off | #467, progress (b) |
-| insights-api, insights-builder, insights-summarise: everything else | campaigns, recipients, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
+| insights-api, insights-builder, insights-summarise: campaigns, results and the summaries | campaigns, recipients, insights-summaries | campaigns, campaign-outcome; summaries keyed by email, rebuilt (M12, M36) | 🟨 off | campaigns (d) |
 | recipient-ingest | user-lists, user-list-members | userlists-data, userlists-recipient-wise | 🟨 off | #464, lists (c) |
 | package-extract | training-packages | training-packages | 🟨 off | #462 |
 
@@ -107,8 +109,8 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 
 | Item | Today | V3 | Status |
 |---|---|---|---|
-| points-engine trigger | stream of `events` | stream of V3 `events` (a new trigger, not a variable) | ⬜ |
-| insights-summarise trigger | stream of `recipients` | stream of `campaign-outcome` (and `announcement-outcome` if needed) | ⬜ |
+| points-engine trigger | stream of `events` | a second trigger on V3 `events` (`campaigns_v3_streams`, M36); today's drains until retirement | 🟨 off |
+| insights-summarise trigger | stream of `recipients` | a second trigger on `campaign-outcome` (`campaigns_v3_streams`, M36); announcement rows are never summarised | 🟨 off |
 | IAM | 16 Terraform files grant specific old table ARNs | each Lambda's policy names its V3 tables when it moves | ⬜ (reference-api's policy already covers `<prefix>-*`) |
 | S3 for V3 HTML | — | `scenario-media/`, `landing-page-media/` for reference-api (#446); `certificate-media/` (#461). The other media folders when their Lambdas move | 🟨 |
 | API Gateway | — | The same paths. New: `POST /landing-pages/{id}/preview-upload` (#448). The Entra ID authorizer later (Phase 7) | 🟨 |
@@ -154,18 +156,26 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 ## Before the progress flip
 
 - [x] #467 merged: the mapping and copy fixes (M31, M32), reference-api, campaigns-api and Insights.
-- [ ] Progress (b) merged: tracking, tracking-worker, points-engine and `progress_model`.
+- [x] #468 merged: tracking, tracking-worker, points-engine and `progress_model`.
 - [ ] The sandbox copy re-run without `--resume`.
 - [ ] The flip, per `docs/runbooks/v3-progress-switch.md`.
 
+## Before the campaigns flip
+
+- [ ] #469 merged: campaign rows (M33), campaigns-api, approval, campaign-reader, campaign-scheduler.
+- [ ] Campaigns (b) merged: email-sender, send-worker and campaigns-api's results (M34).
+- [ ] Campaigns (c) merged: tracking, tracking-worker, report-event, report-pull and events (M35).
+- [ ] Campaigns (d) merged: points-engine, Insights, reference-api, the triggers (M36) and `campaigns_model`.
+- [ ] `terraform apply` with the settings off: V3 campaigns gets its `status-createdAt-index`.
+- [ ] The sandbox copy re-run without `--resume`, in the quiet period.
+- [ ] `campaigns_v3_streams = true` applied, then the flip, per `docs/runbooks/v3-campaigns-switch.md`.
+
 ## Open
 
-- **Stream triggers.** Moving points-engine and insights-summarise means new
-  triggers on the V3 streams, and a moment where both old and new may fire.
-  Plan it with the double write (rehearsal runbook, phase 4).
-- **Order.** Campaigns, outcomes and events move together: email-sender,
-  tracking, report-event, report-pull, points-engine and insights all share
-  them.
+- **Order.** Campaigns, results and events move together in one apply
+  (`campaigns_model`): every Lambda that shares them is on the switch.
+- **reference-api's settings.** `insights-targets` and the notification
+  read state are still on today's tables.
 
 ## At the end: names, then the infrastructure sanity check
 

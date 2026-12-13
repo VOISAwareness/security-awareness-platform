@@ -176,7 +176,7 @@ resource "aws_lambda_function" "tracking_worker" {
       RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
       EVENTS_TABLE         = aws_dynamodb_table.events.name
       TRACKING_TOKEN_INDEX = "trackingToken-index"
-    }, local.people_v3_env, local.progress_v3_env) # V3 people (M28) and assignments (M31)
+    }, local.people_v3_env, local.progress_v3_env, local.campaigns_v3_env) # V3 people (M28), assignments (M31), campaigns (M33-M35)
   }
 }
 

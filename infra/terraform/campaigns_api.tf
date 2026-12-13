@@ -134,7 +134,7 @@ resource "aws_lambda_function" "campaigns_api" {
   environment {
     variables = merge(local.table_env["campaigns-api"], {
       TABLE_PREFIX = var.name_prefix
-    }, local.people_v3_env, local.progress_v3_env) # V3 people (M28) and assignments (M31)
+    }, local.people_v3_env, local.progress_v3_env, local.campaigns_v3_env) # V3 people (M28), assignments (M31), campaigns (M33, M34)
   }
 }
 

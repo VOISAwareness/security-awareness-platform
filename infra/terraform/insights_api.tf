@@ -34,6 +34,15 @@ data "archive_file" "insights_api" {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
   }
+  # V3 campaigns, results and events (used only with CAMPAIGNS_MODEL=v3, M33-M35).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
+    filename = "v3_campaigns.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_outcomes.py")
+    filename = "v3_outcomes.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -155,6 +164,25 @@ resource "aws_iam_role_policy" "insights_api" {
             "${lookup(local.v3_table_arns, "points-ledger", "")}/index/board-points-index",
           ]
         },
+        {
+          # V3 (CAMPAIGNS_MODEL=v3): every campaign and result for the
+          # builder, the live campaigns through the status index, and a live
+          # campaign's own results (M33, M34)
+          Effect = "Allow"
+          Action = ["dynamodb:Scan", "dynamodb:Query"]
+          Resource = [
+            lookup(local.v3_table_arns, "campaigns", ""),
+            "${lookup(local.v3_table_arns, "campaigns", "")}/index/status-createdAt-index",
+            lookup(local.v3_table_arns, "campaign-outcome", ""),
+          ]
+        },
+        {
+          # insights-summarise: the V3 campaign-outcome stream
+          # (campaigns_v3_streams, M36)
+          Effect   = "Allow"
+          Action   = ["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator"]
+          Resource = "${lookup(local.v3_table_arns, "campaign-outcome", "")}/stream/*"
+        },
     ] : s if var.v3_tables])
   })
 }
@@ -181,7 +209,7 @@ resource "aws_lambda_function" "insights_api" {
       SNAPSHOT_BUCKET = aws_s3_bucket.assets.id
       SNAPSHOT_PREFIX = local.insights_snapshot_prefix
       SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
-    }, local.training_v3_env, local.people_v3_env, local.progress_v3_env) # V3 training paths, people, progress (M26, M28, M31)
+    }, local.training_v3_env, local.people_v3_env, local.progress_v3_env, local.campaigns_v3_env) # V3 training paths, people, progress, campaigns (M26, M28, M31, M33, M34)
   }
 }
 

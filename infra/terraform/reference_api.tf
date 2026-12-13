@@ -60,6 +60,15 @@ data "archive_file" "reference_api" {
     content  = file("${path.module}/../../backend/shared/v3_lists.py")
     filename = "v3_lists.py"
   }
+  # V3 campaigns, results and events (used only with CAMPAIGNS_MODEL=v3, M33-M35).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
+    filename = "v3_campaigns.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_outcomes.py")
+    filename = "v3_outcomes.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -150,6 +159,8 @@ resource "aws_lambda_function" "reference_api" {
       local.progress_v3_env,
       # V3 lists, members and senders (shared/v3_lists_store.py, decision M29)
       local.lists_v3_env,
+      # V3 campaigns and events (shared/v3_campaigns.py, v3_outcomes.py, M33, M35)
+      local.campaigns_v3_env,
     )
   }
 
@@ -177,6 +188,18 @@ resource "aws_lambda_function" "reference_api" {
     precondition {
       condition     = var.lists_model != "v3" || var.v3_tables
       error_message = "lists_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
+    }
+    precondition {
+      condition     = var.campaigns_model != "v3" || var.v3_tables
+      error_message = "campaigns_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
+    }
+    precondition {
+      condition     = var.campaigns_model != "v3" || var.campaigns_v3_streams
+      error_message = "campaigns_model = \"v3\" needs campaigns_v3_streams = true, applied first: the V3 stream triggers must be in place before anything writes V3 events or results (M36)."
+    }
+    precondition {
+      condition     = !var.campaigns_v3_streams || var.v3_tables
+      error_message = "campaigns_v3_streams = true needs v3_tables = true: the V3 tables must exist first."
     }
   }
 }

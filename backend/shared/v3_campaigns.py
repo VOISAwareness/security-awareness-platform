@@ -93,7 +93,9 @@ class V3Campaigns:
 
     def __init__(self, dynamodb=None, s3=None, bucket=None, html=True):
         # html=False: reads leave out the HTML columns a summary list never
-        # shows (SUMMARY_SKIPS), saving an S3 read per campaign
+        # shows (SUMMARY_SKIPS), saving an S3 read per campaign.
+        # html="none": reads never touch S3 and carry no HTML column at all,
+        # for a reader that never shows one (points-engine, Insights, the bell)
         self._dynamodb, self._s3, self.html = dynamodb, s3, html
         self.bucket = bucket or os.environ.get("CONTENT_BUCKET") or os.environ.get("UPLOAD_BUCKET")
 
@@ -123,6 +125,8 @@ class V3Campaigns:
 
     def _pages(self, item, with_html=True):
         pages = {}
+        if self.html == "none":
+            return pages
         for key_attr, column in (item.get(LEGACY_HTML) or {}).items():
             if not with_html and column in SUMMARY_SKIPS:
                 continue
@@ -136,20 +140,28 @@ class V3Campaigns:
             return item
         return to_legacy(item, self._pages(item, with_html))
 
+    @staticmethod
+    def _projected(kwargs):
+        """A projection naming `status` must also bring statusAdded, or an old
+        POC row would show the status the copy gave it."""
+        if kwargs.get("ProjectionExpression"):
+            kwargs["ProjectionExpression"] += f", {STATUS_ADDED}"
+        return kwargs
+
     def get_item(self, Key, **kwargs):  # noqa: N803 - boto3's own name
-        item = self.tbl.get_item(Key=Key, **kwargs).get("Item")
+        item = self.tbl.get_item(Key=Key, **self._projected(kwargs)).get("Item")
         return {"Item": self._back(item)} if item else {}
 
     def query(self, with_html=None, **kwargs):
         with_html = self.html if with_html is None else with_html
         if kwargs.get("IndexName") in INDEXES:
             kwargs["IndexName"] = INDEXES[kwargs["IndexName"]]
-        resp = self.tbl.query(**kwargs)
+        resp = self.tbl.query(**self._projected(kwargs))
         return {**resp, "Items": [self._back(i, with_html) for i in resp.get("Items", [])]}
 
     def scan(self, with_html=None, **kwargs):
         with_html = self.html if with_html is None else with_html
-        resp = self.tbl.scan(**kwargs)
+        resp = self.tbl.scan(**self._projected(kwargs))
         return {**resp, "Items": [self._back(i, with_html) for i in resp.get("Items", [])]}
 
     # --- writing --------------------------------------------------------------------

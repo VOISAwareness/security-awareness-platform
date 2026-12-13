@@ -404,6 +404,38 @@ variable "progress_model" {
   }
 }
 
+variable "campaigns_model" {
+  description = <<-EOT
+    Which tables serve phishing campaigns, their results and their events.
+    "" is today's tables (the default). "v3" is the V3 campaigns (HTML in S3),
+    campaign-outcome and events tables for every Lambda that uses them at
+    once: campaigns-api, approval, campaign-reader, campaign-scheduler,
+    email-sender, send-worker, tracking, tracking-worker, report-event,
+    report-pull, points-engine, reference-api and the Insights Lambdas. Each
+    answers in today's shape, so no screen changes (decisions M33-M36).
+    Needs var.v3_tables and var.campaigns_v3_streams
+    (docs/runbooks/v3-campaigns-switch.md).
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = contains(["", "v3"], var.campaigns_model)
+    error_message = "campaigns_model must be \"\" (today's tables) or \"v3\"."
+  }
+}
+
+variable "campaigns_v3_streams" {
+  description = <<-EOT
+    Adds the V3 stream triggers: V3 events -> points-engine and V3
+    campaign-outcome -> insights-summarise, beside today's (which stay, to
+    drain). Turned on in its own apply after the final copy and before
+    campaigns_model, so no V3 row written after the switch is missed and no
+    copied row is scored (decision M36). Needs var.v3_tables.
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "lists_model" {
   description = <<-EOT
     Which tables serve user lists, their members and the sender addresses.

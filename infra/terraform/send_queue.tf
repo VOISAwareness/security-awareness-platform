@@ -170,13 +170,13 @@ resource "aws_lambda_function" "send_worker" {
   memory_size      = 256
 
   environment {
-    variables = {
+    variables = merge({
       CAMPAIGNS_TABLE      = aws_dynamodb_table.campaigns.name
       RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
       SES_REGION           = var.aws_region
       API_BASE_URL         = aws_apigatewayv2_api.main.api_endpoint
       SEND_RATE_PER_SECOND = tostring(var.ses_max_send_rate / var.send_workers)
-    }
+    }, local.campaigns_v3_env) # V3 campaigns and results (M33, M34)
   }
 }
 

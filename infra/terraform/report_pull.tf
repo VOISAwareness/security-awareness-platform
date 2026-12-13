@@ -154,7 +154,7 @@ resource "aws_lambda_function" "report_pull" {
       SP_CLIENT_SECRET_PARAM = var.report_pull_secret_parameter
       AUDIT_BUCKET           = aws_s3_bucket.assets.id
       AUDIT_PREFIX           = local.report_pull_audit_prefix
-    })
+    }, local.campaigns_v3_env) # V3 results and events (M34, M35)
   }
 }
 
