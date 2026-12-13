@@ -384,11 +384,28 @@ def announcement_outs(row, migrated_at):
 OUTCOME_FLAGS = ("opened", "clicked", "compromised", "reported")
 
 
+def campaign_outcome_v3(row):
+    """Today's campaign result row -> the V3 item: every column under its own
+    name (recipientId included), the email lower-cased as the key; no flags
+    and no who-and-when block (M34). Kept equal to backend/shared/v3_outcomes.py."""
+    item = dict(row)
+    item["recipientEmail"] = str(row.get("recipientEmail") or "").strip().lower()
+    return item
+
+
 def outcome_outs(row, migrated_at):
     email = str(row.get("recipientEmail") or "").strip().lower()
     if not email:
         raise ValueError("no recipientEmail")
     announcement = row.get("kind") == "ANNOUNCEMENT"
+    if not announcement:
+        item = campaign_outcome_v3(row)
+        item.update({"version": COPY_VERSION, "schemaVersion": SCHEMA_VERSION, "migratedAt": migrated_at})
+        progress = sum(1 for f in ("sentAt", "openedAt", "clickedAt", "compromisedAt", "reportedAt") if row.get(f))
+        return [Out("campaign-outcome", ("campaignId", "recipientEmail"), item,
+                    record_id=f"{row['campaignId']}/{row.get('recipientId', '')}", label="campaign-outcome",
+                    identity=("campaign-outcome", row["campaignId"], email),
+                    rank=(progress, str(row.get("updatedAt") or row.get("createdAt") or "")))]
     target, id_attr = ("announcement-outcome", "rolloutId") if announcement else ("campaign-outcome", "campaignId")
     item = renamed(row, {}, {"kind", "campaignId", "recipientEmail", "recipientId"})
     item[id_attr] = row["campaignId"]

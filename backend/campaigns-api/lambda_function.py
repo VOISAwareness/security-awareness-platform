@@ -69,6 +69,18 @@ def campaigns_v3():
     return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
 
 
+def outcomes_tbl():
+    """A campaign's results: today's recipients, or V3's campaign-outcome
+    (CAMPAIGNS_MODEL=v3, shared/v3_outcomes.py, decision M34)."""
+    if not campaigns_v3():
+        return recipients_table
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_outcomes
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_outcomes
+    return v3_outcomes.V3Outcomes(dynamodb=dynamodb)
+
+
 def campaigns_tbl(html=True):
     """The campaigns table: today's, or the V3 one behind today's call shapes
     (CAMPAIGNS_MODEL=v3, shared/v3_campaigns.py, decision M33)."""
@@ -530,7 +542,7 @@ def result_row(r, people, done):
 
 def result_rows(campaign_id):
     """A campaign's recipients as result rows (see result_row), by email."""
-    rows = query_all(recipients_table, KeyConditionExpression=Key("campaignId").eq(campaign_id))
+    rows = query_all(outcomes_tbl(), KeyConditionExpression=Key("campaignId").eq(campaign_id))
     missing = {str(r.get("recipientEmail") or "").lower() for r in rows if not r.get("department")}
     people = people_by_email(missing - {""}) if missing else {}
     done = completed_trainings(rows)

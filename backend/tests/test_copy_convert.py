@@ -320,16 +320,19 @@ def test_announcements_split_into_templates_and_rollouts(env):
     assert report["ok"] is False  # a failed row fails the run
 
 
-def test_results_split_and_get_v2_flags(env):
+def test_results_split_and_keep_their_fields(env):
+    # M34: a campaign result keeps every column under its own name (recipientId
+    # too), keyed by the lower-cased email; no YES/NO flags, no who-and-when block
     seed_campaigns(env)
     copier(env).run()
     carol = env["dst"]["campaign-outcome"].get_item(
         Key={"campaignId": "CMP-3f9a", "recipientEmail": "carol@example.test"})["Item"]
-    assert carol["successfullySent"] == "YES" and carol["clicked"] == "YES" and carol["opened"] == "NO"
-    assert carol["legacyRecipientId"] == "REC-1" and carol["trackingToken"] == "tok-1"
+    assert carol["recipientId"] == "REC-1" and carol["trackingToken"] == "tok-1" and carol["clickedAt"]
+    assert not {"successfullySent", "clicked", "opened", "legacyRecipientId", "modifiedAt"} & set(carol)
+    assert carol["version"] == cc.COPY_VERSION
     dan = env["dst"]["campaign-outcome"].get_item(
         Key={"campaignId": "CMP-3f9a", "recipientEmail": "dan@example.test"})["Item"]
-    assert dan["successfullySent"] == "NO"
+    assert dan["recipientId"] == "REC-3"
     erin = env["dst"]["announcement-outcome"].get_item(
         Key={"rolloutId": "ANR-001", "recipientEmail": "erin@example.test"})["Item"]
     assert erin["acknowledged"] is True and "kind" not in erin and "campaignId" not in erin
