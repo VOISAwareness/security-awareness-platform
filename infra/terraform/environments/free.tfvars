@@ -79,6 +79,11 @@ people_model = ""
 # docs/runbooks/v3-lists-switch.md.
 lists_model = ""
 
+# Training assignments, the points ledger and the gamification rules from the
+# V3 tables (decisions M31, M32): every Lambda that uses them at once, in
+# today's shape. Stays "" until the flip in docs/runbooks/v3-progress-switch.md.
+progress_model = ""
+
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
 report_pull_schedule = "rate(3 hours)"

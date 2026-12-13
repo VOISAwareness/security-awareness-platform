@@ -65,6 +65,12 @@ resource "aws_iam_role_policy" "tracking_landing_page" {
           Action   = "dynamodb:GetItem"
           Resource = lookup(local.v3_table_arns, "master-user-database", "")
         },
+        {
+          # V3 (PROGRESS_MODEL=v3): the person's assignments, and a new one
+          Effect   = "Allow"
+          Action   = ["dynamodb:Query", "dynamodb:PutItem"]
+          Resource = lookup(local.v3_table_arns, "training-assignments", "")
+        },
     ] : s if var.v3_tables])
   })
 }
