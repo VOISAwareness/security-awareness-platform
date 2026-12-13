@@ -50,7 +50,15 @@ locals {
     }
 
     # --- campaigns and announcement roll-outs, and one outcome row per person
-    "campaigns"            = { hash = "campaignId", gsis = [local.v3_status_start, local.v3_drafts] }
+    "campaigns" = {
+      hash = "campaignId"
+      gsis = [
+        local.v3_status_start, local.v3_drafts,
+        # today's status-index (status, createdAt): a draft often has no
+        # startAt yet, so the hub and approval queue read this one (M33)
+        { name = "status-createdAt-index", hash = "status", range = "createdAt" },
+      ]
+    }
     "announcement-rollout" = { hash = "rolloutId", gsis = [local.v3_status_start, local.v3_drafts], ttl = true }
     "campaign-outcome" = {
       hash   = "campaignId"

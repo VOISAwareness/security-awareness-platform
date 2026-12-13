@@ -64,6 +64,22 @@ recipients_table = dynamodb.Table(table_name("recipients"))
 users_table = dynamodb.Table(table_name("users"))
 assignments_table = dynamodb.Table(table_name("training-assignments"))
 
+
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def campaigns_tbl(html=True):
+    """The campaigns table: today's, or the V3 one behind today's call shapes
+    (CAMPAIGNS_MODEL=v3, shared/v3_campaigns.py, decision M33)."""
+    if not campaigns_v3():
+        return campaigns
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_campaigns
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_campaigns
+    return v3_campaigns.V3Campaigns(dynamodb=dynamodb, html=html)
+
 # DynamoDB hard limit is 400 KB per item; leave headroom for attributes we add.
 MAX_ITEM_BYTES = 380 * 1024
 
@@ -192,7 +208,7 @@ def read_all(operation, **kwargs):
 
 
 def get_campaign(campaign_id):
-    return campaigns.get_item(Key={"campaignId": campaign_id}).get("Item")
+    return campaigns_tbl().get_item(Key={"campaignId": campaign_id}).get("Item")
 
 
 def type_problem(body):
@@ -229,7 +245,7 @@ def cancel(campaign_id, body):
     # succeeds while it is APPROVED. So a campaign whose start passed without
     # sending can be cancelled too, instead of staying scheduled for ever.
     try:
-        updated = campaigns.update_item(
+        updated = campaigns_tbl().update_item(
             Key={"campaignId": campaign_id},
             UpdateExpression=(
                 "SET #status = :cancelled, cancelledBy = :actor, cancelledAt = :now, "
@@ -316,7 +332,7 @@ def hold(campaign_id, body):
     else:
         expr += " REMOVE holdReason"
     try:
-        updated = campaigns.update_item(
+        updated = campaigns_tbl().update_item(
             Key={"campaignId": campaign_id},
             UpdateExpression=expr,
             # Still APPROVED means nothing was sent: the sender locks a campaign
@@ -355,7 +371,7 @@ def resume(campaign_id, body):
     if "endAt" not in fields:
         expr += " REMOVE endAt, endTime"
     try:
-        updated = campaigns.update_item(
+        updated = campaigns_tbl().update_item(
             Key={"campaignId": campaign_id},
             UpdateExpression=expr,
             ConditionExpression="#status = :held",
@@ -393,7 +409,7 @@ def reinvoke(campaign_id, body):
     values = {}
     extra = set_clause(fields, names, values)
     try:
-        updated = campaigns.update_item(
+        updated = campaigns_tbl().update_item(
             Key={"campaignId": campaign_id},
             UpdateExpression=(
                 "SET #status = :draft, reinvokedBy = :actor, reinvokedAt = :now, updatedAt = :now"
@@ -620,16 +636,18 @@ def lambda_handler(event, context):
             # Every campaign (or every one in a status), following pages: a
             # single page stopped at 100 rows and hid the rest.
             status = qs.get("status")
+            # a summary never shows a campaign's email or pages: V3 need not read them from S3
+            listed = campaigns_tbl(html=qs.get("view") != "summary")
             if status:
                 # status-index keeps the hub and approvals queue off a full scan.
                 items, truncated = read_all(
-                    campaigns.query,
+                    listed.query,
                     IndexName="status-index",
                     KeyConditionExpression=Key("status").eq(status),
                     ScanIndexForward=False,
                 )
             else:
-                items, truncated = read_all(campaigns.scan)
+                items, truncated = read_all(listed.scan)
             items.sort(key=lambda c: str(c.get("createdAt", "")), reverse=True)
             if qs.get("view") == "summary":
                 # lists that never show a campaign's email or landing page
@@ -656,7 +674,7 @@ def lambda_handler(event, context):
             oversized = too_large(item)
             if oversized:
                 return size_error(oversized)
-            campaigns.put_item(Item=item)
+            campaigns_tbl().put_item(Item=item)
             return respond(201, {"data": item})
 
         if route == "GET /campaigns/{campaignId}":
@@ -695,7 +713,7 @@ def lambda_handler(event, context):
             oversized = too_large(merged)
             if oversized:
                 return size_error(oversized)
-            campaigns.put_item(Item=merged)
+            campaigns_tbl().put_item(Item=merged)
             return ok(merged)
 
         if route == "GET /campaigns/{campaignId}/results":
@@ -720,7 +738,7 @@ def lambda_handler(event, context):
                     409,
                     "A campaign that has been sent cannot be deleted.",
                 )
-            campaigns.delete_item(Key={"campaignId": params["campaignId"]})
+            campaigns_tbl().delete_item(Key={"campaignId": params["campaignId"]})
             return respond(204, {"data": None})
 
         return err(404, f"No handler for route: {route}")

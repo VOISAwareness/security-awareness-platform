@@ -64,6 +64,30 @@ resource "aws_iam_role_policy" "legacy_lambda_v3_lists" {
   })
 }
 
+# V3 (CAMPAIGNS_MODEL=v3, decision M33): approval reads and moves a campaign,
+# campaign-reader reads one, each with its HTML from S3. Only with the V3
+# tables, as above.
+resource "aws_iam_role_policy" "legacy_lambda_v3_campaigns" {
+  count = var.v3_tables ? 1 : 0
+  name  = "v3-campaigns"
+  role  = aws_iam_role.legacy_lambda.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+        Resource = lookup(local.v3_table_arns, "campaigns", "")
+      },
+      {
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.assets.arn}/campaign-media/*"
+      },
+    ]
+  })
+}
+
 # The original POC's access: the email template, campaigns, sending,
 # recipients (and the tracking-token index) and events.
 resource "aws_iam_role_policy" "legacy_lambda_app" {

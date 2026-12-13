@@ -25,12 +25,11 @@ What it converts now:
     browserPageKey, LandingPageContent -> landingPageKey);
   - old CloudFront addresses rewritten to the new domain everywhere;
   - Block A fields (createdAt/By, modifiedAt/By, version, schemaVersion).
-- campaigns -> campaigns: old names renamed to V2 (CampaignTitle ->
-  campaignTitle, ScenarioID -> scenarioId, updatedAt -> modifiedAt, ...);
-  the frozen email, browser page and landing page HTML to S3
-  (campaign-media/); a DRAFT campaign owned by its creator. The status value
-  is kept as it is: the V3 campaign status list is still a product decision
-  (docs/database-v3.md §7), so the report counts campaigns per status.
+- campaigns -> campaigns: today's column names kept (M33), no who-and-when
+  block; the frozen email, browser page and landing page HTML to S3
+  (campaign-media/), with legacyHtml naming each one's column. The status
+  value is kept as it is: the V3 campaign status list is still a product
+  decision (docs/database-v3.md §7), so the report counts campaigns per status.
 - announcements -> announcement-templates (ANC-, kind TEMPLATE) and
   announcement-rollout (ANR-, kind ROLLOUT), with their V2 names
   (announcementScenarioName -> templateName, announcementCampaignTitle ->
@@ -302,30 +301,38 @@ def content_outs(spec):
     return outs
 
 
-CAMPAIGN_RENAMES = {
-    "CampaignTitle": "campaignTitle", "campaignName": "campaignTitle",
-    "CampaignDescription": "campaignDescription", "CampaignStartType": "startType",
-    "ScenarioID": "scenarioId", "LandingPageID": "landingPageId", "TrainingPathID": "trainingPathId",
-    "trainingId": "trainingPathId", "UserListID": "userListId", "SenderName": "senderName",
-    "SenderEmailID": "senderEmailId", "EmailSubject": "emailSubject", "StartTime": "startAt",
-    "EndTime": "endAt", "TestCampaign": "isTestCampaign", "RecipientGroupType": "recipientGroupType",
-    "Approver": "assignedApprover", "Approved/RejectedBy": "decidedBy", "NotifiedBy": "notifiedBy",
-    "NotificationMessage": "notificationMessage", "ReasonForCancel": "cancelReason",
-    "AutoEndPostCompletion": "autoEndPostCompletion", "CampaignStatus": "status", "CoverImageID": "coverImageId",
+# A campaign row keeps today's column names (already camelCase; renaming them
+# would only break today's code) and gets no who-and-when block; its HTML goes
+# to S3, with legacyHtml naming the column each object came from (M33). Kept
+# equal to backend/shared/v3_campaigns.py by backend/tests/test_v3_campaigns.py.
+CAMPAIGN_HTML_KEYS = {
+    "emailBody": "emailBodyKey", "EmailBody": "emailBodyKey",
+    "browserPageHtml": "browserPageKey",
+    "landingPageContent": "landingPageKey", "LandingPageContent": "landingPageKey",
 }
-CAMPAIGN_HTML = {"emailBodyKey": ("emailBody", "EmailBody"), "browserPageKey": ("browserPageHtml",),
-                 "landingPageKey": ("landingPageContent", "LandingPageContent")}
+
+
+def campaign_v3(row):
+    """Today's campaign row -> (the V3 item without its HTML, {key attr: HTML}, legacyHtml)."""
+    item, html, legacy = {}, {}, {}
+    for name, value in row.items():
+        if name in CAMPAIGN_HTML_KEYS and isinstance(value, str) and value.strip():
+            html[CAMPAIGN_HTML_KEYS[name]] = value
+            legacy[CAMPAIGN_HTML_KEYS[name]] = name
+        else:
+            item[name] = value
+    if legacy:
+        item["legacyHtml"] = legacy
+    return item, html
 
 
 def campaign_outs(row, migrated_at):
-    drop = {n for names in CAMPAIGN_HTML.values() for n in names}
-    item = renamed(row, CAMPAIGN_RENAMES, drop)
-    author = str(row.get("createdBy") or row.get("CreatedBy") or "").strip().lower() or MIGRATION_AUTHOR
-    block_a(item, row, migrated_at, author)
-    item["status"] = str(row.get("status") or row.get("CampaignStatus") or "DRAFT")
-    if item["status"] == "DRAFT" and author != MIGRATION_AUTHOR:
-        item["draftOwner"] = author
-    html = {k: h for k, names in CAMPAIGN_HTML.items() if (h := text_html(*(row.get(n) for n in names)))}
+    item, html = campaign_v3(row)
+    # the status indexes need one (a POC row may have only CampaignStatus):
+    # statusAdded tells the way back it is not part of today's row
+    if not row.get("status"):
+        item.update(status=str(row.get("CampaignStatus") or "DRAFT"), statusAdded=True)
+    item.update({"version": COPY_VERSION, "schemaVersion": SCHEMA_VERSION, "migratedAt": migrated_at})
     return [Out("campaigns", ("campaignId",), item, html, "campaign-media", row["campaignId"], item["status"])]
 
 

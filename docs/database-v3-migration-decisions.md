@@ -425,6 +425,38 @@ decision, add a new entry that supersedes the old one and mark the old one
 - **Why:** the first copy kept only the points, so each event's name as
   typed, who changed it last and when were lost. The screen shows all three.
 
+### M33. Campaign rows keep today's column names; their HTML is in S3
+
+- **Decision:**
+  - **Columns:** a V3 campaign row keeps every column under today's name.
+    Today's names are already camelCase. The first copy renamed some
+    (`trainingId` → `trainingPathId`, `campaignName` and `CampaignTitle` →
+    `campaignTitle`, …), which today's code doesn't read, and two names could
+    land on one.
+  - **HTML:** `emailBody`, `browserPageHtml` and `landingPageContent` are
+    objects in S3 (`campaign-media/`, D1), named by their content and read
+    back where a Lambda needs them. `legacyHtml` records which column each
+    came from.
+  - **Bookkeeping:** every V3 write moves `version` on (M8). An old POC row
+    that only has `CampaignStatus` is given the `status` V3's indexes need,
+    marked `statusAdded` so the way back leaves it out.
+  - **The adapter:** `backend/shared/v3_campaigns.py` stands in for the
+    boto3 table the Lambdas use, so their update expressions are unchanged.
+  - **Indexes:** today's `status-index` (status, createdAt) is V3's new
+    `status-createdAt-index`, beside `status-startAt-index`.
+  - **The switch:** one switch, `CAMPAIGNS_MODEL=v3`, moves campaigns,
+    results and events together (campaigns (d)).
+- **Why:** "same fields, same logic" with the least change. Translating the
+  four Lambdas' hand-written update expressions to new names would be the
+  riskiest part of the move. A draft often has no `startAt`, so a
+  (status, startAt) index alone would hide drafts from the hub.
+- **Costs:**
+  - These rows don't get the V3 who-and-when block. Their own `createdAt`,
+    `createdBy` and `updatedAt` stay.
+  - The drafts index (`draftOwner`) stays empty until a screen needs it.
+  - A full campaigns list reads each campaign's HTML from S3. The hub's
+    `view=summary` doesn't.
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role

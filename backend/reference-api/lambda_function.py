@@ -1525,8 +1525,8 @@ class V3Owned:
 
     def update_item(self, Key, UpdateExpression, **kwargs):  # noqa: N803
         values = {**kwargs.pop("ExpressionAttributeValues", {}), ":vOne": 1}
-        expr = UpdateExpression + (", version :vOne" if " ADD " in UpdateExpression else " ADD version :vOne")
-        resp = self.tbl.update_item(Key=self._key(Key), UpdateExpression=expr, ExpressionAttributeValues=values,
+        resp = self.tbl.update_item(Key=self._key(Key), UpdateExpression=self.vp.with_version(UpdateExpression),
+                                    ExpressionAttributeValues=values,
                                     **kwargs)
         return {**resp, "Attributes": self._back(resp["Attributes"])} if "Attributes" in resp else resp
 

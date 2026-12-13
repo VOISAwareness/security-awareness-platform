@@ -282,20 +282,23 @@ def seed_campaigns(env):
                                         "url": f"https://{OLD}/api/track/x"})
 
 
-def test_campaigns_get_v2_names_and_html_in_s3(env):
+def test_campaigns_keep_their_columns_and_html_in_s3(env):
+    # M33: today's column names kept (renaming them only broke today's code), HTML in S3
     seed_campaigns(env)
     report = copier(env).run()
     c = got(env, "campaigns", "campaignId", "CMP-3f9a")
-    assert c["campaignTitle"] == "Q4 payroll" and c["scenarioId"] == "SC-046" and c["isTestCampaign"] is False
+    assert c["CampaignTitle"] == "Q4 payroll" and c["ScenarioID"] == "SC-046" and c["TestCampaign"] is False
     assert c["status"] == "SENT" and "draftOwner" not in c  # status kept as it is
-    assert c["modifiedAt"] == "2026-11-02T09:00:00Z" and "updatedAt" not in c
+    assert c["updatedAt"] == "2026-11-02T09:00:00Z" and c["createdBy"] == ALICE and "modifiedAt" not in c
     assert c["emailBodyKey"].startswith("campaign-media/CMP-3f9a/") and NEW in body(env, c["emailBodyKey"])
     assert body(env, c["landingPageKey"]) == "<div>caught</div>"
-    assert not {"emailBody", "landingPageContent", "CampaignTitle", "ScenarioID"} & set(c)
+    assert c["legacyHtml"] == {"emailBodyKey": "emailBody", "landingPageKey": "landingPageContent"}
+    assert c["version"] == cc.COPY_VERSION and not {"emailBody", "landingPageContent"} & set(c)
     draft = got(env, "campaigns", "campaignId", "CMP-77aa")
-    assert draft["campaignTitle"] == "Draft one" and draft["draftOwner"] == ALICE
+    assert draft["campaignName"] == "Draft one" and "draftOwner" not in draft
     legacy = got(env, "campaigns", "campaignId", "CMP-0ld")
-    assert legacy["status"] == "COMPLETED" and legacy["createdBy"] == cc.MIGRATION_AUTHOR
+    assert legacy["status"] == "COMPLETED" and legacy["CampaignStatus"] == "COMPLETED"  # the status index needs one
+    assert legacy["statusAdded"] is True and "statusAdded" not in c
     (camp,) = (t for t in report["tables"] if t["source"] == "campaigns")
     assert camp["by_status"] == {"SENT": 1, "DRAFT": 1, "COMPLETED": 1}
 

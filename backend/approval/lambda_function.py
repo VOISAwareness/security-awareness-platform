@@ -21,6 +21,22 @@ campaigns_table = dynamodb.Table(CAMPAIGNS_TABLE)
 user_lists_table = dynamodb.Table(USER_LISTS_TABLE)
 
 
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def campaigns_tbl(html=True):
+    """The campaigns table: today's, or the V3 one behind today's call shapes
+    (CAMPAIGNS_MODEL=v3, shared/v3_campaigns.py, decision M33)."""
+    if not campaigns_v3():
+        return campaigns_table
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_campaigns
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_campaigns
+    return v3_campaigns.V3Campaigns(dynamodb=dynamodb, html=html)
+
+
 # `required_statuses` is a tuple: SUBMIT accepts more than one starting state.
 # A REJECTED campaign goes back for review only when the approver asked for
 # changes (changesRequested); a plain reject is final (checked in the handler).
@@ -346,7 +362,7 @@ def lambda_handler(event, context):
         new_status = transition["new_status"]
         changed_at = utc_timestamp()
 
-        campaign_response = campaigns_table.get_item(
+        campaign_response = campaigns_tbl().get_item(
             Key={
                 "campaignId": campaign_id
             }
@@ -511,7 +527,7 @@ def lambda_handler(event, context):
             f"#status IN ({', '.join(status_placeholders)})"
         )
 
-        update_response = campaigns_table.update_item(
+        update_response = campaigns_tbl().update_item(
             Key={
                 "campaignId": campaign_id
             },

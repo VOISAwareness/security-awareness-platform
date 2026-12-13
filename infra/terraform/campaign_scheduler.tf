@@ -28,6 +28,11 @@ data "archive_file" "campaign_scheduler" {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
   }
+  # V3 campaign rows (used only with CAMPAIGNS_MODEL=v3, decision M33).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
+    filename = "v3_campaigns.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -101,6 +106,16 @@ resource "aws_iam_role_policy" "campaign_scheduler" {
           Effect   = "Allow"
           Action   = "dynamodb:UpdateItem"
           Resource = lookup(local.v3_table_arns, "announcement-rollout", "")
+        },
+        {
+          # V3 (CAMPAIGNS_MODEL=v3): the APPROVED campaigns, and a missed one
+          # marked failed. The scheduler never reads a campaign's HTML.
+          Effect = "Allow"
+          Action = ["dynamodb:Query", "dynamodb:UpdateItem"]
+          Resource = [
+            lookup(local.v3_table_arns, "campaigns", ""),
+            "${lookup(local.v3_table_arns, "campaigns", "")}/index/status-createdAt-index",
+          ]
         },
     ] : s if var.v3_tables])
   })
