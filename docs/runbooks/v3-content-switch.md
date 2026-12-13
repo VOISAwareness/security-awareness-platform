@@ -6,7 +6,10 @@ small PR). Read this before the flip.
 
 ## What the flip changes
 
-With `content_model = "v3"` reference-api serves `/scenarios` and
+With `content_model = "v3"` tracking shows a campaign's catalogue landing
+page (the one it names by `landingPageId`, when it has no copy of its own)
+from V3 `landing-page-catalogue`, its HTML from S3 (M38). And reference-api
+serves `/scenarios` and
 `/landing-pages` from the V3 tables (`security-awareness-poc-v3-scenarios`,
 `...-v3-landing-page-catalogue`, with audit rows in `...-v3-audit-log` and ID
 counters in `...-v3-settings`). Every other route stays on today's tables, and
@@ -48,11 +51,12 @@ scenario's email or a landing page reads the full record first:
   in V3 mode. Until that change is in, autosave and the Drafts tabs fail
   after the flip.
 
-**Why a campaign must carry its own landing page.** The tracking Lambda
-serves the campaign's own copy of the page (`landingPageContent`) first. Only
-without one does it look the page up by ID, and only in **today's**
-`landing-pages` table, which has no page made after the flip and none of the
-changes made to a page in V3. So in V3 the landing page step:
+**A campaign's landing page.** The tracking Lambda serves the campaign's own
+copy of the page (`landingPageContent`) first. Only without one does it look
+the page up by ID: in today's `landing-pages`, or with the switch on in V3
+`landing-page-catalogue` (M38), so a page made or changed after the flip is
+the one shown. A page deleted in V3 shows the standard awareness page, as a
+page removed from today's table does. In V3 the landing page step also:
 
 - always puts the page's HTML into the campaign;
 - refuses to go on with a page it could not read.
@@ -65,8 +69,9 @@ Campaigns created before the flip keep working as they are.
    in `infra/terraform/environments/free.tfvars`. (`allow_request_identity`
    takes who is calling from the picked profile, because the sandbox has no
    sign-in yet. Never in the Vodafone account.)
-2. Actions → Terraform → **plan**. Expect the reference-api Lambda changing
-   (three new environment variables), **0 to destroy**. Anything else: stop.
+2. Actions → Terraform → **plan**. Expect two Lambdas changing: reference-api
+   (three new environment variables) and tracking (`CONTENT_MODEL`,
+   `V3_TABLE_PREFIX`, `CONTENT_BUCKET`), **0 to destroy**. Anything else: stop.
 3. Build the frontend with `VITE_CONTENT_MODEL=v3` and have it ready.
 4. **Apply**, then deploy that frontend straight away, the way the frontend is
    deployed today. The two are minutes apart at most.
@@ -84,6 +89,7 @@ Campaigns created before the flip keep working as they are.
 | Landing pages | the same six steps | the same; cards show each page's preview picture once the page is saved in V3 (copied pages have none until then) |
 | Start New Campaign | steps 3 and 4 | scenarios and landing pages load and can be picked |
 | Two tabs | save the same draft in both | the second gets "someone else changed this, reload" |
+| A campaign created before the flip, with a catalogue landing page and no copy of its own | click its test email | the landing page shows; after editing that page in V3, a new click shows the edit |
 
 If a step fails, note which and the message on screen; send it to Claude with
 the time. CloudWatch logs for `security-awareness-poc-reference-api` have a
@@ -92,7 +98,8 @@ the time. CloudWatch logs for `security-awareness-poc-reference-api` have a
 ## Back out (minutes)
 
 1. Set `content_model = ""` and `allow_request_identity = false`, merge, plan
-   (the three variables disappear, 0 to destroy), apply.
+   (reference-api's three variables and tracking's three disappear, 0 to
+   destroy), apply.
 2. Deploy the frontend built without `VITE_CONTENT_MODEL`.
 
 Today's tables were never changed, so they carry on as they were. Anything
@@ -102,5 +109,6 @@ can't delete tables).
 
 ## Not part of this switch
 
-Campaign launch and the other Lambdas still read today's tables. Announcement
+Campaign launch and the other Lambdas (apart from tracking's catalogue page)
+still read today's tables. Announcement
 templates, campaigns, results and the rest move in later, separate PRs.

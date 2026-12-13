@@ -25,8 +25,8 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
     report-pull's place.
 
   Each has a runbook in `docs/runbooks/`.
-- **Still on today's tables, with no V3 code yet:** tracking's catalogue
-  landing page (with `content_model`) and the scenario drafts' conversion.
+- **Still on today's tables, with no V3 code yet:** the scenario drafts'
+  conversion.
 - **Frontend:** scenarios and landing pages are ready behind
   `VITE_CONTENT_MODEL=v3`. Every other move keeps today's shape in the
   Lambdas, so the screens don't change.
@@ -86,7 +86,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | tracking (and tracking-worker): a person's department and country | users | master-user-database | 🟨 off | #463 |
 | tracking (and tracking-worker): the training a click or an acknowledgement assigns | training-assignments | training-assignments (M31) | 🟨 off | progress (b) |
 | tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events | campaigns, campaign-outcome, events (M33-M35) | 🟨 off | campaigns (c), (d) |
-| tracking: a campaign's catalogue landing page | landing-pages | landing-page-catalogue (with `content_model`) | ⬜ | |
+| tracking: a campaign's catalogue landing page | landing-pages | landing-page-catalogue, its HTML in S3 (with `content_model`, M38) | 🟨 off | content switch |
 | campaign-reader | campaigns | campaigns (M33) | 🟨 off | #469, campaigns (d) |
 | approval: is the chosen list ready | user-lists | userlists-data (M29) | 🟨 off | lists (c) |
 | approval: a campaign's submit, approve, reject, withdraw | campaigns | campaigns (M33) | 🟨 off | #469, campaigns (d) |

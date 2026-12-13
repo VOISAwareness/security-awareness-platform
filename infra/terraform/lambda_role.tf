@@ -105,6 +105,29 @@ resource "aws_iam_role_policy" "legacy_lambda_v3_campaigns" {
   })
 }
 
+# V3 (CONTENT_MODEL=v3, decision M38): tracking shows a campaign's catalogue
+# landing page from V3 landing-page-catalogue, its HTML from S3. Read only.
+resource "aws_iam_role_policy" "legacy_lambda_v3_content" {
+  count = var.v3_tables ? 1 : 0
+  name  = "v3-content"
+  role  = aws_iam_role.legacy_lambda.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "dynamodb:GetItem"
+        Resource = lookup(local.v3_table_arns, "landing-page-catalogue", "")
+      },
+      {
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.assets.arn}/landing-page-media/*"
+      },
+    ]
+  })
+}
+
 # The original POC's access: the email template, campaigns, sending,
 # recipients (and the tracking-token index) and events.
 resource "aws_iam_role_policy" "legacy_lambda_app" {

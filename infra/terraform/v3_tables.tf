@@ -218,6 +218,14 @@ locals {
     V3_TABLE_PREFIX = local.v3_table_prefix
   } : {}
 
+  # tracking's part of the content switch (var.content_model, M38): the
+  # catalogue landing page a campaign names. reference-api sets its own.
+  content_v3_env = var.content_model == "v3" ? {
+    CONTENT_MODEL   = "v3"
+    V3_TABLE_PREFIX = local.v3_table_prefix
+    CONTENT_BUCKET  = aws_s3_bucket.assets.id
+  } : {}
+
   # The campaign Lambdas' V3 switch (var.campaigns_model), the same way, plus
   # the bucket that holds a V3 campaign's HTML (M33).
   campaigns_v3_env = var.campaigns_model == "v3" ? {
