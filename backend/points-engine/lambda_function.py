@@ -62,6 +62,20 @@ client = dynamodb.meta.client
 
 LEDGER = table_name("points-ledger")
 TOTAL = "TOTAL"
+
+def progress_v3():
+    return os.environ.get("PROGRESS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_progress():
+    """(shared/v3_progress.py, the V3 table name rule), for PROGRESS_MODEL=v3 (M31, M32)."""
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_progress
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_progress, vshield_data
+    return v3_progress, vshield_data
+
 BOARD = "GLOBAL"  # every total is on the one global board (sparse index later)
 
 # events.eventType -> gamification rule (EventOperation). Tracking writes CLICK,
@@ -145,12 +159,16 @@ def rule_points(force=False):
     if force or not _rules["points"] or time.monotonic() - _rules["at"] > RULES_TTL_SECONDS:
         rows, kwargs = [], {}
         tbl = dynamodb.Table(table_name("gamification-rules"))
-        while True:
+        while not progress_v3():
             resp = tbl.scan(**kwargs)
             rows.extend(resp.get("Items", []))
             if not resp.get("LastEvaluatedKey"):
                 break
             kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+        if progress_v3():  # the V3 DEFAULT row, as today's rows (M32)
+            vp, data = v3_progress()
+            rows = vp.rules_to_legacy(dynamodb.Table(data.table_name("gamification-rules")).get_item(
+                Key={"scopeId": vp.DEFAULT_SCOPE}).get("Item"))
         points = {}
         for row in rows:
             try:
@@ -180,6 +198,17 @@ def ledger_writes(email, rule, delta, image, campaign, at):
         "at": image.get("eventTimestamp") or at,
         "createdAt": at,
     }
+    if progress_v3():
+        # V3 (M31): the owner is userEmail, and each write moves version on
+        vp, data = v3_progress()
+        table = data.table_name("points-ledger")
+        return [
+            {"Put": {"TableName": table, "Item": {**vp.to_v3("points-ledger", entry), "version": 1},
+                     "ConditionExpression": "attribute_not_exists(entryId)"}},
+            {"Update": {"TableName": table, "Key": {"userEmail": str(email).strip().lower(), "entryId": TOTAL},
+                        "UpdateExpression": "ADD points :d, entries :one, version :one SET updatedAt = :at, board = :board",
+                        "ExpressionAttributeValues": {":d": delta, ":one": 1, ":at": at, ":board": BOARD}}},
+        ]
     return [
         {
             "Put": {

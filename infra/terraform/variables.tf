@@ -387,6 +387,23 @@ variable "people_model" {
   }
 }
 
+variable "progress_model" {
+  description = <<-EOT
+    Which tables serve training assignments, the points ledger and the
+    gamification rules. "" is today's tables (the default). "v3" is the V3
+    tables for every Lambda that uses them at once: reference-api,
+    campaigns-api, tracking, tracking-worker, points-engine and the Insights
+    Lambdas. Each answers in today's shape, so no screen changes (decisions
+    M31, M32). Needs var.v3_tables (docs/runbooks/v3-progress-switch.md).
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = contains(["", "v3"], var.progress_model)
+    error_message = "progress_model must be \"\" (today's tables) or \"v3\"."
+  }
+}
+
 variable "lists_model" {
   description = <<-EOT
     Which tables serve user lists, their members and the sender addresses.
