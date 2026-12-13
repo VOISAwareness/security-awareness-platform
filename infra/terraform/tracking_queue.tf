@@ -58,6 +58,11 @@ data "archive_file" "tracking_worker" {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
   }
+  # V3 assignments (used only with PROGRESS_MODEL=v3, decision M31).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_progress.py")
+    filename = "v3_progress.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -113,6 +118,12 @@ resource "aws_iam_role_policy" "tracking_worker" {
           Action   = "dynamodb:GetItem"
           Resource = lookup(local.v3_table_arns, "master-user-database", "")
         },
+        {
+          # V3 (PROGRESS_MODEL=v3): the person's assignments, and a new one
+          Effect   = "Allow"
+          Action   = ["dynamodb:Query", "dynamodb:PutItem"]
+          Resource = lookup(local.v3_table_arns, "training-assignments", "")
+        },
     ] : s if var.v3_tables])
   })
 }
@@ -134,7 +145,7 @@ resource "aws_lambda_function" "tracking_worker" {
       RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
       EVENTS_TABLE         = aws_dynamodb_table.events.name
       TRACKING_TOKEN_INDEX = "trackingToken-index"
-    }, local.people_v3_env) # V3 people (decision M28)
+    }, local.people_v3_env, local.progress_v3_env) # V3 people (M28) and assignments (M31)
   }
 }
 

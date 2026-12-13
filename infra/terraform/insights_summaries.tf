@@ -47,7 +47,7 @@ resource "aws_lambda_function" "insights_summarise" {
     variables = merge(local.table_env["insights"], {
       TABLE_PREFIX    = var.name_prefix
       SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
-    }, local.training_v3_env, local.people_v3_env) # same code as insights-api (M26, M28)
+    }, local.training_v3_env, local.people_v3_env, local.progress_v3_env) # same code as insights-api (M26, M28, M31)
   }
 }
 
