@@ -64,8 +64,9 @@ resource "aws_iam_role_policy" "legacy_lambda_v3_lists" {
   })
 }
 
-# V3 (CAMPAIGNS_MODEL=v3, decision M33): approval reads and moves a campaign,
-# campaign-reader reads one, each with its HTML from S3. Only with the V3
+# V3 (CAMPAIGNS_MODEL=v3, decisions M33, M34): approval reads and moves a
+# campaign, campaign-reader reads one, each with its HTML from S3; email-sender
+# also writes its results. Only with the V3
 # tables, as above.
 resource "aws_iam_role_policy" "legacy_lambda_v3_campaigns" {
   count = var.v3_tables ? 1 : 0
@@ -83,6 +84,12 @@ resource "aws_iam_role_policy" "legacy_lambda_v3_campaigns" {
         Effect   = "Allow"
         Action   = "s3:GetObject"
         Resource = "${aws_s3_bucket.assets.arn}/campaign-media/*"
+      },
+      {
+        # email-sender: one row per person, written before the email (M34)
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
+        Resource = lookup(local.v3_table_arns, "campaign-outcome", "")
       },
     ]
   })

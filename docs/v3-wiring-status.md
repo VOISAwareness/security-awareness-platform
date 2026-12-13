@@ -74,10 +74,10 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: everything else (other notifications, Insights targets) | the rest | most V3 tables | ⬜ | |
 | campaigns-api: a recipient's department and country | users | master-user-database | 🟨 off | #463 |
 | campaigns-api: whether a click's training was completed | training-assignments | training-assignments (M31) | 🟨 off | #467, progress (b) |
-| campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 code, no switch yet | campaigns (a) |
-| campaigns-api: results | recipients | campaign-outcome | ⬜ | |
+| campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 code, no switch yet | #469 |
+| campaigns-api: results | recipients | campaign-outcome (M34) | 🟨 code, no switch yet | campaigns (b) |
 | email-sender: a campaign's list members | user-list-members | userlists-recipient-wise (M29) | 🟨 off | lists (c) |
-| email-sender (and send-worker): everything else | campaigns, recipients | campaigns, campaign-outcome | ⬜ | |
+| email-sender (and send-worker): the campaign and its results | campaigns, recipients | campaigns, campaign-outcome (M33, M34) | 🟨 code, no switch yet | campaigns (b) |
 | tracking: an announcement's "I've read this" link | recipients, announcements | announcement-outcome, announcement-rollout (events stay on today's table) | 🟨 off | switch PR |
 | tracking (and tracking-worker): a person's department and country | users | master-user-database | 🟨 off | #463 |
 | tracking (and tracking-worker): the training a click or an acknowledgement assigns | training-assignments | training-assignments (M31) | 🟨 off | progress (b) |

@@ -457,6 +457,36 @@ decision, add a new entry that supersedes the old one and mark the old one
   - A full campaigns list reads each campaign's HTML from S3. The hub's
     `view=summary` doesn't.
 
+### M34. A campaign's results keep today's fields, keyed by email
+
+- **Decision:**
+  - **The row:** a V3 `campaign-outcome` row is today's `recipients` row
+    keyed (campaignId, lower-cased recipientEmail). Every column keeps its
+    name, `recipientId` included, so the writers' conditions on it still
+    hold. The row also carries `version` (moved on by every V3 write, M8),
+    `schemaVersion` and `migratedAt`.
+  - **No flags:** no YES/NO flags and no who-and-when block. The copy no
+    longer adds them, and the timestamps (`sentAt`, `clickedAt`, …) stay the
+    truth.
+  - **Writes by email:** a writer names a person's row by email
+    (`result_key`); email-sender has it at every write. The shared module is
+    `backend/shared/v3_outcomes.py`.
+  - **Roll-out results** (`announcement-outcome`, M24) are unchanged.
+- **Why:**
+  - The flags would have to be kept in step by every writer (email-sender,
+    tracking, report-event, report-pull, feedback). Nothing reads them, and
+    stale flags would be worse than none.
+  - The first copy renamed `recipientId` to `legacyRecipientId`, which every
+    writer's condition names.
+- **Costs:**
+  - A result is found by its email in lower case. recipient-ingest already
+    writes list members that way; a test campaign's typed email is
+    lower-cased.
+  - Today's `recipientEmail-index` (recipientEmail, createdAt) is V3's
+    `recipientEmail-sentAt-index`, so rows without `sentAt` are not in it.
+    That matters for its readers (the bell, Insights), which move in (c)
+    and (d).
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role
