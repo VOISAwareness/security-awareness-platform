@@ -76,7 +76,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: everything else (other notifications, Insights targets) | the rest | most V3 tables | ⬜ | |
 | campaigns-api: a recipient's department and country | users | master-user-database | 🟨 off | #463 |
 | campaigns-api: whether a click's training was completed | training-assignments | training-assignments (M31) | 🟨 off | #467, progress (b) |
-| campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 off | campaigns (a), (d) |
+| campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 off | #469, campaigns (d) |
 | campaigns-api: results | recipients | campaign-outcome (M34) | 🟨 off | campaigns (b), (d) |
 | email-sender: a campaign's list members | user-list-members | userlists-recipient-wise (M29) | 🟨 off | lists (c) |
 | email-sender (and send-worker): the campaign and its results | campaigns, recipients | campaigns, campaign-outcome (M33, M34) | 🟨 off | campaigns (b), (d) |
@@ -85,11 +85,11 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | tracking (and tracking-worker): the training a click or an acknowledgement assigns | training-assignments | training-assignments (M31) | 🟨 off | progress (b) |
 | tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events | campaigns, campaign-outcome, events (M33-M35) | 🟨 off | campaigns (c), (d) |
 | tracking: a campaign's catalogue landing page | landing-pages | landing-page-catalogue (with `content_model`) | ⬜ | |
-| campaign-reader | campaigns | campaigns (M33) | 🟨 off | campaigns (a), (d) |
+| campaign-reader | campaigns | campaigns (M33) | 🟨 off | #469, campaigns (d) |
 | approval: is the chosen list ready | user-lists | userlists-data (M29) | 🟨 off | lists (c) |
-| approval: a campaign's submit, approve, reject, withdraw | campaigns | campaigns (M33) | 🟨 off | campaigns (a), (d) |
+| approval: a campaign's submit, approve, reject, withdraw | campaigns | campaigns (M33) | 🟨 off | #469, campaigns (d) |
 | campaign-scheduler: roll-outs | announcements | announcement-rollout | 🟨 off | #458 |
-| campaign-scheduler: campaigns | campaigns | campaigns (M33) | 🟨 off | campaigns (a), (d) |
+| campaign-scheduler: campaigns | campaigns | campaigns (M33) | 🟨 off | #469, campaigns (d) |
 | announcement-sender | announcements, recipients, user-list-members | announcement-rollout, announcement-outcome; list members in userlists-recipient-wise with `lists_model` (M29) | 🟨 off | #458, lists (c) |
 | announcement-feedback | recipients | announcement-outcome (found by SES message) | 🟨 off | switch PR |
 | report-event | events, recipients | events, campaign-outcome (M34, M35) | 🟨 off | campaigns (c), (d) |
@@ -162,7 +162,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 
 ## Before the campaigns flip
 
-- [ ] #469 merged: campaign rows (M33), campaigns-api, approval, campaign-reader, campaign-scheduler.
+- [x] #469 merged: campaign rows (M33), campaigns-api, approval, campaign-reader, campaign-scheduler.
 - [ ] Campaigns (b) merged: email-sender, send-worker and campaigns-api's results (M34).
 - [ ] Campaigns (c) merged: tracking, tracking-worker, report-event, report-pull and events (M35).
 - [ ] Campaigns (d) merged: points-engine, Insights, reference-api, the triggers (M36) and `campaigns_model`.
