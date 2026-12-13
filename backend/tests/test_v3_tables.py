@@ -70,8 +70,17 @@ def copy_targets():
     return out
 
 
-def test_twenty_six_tables():
-    assert len(SPECS) == 26
+def test_twenty_seven_tables():
+    assert len(SPECS) == 27  # the 26 of M19, and scenario-drafts (M39)
+
+
+def test_only_the_autosave_table_has_fixed_capacity():
+    """scenario-drafts keeps today's small provisioned capacity; every other
+    V3 table is on demand (M39)."""
+    fixed = {t for t, text in SPECS.items() if re.search(r"\bcapacity\s*=", text)}
+    assert fixed == {"scenario-drafts"}
+    assert re.search(r"\bcapacity\s*=\s*5\b", SPECS["scenario-drafts"])
+    assert 'billing_mode   = each.value.capacity == null ? "PAY_PER_REQUEST" : "PROVISIONED"' in SOURCE
 
 
 @pytest.mark.parametrize("table,key", sorted(copy_targets()))
@@ -117,10 +126,11 @@ def test_off_by_default_and_named_inside_the_project_prefix():
     block = variables[variables.index('variable "v3_tables"'):]
     assert re.search(r"default\s*=\s*false", block[:block.index("}\n")])
     assert "if var.v3_tables" in SOURCE
-    assert 'name         = "${var.name_prefix}-v3-${each.key}"' in SOURCE
+    assert 'name           = "${var.name_prefix}-v3-${each.key}"' in SOURCE
 
 
 def test_protected_like_today_s_tables():
     assert "deletion_protection_enabled = var.table_deletion_protection" in SOURCE
     assert "enabled = var.table_backups" in SOURCE
-    assert 'billing_mode = "PAY_PER_REQUEST"' in SOURCE
+    # on demand, but for the autosave table's fixed capacity (M39)
+    assert 'billing_mode   = each.value.capacity == null ? "PAY_PER_REQUEST" : "PROVISIONED"' in SOURCE

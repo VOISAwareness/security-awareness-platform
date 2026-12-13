@@ -46,10 +46,11 @@ scenario's email or a landing page reads the full record first:
 
   Without it, a campaign would get an empty email, and the editor would open
   a scenario empty and could save over it.
-- [ ] **Draft autosave on V3.** The scenario and landing page editors still
-  autosave to `/scenario-drafts` and `/landing-page-drafts`, which answer 410
-  in V3 mode. Until that change is in, autosave and the Drafts tabs fail
-  after the flip.
+- [x] **Draft autosave on V3.** The editors keep autosaving to
+  `/scenario-drafts` and `/landing-page-drafts` (M23, #454). With the switch on
+  they are served from V3's `scenario-drafts`, copied unchanged (M39), so a
+  person's autosaves are still there after the flip. The table is created by
+  the `terraform apply` after the drafts PR merges, and filled by the copy.
 
 **A campaign's landing page.** The tracking Lambda serves the campaign's own
 copy of the page (`landingPageContent`) first. Only without one does it look
@@ -65,6 +66,14 @@ Campaigns created before the flip keep working as they are.
 
 ## The flip (separate PR, when you are ready)
 
+0. **Just before:** ask people to stop editing scenarios and landing pages for
+   a few minutes, then re-run the copy (with or without `--resume`), so the
+   newest autosaves are in V3's `scenario-drafts`:
+   `python3 copy_convert.py --source-prefix security-awareness-poc --target-prefix security-awareness-poc-v3 --target-bucket <bucket> --out v3-copy`
+   The report must show `scenario-drafts` with no failed rows. An autosave
+   made after this and before the flip stays on today's table only (that is
+   what the pause is for); re-running the copy just before applying picks it
+   up.
 1. Merge the flip PR: `content_model = "v3"` and `allow_request_identity = true`
    in `infra/terraform/environments/free.tfvars`. (`allow_request_identity`
    takes who is calling from the picked profile, because the sandbox has no
@@ -89,6 +98,7 @@ Campaigns created before the flip keep working as they are.
 | Landing pages | the same six steps | the same; cards show each page's preview picture once the page is saved in V3 (copied pages have none until then) |
 | Start New Campaign | steps 3 and 4 | scenarios and landing pages load and can be picked |
 | Two tabs | save the same draft in both | the second gets "someone else changed this, reload" |
+| Scenario editor | open the Drafts tab | the autosaves from before the flip are listed; open one, change it, wait for the autosave, reload: the change is there |
 | A campaign created before the flip, with a catalogue landing page and no copy of its own | click its test email | the landing page shows; after editing that page in V3, a new click shows the edit |
 
 If a step fails, note which and the message on screen; send it to Claude with

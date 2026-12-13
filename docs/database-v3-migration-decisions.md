@@ -194,6 +194,8 @@ decision, add a new entry that supersedes the old one and mark the old one
 
 ### M15. `scenario-drafts` are counted, not converted yet
 
+*Superseded by M39: the drafts move to V3 unchanged.*
+
 - **Decision:** the 50 drafts (48 scenario, 2 landing page, from 7 people) are
   reported but not converted.
 - **Why:** a draft holds the editor's form, not columns. Converting it needs the
@@ -217,6 +219,8 @@ decision, add a new entry that supersedes the old one and mark the old one
   for any other optional column.
 
 ### M23. The editors' autosave stays on `scenario-drafts` in V3, for now
+
+*Still holds for the routes and their logic. M39 moves the table under them.*
 
 - **Decision:** in V3 mode, `/scenario-drafts` and `/landing-page-drafts`
   are served as today, from today's `scenario-drafts` table. They no longer
@@ -584,6 +588,30 @@ decision, add a new entry that supersedes the old one and mark the old one
 - **Costs:** tracking's role gets read access to V3 `landing-page-catalogue`
   and to `landing-page-media/` in S3. One more S3 read per click on such a
   campaign.
+
+### M39. The editors' autosave moves to V3 as it is
+
+- **Decision:**
+  - **A V3 `scenario-drafts` table** with today's keys (`owner`, `draftId`)
+    and today's small fixed capacity. It is the 27th V3 table; every other is
+    on demand.
+  - **The copy** moves each autosave row unchanged, under the lower-cased
+    owner, marked `copiedAt`, with the same re-run guard as M30: a re-run
+    rewrites a row only while it is still the copy's own. The editors write
+    a draft whole, so the first autosave in V3 drops the mark. The copy
+    report no longer lists the drafts as not converted.
+  - **reference-api** serves `/scenario-drafts` and `/landing-page-drafts`
+    from it with `content_model = "v3"`: the same routes and code (M23),
+    only the table changes, so autosave and the scenario or landing page it
+    is for are always on the same side.
+- **Why:** converting the autosave into `DRAFT` rows was set aside (M15,
+  M23): it means rewriting the editors' draft handling, HTML inside rows and
+  the 400 KB row limit. But left on today's table, it would be the one table
+  that keeps today's tables alive after every switch, and that has to be
+  rebuilt by hand in the Vodafone account.
+- **Costs:** an autosave made between the last copy and the flip stays on
+  today's table only. The content runbook asks people to stop editing for
+  those few minutes and re-runs the copy just before the flip.
 
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role

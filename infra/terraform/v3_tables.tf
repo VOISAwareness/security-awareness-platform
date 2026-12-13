@@ -121,6 +121,9 @@ locals {
     "insights-summaries" = { hash = "k" }
     "stats-daily"        = { hash = "scope", range = "day" }
     "people-snapshots"   = { hash = "snapshotDay", range = "owner" }
+    # the editors' autosave, as today's: same keys, same small fixed capacity
+    # (tables.tf, scenario_drafts), copied unchanged (M39)
+    "scenario-drafts" = { hash = "owner", range = "draftId", capacity = 5 }
 
     # --- new: who did what, written in the same transaction as the change
     "audit-log" = { hash = "day", range = "entryId", ttl = true }
@@ -137,6 +140,8 @@ locals {
       range  = try(t.range, null)
       stream = try(t.stream, false)
       ttl    = try(t.ttl, false)
+      # read and write units for a PROVISIONED table; null = on demand
+      capacity = try(t.capacity, null)
       gsis = [for g in try(t.gsis, []) : {
         name    = g.name
         hash    = g.hash
@@ -154,10 +159,12 @@ locals {
 resource "aws_dynamodb_table" "v3" {
   for_each = { for name, t in local.v3_tables : name => t if var.v3_tables }
 
-  name         = "${var.name_prefix}-v3-${each.key}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = each.value.hash
-  range_key    = each.value.range
+  name           = "${var.name_prefix}-v3-${each.key}"
+  billing_mode   = each.value.capacity == null ? "PAY_PER_REQUEST" : "PROVISIONED"
+  read_capacity  = each.value.capacity
+  write_capacity = each.value.capacity
+  hash_key       = each.value.hash
+  range_key      = each.value.range
 
   stream_enabled   = each.value.stream
   stream_view_type = each.value.stream ? "NEW_IMAGE" : null
