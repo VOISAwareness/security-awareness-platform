@@ -78,7 +78,7 @@ locals {
         TRACKING_TOKEN_INDEX = "trackingToken-index"
         # a button press's writes go onto this queue (tracking_queue.tf)
         TRACKING_QUEUE_URL = aws_sqs_queue.tracking_followups.url
-      }, local.announcements_v3_env, local.people_v3_env) # V3 acknowledgements (M24) and people (M28)
+      }, local.announcements_v3_env, local.people_v3_env, local.progress_v3_env) # V3 acks (M24), people (M28), assignments (M31)
     }
   }
 }
