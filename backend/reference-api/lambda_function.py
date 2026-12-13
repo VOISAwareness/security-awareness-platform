@@ -69,7 +69,38 @@ ses_client = LazyClient("ses")
 
 
 def table(name):
+    if name in CAMPAIGN_TABLES and campaigns_v3():
+        return campaigns_v3_table(name)
     return dynamodb.Table(table_name(name))
+
+
+# --- campaigns and their events, with CAMPAIGNS_MODEL=v3 -------------------------
+# This Lambda only reads campaigns (the scenarios they use, a title, the bell's
+# notes), never their HTML, and writes TRAINED / EVALUATED events (M33, M35).
+# A campaign's results are not read here: the bell's `received` rows serve only
+# announcements, which stay with ANNOUNCEMENTS_MODEL.
+CAMPAIGN_TABLES = frozenset({"campaigns", "events"})
+
+
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_campaigns():
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_campaigns as campaigns
+        import v3_outcomes as outcomes
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_campaigns as campaigns
+        from shared import v3_outcomes as outcomes
+    return campaigns, outcomes
+
+
+def campaigns_v3_table(name):
+    campaigns, outcomes = v3_campaigns()
+    if name == "campaigns":
+        return campaigns.V3Campaigns(dynamodb=dynamodb, html="none")
+    return outcomes.events_tbl(None, dynamodb)
 
 
 class DecimalEncoder(json.JSONEncoder):
@@ -3028,18 +3059,18 @@ def record_training_event(row, event_type, at):
     """TRAINED / EVALUATED for campaign-assigned training, once each."""
     if not (row.get("campaignId") and row.get("recipientId")):
         return
+    item = {
+        "campaignId": row["campaignId"],
+        "eventId": f"EVT-{event_type}-{row['recipientId']}",
+        "recipientId": row["recipientId"],
+        "eventType": event_type,
+        "eventTimestamp": at,
+        "eventSource": "TRAINING",
+    }
+    if campaigns_v3():  # V3: the person by email too, for points-engine (M35)
+        item = v3_campaigns()[1].event_item(item, row.get("owner"))
     try:
-        table("events").put_item(
-            Item={
-                "campaignId": row["campaignId"],
-                "eventId": f"EVT-{event_type}-{row['recipientId']}",
-                "recipientId": row["recipientId"],
-                "eventType": event_type,
-                "eventTimestamp": at,
-                "eventSource": "TRAINING",
-            },
-            ConditionExpression="attribute_not_exists(eventId)",
-        )
+        table("events").put_item(Item=item, ConditionExpression="attribute_not_exists(eventId)")
     except ClientError as e:
         if not conditional_failed(e):
             raise

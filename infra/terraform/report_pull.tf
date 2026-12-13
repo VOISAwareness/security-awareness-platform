@@ -24,9 +24,25 @@ locals {
 }
 
 data "archive_file" "report_pull" {
-  type             = "zip"
-  source_file      = "${path.module}/../../backend/report-pull/lambda_function.py"
-  output_path      = "${path.module}/build/report-pull.zip"
+  type        = "zip"
+  output_path = "${path.module}/build/report-pull.zip"
+  source {
+    content  = file("${path.module}/../../backend/report-pull/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 results and events (used only with CAMPAIGNS_MODEL=v3, M34, M35).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_outcomes.py")
+    filename = "v3_outcomes.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
+    filename = "v3_campaigns.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -52,7 +68,7 @@ resource "aws_iam_role_policy" "report_pull" {
   role = aws_iam_role.report_pull.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Sid      = "FindTheRecipient"
         Effect   = "Allow"
@@ -92,7 +108,22 @@ resource "aws_iam_role_policy" "report_pull" {
         Action   = ["s3:PutObject"]
         Resource = ["${aws_s3_bucket.assets.arn}/${local.report_pull_audit_prefix}*"]
       },
-    ]
+      ], [for s in [
+        {
+          # V3 (CAMPAIGNS_MODEL=v3): the same, on campaign-outcome and V3's events (M34, M35)
+          Effect = "Allow"
+          Action = ["dynamodb:Query", "dynamodb:UpdateItem"]
+          Resource = [
+            lookup(local.v3_table_arns, "campaign-outcome", ""),
+            "${lookup(local.v3_table_arns, "campaign-outcome", "")}/index/sesMessageId-index",
+          ]
+        },
+        {
+          Effect   = "Allow"
+          Action   = "dynamodb:PutItem"
+          Resource = lookup(local.v3_table_arns, "events", "")
+        },
+    ] : s if var.v3_tables])
   })
 }
 
@@ -123,7 +154,7 @@ resource "aws_lambda_function" "report_pull" {
       SP_CLIENT_SECRET_PARAM = var.report_pull_secret_parameter
       AUDIT_BUCKET           = aws_s3_bucket.assets.id
       AUDIT_PREFIX           = local.report_pull_audit_prefix
-    })
+    }, local.campaigns_v3_env) # V3 results and events (M34, M35)
   }
 }
 

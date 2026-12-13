@@ -85,9 +85,15 @@ jobs:
             if [ "$fn" = approval ] || [ "$fn" = email-sender ]; then
               zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_lists.py backend/shared/vshield_data.py
             fi
-            # V3 campaign rows (CAMPAIGNS_MODEL=v3, decision M33)
-            if [ "$fn" = approval ] || [ "$fn" = campaign-reader ]; then
+            # V3 campaign rows (CAMPAIGNS_MODEL=v3, decision M33), and email-sender's
+            # results (M34)
+            if [ "$fn" = approval ] || [ "$fn" = campaign-reader ] || [ "$fn" = email-sender ]; then
               zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_campaigns.py backend/shared/vshield_data.py
+            fi
+            # results and events (M34, M35): email-sender, tracking, report-event
+            if [ "$fn" = email-sender ] || [ "$fn" = tracking ] || [ "$fn" = report-event ]; then
+              zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_outcomes.py backend/shared/v3_campaigns.py \
+                backend/shared/vshield_data.py
             fi
             aws lambda update-function-code --function-name "$name" \
               --zip-file "fileb://backend/$fn/lambda.zip" --query LastUpdateStatus --output text

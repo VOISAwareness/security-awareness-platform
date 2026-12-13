@@ -218,6 +218,14 @@ locals {
     V3_TABLE_PREFIX = local.v3_table_prefix
   } : {}
 
+  # The campaign Lambdas' V3 switch (var.campaigns_model), the same way, plus
+  # the bucket that holds a V3 campaign's HTML (M33).
+  campaigns_v3_env = var.campaigns_model == "v3" ? {
+    CAMPAIGNS_MODEL = "v3"
+    V3_TABLE_PREFIX = local.v3_table_prefix
+    CONTENT_BUCKET  = aws_s3_bucket.assets.id
+  } : {}
+
   # The list Lambdas' V3 switch (var.lists_model), the same way.
   lists_v3_env = var.lists_model == "v3" ? {
     LISTS_MODEL     = "v3"

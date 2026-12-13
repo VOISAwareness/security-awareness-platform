@@ -22,6 +22,10 @@ data "archive_file" "campaigns_api" {
     content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
     filename = "v3_campaigns.py"
   }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_outcomes.py")
+    filename = "v3_outcomes.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -105,6 +109,12 @@ resource "aws_iam_role_policy" "campaigns_api" {
           Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
           Resource = "${aws_s3_bucket.assets.arn}/campaign-media/*"
         },
+        {
+          # a campaign's results page (M34)
+          Effect   = "Allow"
+          Action   = "dynamodb:Query"
+          Resource = lookup(local.v3_table_arns, "campaign-outcome", "")
+        },
     ] : s if var.v3_tables])
   })
 }
@@ -124,7 +134,7 @@ resource "aws_lambda_function" "campaigns_api" {
   environment {
     variables = merge(local.table_env["campaigns-api"], {
       TABLE_PREFIX = var.name_prefix
-    }, local.people_v3_env, local.progress_v3_env) # V3 people (M28) and assignments (M31)
+    }, local.people_v3_env, local.progress_v3_env, local.campaigns_v3_env) # V3 people (M28), assignments (M31), campaigns (M33, M34)
   }
 }
 

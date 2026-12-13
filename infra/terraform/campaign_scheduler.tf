@@ -147,7 +147,7 @@ resource "aws_lambda_function" "campaign_scheduler" {
       ANNOUNCEMENTS_TABLE          = aws_dynamodb_table.announcements.name
       ANNOUNCEMENT_SENDER_FUNCTION = aws_lambda_alias.callee["announcement-sender"].arn
       ANNOUNCEMENT_SENDING_ENABLED = tostring(var.announcement_sending_enabled)
-    }, local.announcements_v3_env) # V3 roll-outs (decision M24)
+    }, local.announcements_v3_env, local.campaigns_v3_env) # V3 roll-outs (M24), campaigns (M33)
   }
 }
 

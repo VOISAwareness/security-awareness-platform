@@ -457,6 +457,96 @@ decision, add a new entry that supersedes the old one and mark the old one
   - A full campaigns list reads each campaign's HTML from S3. The hub's
     `view=summary` doesn't.
 
+### M34. A campaign's results keep today's fields, keyed by email
+
+- **Decision:**
+  - **The row:** a V3 `campaign-outcome` row is today's `recipients` row
+    keyed (campaignId, lower-cased recipientEmail). Every column keeps its
+    name, `recipientId` included, so the writers' conditions on it still
+    hold. The row also carries `version` (moved on by every V3 write, M8),
+    `schemaVersion` and `migratedAt`.
+  - **No flags:** no YES/NO flags and no who-and-when block. The copy no
+    longer adds them, and the timestamps (`sentAt`, `clickedAt`, …) stay the
+    truth.
+  - **Writes by email:** a writer names a person's row by email
+    (`result_key`); email-sender has it at every write. The shared module is
+    `backend/shared/v3_outcomes.py`.
+  - **Roll-out results** (`announcement-outcome`, M24) are unchanged.
+- **Why:**
+  - The flags would have to be kept in step by every writer (email-sender,
+    tracking, report-event, report-pull, feedback). Nothing reads them, and
+    stale flags would be worse than none.
+  - The first copy renamed `recipientId` to `legacyRecipientId`, which every
+    writer's condition names.
+- **Costs:**
+  - A result is found by its email in lower case. recipient-ingest already
+    writes list members that way; a test campaign's typed email is
+    lower-cased.
+  - Today's `recipientEmail-index` (recipientEmail, createdAt) is V3's
+    `recipientEmail-sentAt-index`, so rows without `sentAt` are not in it.
+    That matters for its readers (the bell, Insights), which move in (c)
+    and (d).
+
+### M35. Events move with campaigns and name the person by email
+
+- **Decision:**
+  - **Events:** with `CAMPAIGNS_MODEL=v3` every event (click, compromise,
+    report, acknowledgement) goes to V3's `events` table. Its shape is
+    today's, plus `recipientEmail`, so points-engine can read the person's
+    result by its key in campaigns (d).
+  - **Lookups:** a press or a reported email is found through
+    `campaign-outcome`'s tracking-token and SES-message indexes.
+    - An announcement's person is still in today's `recipients` until the
+      announcements switch (M24), so a token lookup falls back to today's
+      table for announcement rows only, and writes go back where the row was
+      found.
+    - A campaign's row is never taken from today's table in V3 mode: a V3
+      write by its key would make a half row.
+  - **The shared helpers** (`find`, `key_for`, `events_tbl`, `event_item`)
+    are in `backend/shared/v3_outcomes.py`, used by tracking (and
+    tracking-worker), report-event and report-pull.
+- **Why:** the events stream feeds points-engine and moves to V3 with the
+  campaigns switch (M36). Without the email, points-engine would have to
+  filter a whole campaign's results to find the person.
+- **Costs:** a campaign result written to today's table after the copy and
+  before the flip is not seen in V3. That is why the runbook has a quiet
+  period: nothing sending and no test emails being clicked.
+
+### M36. The stream triggers hand over beside each other; summaries are keyed by email
+
+- **Decision:**
+  - **Two triggers, not one moved.** points-engine and insights-summarise get
+    a second trigger on V3's `events` and `campaign-outcome` streams
+    (`campaigns_v3_streams`), in their own apply after the final copy and
+    before `campaigns_model`, starting at LATEST. Today's triggers stay until
+    today's tables are retired, to drain.
+  - **points-engine** reads the campaign from V3 (no HTML) and the person's
+    result by the event's `recipientEmail` (M35), and checks its
+    `recipientId` is the one the event names. An event without the email was
+    written before the flip: its person comes from today's row by
+    recipientId, as before. An acknowledgement's person stays with
+    `announcements_model`.
+  - **Summaries** are keyed `campaignId#email` in V3 mode (V3's own key, the
+    only one a REMOVE record on its NEW_IMAGE stream carries); today's are
+    `campaignId#recipientId`. The Lambda leaves a record from the other
+    table alone. The backfill's `--v3` rebuilds them from `campaign-outcome`,
+    deleting those keyed today's way, and refuses while the `#backfill`
+    marker is there, so Insights reads results directly until it is done.
+  - **Read-only callers** (points-engine, Insights, reference-api) read V3
+    campaigns with `html="none"`: never an S3 read. A projection that names
+    `status` also brings `statusAdded`, so an old POC row never shows the
+    status the copy gave it.
+  - The bell's `received` rows serve announcement notes only, so they stay
+    on today's `recipients` with `announcements_model`.
+- **Why:** moving a trigger replaces it: events written between the old one
+  going and the new one starting would never score, and a new trigger that
+  read from the start of the stream would score the copy's events again.
+  Adding the V3 one first, at LATEST, while nothing but the copy has written
+  V3, avoids both.
+- **Costs:** two triggers per Lambda for a while (each stream allows two).
+  The summaries are rebuilt once, and Insights is built from the results
+  table for the few minutes that takes.
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role

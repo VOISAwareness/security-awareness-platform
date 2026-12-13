@@ -58,6 +58,15 @@ data "archive_file" "tracking_worker" {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
   }
+  # V3 results and events (used only with CAMPAIGNS_MODEL=v3, M34, M35).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_outcomes.py")
+    filename = "v3_outcomes.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
+    filename = "v3_campaigns.py"
+  }
   # V3 assignments (used only with PROGRESS_MODEL=v3, decision M31).
   source {
     content  = file("${path.module}/../../backend/shared/v3_progress.py")
@@ -119,6 +128,28 @@ resource "aws_iam_role_policy" "tracking_worker" {
           Resource = lookup(local.v3_table_arns, "master-user-database", "")
         },
         {
+          # V3 (CAMPAIGNS_MODEL=v3): the person's result, the press as an
+          # event, and the campaign's training path (M33-M35)
+          Effect   = "Allow"
+          Action   = "dynamodb:UpdateItem"
+          Resource = lookup(local.v3_table_arns, "campaign-outcome", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "dynamodb:PutItem"
+          Resource = lookup(local.v3_table_arns, "events", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "dynamodb:GetItem"
+          Resource = lookup(local.v3_table_arns, "campaigns", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "s3:GetObject"
+          Resource = "${aws_s3_bucket.assets.arn}/campaign-media/*"
+        },
+        {
           # V3 (PROGRESS_MODEL=v3): the person's assignments, and a new one
           Effect   = "Allow"
           Action   = ["dynamodb:Query", "dynamodb:PutItem"]
@@ -145,7 +176,7 @@ resource "aws_lambda_function" "tracking_worker" {
       RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
       EVENTS_TABLE         = aws_dynamodb_table.events.name
       TRACKING_TOKEN_INDEX = "trackingToken-index"
-    }, local.people_v3_env, local.progress_v3_env) # V3 people (M28) and assignments (M31)
+    }, local.people_v3_env, local.progress_v3_env, local.campaigns_v3_env) # V3 people (M28), assignments (M31), campaigns (M33-M35)
   }
 }
 

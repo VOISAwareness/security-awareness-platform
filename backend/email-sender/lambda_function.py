@@ -62,6 +62,41 @@ lambda_client = boto3.client("lambda")
 campaigns_table = dynamodb.Table(CAMPAIGNS_TABLE)
 recipients_table = dynamodb.Table(RECIPIENTS_TABLE)
 
+
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def campaigns_tbl():
+    """The campaigns table: today's, or the V3 one behind today's call shapes
+    (CAMPAIGNS_MODEL=v3, shared/v3_campaigns.py, decision M33)."""
+    if not campaigns_v3():
+        return campaigns_table
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_campaigns
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_campaigns
+    return v3_campaigns.V3Campaigns(dynamodb=dynamodb)
+
+
+def outcomes_tbl():
+    """Where a campaign's results are: today's recipients, or V3's
+    campaign-outcome (CAMPAIGNS_MODEL=v3, shared/v3_outcomes.py, decision M34)."""
+    if not campaigns_v3():
+        return recipients_table
+    try:
+        import v3_outcomes
+    except ImportError:
+        from shared import v3_outcomes
+    return v3_outcomes.V3Outcomes(dynamodb=dynamodb)
+
+
+def result_key(campaign_id, recipient_id, email):
+    """One person's result row: by recipientId today, by email in V3 (M34)."""
+    if campaigns_v3():
+        return {"campaignId": campaign_id, "recipientEmail": str(email or "").strip().lower()}
+    return {"campaignId": campaign_id, "recipientId": recipient_id}
+
 # The recipient list (ingested from the uploaded DL) lives in this table, keyed
 # by userListId (hash) + email (range). Optional: when unset, a campaign with a
 # selectedListId cannot be resolved and the send returns 400. Set it in the
@@ -604,7 +639,7 @@ def mark_campaign_failed(campaign_id, reason):
     failed_at = utc_timestamp()
 
     try:
-        campaigns_table.update_item(
+        campaigns_tbl().update_item(
             Key={
                 "campaignId": campaign_id
             },
@@ -643,17 +678,15 @@ def mark_campaign_failed(campaign_id, reason):
 def mark_recipient_failed(
     campaign_id,
     recipient_id,
-    reason
+    reason,
+    email=None
 ):
     """Mark a recipient as SEND_FAILED."""
     failed_at = utc_timestamp()
 
     try:
-        recipients_table.update_item(
-            Key={
-                "campaignId": campaign_id,
-                "recipientId": recipient_id
-            },
+        outcomes_tbl().update_item(
+            Key=result_key(campaign_id, recipient_id, email),
             UpdateExpression=(
                 "SET sendStatus = :failed, "
                 "failureReason = :reason, "
@@ -785,7 +818,7 @@ def start_queued_send(campaign_id, campaign, context):
         )
     now = utc_timestamp()
     # A concurrent change raises ConditionalCheckFailedException: 409 (outer handler).
-    campaigns_table.update_item(
+    campaigns_tbl().update_item(
         Key={"campaignId": campaign_id},
         UpdateExpression=(
             "SET #status = :sending, sendingStartedAt = :now, updatedAt = :now, sendMode = :queue, "
@@ -829,7 +862,7 @@ def put_chunks(entries):
 
 def fan_out(campaign_id, context):
     """Put the campaign's audience on the queue in numbered chunks."""
-    campaign = campaigns_table.get_item(Key={"campaignId": campaign_id}).get("Item")
+    campaign = campaigns_tbl().get_item(Key={"campaignId": campaign_id}).get("Item")
     if not campaign or campaign.get("status") != "SENDING":
         log(context, "Fan-out skipped: campaign is not sending", campaignId=campaign_id)
         return {"chunks": 0, "skipped": True}
@@ -856,7 +889,7 @@ def fan_out(campaign_id, context):
     if entries:
         put_chunks(entries)
 
-    updated = campaigns_table.update_item(
+    updated = campaigns_tbl().update_item(
         Key={"campaignId": campaign_id},
         UpdateExpression="SET sendChunks = :n, updatedAt = :now",
         ConditionExpression="#status = :sending",
@@ -882,12 +915,12 @@ def content_of(campaign):
     return {"templateHtml": None, "emailBody": body, "rawSubject": raw_subject_of(campaign)}
 
 
-def release_claim(campaign_id, recipient_id):
+def release_claim(campaign_id, recipient_id, email=None):
     """Give the person back (SES said not now): the retry may email them at once.
     Best effort: if this fails, the claim simply runs out by itself."""
     try:
-        recipients_table.update_item(
-            Key={"campaignId": campaign_id, "recipientId": recipient_id},
+        outcomes_tbl().update_item(
+            Key=result_key(campaign_id, recipient_id, email),
             UpdateExpression="SET claimUntil = :zero",
             ConditionExpression="sendStatus = :pending",
             ExpressionAttributeValues={":zero": 0, ":pending": "PENDING"},
@@ -905,7 +938,7 @@ def deliver(campaign_id, content, source, recipient, pace):
     token, fingerprint, tracking_url = new_tracking_link()
     created_at = utc_timestamp()
     try:
-        recipients_table.put_item(
+        outcomes_tbl().put_item(
             Item={
                 "campaignId": campaign_id,
                 "recipientId": recipient_id,
@@ -925,8 +958,8 @@ def deliver(campaign_id, content, source, recipient, pace):
         if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
             raise
         # an earlier try of this chunk got here first
-        row = recipients_table.get_item(Key={"campaignId": campaign_id, "recipientId": recipient_id},
-                                        ConsistentRead=True)["Item"]
+        row = outcomes_tbl().get_item(Key=result_key(campaign_id, recipient_id, email),
+                                      ConsistentRead=True)["Item"]
         if row.get("sendStatus") == "SENT":
             return "sent", row.get("sesMessageId")
         if row.get("sendStatus") == "SEND_FAILED":
@@ -937,8 +970,8 @@ def deliver(campaign_id, content, source, recipient, pace):
         # and the retry finds the person SENT.
         now = int(time.time())
         try:
-            recipients_table.update_item(
-                Key={"campaignId": campaign_id, "recipientId": recipient_id},
+            outcomes_tbl().update_item(
+                Key=result_key(campaign_id, recipient_id, email),
                 UpdateExpression="SET claimUntil = :until",
                 ConditionExpression="sendStatus = :pending AND (attribute_not_exists(claimUntil) OR claimUntil < :now)",
                 ExpressionAttributeValues={":until": now + CLAIM_SECONDS, ":now": now, ":pending": "PENDING"},
@@ -952,7 +985,7 @@ def deliver(campaign_id, content, source, recipient, pace):
     try:
         message = compose(content, campaign_id, name, tracking_url)
     except ValueError as error:
-        mark_recipient_failed(campaign_id, recipient_id, str(error))
+        mark_recipient_failed(campaign_id, recipient_id, str(error), email)
         return "failed", str(error)[:200]
 
     pace()
@@ -961,18 +994,18 @@ def deliver(campaign_id, content, source, recipient, pace):
     except ClientError as error:
         code = error.response.get("Error", {}).get("Code", "AWSClientError")
         if code in RETRY_LATER_CODES:
-            release_claim(campaign_id, recipient_id)
+            release_claim(campaign_id, recipient_id, email)
             raise RetryLater(code) from error
-        mark_recipient_failed(campaign_id, recipient_id, code)
+        mark_recipient_failed(campaign_id, recipient_id, code, email)
         return "failed", code
     except BotoCoreError as error:
-        release_claim(campaign_id, recipient_id)
+        release_claim(campaign_id, recipient_id, email)
         raise RetryLater(type(error).__name__) from error
 
     message_id = response["MessageId"]
     sent_at = utc_timestamp()
-    recipients_table.update_item(
-        Key={"campaignId": campaign_id, "recipientId": recipient_id},
+    outcomes_tbl().update_item(
+        Key=result_key(campaign_id, recipient_id, email),
         UpdateExpression=("SET sendStatus = :sent, sentAt = :sentAt, sesMessageId = :messageId, "
                           "updatedAt = :sentAt REMOVE failureReason, failedAt, claimUntil"),
         ExpressionAttributeValues={":sent": "SENT", ":sentAt": sent_at, ":messageId": message_id},
@@ -1000,7 +1033,7 @@ def time_left(context):
 def send_chunk(job, context):
     """Email one chunk and count it on the campaign (once)."""
     campaign_id, number = job["campaignId"], int(job["chunk"])
-    campaign = campaigns_table.get_item(Key={"campaignId": campaign_id}).get("Item")
+    campaign = campaigns_tbl().get_item(Key={"campaignId": campaign_id}).get("Item")
     if not campaign or campaign.get("status") != "SENDING":
         log(context, "Chunk dropped: campaign is not sending", campaignId=campaign_id, chunk=number)
         return
@@ -1029,7 +1062,7 @@ def send_chunk(job, context):
         sets.append("firstFailureReason = if_not_exists(firstFailureReason, :r)")
         values[":r"] = str(first_failure)[:500]
     try:
-        updated = campaigns_table.update_item(
+        updated = campaigns_tbl().update_item(
             Key={"campaignId": campaign_id},
             UpdateExpression="ADD sentCount :s, failedCount :f, chunksDone :one, doneChunks :cs SET " + ", ".join(sets),
             ConditionExpression="#status = :sending AND (attribute_not_exists(doneChunks) OR NOT contains(doneChunks, :c))",
@@ -1067,7 +1100,7 @@ def finish_if_done(campaign, context):
         values = {":done": "SEND_FAILED", ":now": now, ":sending": "SENDING",
                   ":reason": str(campaign.get("firstFailureReason") or "No recipients could be emailed")[:500]}
     try:
-        campaigns_table.update_item(
+        campaigns_tbl().update_item(
             Key={"campaignId": campaign_id},
             UpdateExpression=update,
             ConditionExpression="#status = :sending",
@@ -1141,7 +1174,7 @@ def refuse_send(campaign_id, message):
     """
     failed_at = utc_timestamp()
     try:
-        campaigns_table.update_item(
+        campaigns_tbl().update_item(
             Key={"campaignId": campaign_id},
             UpdateExpression=(
                 "SET #status = :failed, failureReason = :reason, "
@@ -1177,6 +1210,7 @@ def lambda_handler(event, context):
     campaign_id = get_campaign_id(event)
 
     recipient_id = None
+    recipient_email = None
     send_started = False
 
     if not campaign_id:
@@ -1191,7 +1225,7 @@ def lambda_handler(event, context):
         validate_api_base_url()
 
         # Load campaign.
-        campaign_response = campaigns_table.get_item(
+        campaign_response = campaigns_tbl().get_item(
             Key={
                 "campaignId": campaign_id
             }
@@ -1299,7 +1333,7 @@ def lambda_handler(event, context):
         # handled as a 409 by the outer ClientError branch.
         sending_at = utc_timestamp()
 
-        campaigns_table.update_item(
+        campaigns_tbl().update_item(
             Key={
                 "campaignId": campaign_id
             },
@@ -1358,7 +1392,7 @@ def lambda_handler(event, context):
                 created_at = utc_timestamp()
 
                 # Store the recipient before sending.
-                recipients_table.put_item(
+                outcomes_tbl().put_item(
                     Item={
                         "campaignId": campaign_id,
                         "recipientId": recipient_id,
@@ -1428,11 +1462,8 @@ def lambda_handler(event, context):
                 sent_at = utc_timestamp()
 
                 # Mark the recipient as SENT.
-                recipients_table.update_item(
-                    Key={
-                        "campaignId": campaign_id,
-                        "recipientId": recipient_id
-                    },
+                outcomes_tbl().update_item(
+                    Key=result_key(campaign_id, recipient_id, recipient_email),
                     UpdateExpression=(
                         "SET sendStatus = :sent, "
                         "sentAt = :sentAt, "
@@ -1476,7 +1507,7 @@ def lambda_handler(event, context):
                 ).get("Code", "AWSClientError")
 
                 # The recipient row may not exist if the put itself failed.
-                mark_recipient_failed(campaign_id, recipient_id, error_code)
+                mark_recipient_failed(campaign_id, recipient_id, error_code, recipient_email)
                 failed.append(
                     {
                         "recipientId": recipient_id,
@@ -1499,7 +1530,7 @@ def lambda_handler(event, context):
 
             except ValueError as recipient_error:
                 reason = str(recipient_error)
-                mark_recipient_failed(campaign_id, recipient_id, reason)
+                mark_recipient_failed(campaign_id, recipient_id, reason, recipient_email)
                 failed.append(
                     {
                         "recipientId": recipient_id,
@@ -1516,7 +1547,7 @@ def lambda_handler(event, context):
             # At least one delivered -> the campaign counts as SENT.
             last_message_id = sent[-1]["sesMessageId"]
 
-            campaigns_table.update_item(
+            campaigns_tbl().update_item(
                 Key={
                     "campaignId": campaign_id
                 },
@@ -1593,7 +1624,8 @@ def lambda_handler(event, context):
             mark_recipient_failed(
                 campaign_id,
                 recipient_id,
-                failure_reason
+                failure_reason,
+                recipient_email
             )
 
         if send_started:
@@ -1657,7 +1689,8 @@ def lambda_handler(event, context):
             mark_recipient_failed(
                 campaign_id,
                 recipient_id,
-                failure_reason
+                failure_reason,
+                recipient_email
             )
 
         if send_started:
@@ -1701,7 +1734,8 @@ def lambda_handler(event, context):
             mark_recipient_failed(
                 campaign_id,
                 recipient_id,
-                failure_reason
+                failure_reason,
+                recipient_email
             )
 
         if send_started:

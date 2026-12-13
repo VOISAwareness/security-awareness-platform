@@ -72,6 +72,19 @@ STATE_KEY = "report-pull#state"
 dynamodb = boto3.resource("dynamodb")
 recipients_table = dynamodb.Table(table_name("recipients"))
 events_table = dynamodb.Table(table_name("events"))
+
+
+def outcomes_mod():
+    """shared/v3_outcomes.py, for CAMPAIGNS_MODEL=v3 (decisions M34, M35)."""
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_outcomes
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_outcomes
+    return v3_outcomes
+
+
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
 settings_table = dynamodb.Table(table_name("settings"))
 ssm = boto3.client("ssm")
 s3 = boto3.client("s3")
@@ -162,8 +175,13 @@ def recipient_for(message_id):
     key = ses_id(message_id)
     if not key:
         return None
-    rows = recipients_table.query(IndexName=MESSAGE_INDEX, KeyConditionExpression=Key("sesMessageId").eq(key),
-                                  Limit=2).get("Items", [])
+    if campaigns_v3():
+        # a campaign's results are in V3 with the switch (M34); only those count here
+        rows = outcomes_mod().V3Outcomes(dynamodb).query(
+            IndexName=MESSAGE_INDEX, KeyConditionExpression=Key("sesMessageId").eq(key), Limit=2).get("Items", [])
+    else:
+        rows = recipients_table.query(IndexName=MESSAGE_INDEX, KeyConditionExpression=Key("sesMessageId").eq(key),
+                                      Limit=2).get("Items", [])
     rows = [r for r in rows if r.get("kind") != "ANNOUNCEMENT"]
     return rows[0] if rows else None
 
@@ -174,8 +192,10 @@ def record_report(row, item_id, reported_at):
     True when the event was new."""
     event_id = f"EVT-SP-{item_id}"
     try:
-        recipients_table.update_item(
-            Key={"campaignId": row["campaignId"], "recipientId": row["recipientId"]},
+        v3 = campaigns_v3()
+        (outcomes_mod().V3Outcomes(dynamodb) if v3 else recipients_table).update_item(
+            Key=(outcomes_mod().key(row["campaignId"], row["recipientEmail"]) if v3
+                 else {"campaignId": row["campaignId"], "recipientId": row["recipientId"]}),
             UpdateExpression="SET reportedAt = :at, reportSource = :src, updatedAt = :now",
             ConditionExpression="attribute_exists(recipientId) AND (attribute_not_exists(reportedAt) OR reportedAt > :at)",
             ExpressionAttributeValues={":at": reported_at, ":now": iso(datetime.now(UTC)), ":src": "SHAREPOINT"},
@@ -184,12 +204,15 @@ def record_report(row, item_id, reported_at):
         if e.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
             raise
     try:
-        events_table.put_item(
-            Item={"campaignId": row["campaignId"], "eventId": event_id, "recipientId": row["recipientId"],
-                  "eventType": "REPORT", "eventTimestamp": reported_at, "eventSource": "SHAREPOINT_LIST",
-                  "sharepointItemId": str(item_id)},
-            ConditionExpression="attribute_not_exists(eventId)",
-        )
+        item = {"campaignId": row["campaignId"], "eventId": event_id, "recipientId": row["recipientId"],
+                "eventType": "REPORT", "eventTimestamp": reported_at, "eventSource": "SHAREPOINT_LIST",
+                "sharepointItemId": str(item_id)}
+        if campaigns_v3():  # V3's events, naming the person by email (M35)
+            v3 = outcomes_mod()
+            table, item = v3.events_tbl(events_table, dynamodb), v3.event_item(item, row.get("recipientEmail"))
+        else:
+            table = events_table
+        table.put_item(Item=item, ConditionExpression="attribute_not_exists(eventId)")
         return True
     except ClientError as e:
         if e.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":

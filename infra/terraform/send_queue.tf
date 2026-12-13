@@ -61,9 +61,25 @@ resource "aws_iam_role_policy" "email_sender_queue" {
 }
 
 data "archive_file" "send_worker" {
-  type             = "zip"
-  source_file      = "${path.module}/../../backend/email-sender/lambda_function.py"
-  output_path      = "${path.module}/build/send-worker.zip"
+  type        = "zip"
+  output_path = "${path.module}/build/send-worker.zip"
+  source {
+    content  = file("${path.module}/../../backend/email-sender/lambda_function.py")
+    filename = "lambda_function.py"
+  }
+  # V3 campaign rows and results (used only with CAMPAIGNS_MODEL=v3, M33, M34).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
+    filename = "v3_campaigns.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_outcomes.py")
+    filename = "v3_outcomes.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/vshield_data.py")
+    filename = "vshield_data.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -89,7 +105,7 @@ resource "aws_iam_role_policy" "send_worker" {
   role = aws_iam_role.send_worker.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         # the campaign: read it, count each chunk, mark it SENT
         Effect   = "Allow"
@@ -119,7 +135,25 @@ resource "aws_iam_role_policy" "send_worker" {
         Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
         Resource = aws_sqs_queue.send_chunks.arn
       },
-    ]
+      ], [for s in [
+        {
+          # V3 (CAMPAIGNS_MODEL=v3): the campaign, one row per person, and the
+          # campaign's email HTML (M33, M34)
+          Effect   = "Allow"
+          Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+          Resource = lookup(local.v3_table_arns, "campaigns", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
+          Resource = lookup(local.v3_table_arns, "campaign-outcome", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "s3:GetObject"
+          Resource = "${aws_s3_bucket.assets.arn}/campaign-media/*"
+        },
+    ] : s if var.v3_tables])
   })
 }
 
@@ -136,13 +170,13 @@ resource "aws_lambda_function" "send_worker" {
   memory_size      = 256
 
   environment {
-    variables = {
+    variables = merge({
       CAMPAIGNS_TABLE      = aws_dynamodb_table.campaigns.name
       RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
       SES_REGION           = var.aws_region
       API_BASE_URL         = aws_apigatewayv2_api.main.api_endpoint
       SEND_RATE_PER_SECOND = tostring(var.ses_max_send_rate / var.send_workers)
-    }
+    }, local.campaigns_v3_env) # V3 campaigns and results (M33, M34)
   }
 }
 

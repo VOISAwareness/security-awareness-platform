@@ -17,6 +17,19 @@ recipients_table = dynamodb.Table(RECIPIENTS_TABLE)
 events_table = dynamodb.Table(EVENTS_TABLE)
 
 
+def outcomes_mod():
+    """shared/v3_outcomes.py, for CAMPAIGNS_MODEL=v3 (decisions M34, M35)."""
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_outcomes
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_outcomes
+    return v3_outcomes
+
+
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
 def utc_timestamp():
     return datetime.now(UTC).isoformat()
 
@@ -53,15 +66,20 @@ def lambda_handler(event, context):
         )
 
     try:
-        recipient_response = recipients_table.query(
-            IndexName=TRACKING_TOKEN_INDEX,
-            KeyConditionExpression=(
-                Key("trackingToken").eq(tracking_token)
-            ),
-            Limit=1
-        )
-
-        recipients = recipient_response.get("Items", [])
+        if campaigns_v3():
+            # a campaign's person in V3, an announcement's in today's table
+            # until its own switch; written back where found
+            recipients, in_v3 = outcomes_mod().find(recipients_table, TRACKING_TOKEN_INDEX, "trackingToken",
+                                                    tracking_token, dynamodb)
+        else:
+            recipient_response = recipients_table.query(
+                IndexName=TRACKING_TOKEN_INDEX,
+                KeyConditionExpression=(
+                    Key("trackingToken").eq(tracking_token)
+                ),
+                Limit=1
+            )
+            recipients, in_v3 = recipient_response.get("Items", []), False
 
         if not recipients:
             return build_response(
@@ -79,23 +97,26 @@ def lambda_handler(event, context):
         event_id = f"EVT-{uuid.uuid4().hex}"
         event_timestamp = utc_timestamp()
 
-        events_table.put_item(
-            Item={
-                "campaignId": campaign_id,
-                "eventId": event_id,
-                "recipientId": recipient_id,
-                "eventType": "REPORT",
-                "eventTimestamp": event_timestamp,
-                "eventSource": "POC_REPORT_ENDPOINT",
-                "trackingToken": tracking_token
-            }
-        )
+        item = {
+            "campaignId": campaign_id,
+            "eventId": event_id,
+            "recipientId": recipient_id,
+            "eventType": "REPORT",
+            "eventTimestamp": event_timestamp,
+            "eventSource": "POC_REPORT_ENDPOINT",
+            "trackingToken": tracking_token
+        }
+        if campaigns_v3():  # events go to V3's table, naming the person by email (M35)
+            v3 = outcomes_mod()
+            v3.events_tbl(events_table, dynamodb).put_item(Item=v3.event_item(item, recipient.get("recipientEmail")))
+            results = v3.table_for(in_v3, recipients_table, dynamodb)
+            key = v3.key_for(in_v3, campaign_id, recipient_id, recipient.get("recipientEmail"))
+        else:
+            events_table.put_item(Item=item)
+            results, key = recipients_table, {"campaignId": campaign_id, "recipientId": recipient_id}
 
-        recipients_table.update_item(
-            Key={
-                "campaignId": campaign_id,
-                "recipientId": recipient_id
-            },
+        results.update_item(
+            Key=key,
             UpdateExpression=(
                 "SET reportedAt = "
                 "if_not_exists(reportedAt, :reportedAt), "
