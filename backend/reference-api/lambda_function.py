@@ -2105,11 +2105,41 @@ def targets_view(item):
     }
 
 
+# --- the Insights targets and the bell's read state, with SETTINGS_MODEL=v3 ------
+# The V3 `settings` and `notification-reads` hold the same rows (copied
+# unchanged, M30), so only the table changes (M37). The ID counters in
+# `settings` are not part of this: each moves with its content switch (M9).
+
+def settings_v3():
+    return os.environ.get("SETTINGS_MODEL", "").strip().lower() == "v3"
+
+
+def settings_table(name):
+    """`settings` (for the targets) or `notification-reads`: today's, or V3's."""
+    if not settings_v3():
+        return table(name)
+    try:  # in the Lambda zip, the module sits next to this file
+        import vshield_data as data
+    except ImportError:  # running from the repository (tests)
+        from shared import vshield_data as data
+    return dynamodb.Table(data.table_name(name))
+
+
+def read_state_update(expression):
+    """A read-state update; in V3 it also drops the copy's mark (copiedAt), so
+    a copy re-run never writes today's read state back over it (M30)."""
+    if not settings_v3():
+        return expression
+    if " REMOVE " in f" {expression} ":
+        return expression.replace("REMOVE ", "REMOVE copiedAt, ", 1)
+    return f"{expression} REMOVE copiedAt"
+
+
 def insights_targets(route, event, context):
     """GET /insights-targets: what is set (none yet: no targets, version 0).
     PUT /insights-targets {targets, version, role, modifiedBy}: an admin sets
     them; `version` is the one read, so a change made since is not lost."""
-    tbl = table("settings")
+    tbl = settings_table("settings")
     try:
         if route == "GET /insights-targets":
             item = tbl.get_item(Key={"settingId": TARGETS_ID}, ConsistentRead=True).get("Item")
@@ -4293,15 +4323,16 @@ def notifications(route, event, context):
             viewer, ids = parse_identity(body.get("viewer")), body.get("ids")
             if not viewer:
                 return err(400, "viewer is required")
-            tbl = table("notification-reads")
+            tbl = settings_table("notification-reads")
             if ids == "all":
-                tbl.update_item(Key={"owner": viewer}, UpdateExpression="SET readAllAt = :now REMOVE readIds",
+                tbl.update_item(Key={"owner": viewer},
+                                UpdateExpression=read_state_update("SET readAllAt = :now REMOVE readIds"),
                                 ExpressionAttributeValues={":now": iso_now()})
                 return ok({"read": "all"})
             if (not isinstance(ids, list) or not ids or len(ids) > MAX_READ_IDS
                     or not all(isinstance(i, str) and 0 < len(i) <= MAX_NOTIFY_ID for i in ids)):
                 return err(400, f'ids must be "all" or a list of 1 to {MAX_READ_IDS} notification ids')
-            tbl.update_item(Key={"owner": viewer}, UpdateExpression="ADD readIds :ids",
+            tbl.update_item(Key={"owner": viewer}, UpdateExpression=read_state_update("ADD readIds :ids"),
                             ExpressionAttributeValues={":ids": set(ids)})
             return ok({"read": len(set(ids))})
 
@@ -4326,7 +4357,7 @@ def notifications(route, event, context):
             + announcement_notes(announcement_rows(), received, viewer, role, people)
             + achievement_notes(ledger, rank)
         )
-        reads = table("notification-reads").get_item(Key={"owner": viewer}).get("Item") or {}
+        reads = settings_table("notification-reads").get_item(Key={"owner": viewer}).get("Item") or {}
         view = notifications_view(items, reads, now)
         log(context, "notifications", count=len(view["items"]), unread=view["unread"])
         return ok(view)

@@ -226,6 +226,13 @@ locals {
     CONTENT_BUCKET  = aws_s3_bucket.assets.id
   } : {}
 
+  # The Insights targets, the bell's read state and report-pull's place
+  # (var.settings_model), the same way.
+  settings_v3_env = var.settings_model == "v3" ? {
+    SETTINGS_MODEL  = "v3"
+    V3_TABLE_PREFIX = local.v3_table_prefix
+  } : {}
+
   # The list Lambdas' V3 switch (var.lists_model), the same way.
   lists_v3_env = var.lists_model == "v3" ? {
     LISTS_MODEL     = "v3"

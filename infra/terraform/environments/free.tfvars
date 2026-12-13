@@ -91,6 +91,11 @@ progress_model = ""
 campaigns_v3_streams = false
 campaigns_model      = ""
 
+# The Insights targets, the bell's read state and report-pull's place from the
+# V3 tables (decision M37): reference-api and report-pull at once. Stays ""
+# until the flip in docs/runbooks/v3-settings-switch.md.
+settings_model = ""
+
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
 report_pull_schedule = "rate(3 hours)"

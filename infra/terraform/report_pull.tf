@@ -123,6 +123,13 @@ resource "aws_iam_role_policy" "report_pull" {
           Action   = "dynamodb:PutItem"
           Resource = lookup(local.v3_table_arns, "events", "")
         },
+        {
+          # V3 (SETTINGS_MODEL=v3): its own row in V3 settings only (M37)
+          Effect    = "Allow"
+          Action    = ["dynamodb:GetItem", "dynamodb:PutItem"]
+          Resource  = lookup(local.v3_table_arns, "settings", "")
+          Condition = { "ForAllValues:StringEquals" = { "dynamodb:LeadingKeys" = ["report-pull#state"] } }
+        },
     ] : s if var.v3_tables])
   })
 }
@@ -154,7 +161,7 @@ resource "aws_lambda_function" "report_pull" {
       SP_CLIENT_SECRET_PARAM = var.report_pull_secret_parameter
       AUDIT_BUCKET           = aws_s3_bucket.assets.id
       AUDIT_PREFIX           = local.report_pull_audit_prefix
-    }, local.campaigns_v3_env) # V3 results and events (M34, M35)
+    }, local.campaigns_v3_env, local.settings_v3_env) # V3 results and events (M34, M35), its place (M37)
   }
 }
 

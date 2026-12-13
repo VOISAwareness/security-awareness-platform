@@ -220,12 +220,27 @@ def record_report(row, item_id, reported_at):
         return False
 
 
+def state_table():
+    """Where the run's place is kept: today's settings, or V3's with
+    SETTINGS_MODEL=v3 (the same row, copied unchanged, M30, M37)."""
+    if os.environ.get("SETTINGS_MODEL", "").strip().lower() != "v3":
+        return settings_table
+    try:  # in the Lambda zip, the module sits next to this file
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import vshield_data
+    return dynamodb.Table(vshield_data.table_name("settings"))
+
+
 def load_state():
-    return settings_table.get_item(Key={"settingId": STATE_KEY}).get("Item") or {}
+    """The row in today's shape: without the copy's copiedAt mark (M30)."""
+    row = state_table().get_item(Key={"settingId": STATE_KEY}).get("Item") or {}
+    return {k: v for k, v in row.items() if k != "copiedAt"}
 
 
 def save_state(**fields):
-    settings_table.put_item(Item={"settingId": STATE_KEY, **fields})
+    # the whole row is written again: the copy's copiedAt mark goes with it
+    state_table().put_item(Item={"settingId": STATE_KEY, **fields})
 
 
 def run(context, now=None):

@@ -424,6 +424,23 @@ variable "campaigns_model" {
   }
 }
 
+variable "settings_model" {
+  description = <<-EOT
+    Which tables keep the Insights targets, the bell's read state and
+    report-pull's place. "" is today's settings and notification-reads (the
+    default). "v3" is the V3 tables of the same names, for reference-api and
+    report-pull at once; the rows are the same (decisions M30, M37). The ID
+    counters are not part of this: each moves with its content switch (M9).
+    Needs var.v3_tables (docs/runbooks/v3-settings-switch.md).
+  EOT
+  type        = string
+  default     = ""
+  validation {
+    condition     = contains(["", "v3"], var.settings_model)
+    error_message = "settings_model must be \"\" (today's tables) or \"v3\"."
+  }
+}
+
 variable "campaigns_v3_streams" {
   description = <<-EOT
     Adds the V3 stream triggers: V3 events -> points-engine and V3
