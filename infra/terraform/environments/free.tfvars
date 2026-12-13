@@ -84,6 +84,13 @@ lists_model = ""
 # today's shape. Stays "" until the flip in docs/runbooks/v3-progress-switch.md.
 progress_model = ""
 
+# Campaigns, their results and events from the V3 tables (decisions M33-M36):
+# every Lambda that uses them at once, in today's shape. The V3 stream
+# triggers go on first, in their own apply after the final copy. Both stay as
+# they are until docs/runbooks/v3-campaigns-switch.md.
+campaigns_v3_streams = false
+campaigns_model      = ""
+
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false
 report_pull_schedule = "rate(3 hours)"

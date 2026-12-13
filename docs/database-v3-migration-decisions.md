@@ -512,6 +512,41 @@ decision, add a new entry that supersedes the old one and mark the old one
   before the flip is not seen in V3. That is why the runbook has a quiet
   period: nothing sending and no test emails being clicked.
 
+### M36. The stream triggers hand over beside each other; summaries are keyed by email
+
+- **Decision:**
+  - **Two triggers, not one moved.** points-engine and insights-summarise get
+    a second trigger on V3's `events` and `campaign-outcome` streams
+    (`campaigns_v3_streams`), in their own apply after the final copy and
+    before `campaigns_model`, starting at LATEST. Today's triggers stay until
+    today's tables are retired, to drain.
+  - **points-engine** reads the campaign from V3 (no HTML) and the person's
+    result by the event's `recipientEmail` (M35), and checks its
+    `recipientId` is the one the event names. An event without the email was
+    written before the flip: its person comes from today's row by
+    recipientId, as before. An acknowledgement's person stays with
+    `announcements_model`.
+  - **Summaries** are keyed `campaignId#email` in V3 mode (V3's own key, the
+    only one a REMOVE record on its NEW_IMAGE stream carries); today's are
+    `campaignId#recipientId`. The Lambda leaves a record from the other
+    table alone. The backfill's `--v3` rebuilds them from `campaign-outcome`,
+    deleting those keyed today's way, and refuses while the `#backfill`
+    marker is there, so Insights reads results directly until it is done.
+  - **Read-only callers** (points-engine, Insights, reference-api) read V3
+    campaigns with `html="none"`: never an S3 read. A projection that names
+    `status` also brings `statusAdded`, so an old POC row never shows the
+    status the copy gave it.
+  - The bell's `received` rows serve announcement notes only, so they stay
+    on today's `recipients` with `announcements_model`.
+- **Why:** moving a trigger replaces it: events written between the old one
+  going and the new one starting would never score, and a new trigger that
+  read from the start of the stream would score the copy's events again.
+  Adding the V3 one first, at LATEST, while nothing but the copy has written
+  V3, avoids both.
+- **Costs:** two triggers per Lambda for a while (each stream allows two).
+  The summaries are rebuilt once, and Insights is built from the results
+  table for the few minutes that takes.
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role

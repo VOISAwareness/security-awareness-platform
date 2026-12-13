@@ -22,16 +22,16 @@ locals {
       memory  = 128
       env = merge({
         CAMPAIGNS_TABLE = aws_dynamodb_table.campaigns.name
-      }, local.lists_v3_env) # V3 lists: is the chosen list ready (decision M29)
+      }, local.lists_v3_env, local.campaigns_v3_env) # V3 lists (M29), campaigns (M33)
     }
     campaign-reader = {
       timeout = 3
       memory  = 128
-      env = {
+      env = merge({
         CAMPAIGNS_TABLE = aws_dynamodb_table.campaigns.name
         TEMPLATE_BUCKET = aws_s3_bucket.assets.id
         TEMPLATE_KEY    = "email-templates/security-awareness-v1.html"
-      }
+      }, local.campaigns_v3_env) # V3 campaigns (M33)
     }
     email-sender = {
       # With SEND_QUEUE_URL (send_queue.tf) a request only locks the campaign
@@ -56,16 +56,16 @@ locals {
         # after that Terraform leaves them as set in AWS.
         SES_SENDER_EMAIL    = var.email_sender_from
         SES_RECIPIENT_EMAIL = var.email_sender_smoke_recipient
-      }, local.lists_v3_env) # V3 list members (decision M29)
+      }, local.lists_v3_env, local.campaigns_v3_env) # V3 list members (M29), campaigns and results (M33, M34)
     }
     report-event = {
       timeout = 3
       memory  = 128
-      env = {
+      env = merge({
         RECIPIENTS_TABLE     = aws_dynamodb_table.recipients.name
         EVENTS_TABLE         = aws_dynamodb_table.events.name
         TRACKING_TOKEN_INDEX = "trackingToken-index"
-      }
+      }, local.campaigns_v3_env) # V3 results and events (M34, M35)
     }
     tracking = {
       # A click makes 5-7 database calls and renders the landing page; 128 MB
@@ -78,7 +78,7 @@ locals {
         TRACKING_TOKEN_INDEX = "trackingToken-index"
         # a button press's writes go onto this queue (tracking_queue.tf)
         TRACKING_QUEUE_URL = aws_sqs_queue.tracking_followups.url
-      }, local.announcements_v3_env, local.people_v3_env, local.progress_v3_env) # V3 acks (M24), people (M28), assignments (M31)
+      }, local.announcements_v3_env, local.people_v3_env, local.progress_v3_env, local.campaigns_v3_env) # V3 acks (M24), people (M28), assignments (M31), campaigns (M33-M35)
     }
   }
 }

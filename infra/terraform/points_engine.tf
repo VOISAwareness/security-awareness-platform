@@ -28,6 +28,15 @@ data "archive_file" "points_engine" {
     content  = file("${path.module}/../../backend/shared/v3_progress.py")
     filename = "v3_progress.py"
   }
+  # V3 campaigns, results and events (used only with CAMPAIGNS_MODEL=v3, M33-M35).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
+    filename = "v3_campaigns.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_outcomes.py")
+    filename = "v3_outcomes.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -104,6 +113,22 @@ resource "aws_iam_role_policy" "points_engine" {
           Resource = lookup(local.v3_table_arns, "announcement-outcome", "")
         },
         {
+          # V3 (CAMPAIGNS_MODEL=v3): the campaign, and the person's result by
+          # the email the event carries (M33-M35)
+          Effect = "Allow"
+          Action = "dynamodb:GetItem"
+          Resource = [
+            lookup(local.v3_table_arns, "campaigns", ""),
+            lookup(local.v3_table_arns, "campaign-outcome", ""),
+          ]
+        },
+        {
+          # the V3 events stream (campaigns_v3_streams, M36)
+          Effect   = "Allow"
+          Action   = ["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator"]
+          Resource = "${lookup(local.v3_table_arns, "events", "")}/stream/*"
+        },
+        {
           # V3 (PROGRESS_MODEL=v3): the entry and the total, in one transaction,
           # and the rules row
           Effect   = "Allow"
@@ -134,7 +159,7 @@ resource "aws_lambda_function" "points_engine" {
   environment {
     variables = merge(local.table_env["points-engine"], {
       TABLE_PREFIX = var.name_prefix
-    }, local.announcements_v3_env, local.progress_v3_env) # V3 roll-outs (M24), ledger and rules (M31, M32)
+    }, local.announcements_v3_env, local.progress_v3_env, local.campaigns_v3_env) # V3 roll-outs (M24), ledger and rules (M31, M32), campaigns (M33-M35)
   }
 }
 
@@ -159,5 +184,31 @@ resource "aws_lambda_event_source_mapping" "points_engine" {
   maximum_record_age_in_seconds  = 86400
 
   # Lambda checks the role can read the stream when the trigger is created.
+  depends_on = [aws_iam_role_policy.points_engine]
+}
+
+# The V3 events stream, beside today's (var.campaigns_v3_streams, M36). Added in
+# its own apply after the final copy and before campaigns_model: LATEST, so the
+# copied events are never scored, and in place before anything writes a new
+# V3 event. Today's trigger stays to drain the events written before the
+# switch; it goes when today's tables are retired.
+resource "aws_lambda_event_source_mapping" "points_engine_v3" {
+  count             = var.campaigns_v3_streams ? 1 : 0
+  event_source_arn  = aws_dynamodb_table.v3["events"].stream_arn
+  function_name     = aws_lambda_alias.live["points-engine"].arn
+  starting_position = "LATEST"
+  batch_size        = 25
+
+  filter_criteria {
+    filter {
+      pattern = jsonencode({ eventName = ["INSERT"] })
+    }
+  }
+
+  function_response_types        = ["ReportBatchItemFailures"]
+  bisect_batch_on_function_error = true
+  maximum_retry_attempts         = 10
+  maximum_record_age_in_seconds  = 86400
+
   depends_on = [aws_iam_role_policy.points_engine]
 }

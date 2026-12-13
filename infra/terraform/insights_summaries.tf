@@ -47,7 +47,7 @@ resource "aws_lambda_function" "insights_summarise" {
     variables = merge(local.table_env["insights"], {
       TABLE_PREFIX    = var.name_prefix
       SUMMARIES_TABLE = aws_dynamodb_table.insights_summaries.name
-    }, local.training_v3_env, local.people_v3_env, local.progress_v3_env) # same code as insights-api (M26, M28, M31)
+    }, local.training_v3_env, local.people_v3_env, local.progress_v3_env, local.campaigns_v3_env) # same code as insights-api (M26, M28, M31, M33-M36)
   }
 }
 
@@ -70,6 +70,30 @@ resource "aws_lambda_event_source_mapping" "insights_summarise" {
   }
 
   # Lambda checks the role can read the stream when the trigger is created.
+  depends_on = [aws_iam_role_policy.insights_api]
+}
+
+# The V3 campaign-outcome stream, beside today's (var.campaigns_v3_streams,
+# M36): added before campaigns_model, LATEST, so the copied rows come from the
+# backfill (--v3) rather than the stream. With CAMPAIGNS_MODEL=v3 the Lambda
+# keys summaries by email and leaves today's stream's records alone.
+resource "aws_lambda_event_source_mapping" "insights_summarise_v3" {
+  count                              = var.campaigns_v3_streams ? 1 : 0
+  event_source_arn                   = aws_dynamodb_table.v3["campaign-outcome"].stream_arn
+  function_name                      = aws_lambda_alias.live["insights-summarise"].arn
+  starting_position                  = "LATEST"
+  batch_size                         = 100
+  maximum_batching_window_in_seconds = 10
+  bisect_batch_on_function_error     = true
+  maximum_retry_attempts             = 5
+  maximum_record_age_in_seconds      = 86400
+
+  destination_config {
+    on_failure {
+      destination_arn = aws_sns_topic.alarms.arn
+    }
+  }
+
   depends_on = [aws_iam_role_policy.insights_api]
 }
 

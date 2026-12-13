@@ -76,6 +76,46 @@ def v3_progress():
         from shared import v3_progress, vshield_data
     return v3_progress, vshield_data
 
+
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_campaigns():
+    """(shared/v3_campaigns.py, shared/v3_outcomes.py), for CAMPAIGNS_MODEL=v3 (M33-M35)."""
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_campaigns
+        import v3_outcomes
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_campaigns, v3_outcomes
+    return v3_campaigns, v3_outcomes
+
+
+def campaign_row(campaign_id):
+    """The campaign (its title and test tick), from today's table or V3's.
+    Scoring reads no HTML, so V3's is read without S3."""
+    if campaigns_v3():
+        vc, _ = v3_campaigns()
+        return vc.V3Campaigns(dynamodb=dynamodb, html="none").get_item(Key={"campaignId": campaign_id}).get("Item")
+    return dynamodb.Table(table_name("campaigns")).get_item(Key={"campaignId": campaign_id}).get("Item")
+
+
+def campaign_result(campaign_id, recipient_id, email):
+    """The person's result row. In V3 it is keyed by email, which the event
+    carries (M35). An event without one was written before the switch (today's
+    stream draining): its row is still in today's table, by recipientId."""
+    if campaigns_v3() and email:
+        _, vo = v3_campaigns()
+        row = vo.V3Outcomes(dynamodb).get_item(Key=vo.key(campaign_id, email)).get("Item")
+        # the same person the event names, as today's lookup by recipientId would
+        return row if row and str(row.get("recipientId") or "") == str(recipient_id) else None
+    return (
+        dynamodb.Table(table_name("recipients"))
+        .get_item(Key={"campaignId": campaign_id, "recipientId": recipient_id})
+        .get("Item")
+    )
+
+
 BOARD = "GLOBAL"  # every total is on the one global board (sparse index later)
 
 # events.eventType -> gamification rule (EventOperation). Tracking writes CLICK,
@@ -265,9 +305,7 @@ def score(image, context, campaigns):
             raise Skip("no roll-out for the acknowledgement")
     else:
         if campaign_id not in campaigns:
-            campaigns[campaign_id] = (
-                dynamodb.Table(table_name("campaigns")).get_item(Key={"campaignId": campaign_id}).get("Item")
-            )
+            campaigns[campaign_id] = campaign_row(campaign_id)
         campaign = campaigns[campaign_id]
     if is_test_campaign(campaign):
         raise Skip("test campaign")
@@ -275,12 +313,15 @@ def score(image, context, campaigns):
     if rule == ACKNOWLEDGED and os.environ.get("ANNOUNCEMENTS_MODEL", "").strip().lower() == "v3":
         # an announcement's person: in the V3 table (M24)
         recipient = v3_rollouts_store().person_by_id(campaign_id, recipient_id)
-    else:
+    elif rule == ACKNOWLEDGED:
+        # an announcement's person stays in today's table until its own switch
         recipient = (
             dynamodb.Table(table_name("recipients"))
             .get_item(Key={"campaignId": campaign_id, "recipientId": recipient_id})
             .get("Item")
         )
+    else:
+        recipient = campaign_result(campaign_id, recipient_id, image.get("recipientEmail"))
     email = str((recipient or {}).get("recipientEmail") or (recipient or {}).get("email") or "").strip().lower()
     if not email:
         raise Skip("no recipient email")
