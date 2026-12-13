@@ -487,6 +487,31 @@ decision, add a new entry that supersedes the old one and mark the old one
     That matters for its readers (the bell, Insights), which move in (c)
     and (d).
 
+### M35. Events move with campaigns and name the person by email
+
+- **Decision:**
+  - **Events:** with `CAMPAIGNS_MODEL=v3` every event (click, compromise,
+    report, acknowledgement) goes to V3's `events` table. Its shape is
+    today's, plus `recipientEmail`, so points-engine can read the person's
+    result by its key in campaigns (d).
+  - **Lookups:** a press or a reported email is found through
+    `campaign-outcome`'s tracking-token and SES-message indexes.
+    - An announcement's person is still in today's `recipients` until the
+      announcements switch (M24), so a token lookup falls back to today's
+      table for announcement rows only, and writes go back where the row was
+      found.
+    - A campaign's row is never taken from today's table in V3 mode: a V3
+      write by its key would make a half row.
+  - **The shared helpers** (`find`, `key_for`, `events_tbl`, `event_item`)
+    are in `backend/shared/v3_outcomes.py`, used by tracking (and
+    tracking-worker), report-event and report-pull.
+- **Why:** the events stream feeds points-engine and moves to V3 with the
+  campaigns switch (M36). Without the email, points-engine would have to
+  filter a whole campaign's results to find the person.
+- **Costs:** a campaign result written to today's table after the copy and
+  before the flip is not seen in V3. That is why the runbook has a quiet
+  period: nothing sending and no test emails being clicked.
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role

@@ -74,14 +74,15 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: everything else (other notifications, Insights targets) | the rest | most V3 tables | ⬜ | |
 | campaigns-api: a recipient's department and country | users | master-user-database | 🟨 off | #463 |
 | campaigns-api: whether a click's training was completed | training-assignments | training-assignments (M31) | 🟨 off | #467, progress (b) |
-| campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 code, no switch yet | #469 |
+| campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 code, no switch yet | campaigns (a) |
 | campaigns-api: results | recipients | campaign-outcome (M34) | 🟨 code, no switch yet | campaigns (b) |
 | email-sender: a campaign's list members | user-list-members | userlists-recipient-wise (M29) | 🟨 off | lists (c) |
 | email-sender (and send-worker): the campaign and its results | campaigns, recipients | campaigns, campaign-outcome (M33, M34) | 🟨 code, no switch yet | campaigns (b) |
 | tracking: an announcement's "I've read this" link | recipients, announcements | announcement-outcome, announcement-rollout (events stay on today's table) | 🟨 off | switch PR |
 | tracking (and tracking-worker): a person's department and country | users | master-user-database | 🟨 off | #463 |
 | tracking (and tracking-worker): the training a click or an acknowledgement assigns | training-assignments | training-assignments (M31) | 🟨 off | progress (b) |
-| tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events, landing-pages | campaigns, campaign-outcome, events, landing-page-catalogue | ⬜ | |
+| tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events | campaigns, campaign-outcome, events (M33-M35) | 🟨 code, no switch yet | campaigns (c) |
+| tracking: a campaign's catalogue landing page | landing-pages | landing-page-catalogue (with `content_model`) | ⬜ | |
 | campaign-reader | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
 | approval: is the chosen list ready | user-lists | userlists-data (M29) | 🟨 off | lists (c) |
 | approval: a campaign's submit, approve, reject, withdraw | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
@@ -89,8 +90,9 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | campaign-scheduler: campaigns | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
 | announcement-sender | announcements, recipients, user-list-members | announcement-rollout, announcement-outcome; list members in userlists-recipient-wise with `lists_model` (M29) | 🟨 off | #458, lists (c) |
 | announcement-feedback | recipients | announcement-outcome (found by SES message) | 🟨 off | switch PR |
-| report-event | events, recipients | events, campaign-outcome | ⬜ | |
-| report-pull | recipients, events, settings | campaign-outcome, events, settings | ⬜ | |
+| report-event | events, recipients | events, campaign-outcome (M34, M35) | 🟨 code, no switch yet | campaigns (c) |
+| report-pull: the report on the result, and its event | recipients, events | campaign-outcome, events (M34, M35) | 🟨 code, no switch yet | campaigns (c) |
+| report-pull: its place (settings) | settings | settings (copied unchanged, M30) | ⬜ | |
 | points-engine: acknowledgements | announcements, recipients | announcement-rollout, announcement-outcome | 🟨 off | switch PR |
 | points-engine: the ledger and the rules | points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 off | progress (b) |
 | points-engine: everything else (and its trigger) | campaigns, recipients, the events stream | campaigns, campaign-outcome, the V3 events stream | ⬜ | |

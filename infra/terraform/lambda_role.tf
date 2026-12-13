@@ -86,10 +86,20 @@ resource "aws_iam_role_policy" "legacy_lambda_v3_campaigns" {
         Resource = "${aws_s3_bucket.assets.arn}/campaign-media/*"
       },
       {
-        # email-sender: one row per person, written before the email (M34)
+        # email-sender: one row per person, written before the email; tracking
+        # and report-event: a press found by its token and marked (M34)
+        Effect = "Allow"
+        Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"]
+        Resource = [
+          lookup(local.v3_table_arns, "campaign-outcome", ""),
+          "${lookup(local.v3_table_arns, "campaign-outcome", "")}/index/trackingToken-index",
+        ]
+      },
+      {
+        # tracking and report-event: each press as an event (M35)
         Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
-        Resource = lookup(local.v3_table_arns, "campaign-outcome", "")
+        Action   = "dynamodb:PutItem"
+        Resource = lookup(local.v3_table_arns, "events", "")
       },
     ]
   })
