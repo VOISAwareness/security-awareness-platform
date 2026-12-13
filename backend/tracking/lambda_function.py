@@ -53,6 +53,40 @@ users_table = dynamodb.Table(USERS_TABLE)
 announcements_table = dynamodb.Table(ANNOUNCEMENTS_TABLE)
 
 
+def progress_v3():
+    return os.environ.get("PROGRESS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_progress():
+    """(shared/v3_progress.py, the V3 table name rule), for PROGRESS_MODEL=v3 (M31, M32)."""
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_progress
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_progress, vshield_data
+    return v3_progress, vshield_data
+
+
+def assignments_of(email):
+    """The person's training assignments, as today's rows."""
+    if not progress_v3():
+        return assignments_table.query(KeyConditionExpression=Key("owner").eq(email)).get("Items", [])
+    vp, data = v3_progress()
+    tbl = dynamodb.Table(data.table_name("training-assignments"))
+    rows = tbl.query(KeyConditionExpression=Key("userEmail").eq(email)).get("Items", [])
+    return [vp.to_legacy("training-assignments", r) for r in rows]
+
+
+def put_assignment_row(row, **kwargs):
+    """Today's assignment row written where PROGRESS_MODEL says (V3: keys
+    renamed, version 1)."""
+    if not progress_v3():
+        return assignments_table.put_item(Item=row, **kwargs)
+    vp, data = v3_progress()
+    return dynamodb.Table(data.table_name("training-assignments")).put_item(
+        Item={**vp.to_v3("training-assignments", row), "version": 1}, **kwargs)
+
+
 _v3_people = None
 
 
@@ -699,7 +733,7 @@ def assign_training(campaign_id, recipient, clicked_at):
         path_id = campaign.get("trainingId")
         if not path_id or campaign.get("isTestCampaign") is True:
             return None
-        mine = assignments_table.query(KeyConditionExpression=Key("owner").eq(email)).get("Items", [])
+        mine = assignments_of(email)
         if any(a.get("TrainingPathID") == path_id and not a.get("quizPassed") for a in mine):
             return None
         person = person_by_email(email)
@@ -734,8 +768,8 @@ def assign_training(campaign_id, recipient, clicked_at):
 def put_assignment(email, assignment_id, path_id, campaign_id, recipient, person, clicked_at, due):
     """The assignment row, once (a repeat finds it there and leaves it)."""
     try:
-        assignments_table.put_item(
-            Item={
+        put_assignment_row(
+            {
                 "owner": email,
                 "assignmentId": assignment_id,
                 "TrainingPathID": path_id,
@@ -1189,15 +1223,15 @@ def assign_announcement_path(recipient, path_id, acknowledged_at):
     if not email or not path_id or path_id not in (recipient.get("ackPaths") or []):
         return False
     try:
-        mine = assignments_table.query(KeyConditionExpression=Key("owner").eq(email)).get("Items", [])
+        mine = assignments_of(email)
         if any(a.get("TrainingPathID") == path_id and not a.get("quizPassed") for a in mine):
             return True
         person = person_by_email(email)
         at = datetime.fromisoformat(acknowledged_at.replace("Z", "+00:00"))
         due = training_due(recipient, path_id, at)
         stamp = at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        assignments_table.put_item(
-            Item={
+        put_assignment_row(
+            {
                 "owner": email,
                 "assignmentId": f"A#{stamp}#{path_id}",
                 "TrainingPathID": path_id,
