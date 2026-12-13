@@ -569,6 +569,22 @@ decision, add a new entry that supersedes the old one and mark the old one
 - **Costs:** report-pull's grant on V3 `settings` is limited to its own row,
   as today's is.
 
+### M38. tracking's catalogue landing page moves with the content switch
+
+- **Decision:** with `content_model = "v3"`, tracking reads the catalogue
+  landing page a campaign names (`landingPageId`, when the campaign has no
+  copy of its own) from V3 `landing-page-catalogue` under the same ID, its
+  HTML from S3 (`landingPageKey`). A page with status DELETED reads as gone:
+  the standard awareness page, as for a page removed from today's table.
+  Drafts and published pages show as today. Any failure (no row, no object,
+  no access) logs one line and shows the standard page.
+- **Why:** reference-api edits and creates pages only in V3 after the flip.
+  Left on today's table, tracking would show a changed page's old version,
+  and the standard page for a page made after the flip.
+- **Costs:** tracking's role gets read access to V3 `landing-page-catalogue`
+  and to `landing-page-media/` in S3. One more S3 read per click on such a
+  campaign.
+
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role
 

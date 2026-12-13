@@ -589,6 +589,43 @@ def link_training(content, url):
     return _TRAINING_HREF.sub(lambda m: 'href="' + html_escape(url) + '"', content)
 
 
+_s3 = None
+
+
+def s3_client():
+    global _s3
+    if _s3 is None:
+        _s3 = boto3.client("s3")
+    return _s3
+
+
+def content_v3():
+    return os.environ.get("CONTENT_MODEL", "").strip().lower() == "v3"
+
+
+def catalogue_page(page_id):
+    """The HTML of the catalogue landing page `page_id`, or None. Today's
+    landing-pages row (LandingPageContent); with CONTENT_MODEL=v3 the V3
+    landing-page-catalogue row under the same id, its HTML from S3
+    (landingPageKey). A page deleted in V3 is kept with status DELETED: it
+    reads as gone, as a page removed from today's table does (M38)."""
+    if not content_v3():
+        page = landing_pages_table.get_item(Key={"LandingPageID": str(page_id)}).get("Item") or {}
+        return page.get("LandingPageContent")
+    try:  # in the Lambda zip, the module sits next to this file
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import vshield_data
+    entity = vshield_data.LANDING_PAGES
+    row = dynamodb.Table(vshield_data.table_name(entity.table)).get_item(
+        Key={entity.key: str(page_id)}).get("Item") or {}
+    key = row.get(dict(entity.html_fields)["landingPageHtml"])
+    if row.get("status") == vshield_data.DELETED or not key:
+        return None
+    bucket = os.environ.get("CONTENT_BUCKET") or os.environ.get("UPLOAD_BUCKET")
+    return s3_client().get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8")
+
+
 def landing_html(campaign_id, recipient=None, campaign=None):
     """
     The landing page chosen for the campaign: its own edited copy
@@ -606,8 +643,7 @@ def landing_html(campaign_id, recipient=None, campaign=None):
             page_id = campaign.get("landingPageId")
             if not page_id:
                 return None
-            page = landing_pages_table.get_item(Key={"LandingPageID": str(page_id)}).get("Item") or {}
-            content = page.get("LandingPageContent")
+            content = catalogue_page(page_id)
     except ClientError as error:
         print(json.dumps({
             "message": "Landing page unavailable; showing the standard page",
