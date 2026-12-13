@@ -62,11 +62,13 @@ What it converts now:
   approvalStatus, and V3's status from it: PENDING_APPROVAL, PUBLISHED,
   REJECTED, or DELETED if deleted (M27); a certificate's HTML to S3
   (certificate-media/).
-- training-assignments, points-ledger: owner -> userEmail (lower-cased),
-  PascalCase IDs to camelCase. The ledger's TOTAL rows are copied too: the
-  leaderboard reads them until the nightly rebuild replaces them.
+- training-assignments, points-ledger: owner -> userEmail (lower-cased), an
+  assignment's TrainingPathID -> trainingPathId; every other field as today's,
+  with version, schemaVersion and migratedAt but no who-and-when block (M31).
+  The ledger's TOTAL rows are copied too.
 - gamification-rules: today's one row per event (Opened, Clicked, ... with
-  PointsAssigned) becomes V2's one DEFAULT row with the events as columns.
+  PointsAssigned) becomes V2's one DEFAULT row with the events as columns,
+  and legacyRules, each event's row without its points (M32).
 - settings: the ID counters (SC, LP, ANC, ANR, SP) set at or past the highest ID
   copied, never moved backwards. Every other settings row (the Insights
   targets, report-pull's place) unchanged (M30).
@@ -577,18 +579,36 @@ def reads_outs(row, migrated_at):
                 rank=(str(row.get("readAllAt") or ""), len(row.get("readIds") or ())), as_is=True)]
 
 
+# Assignments and ledger rows keep today's fields; only the keys are renamed
+# (M31). Kept equal to backend/shared/v3_progress.py by backend/tests/test_v3_progress.py.
+OWNED_RENAMES = {
+    "training-assignments": {"owner": "userEmail", "TrainingPathID": "trainingPathId"},
+    "points-ledger": {"owner": "userEmail"},
+}
+
+
+def owned_v3(target, row):
+    """Today's assignment or ledger row -> the V3 item (before the copy's version)."""
+    renames = OWNED_RENAMES[target]
+    item = {renames.get(k, k): v for k, v in row.items()}
+    if "userEmail" in item:
+        item["userEmail"] = str(item["userEmail"]).strip().lower()
+    return item
+
+
 def owned_outs(target, second_key):
-    """training-assignments and points-ledger: owner -> userEmail."""
+    """training-assignments and points-ledger: owner -> userEmail, every other
+    field as today's (no who-and-when block: the rows' own assignedAt,
+    createdAt and updatedAt say when; M31)."""
     def outs(row, migrated_at):
         email = str(row.get("owner") or "").strip().lower()
         if not email:
             raise ValueError("no owner")
-        item = camel_row(row, drop={"owner", second_key})
-        item["userEmail"] = email
-        item[second_key] = row[second_key]
-        block_a(item, row, migrated_at, "system:migration")
+        item = owned_v3(target, row)
+        item.update({"version": COPY_VERSION, "schemaVersion": SCHEMA_VERSION, "migratedAt": migrated_at})
+        when = str(row.get("updatedAt") or row.get("completedAt") or row.get("assignedAt") or row.get("createdAt") or "")
         return [Out(target, ("userEmail", second_key), item, label=target,
-                    identity=(target, email, row[second_key]), rank=(str(item["modifiedAt"]),))]
+                    identity=(target, email, row[second_key]), rank=(when,))]
     return outs
 
 
@@ -799,7 +819,7 @@ class Copier:
         rows = self.scan("gamification-rules")
         if not rows:
             return None
-        item = {"scopeId": "DEFAULT", "scopeType": "DEFAULT", "isLocked": False}
+        item = {"scopeId": "DEFAULT", "scopeType": "DEFAULT", "isLocked": False, "legacyRules": {}}
         failed = []
         for row in rows:
             name = str(row.get("EventOperation") or "")
@@ -807,6 +827,9 @@ class Copier:
                 item[camel(name)] = int(row.get("PointsAssigned"))
             except (TypeError, ValueError):
                 failed.append(name or "(no event)")
+                continue
+            # today's row without its points, so it comes back exactly (M32)
+            item["legacyRules"][camel(name)] = {k: v for k, v in row.items() if k != "PointsAssigned"}
         latest = max(rows, key=lambda r: str(to_iso(r.get("LastModifiedOn")) or ""))
         block_a(item, {"modifiedAt": latest.get("LastModifiedOn"), "modifiedBy": latest.get("ModifiedBy")},
                 self.migrated_at, "system:migration")
@@ -820,7 +843,8 @@ class Copier:
                 if e.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
                     raise
                 kept = ["DEFAULT"]
-        events = sorted(k for k in item if k not in ("scopeId", "scopeType", "isLocked") and not k.endswith(("At", "By"))
+        events = sorted(k for k in item if k not in ("scopeId", "scopeType", "isLocked", "legacyRules")
+                        and not k.endswith(("At", "By"))
                         and k not in ("version", "schemaVersion"))
         return {"source": "gamification-rules", "target": "gamification-rules", "read": len(rows),
                 "written": 0 if failed or kept else 1, "by_target": {"gamification-rules": 0 if failed else 1},

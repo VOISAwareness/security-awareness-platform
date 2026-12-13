@@ -391,6 +391,40 @@ decision, add a new entry that supersedes the old one and mark the old one
   - **Two rows for one email in different case** become one: the one marked
     read most recently.
 
+### M31. Assignments and the ledger keep their own fields; only the keys are renamed
+
+- **Decision:**
+  - **The rows:** a V3 `training-assignments` or `points-ledger` row is
+    today's row with `owner` as `userEmail`, and an assignment's
+    `TrainingPathID` as `trainingPathId` (the key of the path index). It
+    also carries `version`, `schemaVersion` and `migratedAt`. The copy gives
+    these rows no who-and-when block, and the Lambdas leave those three out
+    on the way back (`backend/shared/v3_progress.py`).
+  - **Writes:** every V3 write by the app moves `version` on, so a copy
+    re-run after the flip never overwrites a live row (M8).
+  - **The switch:** one switch, `PROGRESS_MODEL=v3`, moves the readers and
+    writers of these tables and the rules (M32) together.
+- **Why:** the who-and-when block collided with the rows' own fields. A
+  ledger entry already has its own `createdAt`, and the block dropped the
+  TOTAL rows' `updatedAt`, which V3's leaderboard index carries. Their own
+  `assignedAt`, `createdAt` and `updatedAt` already say when.
+- **Costs:**
+  - These V3 rows have no `modifiedAt`, `createdBy` or `modifiedBy`.
+  - V3's `source-index` on these tables stays empty until something needs it.
+
+### M32. The rules row keeps each event's row
+
+- **Decision:** the V3 `gamification-rules` DEFAULT row keeps each event's
+  points as a camelCase column, as designed, plus `legacyRules`: for each
+  column, today's row without its points (`EventOperation` as typed,
+  `LastModifiedOn`, `ModifiedBy`).
+  - **Reads:** the Lambdas rebuild today's six rows from it.
+  - **Edits:** an edit on the Gamification screen sets the points and that
+    event's `ModifiedBy` and `LastModifiedOn` in one write. An unknown event
+    is still refused.
+- **Why:** the first copy kept only the points, so each event's name as
+  typed, who changed it last and when were lost. The screen shows all three.
+
 ## D. The dry-run report
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role

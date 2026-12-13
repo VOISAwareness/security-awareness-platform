@@ -187,6 +187,29 @@ def user_rows():
     return v3_people.V3People(dynamodb=dynamodb).all()
 
 
+def progress_v3():
+    return os.environ.get("PROGRESS_MODEL", "").strip().lower() == "v3"
+
+
+def v3_progress():
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_progress
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_progress, vshield_data
+    return v3_progress, vshield_data
+
+
+def progress_rows(name, **kwargs):
+    """Every training-assignments row in today's shape: today's table, or the
+    V3 one with PROGRESS_MODEL=v3 (shared/v3_progress.py, decision M31)."""
+    if not progress_v3():
+        return scan_all(assignments_table, **kwargs)
+    vp, data = v3_progress()
+    rows = scan_all(dynamodb.Table(data.table_name(name)), **kwargs)
+    return [vp.to_legacy(name, r) for r in rows]
+
+
 def training_paths():
     """Every training path in today's shape: today's table, or the V3 one
     with TRAINING_MODEL=v3 (shared/v3_training.py, decision M26)."""
@@ -590,7 +613,7 @@ def load(now=None):
     people = load_people()
     path_names = {p["TrainingPathID"]: p.get("TrainingPathName") or p["TrainingPathID"]
                   for p in training_paths() if p.get("TrainingPathID")}
-    raw_training = scan_all(assignments_table)
+    raw_training = progress_rows("training-assignments")
     training = [training_view(a) for a in raw_training]
     trained_ids = {a.get("assignmentId") for a in raw_training if a.get("status") == "COMPLETED"}
 
@@ -1611,7 +1634,13 @@ def current_points():
     rules, kwargs = {}, {}
     try:
         while True:
-            page = rules_table.scan(**kwargs)
+            if progress_v3():  # the V3 DEFAULT row, as today's rows (M32)
+                vp, data = v3_progress()
+                item = dynamodb.Table(data.table_name("gamification-rules")).get_item(
+                    Key={"scopeId": vp.DEFAULT_SCOPE}).get("Item")
+                page = {"Items": vp.rules_to_legacy(item)}
+            else:
+                page = rules_table.scan(**kwargs)
             for row in page.get("Items", []):
                 try:
                     rules[str(row.get("EventOperation"))] = int(decimal.Decimal(str(row.get("PointsAssigned"))))
@@ -1750,15 +1779,23 @@ def recipient_rows():
 
 # --- the Leaderboard's boards and Big Picture -----------------------------------
 
+def progress_ledger():
+    """The points ledger: today's, or V3's with PROGRESS_MODEL=v3 (M31; the
+    same index, the owner as userEmail)."""
+    if not progress_v3():
+        return ledger_table
+    return dynamodb.Table(v3_progress()[1].table_name("points-ledger"))
+
+
 def ledger_totals():
     """email -> points, from the points ledger's TOTAL rows (board-points-index,
     which lists only those, so this never scans the ledger)."""
     totals, start = {}, None
     while True:
-        page = ledger_table.query(IndexName="board-points-index", KeyConditionExpression=Key("board").eq("GLOBAL"),
+        page = progress_ledger().query(IndexName="board-points-index", KeyConditionExpression=Key("board").eq("GLOBAL"),
                                   **({"ExclusiveStartKey": start} if start else {}))
         for r in page.get("Items", []):
-            totals[str(r.get("owner", "")).lower()] = int(r.get("points") or 0)
+            totals[str(r.get("owner") or r.get("userEmail") or "").lower()] = int(r.get("points") or 0)
         start = page.get("LastEvaluatedKey")
         if not start:
             return totals
@@ -1996,8 +2033,8 @@ def refresh_campaigns(context, live, now=None):
     items = insights["data"]["items"]
     order = [x["campaign"]["id"] for x in items]
     people = load_people()
-    trained_ids = {a.get("assignmentId") for a in scan_all(
-        assignments_table, FilterExpression=Attr("status").eq("COMPLETED"), ProjectionExpression="assignmentId")}
+    trained_ids = {a.get("assignmentId") for a in progress_rows(
+        "training-assignments", FilterExpression=Attr("status").eq("COMPLETED"), ProjectionExpression="assignmentId")}
     fresh = {}
     for c in live:
         rows = campaign_outcomes(c["campaignId"], trained_ids)
