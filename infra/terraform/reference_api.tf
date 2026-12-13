@@ -161,6 +161,8 @@ resource "aws_lambda_function" "reference_api" {
       local.lists_v3_env,
       # V3 campaigns and events (shared/v3_campaigns.py, v3_outcomes.py, M33, M35)
       local.campaigns_v3_env,
+      # V3 Insights targets and the bell's read state (M37)
+      local.settings_v3_env,
     )
   }
 
@@ -196,6 +198,10 @@ resource "aws_lambda_function" "reference_api" {
     precondition {
       condition     = var.campaigns_model != "v3" || var.campaigns_v3_streams
       error_message = "campaigns_model = \"v3\" needs campaigns_v3_streams = true, applied first: the V3 stream triggers must be in place before anything writes V3 events or results (M36)."
+    }
+    precondition {
+      condition     = var.settings_model != "v3" || var.v3_tables
+      error_message = "settings_model = \"v3\" needs v3_tables = true: the V3 tables must exist first."
     }
     precondition {
       condition     = !var.campaigns_v3_streams || var.v3_tables

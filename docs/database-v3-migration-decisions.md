@@ -547,7 +547,28 @@ decision, add a new entry that supersedes the old one and mark the old one
   The summaries are rebuilt once, and Insights is built from the results
   table for the few minutes that takes.
 
-## D. The dry-run report
+### M37. The Insights targets, the bell's read state and report-pull's place switch together
+
+- **Decision:**
+  - **One switch, `settings_model`,** on reference-api and report-pull. With
+    it on, the Insights targets and report-pull's place are read and written
+    in V3 `settings`, and the bell's read state in V3 `notification-reads`.
+    The rows are the ones the copy made (M30), so only the table changes.
+  - **The targets** keep their own `version`, so a page opened before the
+    flip still saves. A save writes the whole row, so the copy's `copiedAt`
+    goes with it.
+  - **The read state:** each V3 update also removes `copiedAt` (M30), so a
+    copy re-run after the flip never writes today's read state back.
+  - **report-pull's place:** its save writes the whole row; a read leaves
+    the copy's `copiedAt` out, so the row is today's shape.
+  - **Not the ID counters** (`counter#SC`, `LP`, `ANC`, `ANR`, `SP`): each
+    moves with its content switch, whose V3 store draws from V3 `settings`
+    (M9). Moving them here too would let one prefix be drawn from two places.
+- **Why:** these rows belong to no other group and are small. Moving them
+  together keeps reference-api's two settings tables on one side at a time.
+- **Costs:** report-pull's grant on V3 `settings` is limited to its own row,
+  as today's is.
+
 
 ### M16. The dry run is read-only and runs in CloudShell with a read-only role
 
