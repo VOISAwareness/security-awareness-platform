@@ -58,6 +58,15 @@ data "archive_file" "tracking_worker" {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
   }
+  # V3 results and events (used only with CAMPAIGNS_MODEL=v3, M34, M35).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_outcomes.py")
+    filename = "v3_outcomes.py"
+  }
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
+    filename = "v3_campaigns.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -112,6 +121,28 @@ resource "aws_iam_role_policy" "tracking_worker" {
           Effect   = "Allow"
           Action   = "dynamodb:GetItem"
           Resource = lookup(local.v3_table_arns, "master-user-database", "")
+        },
+        {
+          # V3 (CAMPAIGNS_MODEL=v3): the person's result, the press as an
+          # event, and the campaign's training path (M33-M35)
+          Effect   = "Allow"
+          Action   = "dynamodb:UpdateItem"
+          Resource = lookup(local.v3_table_arns, "campaign-outcome", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "dynamodb:PutItem"
+          Resource = lookup(local.v3_table_arns, "events", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "dynamodb:GetItem"
+          Resource = lookup(local.v3_table_arns, "campaigns", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "s3:GetObject"
+          Resource = "${aws_s3_bucket.assets.arn}/campaign-media/*"
         },
     ] : s if var.v3_tables])
   })

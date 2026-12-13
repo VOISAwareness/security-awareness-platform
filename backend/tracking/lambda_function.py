@@ -53,6 +53,47 @@ users_table = dynamodb.Table(USERS_TABLE)
 announcements_table = dynamodb.Table(ANNOUNCEMENTS_TABLE)
 
 
+def outcomes_mod():
+    """shared/v3_outcomes.py and v3_campaigns.py (CAMPAIGNS_MODEL=v3, M33-M35)."""
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_campaigns
+        import v3_outcomes
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_campaigns, v3_outcomes
+    return v3_outcomes, v3_campaigns
+
+
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def campaigns_tbl():
+    """The campaigns table: today's, or V3's behind today's call shapes (M33)."""
+    return outcomes_mod()[1].V3Campaigns(dynamodb=dynamodb) if campaigns_v3() else campaigns_table
+
+
+def results_tbl():
+    """A campaign's results: today's recipients, or V3's campaign-outcome (M34).
+    An announcement's rows stay with ANNOUNCEMENTS_MODEL (v3() below)."""
+    return outcomes_mod()[0].V3Outcomes(dynamodb) if campaigns_v3() else recipients_table
+
+
+def result_key(campaign_id, recipient_id, email):
+    """A campaign result's key: by email in V3, by recipientId today."""
+    return outcomes_mod()[0].key_for(campaigns_v3(), campaign_id, recipient_id, email) if campaigns_v3() \
+        else {"campaignId": campaign_id, "recipientId": recipient_id}
+
+
+def events_tbl():
+    """The events table: V3's with CAMPAIGNS_MODEL=v3 (M35)."""
+    return outcomes_mod()[0].events_tbl(events_table, dynamodb) if campaigns_v3() else events_table
+
+
+def as_event(item, email):
+    """An event as written: in V3 it names the person by email too (M35)."""
+    return outcomes_mod()[0].event_item(item, email) if campaigns_v3() else item
+
+
 _v3_people = None
 
 
@@ -475,7 +516,7 @@ def personalize_landing(content, recipient):
 def read_campaign(campaign_id):
     """The clicked campaign's row, or None when it cannot be read."""
     try:
-        return campaigns_table.get_item(Key={"campaignId": campaign_id}).get("Item") or {}
+        return campaigns_tbl().get_item(Key={"campaignId": campaign_id}).get("Item") or {}
     except ClientError as error:
         print(json.dumps({
             "message": "Campaign unavailable; showing the standard page",
@@ -695,7 +736,7 @@ def assign_training(campaign_id, recipient, clicked_at):
     if not email or recipient.get("trainingAssignmentId"):
         return None
     try:
-        campaign = campaigns_table.get_item(Key={"campaignId": campaign_id}).get("Item") or {}
+        campaign = campaigns_tbl().get_item(Key={"campaignId": campaign_id}).get("Item") or {}
         path_id = campaign.get("trainingId")
         if not path_id or campaign.get("isTestCampaign") is True:
             return None
@@ -706,8 +747,8 @@ def assign_training(campaign_id, recipient, clicked_at):
         due = datetime.fromisoformat(clicked_at.replace("Z", "+00:00")).timestamp() + TRAINING_DUE_DAYS * 86400
         assignment_id = f"A#{clicked_at}#{path_id}"
         try:
-            recipients_table.update_item(
-                Key={"campaignId": campaign_id, "recipientId": recipient["recipientId"]},
+            results_tbl().update_item(
+                Key=result_key(campaign_id, recipient["recipientId"], email),
                 UpdateExpression="SET trainingAssignmentId = :a",
                 ConditionExpression="attribute_not_exists(trainingAssignmentId) OR trainingAssignmentId = :a",
                 ExpressionAttributeValues={":a": assignment_id},
@@ -719,7 +760,7 @@ def assign_training(campaign_id, recipient, clicked_at):
         try:
             put_assignment(email, assignment_id, path_id, campaign_id, recipient, person, clicked_at, due)
         except ClientError:
-            release_training_claim(campaign_id, recipient["recipientId"], assignment_id)
+            release_training_claim(campaign_id, recipient["recipientId"], assignment_id, email)
             raise
         return assignment_id
     except ClientError as error:
@@ -757,12 +798,12 @@ def put_assignment(email, assignment_id, path_id, campaign_id, recipient, person
             raise
 
 
-def release_training_claim(campaign_id, recipient_id, assignment_id):
+def release_training_claim(campaign_id, recipient_id, assignment_id, email=None):
     """Undo this press's claim when its assignment couldn't be written, so a
     later press can assign the training. Best effort."""
     try:
-        recipients_table.update_item(
-            Key={"campaignId": campaign_id, "recipientId": recipient_id},
+        results_tbl().update_item(
+            Key=result_key(campaign_id, recipient_id, email),
             UpdateExpression="REMOVE trainingAssignmentId",
             ConditionExpression="trainingAssignmentId = :a",
             ExpressionAttributeValues={":a": assignment_id},
@@ -853,7 +894,8 @@ def conditional_failed(error):
     return error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
 
 
-def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, stage, context, agent="", event_id=None):
+def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, stage, context, agent="", event_id=None,
+                 email=None):
     """One CLICK event and the recipient's click summary. `agent` (the
     browser's signature, cut short) is kept on the event, so a batch of
     presses from an unknown scanner can be spotted and its signature added
@@ -865,8 +907,8 @@ def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, sta
     event is written once."""
     event_id = event_id or f"EVT-{uuid.uuid4().hex}"
     try:
-        recipients_table.update_item(
-            Key={"campaignId": campaign_id, "recipientId": recipient_id},
+        results_tbl().update_item(
+            Key=result_key(campaign_id, recipient_id, email),
             UpdateExpression=(
                 "SET clickedAt = if_not_exists(clickedAt, :clickedAt), lastClickedAt = :clickedAt, "
                 "updatedAt = :clickedAt, lastClickEventId = :id ADD clickCount :increment, clickEventIds :ids"
@@ -894,7 +936,7 @@ def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, sta
     if agent:
         item["userAgent"] = agent
     try:
-        events_table.put_item(Item=item, ConditionExpression="attribute_not_exists(eventId)")
+        events_tbl().put_item(Item=as_event(item, email), ConditionExpression="attribute_not_exists(eventId)")
     except ClientError as error:
         if not conditional_failed(error):
             raise
@@ -908,7 +950,7 @@ def record_click(campaign_id, recipient_id, tracking_token, event_timestamp, sta
     }))
 
 
-def record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp, context, event_id=None):
+def record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp, context, event_id=None, email=None):
     """
     One COMPROMISE event and the recipient's compromise summary. Only that
     the browser page was submitted is stored: never anything typed into it.
@@ -917,8 +959,8 @@ def record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp
     """
     event_id = event_id or f"EVT-{uuid.uuid4().hex}"
     try:
-        recipients_table.update_item(
-            Key={"campaignId": campaign_id, "recipientId": recipient_id},
+        results_tbl().update_item(
+            Key=result_key(campaign_id, recipient_id, email),
             UpdateExpression=(
                 "SET compromisedAt = if_not_exists(compromisedAt, :at), clickedAt = if_not_exists(clickedAt, :at), "
                 "lastCompromisedAt = :at, updatedAt = :at, lastCompromiseEventId = :id "
@@ -935,8 +977,8 @@ def record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp
         if not conditional_failed(error):
             raise
     try:
-        events_table.put_item(
-            Item={
+        events_tbl().put_item(
+            Item=as_event({
                 "campaignId": campaign_id,
                 "eventId": event_id,
                 "recipientId": recipient_id,
@@ -944,7 +986,7 @@ def record_compromise(campaign_id, recipient_id, tracking_token, event_timestamp
                 "eventTimestamp": event_timestamp,
                 "eventSource": "BROWSER_PAGE",
                 "trackingToken": tracking_token
-            },
+            }, email),
             ConditionExpression="attribute_not_exists(eventId)",
         )
     except ClientError as error:
@@ -995,11 +1037,13 @@ def apply_follow_up(message, context):
     """The writes a press makes (record_click / record_compromise + the training)."""
     recipient, at = message["recipient"], message["at"]
     campaign_id, recipient_id = recipient["campaignId"], recipient["recipientId"]
+    email = recipient.get("recipientEmail") or recipient.get("email")
     if message["kind"] == "compromise":
-        record_compromise(campaign_id, recipient_id, message["token"], at, context, event_id=message["eventId"])
+        record_compromise(campaign_id, recipient_id, message["token"], at, context, event_id=message["eventId"],
+                          email=email)
     else:
         record_click(campaign_id, recipient_id, message["token"], at, message.get("stage") or "LANDING_PAGE",
-                     context, message.get("agent") or "", event_id=message["eventId"])
+                     context, message.get("agent") or "", event_id=message["eventId"], email=email)
     assign_training(campaign_id, recipient, at)
 
 
@@ -1136,7 +1180,7 @@ def record_acknowledgement(recipient, event_timestamp, context):
     }
     if recipient.get("expiresAt") is not None:
         item["expiresAt"] = recipient["expiresAt"]  # the roll-out's retention
-    events_table.put_item(Item=item)
+    events_tbl().put_item(Item=as_event(item, recipient.get("recipientEmail")))
     try:
         # The roll-out's running count. Best effort: the person's own row is
         # the record, and the outcome is worked out from those rows.
@@ -1338,6 +1382,11 @@ def lambda_handler(event, context):
             # an announcement's person: in the V3 table (M24)
             found = v3().by_token(tracking_token)
             recipients = [found] if found else []
+        elif campaigns_v3():
+            # a campaign's person in V3; an announcement's still in today's
+            # table until its own switch (v3_outcomes.find)
+            recipients, _ = outcomes_mod()[0].find(recipients_table, TRACKING_TOKEN_INDEX, "trackingToken",
+                                                    tracking_token, dynamodb)
         else:
             recipient_response = recipients_table.query(
                 IndexName=TRACKING_TOKEN_INDEX,

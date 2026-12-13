@@ -91,3 +91,56 @@ class V3Outcomes:
 
     def batch_writer(self, **kwargs):
         return self.tbl.batch_writer(**kwargs)
+
+
+# --- for the Lambdas that find a result by its token or SES message ---------------
+# Campaign results move to V3 with the switch; announcement results move with
+# their own (ANNOUNCEMENTS_MODEL, M24). So a lookup reads campaign-outcome first
+# and falls back to today's table for an announcement's row only, and a write
+# goes back to where the row was found. A campaign's row is never taken from
+# today's table in V3 mode: a V3 write by its key would make a half row.
+
+def campaigns_v3():
+    import os
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def find(legacy_table, index, attr, value, dynamodb=None, limit=1):
+    """([today's rows], in_v3) for an index lookup (trackingToken-index,
+    sesMessageId-index)."""
+    from boto3.dynamodb.conditions import Key
+    cond = {"IndexName": index, "KeyConditionExpression": Key(attr).eq(value), "Limit": limit}
+    if campaigns_v3():
+        rows = V3Outcomes(dynamodb).query(**cond).get("Items", [])
+        if rows:
+            return rows, True
+        rows = [r for r in legacy_table.query(**cond).get("Items", []) if r.get("kind") == "ANNOUNCEMENT"]
+        return rows, False
+    return legacy_table.query(**cond).get("Items", []), False
+
+
+def table_for(in_v3, legacy_table, dynamodb=None):
+    return V3Outcomes(dynamodb) if in_v3 else legacy_table
+
+
+def key_for(in_v3, campaign_id, recipient_id, email):
+    """One person's row where it was found: by email in V3, by recipientId today."""
+    return key(campaign_id, email) if in_v3 else {"campaignId": campaign_id, "recipientId": recipient_id}
+
+
+def events_tbl(legacy_table, dynamodb=None):
+    """The events table: V3's with the switch on (the same shape, M35)."""
+    if not campaigns_v3():
+        return legacy_table
+    if dynamodb is None:
+        import boto3
+        dynamodb = boto3.resource("dynamodb")
+    return dynamodb.Table(vd.table_name("events"))
+
+
+def event_item(item, email):
+    """An event as written: in V3 it also names the person by email, so
+    points-engine reads their result by its key (M35)."""
+    if campaigns_v3() and email:
+        return {**item, "recipientEmail": str(email).strip().lower()}
+    return item
