@@ -74,17 +74,18 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: everything else (other notifications, Insights targets) | the rest | most V3 tables | ⬜ | |
 | campaigns-api: a recipient's department and country | users | master-user-database | 🟨 off | #463 |
 | campaigns-api: whether a click's training was completed | training-assignments | training-assignments (M31) | 🟨 code, no switch yet | progress (a) |
-| campaigns-api: everything else | campaigns, recipients | campaigns, campaign-outcome | ⬜ | |
+| campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 code, no switch yet | campaigns (a) |
+| campaigns-api: results | recipients | campaign-outcome | ⬜ | |
 | email-sender: a campaign's list members | user-list-members | userlists-recipient-wise (M29) | 🟨 off | lists (c) |
 | email-sender (and send-worker): everything else | campaigns, recipients | campaigns, campaign-outcome | ⬜ | |
 | tracking: an announcement's "I've read this" link | recipients, announcements | announcement-outcome, announcement-rollout (events stay on today's table) | 🟨 off | switch PR |
 | tracking (and tracking-worker): a person's department and country | users | master-user-database | 🟨 off | #463 |
 | tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events, training-assignments, landing-pages | campaigns, campaign-outcome, events, training-assignments, landing-page-catalogue | ⬜ | |
-| campaign-reader | campaigns | campaigns | ⬜ | |
+| campaign-reader | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
 | approval: is the chosen list ready | user-lists | userlists-data (M29) | 🟨 off | lists (c) |
-| approval: everything else | campaigns | campaigns | ⬜ | |
+| approval: a campaign's submit, approve, reject, withdraw | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
 | campaign-scheduler: roll-outs | announcements | announcement-rollout | 🟨 off | #458 |
-| campaign-scheduler: campaigns | campaigns | campaigns | ⬜ | |
+| campaign-scheduler: campaigns | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
 | announcement-sender | announcements, recipients, user-list-members | announcement-rollout, announcement-outcome; list members in userlists-recipient-wise with `lists_model` (M29) | 🟨 off | #458, lists (c) |
 | announcement-feedback | recipients | announcement-outcome (found by SES message) | 🟨 off | switch PR |
 | report-event | events, recipients | events, campaign-outcome | ⬜ | |

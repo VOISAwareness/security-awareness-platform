@@ -43,6 +43,22 @@ ANNOUNCEMENT_SENDING_ENABLED = os.environ.get("ANNOUNCEMENT_SENDING_ENABLED", "f
 
 dynamodb = boto3.resource("dynamodb")
 campaigns_table = dynamodb.Table(CAMPAIGNS_TABLE)
+
+
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def campaigns_tbl(html=True):
+    """The campaigns table: today's, or the V3 one behind today's call shapes
+    (CAMPAIGNS_MODEL=v3, shared/v3_campaigns.py, decision M33)."""
+    if not campaigns_v3():
+        return campaigns_table
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_campaigns
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_campaigns
+    return v3_campaigns.V3Campaigns(dynamodb=dynamodb, html=html)
 announcements_table = dynamodb.Table(ANNOUNCEMENTS_TABLE) if ANNOUNCEMENTS_TABLE else None
 lambda_client = boto3.client("lambda")
 
@@ -91,7 +107,7 @@ def approved_campaigns():
     """Every APPROVED campaign, across pages of the status index."""
     kwargs = {"IndexName": STATUS_INDEX, "KeyConditionExpression": Key("status").eq("APPROVED")}
     while True:
-        response = campaigns_table.query(**kwargs)
+        response = campaigns_tbl(html=False).query(**kwargs)
         yield from response.get("Items", [])
         last = response.get("LastEvaluatedKey")
         if not last:
@@ -122,7 +138,7 @@ def mark_failed(campaign_id, reason, now):
     """APPROVED -> SEND_FAILED with the reason; False when it changed meanwhile."""
     stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
-        campaigns_table.update_item(
+        campaigns_tbl().update_item(
             Key={"campaignId": campaign_id},
             UpdateExpression="SET #s = :failed, failureReason = :reason, failedAt = :now, updatedAt = :now",
             ConditionExpression="#s = :approved",

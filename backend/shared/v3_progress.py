@@ -35,6 +35,20 @@ RULE_FIELDS = frozenset({"scopeId", "scopeType", "isLocked", LEGACY_RULES, "crea
                          "modifiedBy", *BOOKKEEPING})
 
 
+def with_version(expression, placeholder=":vOne"):
+    """An update expression that also moves `version` on: into its ADD clause
+    wherever that clause sits (SET, REMOVE, ADD and DELETE may come in any
+    order), or as a new ADD clause."""
+    match = re.search(r"\bADD\b", expression)
+    if not match:
+        return f"{expression} ADD version {placeholder}"
+    rest = expression[match.end():]
+    nxt = re.search(r"\b(SET|REMOVE|DELETE)\b", rest)
+    cut = match.end() + (nxt.start() if nxt else len(rest))
+    head, tail = expression[:cut].rstrip(), expression[cut:]
+    return f"{head}, version {placeholder}" + (f" {tail.lstrip()}" if tail.strip() else "")
+
+
 def camel(name):
     """The copy script's camelCase rule: Opened -> opened, TrainingPathID -> trainingPathId."""
     cleaned = re.sub(r"[^A-Za-z0-9]", "", name)

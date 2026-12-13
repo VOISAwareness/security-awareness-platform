@@ -17,6 +17,11 @@ data "archive_file" "campaigns_api" {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
   }
+  # V3 campaign rows (used only with CAMPAIGNS_MODEL=v3, decision M33).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_campaigns.py")
+    filename = "v3_campaigns.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -83,6 +88,22 @@ resource "aws_iam_role_policy" "campaigns_api" {
           Effect   = "Allow"
           Action   = "dynamodb:BatchGetItem"
           Resource = lookup(local.v3_table_arns, "training-assignments", "")
+        },
+        {
+          # V3 (CAMPAIGNS_MODEL=v3): the campaign rows, and their status list
+          Effect = "Allow"
+          Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
+          "dynamodb:Query", "dynamodb:Scan"]
+          Resource = [
+            lookup(local.v3_table_arns, "campaigns", ""),
+            "${lookup(local.v3_table_arns, "campaigns", "")}/index/status-createdAt-index",
+          ]
+        },
+        {
+          # each campaign's email, browser page and landing page HTML (D1, M33)
+          Effect   = "Allow"
+          Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+          Resource = "${aws_s3_bucket.assets.arn}/campaign-media/*"
         },
     ] : s if var.v3_tables])
   })

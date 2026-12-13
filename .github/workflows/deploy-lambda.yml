@@ -85,6 +85,10 @@ jobs:
             if [ "$fn" = approval ] || [ "$fn" = email-sender ]; then
               zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_lists.py backend/shared/vshield_data.py
             fi
+            # V3 campaign rows (CAMPAIGNS_MODEL=v3, decision M33)
+            if [ "$fn" = approval ] || [ "$fn" = campaign-reader ]; then
+              zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_campaigns.py backend/shared/vshield_data.py
+            fi
             aws lambda update-function-code --function-name "$name" \
               --zip-file "fileb://backend/$fn/lambda.zip" --query LastUpdateStatus --output text
             if alias=$(aws lambda get-alias --function-name "$name" --name live 2>&1); then

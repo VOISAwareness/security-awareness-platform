@@ -15,6 +15,22 @@ TEMPLATE_KEY = os.environ["TEMPLATE_KEY"]
 campaigns_table = dynamodb.Table(CAMPAIGNS_TABLE)
 
 
+def campaigns_v3():
+    return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
+
+
+def campaigns_tbl(html=True):
+    """The campaigns table: today's, or the V3 one behind today's call shapes
+    (CAMPAIGNS_MODEL=v3, shared/v3_campaigns.py, decision M33)."""
+    if not campaigns_v3():
+        return campaigns_table
+    try:  # in the Lambda zip, the module sits next to this file
+        import v3_campaigns
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_campaigns
+    return v3_campaigns.V3Campaigns(dynamodb=dynamodb, html=html)
+
+
 class DecimalEncoder(json.JSONEncoder):
     """
     Serialise DynamoDB numeric attributes (returned as decimal.Decimal)
@@ -60,7 +76,7 @@ def lambda_handler(event, context):
     )
 
     try:
-        campaign_response = campaigns_table.get_item(
+        campaign_response = campaigns_tbl().get_item(
             Key={
                 "campaignId": campaign_id
             }
