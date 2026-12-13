@@ -212,6 +212,12 @@ locals {
     V3_TABLE_PREFIX     = local.v3_table_prefix
   } : {}
 
+  # The assignments, ledger and rules Lambdas' V3 switch (var.progress_model).
+  progress_v3_env = var.progress_model == "v3" ? {
+    PROGRESS_MODEL  = "v3"
+    V3_TABLE_PREFIX = local.v3_table_prefix
+  } : {}
+
   # The list Lambdas' V3 switch (var.lists_model), the same way.
   lists_v3_env = var.lists_model == "v3" ? {
     LISTS_MODEL     = "v3"

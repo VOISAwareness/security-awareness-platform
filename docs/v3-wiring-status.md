@@ -17,12 +17,12 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
   - `announcements_model`: announcements;
   - `training_model`: training content;
   - `people_model`: people;
-  - `lists_model`: lists, members and senders.
+  - `lists_model`: lists, members and senders;
+  - `progress_model`: training assignments, the points ledger and the rules.
 
   Each has a runbook in `docs/runbooks/`.
 - **Still on today's tables, with no V3 code yet:**
   - campaigns, their results and events;
-  - training assignments, the points ledger and the gamification rules;
   - reference-api's notifications read state and the Insights targets.
 - **Frontend:** scenarios and landing pages are ready behind
   `VITE_CONTENT_MODEL=v3`. Every other move keeps today's shape in the
@@ -70,17 +70,18 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | reference-api: training content (Training screens, My Training's paths and packages, the bell's path notes) | training-paths, -videos, -quizzes, -certificates, -packages | the same names in V3; certificate pages in S3 (M26, M27) | 🟨 off | #461 |
 | reference-api: people (directory, login picker, lookup, names for the bell and My Training) | users | master-user-database (directory-index, M28) | 🟨 off | #463 |
 | reference-api: lists, their members, sender addresses | user-lists, user-list-members, sender-identities | userlists-data, userlists-recipient-wise, sender-identities (M29) | 🟨 off | #464, lists (c) |
-| reference-api: assignments, the ledger and the rules (My Training, the training report, the Leaderboard and standing, the Gamification screen, the bell's achievements) | training-assignments, points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 code, no switch yet | progress (a) |
+| reference-api: assignments, the ledger and the rules (My Training, the training report, the Leaderboard and standing, the Gamification screen, the bell's achievements) | training-assignments, points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 off | #467, progress (b) |
 | reference-api: everything else (other notifications, Insights targets) | the rest | most V3 tables | ⬜ | |
 | campaigns-api: a recipient's department and country | users | master-user-database | 🟨 off | #463 |
-| campaigns-api: whether a click's training was completed | training-assignments | training-assignments (M31) | 🟨 code, no switch yet | progress (a) |
+| campaigns-api: whether a click's training was completed | training-assignments | training-assignments (M31) | 🟨 off | #467, progress (b) |
 | campaigns-api: campaign rows (create, edit, list, hold, resume, cancel, reinvoke, delete) | campaigns | campaigns, HTML in S3 (M33) | 🟨 code, no switch yet | campaigns (a) |
 | campaigns-api: results | recipients | campaign-outcome | ⬜ | |
 | email-sender: a campaign's list members | user-list-members | userlists-recipient-wise (M29) | 🟨 off | lists (c) |
 | email-sender (and send-worker): everything else | campaigns, recipients | campaigns, campaign-outcome | ⬜ | |
 | tracking: an announcement's "I've read this" link | recipients, announcements | announcement-outcome, announcement-rollout (events stay on today's table) | 🟨 off | switch PR |
 | tracking (and tracking-worker): a person's department and country | users | master-user-database | 🟨 off | #463 |
-| tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events, training-assignments, landing-pages | campaigns, campaign-outcome, events, training-assignments, landing-page-catalogue | ⬜ | |
+| tracking (and tracking-worker): the training a click or an acknowledgement assigns | training-assignments | training-assignments (M31) | 🟨 off | progress (b) |
+| tracking: phishing clicks (and tracking-worker) | campaigns, recipients, events, landing-pages | campaigns, campaign-outcome, events, landing-page-catalogue | ⬜ | |
 | campaign-reader | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
 | approval: is the chosen list ready | user-lists | userlists-data (M29) | 🟨 off | lists (c) |
 | approval: a campaign's submit, approve, reject, withdraw | campaigns | campaigns (M33) | 🟨 code, no switch yet | campaigns (a) |
@@ -91,10 +92,11 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | report-event | events, recipients | events, campaign-outcome | ⬜ | |
 | report-pull | recipients, events, settings | campaign-outcome, events, settings | ⬜ | |
 | points-engine: acknowledgements | announcements, recipients | announcement-rollout, announcement-outcome | 🟨 off | switch PR |
-| points-engine: everything else | points-ledger, gamification-rules, campaigns, recipients | points-ledger, gamification-rules, campaigns, campaign-outcome | ⬜ | |
+| points-engine: the ledger and the rules | points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 off | progress (b) |
+| points-engine: everything else (and its trigger) | campaigns, recipients, the events stream | campaigns, campaign-outcome, the V3 events stream | ⬜ | |
 | insights-api, insights-builder, insights-summarise: training paths' names | training-paths | training-paths | 🟨 off | #462 |
 | insights-api, insights-builder, insights-summarise: people | users | master-user-database | 🟨 off | #463 |
-| insights-api, insights-builder, insights-summarise: assignments, the ledger's totals and the rules | training-assignments, points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 code, no switch yet | progress (a) |
+| insights-api, insights-builder, insights-summarise: assignments, the ledger's totals and the rules | training-assignments, points-ledger, gamification-rules | the same names in V3 (M31, M32) | 🟨 off | #467, progress (b) |
 | insights-api, insights-builder, insights-summarise: everything else | campaigns, recipients, insights-summaries | the V3 counterparts; summaries rebuilt (M12) | ⬜ | |
 | recipient-ingest | user-lists, user-list-members | userlists-data, userlists-recipient-wise | 🟨 off | #464, lists (c) |
 | package-extract | training-packages | training-packages | 🟨 off | #462 |
@@ -146,6 +148,13 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 - [ ] Lists (c) merged: approval, email-sender, announcement-sender and `lists_model`.
 - [ ] The sandbox copy re-run without `--resume`, so lists and senders have `legacyColumns`.
 - [ ] The flip, per `docs/runbooks/v3-lists-switch.md`.
+
+## Before the progress flip
+
+- [x] #467 merged: the mapping and copy fixes (M31, M32), reference-api, campaigns-api and Insights.
+- [ ] Progress (b) merged: tracking, tracking-worker, points-engine and `progress_model`.
+- [ ] The sandbox copy re-run without `--resume`.
+- [ ] The flip, per `docs/runbooks/v3-progress-switch.md`.
 
 ## Open
 

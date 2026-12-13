@@ -23,6 +23,11 @@ data "archive_file" "points_engine" {
     content  = file("${path.module}/../../backend/shared/vshield_data.py")
     filename = "vshield_data.py"
   }
+  # V3 ledger and rules (used only with PROGRESS_MODEL=v3, decisions M31, M32).
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_progress.py")
+    filename = "v3_progress.py"
+  }
   output_file_mode = "0644"
 }
 
@@ -98,6 +103,18 @@ resource "aws_iam_role_policy" "points_engine" {
           Action   = "dynamodb:Query"
           Resource = lookup(local.v3_table_arns, "announcement-outcome", "")
         },
+        {
+          # V3 (PROGRESS_MODEL=v3): the entry and the total, in one transaction,
+          # and the rules row
+          Effect   = "Allow"
+          Action   = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"]
+          Resource = lookup(local.v3_table_arns, "points-ledger", "")
+        },
+        {
+          Effect   = "Allow"
+          Action   = "dynamodb:GetItem"
+          Resource = lookup(local.v3_table_arns, "gamification-rules", "")
+        },
     ] : s if var.v3_tables])
   })
 }
@@ -117,7 +134,7 @@ resource "aws_lambda_function" "points_engine" {
   environment {
     variables = merge(local.table_env["points-engine"], {
       TABLE_PREFIX = var.name_prefix
-    }, local.announcements_v3_env) # V3 roll-outs and people (decision M24)
+    }, local.announcements_v3_env, local.progress_v3_env) # V3 roll-outs (M24), ledger and rules (M31, M32)
   }
 }
 
