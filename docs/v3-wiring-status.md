@@ -150,7 +150,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 
 ## Before the progress flip
 
-- [ ] #467 merged: the mapping and copy fixes (M31, M32), reference-api, campaigns-api and Insights.
+- [x] #467 merged: the mapping and copy fixes (M31, M32), reference-api, campaigns-api and Insights.
 - [ ] Progress (b) merged: tracking, tracking-worker, points-engine and `progress_model`.
 - [ ] The sandbox copy re-run without `--resume`.
 - [ ] The flip, per `docs/runbooks/v3-progress-switch.md`.
