@@ -89,7 +89,7 @@ progress_model = "v3"
 # triggers go on first, in their own apply after the final copy. Both stay as
 # they are until docs/runbooks/v3-campaigns-switch.md.
 campaigns_v3_streams = true
-campaigns_model      = ""
+campaigns_model      = "v3"
 
 # The Insights targets, the bell's read state and report-pull's place from the
 # V3 tables (decision M37): reference-api and report-pull at once. Stays ""
