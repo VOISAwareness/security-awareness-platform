@@ -1,6 +1,9 @@
 --------------------Prompts to regenerate the Level badges (v8: straight, no shadows, transparent)----------------------------------------
 
-Style: frontend/VShield/design/badge-renders/style-reference.png. Attach it to EVERY prompt.
+Reference images:
+- Prompt 1: attach frontend/VShield/design/badge-renders/style-reference.png (material and look only).
+- Prompts 2-8: attach your approved Prompt 1 result instead (it already follows the guardrails),
+  and add at the top: "Match the shield shape, material, nameplate and lettering of the attached badges exactly; use the colours, objects and laurels below."
 Each badge: level-coloured shield with a thick white rim and a white symbol, one companion object telling the
 level's security story, accent dashes, a white nameplate with "LEVEL n" and the name.
 Grades: rim white (I), silver (II), gold (III), plus 1-3 gold stars.
@@ -258,4 +261,4 @@ Output resolution: 4K
 Task: Generate and edit
 Output format: Png
 Background: Transparent (must)
-Reference image: style-reference.png (attach to every prompt)
+Reference image: style-reference.png for Prompt 1; your approved Prompt 1 result for Prompts 2-8
