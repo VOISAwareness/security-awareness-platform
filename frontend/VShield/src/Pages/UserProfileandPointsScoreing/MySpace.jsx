@@ -223,8 +223,8 @@ const DraggableIdBadge = ({
           </div>
 
           {/* Your rank plate: badge and level (the risk is on the Risk Score
-              row). Opens All badges. Same shape as the achievements row below,
-              so the two badges line up. */}
+              row), centred on the card like the rest of it. Opens All badges.
+              Same shape as the achievements row below. */}
           {level && (
             <button
               type="button"
@@ -232,7 +232,7 @@ const DraggableIdBadge = ({
               onClick={onOpenBadges}
               onPointerDownCapture={(e) => e.stopPropagation()} // a press here is a click, not a drag of the card
               aria-label={`${levelAltText(level)}. See all badges`}
-              className={`w-full min-h-[80px] flex items-center gap-3 p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
+              className={`w-full min-h-[80px] flex items-center justify-center gap-3 p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
                 isDark
                   ? "border-white/10 bg-white/[0.04] hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
                   : "border-white/70 bg-white/30 backdrop-blur-[1px] hover:bg-white/50 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
@@ -247,7 +247,7 @@ const DraggableIdBadge = ({
                   decorative
                 />
               </span>
-              <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+              <span className="min-w-0 max-w-[150px] flex flex-col gap-0.5">
                 <span className={`text-[8.5px] font-semibold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-500"}`}>
                   My badge
                 </span>
@@ -270,7 +270,7 @@ const DraggableIdBadge = ({
                 ? `My achievements. Latest: ${achievement.name}. See all achievements`
                 : "My achievements: none yet. See how to earn them"
             }
-            className={`group w-full min-h-[60px] flex items-center gap-3 mt-2 lg:mt-[calc(8px_+_var(--ms-extra,0)_*_22px)] p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
+            className={`group w-full min-h-[60px] flex items-center justify-center gap-3 mt-2 lg:mt-[calc(8px_+_var(--ms-extra,0)_*_22px)] p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
               isDark
                 ? "border-white/10 bg-white/[0.04] hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
                 : "border-white/70 bg-white/30 backdrop-blur-[1px] hover:bg-white/50 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
@@ -291,7 +291,7 @@ const DraggableIdBadge = ({
                 {achievement ? achievement.how : "Report a simulated phishing email before ever clicking one to earn your first."}
               </span>
             </span>
-            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+            <span className="min-w-0 max-w-[150px] flex flex-col gap-0.5">
               <span className={`text-[8.5px] font-semibold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-500"}`}>
                 My achievements
               </span>
@@ -412,9 +412,17 @@ const ActivityGauge = ({ percentage, subLabel, color, isDark }) => {
 // =========================================================================
 const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
   const level = standing?.level;
-  const [active, setActive] = useState(0); // 0: Activities (Default), 1: Risk Score, 2: Points & Badges
+  const [active, setActive] = useState(0); // 0: Points & Badges (Default), 1: My Activities, 2: Risk Score
 
   const sections = [
+    {
+      id: "badges",
+      title: "Points and Badges",
+      line1: "POINTS &",
+      line2: "BADGES",
+      color: "#69edd7",
+      subText: "Your rank and progress",
+    },
     {
       id: "activities",
       title: "My Activities",
@@ -430,14 +438,6 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
       line2: "SCORE",
       color: "#F8B2C0",
       subText: "Security Posture",
-    },
-    {
-      id: "badges",
-      title: "Points and Badges",
-      line1: "POINTS &",
-      line2: "BADGES",
-      color: "#69edd7",
-      subText: "Your rank and progress",
     },
   ];
 
@@ -496,8 +496,8 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
 
                   {/* Dynamic Right Side for Unexpanded Strip */}
                   <div className="flex items-center gap-3 pr-4">
-                    {/* Section 1 (Risk Score): your level's risk category */}
-                    {index === 1 && level && (
+                    {/* Risk Score: your level's risk category */}
+                    {section.id === "risk" && level && (
                       <div className="flex items-center gap-2">
                         <span
                           className="w-2 h-2 rounded-full"
@@ -514,8 +514,8 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                       </div>
                     )}
 
-                    {/* Section 2 (Points & Badges): badge | My Points | My Rank */}
-                    {index === 2 && level && (
+                    {/* Points & Badges: badge | My Points | My Rank */}
+                    {section.id === "badges" && level && (
                       <div className="flex items-center gap-2.5">
                         <div className="flex items-center gap-1.5">
                           <LevelBadge
@@ -612,8 +612,8 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                     </span>
                   </div>
 
-                  {/* ── SECTION 0: MY ACTIVITIES (SEAMLESS CONNECTED L-SHAPED BENTO CONTAINERS) ── */}
-                  {index === 0 && (
+                  {/* ── MY ACTIVITIES (SEAMLESS CONNECTED L-SHAPED BENTO CONTAINERS) ── */}
+                  {section.id === "activities" && (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-stretch flex-1 min-h-0 pt-2 pb-0.5">
                       {/* ── CARD 1: PHISHING SIMULATIONS ── */}
                       <div className="flex flex-col h-full min-w-0 justify-between">
@@ -1113,8 +1113,8 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                     </div>
                   )}
 
-                  {/* SECTION 1: RISK SCORE (Placeholder) */}
-                  {index === 1 && (
+                  {/* RISK SCORE (Placeholder) */}
+                  {section.id === "risk" && (
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto">
                       <div
                         className="w-14 h-14 rounded-2xl flex items-center justify-center mb-3 shadow-inner"
@@ -1144,8 +1144,8 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                     </div>
                   )}
 
-                  {/* SECTION 2: POINTS AND BADGES */}
-                  {index === 2 && standing && (
+                  {/* POINTS AND BADGES */}
+                  {section.id === "badges" && standing && (
                     <PointsAndBadges
                       standing={standing}
                       isDark={isDark}
