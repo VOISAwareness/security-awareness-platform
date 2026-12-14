@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Leaderboard from "./Leaderboard";
 
 const navigate = vi.fn();
+// which areas the viewer may see; a test can widen it
+const mockAccess = vi.hoisted(() => ({ fn: () => false }));
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => navigate,
@@ -27,7 +29,7 @@ vi.mock("../../UserTypeContext/UserTypeContext", () => ({
       Department: "Engineering",
       role: "User",
     },
-    hasAccess: () => false,
+    hasAccess: (area) => mockAccess.fn(area),
   }),
 }));
 
@@ -158,6 +160,7 @@ vi.mock("../../assets/clay/leaderboard/big-picture.webp", () => ({
 describe("Leaderboard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAccess.fn = () => false;
   });
 
   it("renders leaderboard", () => {
@@ -184,5 +187,27 @@ describe("Leaderboard", () => {
     );
 
     expect(navigate).toHaveBeenCalledWith("/my-space");
+  });
+
+  it("opens a campaign's panel from its capsule, and Global has none", () => {
+    mockAccess.fn = () => true;
+    render(<Leaderboard />);
+
+    const campaigns = screen.getByRole("button", { name: /campaign wise leaderboard/i });
+    expect(campaigns).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.focus(campaigns);
+
+    expect(campaigns).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "Campaign Wise Leaderboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /global leaderboard/i })).not.toHaveAttribute("aria-expanded");
+  });
+
+  it("shows your standing with your name at the foot of the rail", () => {
+    const { container } = render(<Leaderboard />);
+    const standing = container.querySelector("[data-lb-standing]");
+
+    expect(standing).toBeInTheDocument();
+    expect(standing).toHaveTextContent("Your points");
   });
 });

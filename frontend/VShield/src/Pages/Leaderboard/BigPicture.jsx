@@ -11,6 +11,7 @@ import { FindingDetail } from './BigPictureDetail';
 import { DepartmentPeople, DepartmentTable, PeopleTable } from './BigPictureTables';
 import { REPORT_INK } from './reportInk';
 import { TONE_ART, TONE_TINT, VERDICT_ART } from './bigPictureArt';
+import { useFitRows } from './useFitRows';
 
 // The Big Picture: the leaderboard's reporting view for leaders and admins.
 //
@@ -258,9 +259,8 @@ export function ExportMenu({ items, picked = 0 }) {
  * Departments) and the Export menu in its corner, and under them a strip
  * saying whether people are improving; below, the story in three parts.
  */
-export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, shell, onDays, opening = null }) {
+export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, onDays, opening = null }) {
   const ink = isDark ? REPORT_INK.dark : REPORT_INK.light;
-  const { FILLET } = shell; // the other shell sizes are classes below (see the notes at the top)
   const scopeKey = campaign ? campaign.id : 'org';
   const fresh = () => ({
     scope: scopeKey,
@@ -375,24 +375,18 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
 
   return (
     <div data-lb-reports={campaign ? 'campaign' : 'org'} className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${tokens}`}>
-      {/* the colour tile: CAP_W 224 × CAP_H 136; in dark mode it keeps its pastel (`lb-pastel`) */}
-      <div className={`absolute left-0 top-0 z-[2] flex h-[136px] w-[224px] flex-col justify-center gap-1.5 overflow-hidden rounded-[10px] bg-[color:var(--cap-reports)] px-4 py-0 ${isDark ? 'lb-pastel' : ''}`}>
-        <div className={`${EYEBROW} flex items-center gap-1.5 !text-[color:var(--t-reports)]`}>
-          {campaign ? <span className="h-[7px] w-[7px] rounded-full bg-[#16A34A]" /> : <Building2 size={12} strokeWidth={2.6} aria-hidden />}
-          The big picture
-        </div>
-        <div className="lb-title text-[14px] leading-[1.16] text-[color:var(--text)]">{campaign ? campaign.name : 'The organisation'}</div>
-        <div className="max-w-[196px] text-[9.5px] font-semibold leading-[1.35] text-[color:var(--muted)]">{campaign ? `Started ${campaign.started}` : `Last ${days} days`}</div>
-      </div>
-      {/* the concave fillet: top = CAP_H − L_R = 126px, left = CAP_W − L_R = 214px */}
-      <svg aria-hidden width={FILLET} height={FILLET} viewBox={`0 0 ${FILLET} ${FILLET}`} className="absolute left-[214px] top-[126px] z-[1] block">
-        <path d={`M 0 ${FILLET} A ${FILLET} ${FILLET} 0 0 0 ${FILLET} 0 V ${FILLET} H 0 Z`} fill="var(--base)" />
-      </svg>
-
-      {/* the arm: a title and, in the corner, the tabs and Export; under them, are people improving.
-          Starts CAP_W + L_GAP = 231px in, CAP_H + L_GAP = 143px tall; bottom padding L_GAP + 3 = 10px */}
-      <div data-bp-standing className="ml-[231px] box-border flex h-[143px] shrink-0 flex-col gap-[10px] rounded-t-[10px] border-r border-t border-[color:var(--hair)] bg-[color:var(--base)] pb-[10px] pl-[22px] pr-4 pt-3">
-        <div className="flex h-[30px] shrink-0 items-center gap-3">
+      {/* the header: what the picture is of, the pulse with its period, and in
+          the corner the tabs and Export; under them, are people improving */}
+      <div data-bp-standing className="box-border flex shrink-0 flex-col gap-[10px] rounded-t-[10px] border-x border-t border-[color:var(--hair)] bg-[color:var(--base)] pb-[10px] pl-[22px] pr-4 pt-4">
+        <div className="flex min-h-[38px] shrink-0 items-center gap-4">
+          <div className="min-w-0 shrink">
+            <div className={`${EYEBROW} flex items-center gap-1.5 !text-[color:var(--bp-ink)]`}>
+              {campaign ? <span className="h-[7px] w-[7px] rounded-full bg-[#16A34A]" /> : <Building2 size={12} strokeWidth={2.6} aria-hidden />}
+              The big picture
+            </div>
+            <h2 className="lb-title m-0 mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap text-[16px] leading-tight text-[color:var(--text)]">{campaign ? campaign.name : 'The organisation'}</h2>
+          </div>
+          <span aria-hidden className="h-8 w-px shrink-0 bg-[color:var(--hair)]" />
           <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-extrabold text-[color:var(--text)]">
             <span aria-hidden className="h-[14px] w-[3px] shrink-0 rounded-sm bg-[color:var(--bp-accent)]" />
             {campaign ? 'Campaign Pulse' : 'Security Pulse'}
@@ -405,7 +399,7 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
       </div>
 
       {/* the base: the story in three parts, or a full list */}
-      <div data-bp-body className="flex min-h-0 flex-1 flex-col gap-[18px] rounded-[10px_0_10px_10px] border-x border-b border-[color:var(--hair)] bg-[color:var(--base)] pb-[18px] pl-[22px] pr-4 pt-[14px]">
+      <div data-bp-body className="flex min-h-0 flex-1 flex-col gap-[18px] rounded-b-[10px] border-x border-b border-[color:var(--hair)] bg-[color:var(--base)] pb-[18px] pl-[22px] pr-4 pt-[14px]">
         {tab === 'overview' && opened && (
           <FindingDetail
             key={`${scopeKey}-${opened.id}`}
@@ -461,13 +455,15 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
 export function BigPictureTeaser({ r, onOpen }) {
   const parts = story(r);
   const top = CHAPTERS.map((c) => parts[c.id][0]).filter(Boolean);
+  // only the lines that fit the space the rail leaves it (40px each)
+  const [fitRef, fit] = useFitRows(40, 1);
   return (
-    <div data-bp-teaser className="flex min-h-0 flex-1 flex-col rounded-2xl border border-[color:var(--hair)] bg-[color:var(--rail)] px-4 py-[14px]">
+    <div data-bp-teaser className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--rail)] px-4 py-[14px]">
       <span className="lb-title text-[14px] text-[color:var(--text)]">The big picture</span>
       <span className={`${SMALL} mt-0.5`}>The last {r.basis.days} days on the board</span>
-      <div className="mt-1.5 flex max-h-[250px] min-h-0 flex-1 flex-col justify-around">
-        {top.map((f) => (
-          <div key={f.id} className="flex items-center gap-[10px] border-t border-[color:var(--hair)] py-2">
+      <div ref={fitRef} className="mt-1.5 flex max-h-[250px] min-h-0 flex-1 flex-col overflow-hidden">
+        {top.slice(0, fit).map((f) => (
+          <div key={f.id} className="flex h-[40px] shrink-0 items-center gap-[10px] overflow-hidden border-t border-[color:var(--hair)]">
             <img src={TONE_ART[f.tone]} alt="" width={24} height={24} className="shrink-0" />
             <span className="min-w-0 text-[10.5px] font-semibold leading-[1.4] text-[color:var(--text)]">
               <strong className="vs-rank text-[12.5px] font-black">{f.value}{f.unit ? ` ${f.unit}` : ''}</strong> {f.headline}
