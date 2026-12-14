@@ -241,6 +241,8 @@ describe("CreateNewScenario: editing a scenario", () => {
   });
 
   it("on today's API, opens the list's row as it is (it has the email)", async () => {
+    // explicit: .env now sets V3 for the sandbox app
+    vi.stubEnv("VITE_CONTENT_MODEL", "");
     render(<CreateNewScenario />);
     await waitFor(() => expect(mocks.toEditFormData).toHaveBeenCalledWith(LIST_ROW, expect.anything()));
     expect(mocks.get).not.toHaveBeenCalled();
