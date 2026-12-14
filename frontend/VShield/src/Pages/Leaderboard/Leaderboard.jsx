@@ -814,7 +814,7 @@ const Leaderboard = () => {
         ...(hasPanel ? { 'aria-expanded': fly === id, 'aria-controls': `lb-panel-${id}` } : {}),
       }
       : {};
-    // The Campaigns screen's capsule, about 4% larger here: 84px tall, 10px
+    // The Campaigns screen's capsule, about 4% larger here (312px rail, 84px tall), 10px
     // corners, black (white in dark mode) when chosen, its clay art in the corner.
     const capClass = [
       'relative w-full shrink-0 h-[84px] p-[15px] rounded-[10px] flex flex-col justify-between overflow-hidden border text-left transition-all',
@@ -829,7 +829,7 @@ const Leaderboard = () => {
         <div className="relative z-10 flex items-start justify-between">
           <h3 className="lb-title m-0 text-[14.5px] leading-tight">{label}</h3>
         </div>
-        <p className={`relative z-10 m-0 max-w-[150px] text-[9.5px] font-medium leading-tight ${subClass}`}>{sub}</p>
+        <p className={`relative z-10 m-0 max-w-[156px] text-[9.5px] font-medium leading-tight ${subClass}`}>{sub}</p>
         <div className="pointer-events-none absolute -bottom-1 -right-1 z-0 h-[59px] w-[59px] select-none">
           <img className="h-full w-full object-contain" src={art} alt="" aria-hidden />
         </div>
@@ -956,7 +956,7 @@ const Leaderboard = () => {
         <div className={`flex min-h-0 flex-1 gap-3 ${isWide ? 'flex-row' : 'flex-col'}`}>
 
           {/* LEFT RAIL: the three views, then how to earn points (colleagues), then you at the foot */}
-          <div className={`relative flex min-h-0 shrink-0 flex-col gap-2.5 ${isWide ? 'w-[300px]' : 'w-full'}`}>
+          <div className={`relative flex min-h-0 shrink-0 flex-col gap-2.5 ${isWide ? 'w-[312px]' : 'w-full'}`}>
 
             {railItem('global', 'Global Leaderboard', 'Everyone, every campaign, all time', GlobalArt)}
             {canCampaigns && railItem('campaign', 'Campaign Wise Leaderboard', 'Live ranking inside each campaign', CampaignArt)}

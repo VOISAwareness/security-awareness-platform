@@ -242,10 +242,12 @@ The three badges are the same size, evenly spaced with clear empty space between
 6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
 
 All three badges are Level 7, Cyber Guardian, and are identical except for their rim and stars:
-- Shield colour layers (deep crimson): back plate and edges deep #4A1015, mid tone #8E2A31, bright tone #D2505B, inner glow #FFD3D6. Embossed white symbol: a fingerprint.
-- Companion object: a glowing network globe in blue #3D7BE0 with white latitude lines and a few small gold #F5C443 connected nodes orbiting it.
-- Accent dashes: gold #F5C443 and rose #F09AA0.
-- Nameplate name, in #6E1F25: "CYBER GUARDIAN".
+- Shield colour layers (rich royal ruby red, vivid and luxurious, never dark maroon or brown): back plate and edges deep ruby #9E0F24, mid tone vivid crimson #D3132F, bright tone glowing scarlet #FF3D55, inner glow warm pink-white #FFD0D7. The red is saturated and jewel-bright like a polished ruby lit from within.
+- Embossed white symbol: a bold upright sword, point up, with a small gold #F5C443 gem on its hilt.
+- Companion object: a royal crown in rich gold #F5C443 with soft rounded points, a white band and small ruby #D3132F gems set along it, sitting upright in front of the lower right of the shield.
+- Larger than life (this level only): a pair of grand spread wings in soft white clay with gold #F5C443 tips rises behind the shield, one on each side, and a soft halo of gold light rays fans out behind the top of the shield. They frame the badge without hiding the stars, laurels or nameplate, and stay perfectly symmetrical and straight on.
+- Accent dashes: gold #F5C443 and bright ruby #FF5A6E.
+- Nameplate name, in #9E0F24: "CYBER GUARDIAN".
 - Laurel branches: a grand, full gold #F5C443 laurel wreath with a double row of leaves on each side, curving up and almost meeting above the stars, framing the whole shield; the most decorated of all levels.
 - Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
 - Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.

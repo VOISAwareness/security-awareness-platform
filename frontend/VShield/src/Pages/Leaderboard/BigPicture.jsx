@@ -65,8 +65,8 @@ function ProgressStrip({ r, campaign, ink, isDark }) {
   return (
     <div data-bp-progress={p.word} className="grid min-h-0 flex-1 [zoom:1.1] grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))] items-center rounded-[14px] bg-[color:var(--plate)]">
       <div className="flex min-w-0 items-center gap-3 py-0 pl-3 pr-4">
-        <span aria-hidden className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tile}`}>
-          <img src={VERDICT_ART[p.word]} alt="" width={26} height={26} />
+        <span aria-hidden className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] ${tile}`}>
+          <img src={VERDICT_ART[p.word]} alt="" width={22} height={22} />
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-[10px] gap-y-1">
           <span className="vs-rank whitespace-nowrap text-[20px] font-medium leading-[1.05] tracking-[-0.02em] text-[color:var(--text)]">{word}</span>
