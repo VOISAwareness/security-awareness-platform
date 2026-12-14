@@ -11,8 +11,9 @@ Paste one whole prompt block (between the ==== lines) as it is. Settings are at 
 Reference images:
 - Prompt 1: attach frontend/VShield/design/badge-renders/style-reference.png (the clay material and look only).
   Do not attach the game screenshot itself: its metal, logos and Roman numerals would be copied.
-- Prompts 2-8: attach your approved Prompt 1 result instead, and add at the top:
-  "Match the shield shape, clay material, colour layering, nameplate and lettering of the attached badges exactly; use the colours, objects and laurels below."
+- Prompts 2-8: attach nothing. Send them in the SAME chat as Prompt 1, one after another: each one tells
+  Nano Banana to match the Level 1 badges it already made there. If you regenerate Prompt 1, keep only the
+  version you like as the last one before moving on. A new chat would lose that, so stay in one chat.
 
 Upload: save each generation as-is (all 3 badges in one PNG, left to right as listed) to
   frontend/VShield/design/badge-renders/<file name below>
@@ -55,7 +56,7 @@ The background is fully transparent with nothing else in the image: the only wor
 ==================== Prompt 2 of 8 : Level 2 "Aware User" ====================
 Upload as: L2-aware-user.png   (left to right: L2G1, L2G2, L2G3)
 
-Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in the style of the attached reference image (take only its material, colours and look from it, not its tilt or its shadow): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
 1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
@@ -89,7 +90,7 @@ The background is fully transparent with nothing else in the image: the only wor
 ==================== Prompt 3 of 8 : Level 3 "Safe Handler" ====================
 Upload as: L3-safe-handler.png   (left to right: L3G1, L3G2, L3G3)
 
-Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in the style of the attached reference image (take only its material, colours and look from it, not its tilt or its shadow): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
 1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
@@ -123,7 +124,7 @@ The background is fully transparent with nothing else in the image: the only wor
 ==================== Prompt 4 of 8 : Level 4 "Phish Catcher" ====================
 Upload as: L4-phish-catcher.png   (left to right: L4G1, L4G2, L4G3)
 
-Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in the style of the attached reference image (take only its material, colours and look from it, not its tilt or its shadow): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
 1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
@@ -157,7 +158,7 @@ The background is fully transparent with nothing else in the image: the only wor
 ==================== Prompt 5 of 8 : Level 5 "Security Champion" ====================
 Upload as: L5-security-champion.png   (left to right: L5G1, L5G2, L5G3)
 
-Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in the style of the attached reference image (take only its material, colours and look from it, not its tilt or its shadow): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
 1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
@@ -192,7 +193,7 @@ The background is fully transparent with nothing else in the image: the only wor
 ==================== Prompt 6 of 8 : Level 6 "Security Defender" ====================
 Upload as: L6-security-defender.png   (left to right: L6G1, L6G2, L6G3)
 
-Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in the style of the attached reference image (take only its material, colours and look from it, not its tilt or its shadow): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
 1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
@@ -226,7 +227,7 @@ The background is fully transparent with nothing else in the image: the only wor
 ==================== Prompt 7 of 8 : Level 7 "Cyber Guardian" ====================
 Upload as: L7-cyber-guardian.png   (left to right: L7G1, L7G2, L7G3)
 
-Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in the style of the attached reference image (take only its material, colours and look from it, not its tilt or its shadow): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
 1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
@@ -260,7 +261,7 @@ The background is fully transparent with nothing else in the image: the only wor
 ==================== Prompt 8 of 8 : Below zero ====================
 Upload as: L0-LN1-LN2-below-zero.png   (left to right: L0, LN1, LN2)
 
-Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in the style of the attached reference image (take only its material, colours and look from it, not its tilt or its shadow): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
 1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
