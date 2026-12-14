@@ -313,9 +313,12 @@ def test_editor_autosave_stays_on_today_s_drafts_table(api, route, monkeypatch):
     assert status == 200 and calls == [route]
 
 
-def test_autosave_finds_today_s_drafts_table_with_v3_on(api, monkeypatch):
+def test_autosave_uses_v3_s_drafts_table_with_v3_on(api, monkeypatch):
+    # M39: the same routes and code, on V3's scenario-drafts (copied unchanged)
     monkeypatch.setenv("V3_TABLE_PREFIX", "t-v3")
     monkeypatch.setenv("SCENARIO_DRAFTS_TABLE", "t-scenario-drafts")
+    assert api.drafts_table().name == "t-v3-scenario-drafts"
+    monkeypatch.delenv("CONTENT_MODEL")
     assert api.drafts_table().name == "t-scenario-drafts"
 
 

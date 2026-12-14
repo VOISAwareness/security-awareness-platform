@@ -851,12 +851,23 @@ def drafts_table():
     """The drafts table, through a client that gives up quickly when DynamoDB
     throttles (the table runs on a small provisioned capacity): the browser
     keeps its copy and saves again later, which beats retrying into the Lambda
-    timeout. Built on first use, so no other route pays for it."""
+    timeout. Built on first use, so no other route pays for it.
+
+    With CONTENT_MODEL=v3 it is V3's scenario-drafts: the same rows, copied
+    unchanged, so autosave and the scenario or landing page it is for are
+    always on the same side (M39). Every save writes the whole row, so the
+    copy's copiedAt mark goes with the first one."""
     global _drafts_dynamodb
     if _drafts_dynamodb is None:
         _drafts_dynamodb = boto3.resource(
             "dynamodb", config=Config(retries={"mode": "standard", "max_attempts": 2})
         )
+    if v3_enabled():
+        try:  # in the Lambda zip, the module sits next to this file
+            import vshield_data as data
+        except ImportError:  # running from the repository (tests)
+            from shared import vshield_data as data
+        return _drafts_dynamodb.Table(data.table_name("scenario-drafts"))
     return _drafts_dynamodb.Table(table_name("scenario-drafts"))
 
 

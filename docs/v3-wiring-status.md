@@ -11,7 +11,8 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 ## Summary
 
 - **Tables:** the 26 V3 tables exist in the sandbox (#445) and hold the copied
-  data (#449–#451). Nothing in the app reads them yet: every switch is off.
+  data (#449–#451); the 27th, `scenario-drafts` (M39), comes with the next
+  apply and copy. Nothing in the app reads them yet: every switch is off.
 - **Switches with their code merged, all off:**
   - `content_model`: scenarios and landing pages;
   - `announcements_model`: announcements;
@@ -25,8 +26,8 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
     report-pull's place.
 
   Each has a runbook in `docs/runbooks/`.
-- **Still on today's tables, with no V3 code yet:** the scenario drafts'
-  conversion.
+- **Still on today's tables, with no V3 code yet:** nothing. Every table has
+  its V3 code; what is left is the switches, then the clean-up.
 - **Frontend:** scenarios and landing pages are ready behind
   `VITE_CONTENT_MODEL=v3`. Every other move keeps today's shape in the
   Lambdas, so the screens don't change.
@@ -57,7 +58,7 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 | settings | settings | Yes | Yes: the ID counters set past the highest ID (M9); every other row unchanged (M30) |
 | notification-reads | notification-reads | Yes | Yes, unchanged (M30) |
 | insights-summaries, stats-daily, people-snapshots | same names | Yes | No: rebuilt by the builders (M12) |
-| scenario-drafts | stays | — | No: the editors' autosave stays here (M15, M23) |
+| scenario-drafts | scenario-drafts | Yes | Yes, unchanged (M39) |
 | campaigns-catalog | dropped | — | No (D6) |
 | — | audit-log | New | — |
 
@@ -68,7 +69,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 | Lambda | Today's tables | V3 tables | Status | PR |
 |---|---|---|---|---|
 | reference-api: scenarios, landing pages | scenarios, landing-pages | scenarios, landing-page-catalogue, settings (counters), audit-log | 🟨 off | #446, #448, #452 |
-| reference-api: editors' autosave | scenario-drafts | stays on scenario-drafts (M23) | ✅ stays | #454 |
+| reference-api: editors' autosave | scenario-drafts | scenario-drafts, copied unchanged (with `content_model`, M23, M39) | 🟨 off | #454, drafts PR |
 | reference-api: announcements and their notifications | announcements, recipients | announcement-templates, announcement-rollout, announcement-outcome, settings (counters) | 🟨 off | #457 |
 | reference-api: training content (Training screens, My Training's paths and packages, the bell's path notes) | training-paths, -videos, -quizzes, -certificates, -packages | the same names in V3; certificate pages in S3 (M26, M27) | 🟨 off | #461 |
 | reference-api: people (directory, login picker, lookup, names for the bell and My Training) | users | master-user-database (directory-index, M28) | 🟨 off | #463 |

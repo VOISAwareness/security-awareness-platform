@@ -76,9 +76,8 @@ What it converts now:
   the target row is still the copy's own: once the app rewrites one in V3,
   the app's row stands (M30).
 
-Not converted yet: scenario-drafts. They hold the editor's form, not
-columns; they convert with the frontend's form-to-row mapping when the V3
-editor change lands. The report counts them.
+- scenario-drafts: unchanged, under the lower-cased owner (the editors'
+  autosave; it moves as it is, M39). Marked copiedAt, as above.
 
 Left behind on purpose, and listed in the report by ID and reason (decisions
 M1-M3 in docs/database-v3-migration-decisions.md; --strict turns them off):
@@ -603,6 +602,18 @@ def reads_outs(row, migrated_at):
                 rank=(str(row.get("readAllAt") or ""), len(row.get("readIds") or ())), as_is=True)]
 
 
+def drafts_outs(row, migrated_at):
+    """One editor autosave (a scenario's SD-, a landing page's LD-),
+    unchanged but for the lower-cased owner it is kept under (M39). The
+    draft's own `version` is its format, so the copy marks it with copiedAt."""
+    owner = str(row.get("owner") or "").strip().lower()
+    if not owner or not row.get("draftId"):
+        raise ValueError("no owner or draftId")
+    item = {**row, "owner": owner, "copiedAt": migrated_at}
+    return [Out("scenario-drafts", ("owner", "draftId"), item, label=str(row["draftId"])[:3],
+                identity=("drafts", owner, row["draftId"]), rank=(str(row.get("updatedAt") or ""),), as_is=True)]
+
+
 # Assignments and ledger rows keep today's fields; only the keys are renamed
 # (M31). Kept equal to backend/shared/v3_progress.py by backend/tests/test_v3_progress.py.
 OWNED_RENAMES = {
@@ -929,16 +940,16 @@ class Copier:
                              owned_outs("points-ledger", "entryId")),
             self.copy_source("settings", lambda r: r.get("settingId"), settings_outs),
             self.copy_source("notification-reads", lambda r: r.get("owner") and pseudo(r["owner"]), reads_outs),
+            self.copy_source("scenario-drafts",
+                             lambda r: r.get("owner") and f"{pseudo(r['owner'])}/{r.get('draftId', '')}", drafts_outs),
         ]
         rules = self.copy_rules()
         if rules:
             tables.append(rules)
         tables = [t for t in tables if t["read"]]
-        drafts = Counter(str(r.get("draftId", ""))[:3] for r in self.scan("scenario-drafts"))
         report = {
             "migratedAt": self.migrated_at, "dryRun": self.dry_run, "resume": self.resume, "tables": tables,
             "counters": self.copy_counters(),
-            "not_converted_yet": {"scenario-drafts": dict(drafts)} if drafts else {},
         }
         report["ok"] = not any(t["failed"] for t in tables)
         return report
@@ -961,8 +972,6 @@ def markdown(report):
             lines += ["", f"Why {t['source']} rows failed: {count} x {reason}"]
     if report["counters"]:
         lines += ["", "Counters set: " + ", ".join(f"{k} {v}" for k, v in report["counters"].items())]
-    for name, counts in report["not_converted_yet"].items():
-        lines += ["", f"Not converted yet: {name} ({', '.join(f'{k} {v}' for k, v in counts.items())})"]
     lines += ["", "Result: " + ("OK" if report["ok"] else "**FAILED ROWS: see above**")]
     return "\n".join(lines) + "\n"
 

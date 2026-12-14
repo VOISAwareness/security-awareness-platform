@@ -85,6 +85,7 @@ def env(monkeypatch):
             "training-assignments": table(db, "dst-training-assignments", [("userEmail", "HASH"), ("assignmentId", "RANGE")]),
             "points-ledger": table(db, "dst-points-ledger", [("userEmail", "HASH"), ("entryId", "RANGE")]),
             "notification-reads": table(db, "dst-notification-reads", [("owner", "HASH")]),
+            "scenario-drafts": table(db, "dst-scenario-drafts", [("owner", "HASH"), ("draftId", "RANGE")]),
         }
         yield {"db": db, "s3": s3, "src": src, "dst": dst}
 
@@ -197,10 +198,25 @@ def test_counters_move_forward_only(env):
     assert got(env, "settings", "settingId", "counter#SC")["n"] == 60
 
 
-def test_drafts_are_counted_not_converted_yet(env):
+def test_drafts_move_unchanged_and_a_rerun_keeps_what_the_app_wrote(env):
+    """The editors' autosave moves as it is (M39): same keys, the owner
+    lower-cased, marked copiedAt; a re-run leaves a draft the app rewrote."""
     seed(env)
+    env["src"]["scenario-drafts"].put_item(Item={"owner": "Carol@Example.test", "draftId": "SD-z", "rev": 3,
+                                                 "body": b"\x78\x9c packed", "version": 2})
     report = copier(env).run()
-    assert report["not_converted_yet"] == {"scenario-drafts": {"SD-": 1, "LD-": 1}}
+    assert "not_converted_yet" not in report
+    table = next(t for t in report["tables"] if t["source"] == "scenario-drafts")
+    assert table["written"] == 3 and not table["failed"]
+    carol = env["dst"]["scenario-drafts"].get_item(Key={"owner": "carol@example.test", "draftId": "SD-z"})["Item"]
+    assert carol["rev"] == 3 and bytes(carol["body"]) == b"\x78\x9c packed" and carol["version"] == 2
+    assert carol["copiedAt"]
+    # the app saves it in V3: the whole row, without copiedAt
+    env["dst"]["scenario-drafts"].put_item(Item={"owner": "carol@example.test", "draftId": "SD-z", "rev": 4})
+    copier(env).run()
+    assert env["dst"]["scenario-drafts"].get_item(
+        Key={"owner": "carol@example.test", "draftId": "SD-z"})["Item"] == {"owner": "carol@example.test",
+                                                                            "draftId": "SD-z", "rev": 4}
 
 
 def test_a_dry_run_writes_nothing(env):

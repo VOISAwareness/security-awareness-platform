@@ -143,7 +143,8 @@ V3 mode:
   `landingPageId`, `landingPageName`, `landingPageHtml`, `coverImageId`.
   The HTML goes to S3 (`scenario-media/`, `landing-page-media/`);
 - `/scenario-drafts` and `/landing-page-drafts` (the editors' autosave) are
-  served as today, from today's `scenario-drafts` table (decision M23);
+  served by today's code, from V3's `scenario-drafts` table, copied unchanged
+  (decisions M23, M39);
 - the caller comes from the sign-in token, or from the request's
   `actor`/`viewer` and `role` only where `ALLOW_REQUEST_IDENTITY=true`.
 
@@ -199,7 +200,7 @@ Tables that nothing else depends on go first; the busiest live tables go last.
 | 6 | campaigns, recipients → outcomes, events; delete campaigns-catalog | A / B | constant: write to both |
 | 7 | training assignments, points ledger, gamification rules | B | constant: write to both |
 | 8 | insights reading the new tables; nightly cache rebuild | — | — |
-| 9 | clean-up: old tables, `scenario-drafts`, the drafts routes | — | — |
+| 9 | clean-up: old tables (today's `scenario-drafts` among them; its routes stay, on V3's, M39) | — | — |
 
 Each step finishes (switched and watched for 48 hours) before the next starts.
 Step 6 is the only one where authors may notice anything, and even then only a
@@ -389,9 +390,9 @@ insights-api / insights-builder, **AP** approval, **CS** campaign-scheduler,
 
 - Delete each old table two weeks after its own switch, with a final backup
   export each time. This is an intended destroy, ticked per AGENTS.md §6.
-- Delete `scenario-drafts` and `campaigns-catalog`.
-- Remove the routes `/scenario-drafts/*`, `/landing-page-drafts/*` and
-  `GET /campaigns-catalog`.
+- Delete `campaigns-catalog` and remove `GET /campaigns-catalog`. Today's
+  `scenario-drafts` goes with the other old tables; the routes
+  `/scenario-drafts/*` and `/landing-page-drafts/*` stay, on V3's table (M39).
 - Turn off the media sweep's `dryRun`.
 - Update `docs/database.md` to describe what exists.
 

@@ -109,7 +109,7 @@ the year-end holidays, expect slower answers from other teams.
 | Day 1 | Lead | Requests to other teams; build sheet | Every request raised, with an owner and a due day |
 | Days 1–3 | Lead | Data-access module (Claude drafts, lead reviews) | Contract and permission tests pass in CI |
 | Days 2–3 | Lead | Console: access, IAM roles, hardened S3 | Access Analyzer clean |
-| Days 3–5 | Lead | Console: 26 tables, queues, schedules (off), SES, alarms | Matches the build sheet; schedules disabled |
+| Days 3–5 | Lead | Console: 27 tables, queues, schedules (off), SES, alarms | Matches the build sheet; schedules disabled |
 | Days 3–5 | Lead | Copy-and-convert script; dry run (Claude drafts) | Every failed row in the dry run explained |
 | Days 4–8 | Lead | All Lambdas on V3 (Claude drafts, lead reviews) | A test campaign sends, tracks and reports in the new account |
 | Days 6–7 | Lead | Console: Lambdas, API routes, token check | Every route answers as expected |
@@ -170,11 +170,12 @@ the year-end holidays, expect slower answers from other teams.
 
 Since every table is new here, each one takes its V3 name.
 
-**Tables: 26.**
+**Tables: 27.**
 
 - the 19 V3 tables;
-- the 6 that stay as they are: `events`, `settings`, `notification-reads`,
-  `insights-summaries`, `stats-daily`, `people-snapshots`;
+- the 7 that stay as they are: `events`, `settings`, `notification-reads`,
+  `insights-summaries`, `stats-daily`, `people-snapshots`, and the editors'
+  autosave `scenario-drafts` (decision M39);
 - the new `audit-log`.
 
 **Identity: Entra ID sign-in.**
@@ -260,7 +261,7 @@ Raise them all on day 1.
 |---|---|---|
 | Lambda functions | 19 | reference-api, campaigns-api, campaign-scheduler, campaign-reader, approval, email-sender, send-worker, announcement-sender, announcement-feedback, tracking, tracking-worker, report-event, report-pull, recipient-ingest, package-extract, points-engine, insights-api, insights-builder, insights-summarise. Python 3.14, V3 code, one environment variable per table |
 | Lambda aliases, provisioned concurrency, permissions, event source mappings | 3, 1, 21, 4 | SQS mappings created **disabled** until cut-over |
-| DynamoDB tables | 26 | §2; point-in-time recovery, deletion protection, TTL column on outcomes and the audit log, encryption per P5 |
+| DynamoDB tables | 27 | §2; point-in-time recovery, deletion protection, TTL column on outcomes and the audit log, encryption per P5 |
 | API Gateway HTTP API | 1 API, `$default` stage, about 100 routes | V3 routes (`?status=`, `version` on PUT, publish, clone, submit); no drafts routes; JWT authorizer; throttling; access logs; CORS to the real origin |
 | S3 | assets bucket, log bucket | Every §11.9 control from the start; `incoming/` folder with GuardDuty scanning |
 | CloudFront | 1 distribution, origin access control, 2 functions, cache policy, response-headers policy | New domain and certificate; CSP report-only; WAF attached |
@@ -277,7 +278,7 @@ Raise them all on day 1.
 |---|---|---|
 | 1 | Requests to other teams; build sheet | Every request raised |
 | 2–3 | Access, IAM roles, hardened S3, encryption | Access Analyzer clean |
-| 3–5 | 26 tables; queues, SNS, schedules (off), SES, log groups, alarms | Keys and indexes match the sheet; schedules disabled |
+| 3–5 | 27 tables; queues, SNS, schedules (off), SES, log groups, alarms | Keys and indexes match the sheet; schedules disabled |
 | 6–7 | Lambda functions, API routes, the token check | Every route answers as expected |
 | 8 | CloudFront, WAF, certificates, frontend hosting | App loads over HTTPS; direct API address closed or useless without a token |
 | 9–15 | Settings comparison; the infrastructure side of the rehearsals and the cut-over | Every difference explained |
