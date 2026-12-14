@@ -77,7 +77,7 @@ const PointsAndBadges = ({ standing, isDark, onOpenBadges }) => {
   const muted = isDark ? "text-slate-400" : "text-slate-500";
   const strong = isDark ? "text-white" : "text-slate-900";
   const score = isDark ? "text-indigo-300" : "text-indigo-600";
-  const label = `block text-[8.5px] font-voda font-bold uppercase tracking-[0.12em] ${muted}`;
+  const label = `block text-[9.5px] font-voda font-semibold uppercase tracking-[0.1em] ${muted}`;
   const status = riskStatus(level);
   const tone = RISK_TONE[status.tone];
   const riskAt = riskPosition(level);
@@ -95,9 +95,9 @@ const PointsAndBadges = ({ standing, isDark, onOpenBadges }) => {
   const figure = (key, title, value, note) => (
     <div key={key} className="min-w-0" data-figure={key}>
       <span className={label}>{title}</span>
-      <div className="h-[24px] flex items-center mt-1">{value}</div>
+      <div className="h-[29px] flex items-center mt-1">{value}</div>
       <span
-        className={`block text-[9px] font-semibold mt-0.5 leading-tight ${muted}`}
+        className={`block text-[10px] font-semibold mt-0.5 leading-tight ${muted}`}
       >
         {note}
       </span>
@@ -164,12 +164,12 @@ const PointsAndBadges = ({ standing, isDark, onOpenBadges }) => {
         <div className="flex items-start justify-between gap-6">
           <div className="min-w-0" data-hero>
             <span
-              className={`block text-[9px] font-voda font-bold uppercase tracking-[0.14em] ${muted}`}
+              className={`block text-[9px] font-voda font-semibold uppercase tracking-[0.1em] ${muted}`}
             >
               Level {levelNo(level)}
             </span>
             <h4
-              className={`vs-rank text-[17px] font-black uppercase leading-[1.15] tracking-tight truncate mt-0.5 ${strong}`}
+              className={`font-voda text-[18px] font-semibold uppercase leading-[1.15] tracking-tight truncate mt-0.5 ${strong}`}
               data-rank-name
             >
               {rankName(level)}
@@ -182,7 +182,7 @@ const PointsAndBadges = ({ standing, isDark, onOpenBadges }) => {
           >
             {/* the words sit over their marker: left, middle or right of the scale */}
             <span
-              className={`flex items-center gap-1 text-[9.5px] font-voda font-bold uppercase tracking-[0.06em] whitespace-nowrap ${isDark ? tone.dark : tone.light}`}
+              className={`flex items-center gap-1 text-[9.5px] font-voda font-semibold uppercase tracking-[0.06em] whitespace-nowrap ${isDark ? tone.dark : tone.light}`}
               style={
                 riskAt === null || riskAt > 70
                   ? { justifyContent: "flex-end" }
@@ -236,11 +236,11 @@ const PointsAndBadges = ({ standing, isDark, onOpenBadges }) => {
             "score",
             "Security score",
             <span
-              className={`vs-rank text-[19px] font-black leading-none tracking-tight ${score}`}
+              className={`font-voda text-[23px] font-semibold leading-none tracking-tight ${score}`}
               data-my-points
             >
               {fmt(points)}
-              <span className="text-[9px] font-voda font-bold ml-0.5">PTS</span>
+              <span className="text-[10.5px] font-voda font-semibold ml-0.5">PTS</span>
             </span>,
             "Higher is better",
           )}
@@ -251,17 +251,17 @@ const PointsAndBadges = ({ standing, isDark, onOpenBadges }) => {
               <Link
                 to="/leaderboard"
                 title="Open the leaderboard"
-                className={`vs-rank text-[19px] font-black leading-none tracking-tight hover:underline underline-offset-4 ${strong}`}
+                className={`font-voda text-[23px] font-semibold leading-none tracking-tight hover:underline underline-offset-4 ${strong}`}
                 data-my-rank
               >
                 {place}
-                <span className="text-[10px] font-voda font-bold align-top ml-px">
+                <span className="text-[12px] font-voda font-semibold align-top ml-px">
                   {suffix}
                 </span>
               </Link>
             ) : (
               <span
-                className={`vs-rank text-[19px] font-black leading-none ${muted}`}
+                className={`font-voda text-[23px] font-semibold leading-none ${muted}`}
               >
                 —
               </span>
@@ -274,11 +274,11 @@ const PointsAndBadges = ({ standing, isDark, onOpenBadges }) => {
               "Personal best",
               <span className="min-w-0 flex items-center gap-1.5" data-best>
                 <Crown
-                  className={`w-3.5 h-3.5 flex-shrink-0 ${isDark ? "text-amber-300" : "text-amber-500"}`}
+                  className={`w-4 h-4 flex-shrink-0 ${isDark ? "text-amber-300" : "text-amber-500"}`}
                   aria-hidden
                 />
                 <strong
-                  className={`text-[12px] font-voda font-bold uppercase leading-tight truncate ${strong}`}
+                  className={`text-[14px] font-voda font-semibold uppercase leading-tight truncate ${strong}`}
                   title={rankName(best)}
                 >
                   {rankName(best)}
