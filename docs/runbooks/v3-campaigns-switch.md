@@ -85,13 +85,14 @@ Insights' summaries from the results stream. Both move to V3's streams:
 ## The flip
 
 1. A small PR: `campaigns_model = "v3"` in the same tfvars.
-2. Actions → Terraform → **plan**. Expect fifteen Lambdas' environments
-   changing (`CAMPAIGNS_MODEL`, `V3_TABLE_PREFIX`, `CONTENT_BUCKET`):
-   approval, campaign-reader, email-sender, report-event, tracking,
-   campaigns-api, send-worker, campaign-scheduler, tracking-worker,
-   report-pull, points-engine, insights-api, insights-builder,
-   insights-summarise and reference-api. Expect **0 to destroy**. Anything
-   else: stop.
+2. Actions → Terraform → **plan**. Expect **0 to add, 30 to change, 0 to
+   destroy**: fifteen Lambdas' environments (`CAMPAIGNS_MODEL`, and
+   `V3_TABLE_PREFIX` and `CONTENT_BUCKET` where they are new), and each one's
+   "live" alias moving to the new version. The fifteen: approval,
+   campaign-reader, email-sender, report-event, tracking, campaigns-api,
+   send-worker, campaign-scheduler, tracking-worker, report-pull,
+   points-engine, insights-api, insights-builder, insights-summarise and
+   reference-api. Anything else: stop.
 3. **Apply.**
 4. Rebuild the summaries from V3:
    `AWS_PROFILE=vshield python backend/seed-data/backfill_insights_summaries.py --v3 --recipients-table security-awareness-poc-v3-campaign-outcome`

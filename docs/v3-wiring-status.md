@@ -10,20 +10,16 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
 
 ## Summary
 
-- **Tables:** the 26 V3 tables exist in the sandbox (#445) and hold the copied
-  data (#449–#451); the 27th, `scenario-drafts` (M39), comes with the next
-  apply and copy. Nothing in the app reads them yet: every switch is off.
-- **Switches with their code merged, all off:**
-  - `content_model`: scenarios and landing pages;
-  - `announcements_model`: announcements;
-  - `training_model`: training content;
-  - `people_model`: people;
-  - `lists_model`: lists, members and senders;
-  - `progress_model`: training assignments, the points ledger and the rules;
-  - `campaigns_model` (with `campaigns_v3_streams` first): campaigns, their
-    results and events;
-  - `settings_model`: the Insights targets, the bell's read state and
-    report-pull's place.
+- **Tables:** the 27 V3 tables exist in the sandbox and hold the copied data
+  (last copy 14 Dec 2026).
+- **On V3 in the sandbox (applied and checked, 14 Dec 2026):**
+  - round 1: `content_model` (scenarios and landing pages, #477; the app's
+    `.env` has `VITE_CONTENT_MODEL=v3`, #478);
+  - round 2 (#479): `training_model`, `people_model`, `lists_model`,
+    `progress_model`, `settings_model`.
+- **Still off:**
+  - round 3: `announcements_model`;
+  - round 4: `campaigns_v3_streams`, then `campaigns_model`.
 
   Each has a runbook in `docs/runbooks/`.
 - **Still on today's tables, with no V3 code yet:** nothing. Every table has
@@ -133,37 +129,37 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 - [x] #457 merged: the shared mapping, and reference-api's announcements and notifications.
 - [x] #458 merged: the scheduler and the sender.
 - [x] #460 merged: feedback, tracking, points-engine and `announcements_model`.
-- [ ] The sandbox copy re-run without `--resume`, so roll-outs keep both their times (M25).
-- [ ] The flip, per `docs/runbooks/v3-announcements-switch.md`.
+- [x] The sandbox copy re-run without `--resume`, so roll-outs keep both their times (M25): 14 Dec 2026.
+- [ ] The flip, per `docs/runbooks/v3-announcements-switch.md` (round 3). With announcement sending off in the sandbox, the checks that need an email wait until it is turned on.
 
 ## Before the training flip
 
 - [x] #461 merged: the shared mapping, the copy fix (M26, M27), and reference-api's training content.
 - [x] #462 merged: package-extract, the Insights path names and `training_model`.
-- [ ] The sandbox copy re-run without `--resume`, so paths keep their approval and every row has `legacyColumns`.
-- [ ] Unfinished packages unpacked before the flip (`extract_training_packages.py` reads today's table only).
-- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
+- [x] The sandbox copy re-run without `--resume`, so paths keep their approval and every row has `legacyColumns`: 14 Dec 2026.
+- [x] Unfinished packages unpacked before the flip: the sandbox has no packages.
+- [x] The flip, in round 2 (#479), applied and checked on 14 Dec 2026.
 
 ## Before the people flip
 
 - [x] #463 merged: the directory-index on V3, the copy fix (M28), every reader and `people_model`.
-- [ ] `terraform apply` with the setting off: the V3 table gets its directory-index (built in the background).
-- [ ] The sandbox copy re-run without `--resume`, so every person has the directory attributes.
-- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
+- [x] `terraform apply` with the setting off: the V3 table gets its directory-index.
+- [x] The sandbox copy re-run without `--resume`, so every person has the directory attributes: 14 Dec 2026.
+- [x] The flip, in round 2 (#479), applied and checked on 14 Dec 2026.
 
 ## Before the lists flip
 
 - [x] #464 merged: the mapping and copy fix (M29), reference-api and recipient-ingest.
-- [ ] Lists (c) merged: approval, email-sender, announcement-sender and `lists_model`.
-- [ ] The sandbox copy re-run without `--resume`, so lists and senders have `legacyColumns`.
-- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
+- [x] #465 merged: approval, email-sender, announcement-sender and `lists_model`.
+- [x] The sandbox copy re-run without `--resume`, so lists and senders have `legacyColumns`: 14 Dec 2026.
+- [x] The flip, in round 2 (#479), applied and checked on 14 Dec 2026.
 
 ## Before the progress flip
 
 - [x] #467 merged: the mapping and copy fixes (M31, M32), reference-api, campaigns-api and Insights.
 - [x] #468 merged: tracking, tracking-worker, points-engine and `progress_model`.
-- [ ] The sandbox copy re-run without `--resume`.
-- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
+- [x] The sandbox copy re-run without `--resume`: 14 Dec 2026.
+- [x] The flip, in round 2 (#479), applied and checked on 14 Dec 2026.
 
 ## Before the campaigns flip
 
@@ -177,8 +173,8 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 
 ## Before the settings flip
 
-- [ ] The settings switch merged: reference-api, report-pull and `settings_model` (M37).
-- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
+- [x] #474 merged: reference-api, report-pull and `settings_model` (M37).
+- [x] The flip, in round 2 (#479), applied and checked on 14 Dec 2026.
 
 ## Open
 

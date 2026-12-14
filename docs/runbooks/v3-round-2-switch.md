@@ -43,8 +43,9 @@ Content (round 1) is already on V3.
    tables, `users`, `user-lists`, `user-list-members`, `sender-identities`,
    `training-assignments`, `points-ledger`, `gamification-rules`, `settings`
    and `notification-reads`.
-4. Actions → Terraform → **plan**. Expect **14 Lambdas** changing their
-   environment, **0 to add, 0 to destroy**, and nothing else:
+4. Actions → Terraform → **plan**. Expect **0 to add, 28 to change, 0 to
+   destroy**: 14 Lambdas changing their environment, and each one's "live"
+   alias moving to the new version. Nothing else:
 
    | Lambda | New variables |
    |---|---|

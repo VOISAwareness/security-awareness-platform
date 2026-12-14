@@ -82,10 +82,11 @@ The frontend has no hosting yet: everyone runs it locally (`npm run dev` in
    The report must show `scenario-drafts`, `scenarios` and `landing-pages`
    with no failed rows. An autosave made after this and before the apply
    stays on today's table only; that is what the pause is for.
-3. Actions → Terraform → **plan**. Expect two Lambdas changing: reference-api
-   (`CONTENT_MODEL`, `V3_TABLE_PREFIX`, `ALLOW_REQUEST_IDENTITY`) and tracking
-   (`CONTENT_MODEL`, `V3_TABLE_PREFIX`, `CONTENT_BUCKET`), **0 to destroy**.
-   Anything else: stop.
+3. Actions → Terraform → **plan**. Expect **0 to add, 4 to change, 0 to
+   destroy**: two Lambdas, reference-api (`CONTENT_MODEL`, `V3_TABLE_PREFIX`,
+   `ALLOW_REQUEST_IDENTITY`) and tracking (`CONTENT_MODEL`, `V3_TABLE_PREFIX`,
+   `CONTENT_BUCKET`), and each one's "live" alias, which moves to the new
+   version. Anything else: stop.
 4. **Apply.**
 5. Start the app with V3 on, straight away:
    `cd frontend/VShield && VITE_CONTENT_MODEL=v3 npm run dev`
