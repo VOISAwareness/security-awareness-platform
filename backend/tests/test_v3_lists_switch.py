@@ -159,7 +159,7 @@ def test_the_switch_needs_the_tables_and_defaults_to_off():
     block = variables[variables.index('variable "lists_model"'):]
     block = block[:block.index("\n}\n")]
     assert 'default     = ""' in block and 'contains(["", "v3"], var.lists_model)' in block
-    assert re.search(r'^lists_model\s*=\s*""', (TF / "environments" / "free.tfvars").read_text(), re.M)
+    assert re.search(r'^lists_model\s*=\s*"(v3|)"', (TF / "environments" / "free.tfvars").read_text(), re.M)
 
 
 def test_v3_grants_exist_only_with_the_tables():

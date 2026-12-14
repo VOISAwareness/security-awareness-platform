@@ -66,23 +66,23 @@ announcements_model = ""
 # Training content from the V3 tables (decisions M26, M27): reference-api,
 # package-extract and the Insights Lambdas at once, in today's shape. Stays ""
 # until the flip in docs/runbooks/v3-training-switch.md.
-training_model = ""
+training_model = "v3"
 
 # People from the V3 table (decision M28): every Lambda that reads people at
 # once, in today's shape. Stays "" until the flip in
 # docs/runbooks/v3-people-switch.md.
-people_model = ""
+people_model = "v3"
 
 # Lists, their members and sender addresses from the V3 tables (decision M29):
 # reference-api, recipient-ingest, approval, email-sender and
 # announcement-sender at once, in today's shape. Stays "" until the flip in
 # docs/runbooks/v3-lists-switch.md.
-lists_model = ""
+lists_model = "v3"
 
 # Training assignments, the points ledger and the gamification rules from the
 # V3 tables (decisions M31, M32): every Lambda that uses them at once, in
 # today's shape. Stays "" until the flip in docs/runbooks/v3-progress-switch.md.
-progress_model = ""
+progress_model = "v3"
 
 # Campaigns, their results and events from the V3 tables (decisions M33-M36):
 # every Lambda that uses them at once, in today's shape. The V3 stream
@@ -94,7 +94,7 @@ campaigns_model      = ""
 # The Insights targets, the bell's read state and report-pull's place from the
 # V3 tables (decision M37): reference-api and report-pull at once. Stays ""
 # until the flip in docs/runbooks/v3-settings-switch.md.
-settings_model = ""
+settings_model = "v3"
 
 # Reported emails from SharePoint: off until the SharePoint team's settings arrive
 report_pull_enabled  = false

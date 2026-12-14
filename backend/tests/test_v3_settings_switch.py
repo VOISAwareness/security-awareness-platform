@@ -201,4 +201,4 @@ def test_the_switch_reaches_both_lambdas_and_only_them():
     assert re.search(r'lookup\(local.v3_table_arns, "settings", ""\)\s*\n\s*Condition = \{ "ForAllValues:StringEquals" = '
                      r'\{ "dynamodb:LeadingKeys" = \["report-pull#state"\] \} \}', pull)
     assert 'filename = "vshield_data.py"' in pull
-    assert 'settings_model = ""' in (TF / "environments" / "free.tfvars").read_text()
+    assert re.search(r'^settings_model\s*=\s*"(v3|)"', (TF / "environments" / "free.tfvars").read_text(), re.M)
