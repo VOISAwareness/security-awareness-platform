@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Building2, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, FileSpreadsheet, FileText, LayoutGrid, Minus, Users } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Building2, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, FileSpreadsheet, FileText, LayoutGrid, Minus, Users } from 'lucide-react';
 
 import { breakdown, count, findings, share, story } from '../../services/bigPictureFindings';
 import { departmentsBook, findingBook, peopleBook, reportBook } from '../../services/bigPictureExport';
@@ -11,7 +11,6 @@ import { FindingDetail } from './BigPictureDetail';
 import { DepartmentPeople, DepartmentTable, PeopleTable } from './BigPictureTables';
 import { REPORT_INK } from './reportInk';
 import { TONE_ART, TONE_TINT, VERDICT_ART } from './bigPictureArt';
-import { useFitRows } from './useFitRows';
 
 // The Big Picture: the leaderboard's reporting view for leaders and admins.
 //
@@ -447,33 +446,6 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, onD
           />
         )}
       </div>
-    </div>
-  );
-}
-
-/** Staff see this where colleagues see How to earn points: the story's opening line from each part. */
-export function BigPictureTeaser({ r, onOpen }) {
-  const parts = story(r);
-  const top = CHAPTERS.map((c) => parts[c.id][0]).filter(Boolean);
-  // only the lines that fit the space the rail leaves it (40px each)
-  const [fitRef, fit] = useFitRows(40, 1);
-  return (
-    <div data-bp-teaser className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--rail)] px-4 py-[14px]">
-      <span className="lb-title text-[14px] text-[color:var(--text)]">The big picture</span>
-      <span className={`${SMALL} mt-0.5`}>The last {r.basis.days} days on the board</span>
-      <div ref={fitRef} className="mt-1.5 flex max-h-[250px] min-h-0 flex-1 flex-col overflow-hidden">
-        {top.slice(0, fit).map((f) => (
-          <div key={f.id} className="flex h-[40px] shrink-0 items-center gap-[10px] overflow-hidden border-t border-[color:var(--hair)]">
-            <img src={TONE_ART[f.tone]} alt="" width={24} height={24} className="shrink-0" />
-            <span className="min-w-0 text-[10.5px] font-semibold leading-[1.4] text-[color:var(--text)]">
-              <strong className="vs-rank text-[12.5px] font-black">{f.value}{f.unit ? ` ${f.unit}` : ''}</strong> {f.headline}
-            </span>
-          </div>
-        ))}
-      </div>
-      <button type="button" data-bp-open onClick={onOpen} className="mt-[10px] inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 self-stretch rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--track)] text-[10.5px] font-extrabold text-[color:var(--text)]">
-        Open the big picture <ArrowRight size={13} strokeWidth={2.6} aria-hidden />
-      </button>
     </div>
   );
 }

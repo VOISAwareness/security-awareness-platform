@@ -20,7 +20,7 @@ import { gradeName, levelAltText, progressFor, rangeText } from '../../services/
 import GlobalArt from '../../assets/clay/leaderboard/global-leaderboard.webp';
 import CampaignArt from '../../assets/clay/leaderboard/campaign-wise-leaderboard.webp';
 import BigPictureArt from '../../assets/clay/leaderboard/big-picture.webp';
-import { BigPictureSheet, BigPictureTeaser } from './BigPicture';
+import { BigPictureSheet } from './BigPicture';
 import { CampaignList } from './CampaignList';
 import { PointsPlate } from './PointsPlate';
 import { ongoing, rulePoints, useCampaignsView } from '../../services/leaderboardData';
@@ -113,6 +113,9 @@ const FONT_IMPORT = `
 
   /* Points rules: drop the one-line descriptions when the rail runs short,
      and tighten the rows when it runs shorter still, so all six fit */
+  /* Wide screens: the whole page at 90% scale, like 90% browser zoom. A percentage
+     height still resolves against <main>, so the page keeps filling it exactly. */
+  .lb-zoom { zoom: 0.9; height: 100%; }
   .lb-rules { container-type: size; }
   /* Narrower windows: the card grows with its rules (size containment would give it no height) */
   @media (max-width: 1023px) { .lb-rules { container-type: normal; } }
@@ -551,53 +554,56 @@ const StandingCard = ({ name, initials, dept, pts, level, rank, total, move, bad
       : rankGoal ? `${rankGoal.pts.toLocaleString()} pts to overtake ${rankGoal.place}${ordinalSuffix(rankGoal.place)}`
         : 'Every report moves you up';
   return (
-    <div data-lb-standing className={`relative mt-auto flex h-[128px] shrink-0 items-center gap-3 overflow-hidden rounded-[10px] py-3 pl-2.5 pr-4 shadow-md ${ink.card}`}>
-      {/* DATA-DRIVEN: the glow behind your badge uses the level's own colour (level.color),
-          which comes from the API, so it can't be a build-time class. */}
-      <button
-        type="button"
-        className="lb-hero-badge relative m-0 grid h-[100px] w-[92px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0"
-        onClick={() => level && onBadge(level, null)}
-        aria-label={level ? `Your badge: ${levelAltText(level)}. See all badges` : 'Your badge'}
-        style={level ? { background: `radial-gradient(closest-side, ${level.color}${isDark ? '38' : '66'}, transparent 80%)` } : undefined}
-      >
-        {level
-          ? <LevelBadge level={level} size={92} tilt={false} glow={isDark ? true : 'dark'} decorative />
-          : <Avatar initials={initials} size={56} you />}
-      </button>
+    <div data-lb-standing className={`relative mt-auto flex h-[140px] shrink-0 flex-col gap-1 overflow-hidden rounded-[10px] py-3 pl-3.5 pr-4 shadow-md ${ink.card}`}>
+      {/* you: name and department, top left above your badge */}
+      <div className="min-w-0 max-w-full shrink-0">
+        <div className="overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] font-extrabold leading-tight">{name}</div>
+        {dept && <div className={`overflow-hidden text-ellipsis whitespace-nowrap text-[9.5px] font-semibold leading-tight ${ink.muted}`}>{dept}</div>}
+      </div>
 
-      <div className="flex min-w-0 flex-1 flex-col items-end gap-2 self-stretch justify-between text-right">
-        <div className="min-w-0 max-w-full">
-          <div className="overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] font-extrabold leading-tight">{name}</div>
-          {dept && <div className={`overflow-hidden text-ellipsis whitespace-nowrap text-[9.5px] font-semibold ${ink.muted}`}>{dept}</div>}
-        </div>
+      <div className="flex min-h-0 flex-1 items-center gap-3">
+        {/* DATA-DRIVEN: the glow behind your badge uses the level's own colour (level.color),
+            which comes from the API, so it can't be a build-time class. */}
+        <button
+          type="button"
+          className="lb-hero-badge relative -ml-1.5 m-0 grid h-[84px] w-[78px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0"
+          onClick={() => level && onBadge(level, null)}
+          aria-label={level ? `Your badge: ${levelAltText(level)}. See all badges` : 'Your badge'}
+          style={level ? { background: `radial-gradient(closest-side, ${level.color}${isDark ? '38' : '66'}, transparent 80%)` } : undefined}
+        >
+          {level
+            ? <LevelBadge level={level} size={78} tilt={false} glow={isDark ? true : 'dark'} decorative />
+            : <Avatar initials={initials} size={52} you />}
+        </button>
 
-        <div className="flex items-end gap-4">
-          <div>
-            <div className="lb-exb whitespace-nowrap text-[19px] leading-none">{pts}<span className="ml-0.5 text-[10px]">pts</span></div>
-            <div className={`mt-1 text-[8.5px] font-bold uppercase tracking-[0.08em] ${ink.muted}`}>Your points</div>
-          </div>
-          <div className={`border-l pl-4 ${ink.line}`}>
-            <div className="lb-exb inline-flex items-center gap-1 whitespace-nowrap text-[19px] leading-none">
-              {move ? (
-                <span className={`inline-flex ${up ? 'text-[#22C55E]' : 'text-[#F87171]'}`} aria-label={`${up ? 'Up' : 'Down'} ${Math.abs(move)} this week`}>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points={up ? '6 15 12 9 18 15' : '6 9 12 15 18 9'} /></svg>
-                </span>
-              ) : null}
-              {rank ? <>{rank}<span className="text-[10px]">{ordinalSuffix(rank)}</span></> : '—'}
+        <div className="flex min-w-0 flex-1 flex-col items-end justify-center gap-3 self-stretch text-right">
+          <div className="flex items-end gap-4">
+            <div>
+              <div className="lb-exb whitespace-nowrap text-[19px] leading-none">{pts}<span className="ml-0.5 text-[10px]">pts</span></div>
+              <div className={`mt-1 text-[8.5px] font-bold uppercase tracking-[0.08em] ${ink.muted}`}>Your points</div>
             </div>
-            <div className={`mt-1 text-[8.5px] font-bold uppercase tracking-[0.08em] ${ink.muted}`}>{topPct ? `Top ${topPct}%` : 'Your rank'}</div>
-          </div>
-        </div>
-
-        <div className="w-full">
-          {badgeGoal && (
-            <div role="progressbar" aria-label={badgeGoal.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={badgeGoal.pct} className={`h-1 overflow-hidden rounded-full ${ink.track}`}>
-              {/* DATA-DRIVEN: the bar's width is the live progress percentage. */}
-              <div className="h-full rounded-full bg-[linear-gradient(90deg,#E8B30B,#F6D06B)]" style={{ width: `${badgeGoal.pct}%` }} />
+            <div className={`border-l pl-4 ${ink.line}`}>
+              <div className="lb-exb inline-flex items-center gap-1 whitespace-nowrap text-[19px] leading-none">
+                {move ? (
+                  <span className={`inline-flex ${up ? 'text-[#22C55E]' : 'text-[#F87171]'}`} aria-label={`${up ? 'Up' : 'Down'} ${Math.abs(move)} this week`}>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points={up ? '6 15 12 9 18 15' : '6 9 12 15 18 9'} /></svg>
+                  </span>
+                ) : null}
+                {rank ? <>{rank}<span className="text-[10px]">{ordinalSuffix(rank)}</span></> : '—'}
+              </div>
+              <div className={`mt-1 text-[8.5px] font-bold uppercase tracking-[0.08em] ${ink.muted}`}>{topPct ? `Top ${topPct}%` : 'Your rank'}</div>
             </div>
-          )}
-          <div className={`mt-1 overflow-hidden text-ellipsis whitespace-nowrap text-[9px] font-semibold ${ink.muted}`}>{caption}</div>
+          </div>
+
+          <div className="w-full">
+            {badgeGoal && (
+              <div role="progressbar" aria-label={badgeGoal.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={badgeGoal.pct} className={`h-1 overflow-hidden rounded-full ${ink.track}`}>
+                {/* DATA-DRIVEN: the bar's width is the live progress percentage. */}
+                <div className="h-full rounded-full bg-[linear-gradient(90deg,#E8B30B,#F6D06B)]" style={{ width: `${badgeGoal.pct}%` }} />
+              </div>
+            )}
+            <div className={`mt-1 overflow-hidden text-ellipsis whitespace-nowrap text-[9px] font-semibold ${ink.muted}`}>{caption}</div>
+          </div>
         </div>
       </div>
     </div>
@@ -911,7 +917,7 @@ const Leaderboard = () => {
 
       {/* Wide: fills <main> exactly; nothing inside lets the page itself scroll. Narrower: the page scrolls. */}
       <div
-        className={`lb-page ${isDark ? 'lb-dark' : ''} relative -mt-4 flex w-full flex-col gap-3 text-[color:var(--text)] ${isWide ? 'h-full overflow-hidden p-[14px]' : 'h-auto overflow-visible p-[10px]'}`}
+        className={`lb-page ${isDark ? 'lb-dark' : ''} relative -mt-4 flex w-full flex-col gap-3 text-[color:var(--text)] ${isWide ? 'lb-zoom overflow-hidden p-[14px]' : 'h-auto overflow-visible p-[10px]'}`}
       >
 
         <AnimatePresence>
@@ -949,7 +955,7 @@ const Leaderboard = () => {
         {/* two-column workspace */}
         <div className={`flex min-h-0 flex-1 gap-3 ${isWide ? 'flex-row' : 'flex-col'}`}>
 
-          {/* LEFT RAIL: the three views, then the big picture or how to earn points, then you at the foot */}
+          {/* LEFT RAIL: the three views, then how to earn points (colleagues), then you at the foot */}
           <div className={`relative flex min-h-0 shrink-0 flex-col gap-2.5 ${isWide ? 'w-[300px]' : 'w-full'}`}>
 
             {railItem('global', 'Global Leaderboard', 'Everyone, every campaign, all time', GlobalArt)}
@@ -980,9 +986,6 @@ const Leaderboard = () => {
                 tone="reports"
               />
             )}
-
-            {/* staff, Global view: the last 30 days in four lines, opening The Big Picture */}
-            {orgPicture && (isWide || view === 'global') && <BigPictureTeaser r={orgPicture} isDark={isDark} onOpen={() => { chooseView('reports'); setPictureOf('org'); }} />}
 
             {/* colleagues, Global view: how points are earned, read live from the Gamification Engine */}
             {!canReports && (isWide || view === 'global') && (

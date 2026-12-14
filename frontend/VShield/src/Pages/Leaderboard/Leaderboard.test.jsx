@@ -138,7 +138,6 @@ vi.mock("./PointsPlate", () => ({
 
 vi.mock("./BigPicture", () => ({
   BigPictureSheet: () => null,
-  BigPictureTeaser: () => null,
 }));
 
 vi.mock("./CampaignList", () => ({
