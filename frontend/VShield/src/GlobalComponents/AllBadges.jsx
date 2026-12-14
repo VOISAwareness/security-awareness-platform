@@ -444,9 +444,9 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                   aria-hidden
                   className="vs-rays"
                   style={{
-                    position: 'absolute', left: '50%', top: '50%', width: 156, height: 156, margin: '-78px 0 0 -78px', borderRadius: '50%',
+                    position: 'absolute', left: '50%', top: '50%', width: 178, height: 178, margin: '-89px 0 0 -89px', borderRadius: '50%',
                     background: `repeating-conic-gradient(${rgba(sel.color, T.rays)} 0deg 5deg, rgba(0,0,0,0) 5deg 15deg)`,
-                    WebkitMaskImage: 'radial-gradient(circle, #000 22%, rgba(0,0,0,0) 62%)', maskImage: 'radial-gradient(circle, #000 22%, rgba(0,0,0,0) 62%)',
+                    WebkitMaskImage: 'radial-gradient(circle, #000 23.5%, rgba(0,0,0,0) 64%)', maskImage: 'radial-gradient(circle, #000 23.5%, rgba(0,0,0,0) 64%)',
                   }}
                 />
                 <AnimatePresence mode="wait" initial={false}>

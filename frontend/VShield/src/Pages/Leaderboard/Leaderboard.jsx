@@ -171,38 +171,42 @@ const PLACE = {
   first: {
     w: 'w-[196px]', box: 'h-[88px] w-[196px]',
     halo: 'h-[142px] w-[142px] -ml-[71px] -mt-[71px]', glow: 'h-[99.4px] w-[99.4px] -ml-[49.7px] -mt-[49.7px]',
-    ped: 'h-[52px]', num: 'text-[20px]', badge: 88, av: 60, metal: 'gold', delay: 0.26,
+    ped: 'h-[58px]', num: 'text-[26px]', badge: 88, av: 60, metal: 'gold', delay: 0.26,
   },
   second: {
     w: 'w-[176px]', box: 'h-[68px] w-[176px]',
     halo: 'h-[124px] w-[124px] -ml-[62px] -mt-[62px]', glow: 'h-[86.8px] w-[86.8px] -ml-[43.4px] -mt-[43.4px]',
-    ped: 'h-[38px]', num: 'text-[17px]', badge: 68, av: 50, metal: 'silver', delay: 0.08,
+    ped: 'h-[44px]', num: 'text-[21px]', badge: 68, av: 50, metal: 'silver', delay: 0.08,
   },
   third: {
     w: 'w-[176px]', box: 'h-[68px] w-[176px]',
     halo: 'h-[124px] w-[124px] -ml-[62px] -mt-[62px]', glow: 'h-[86.8px] w-[86.8px] -ml-[43.4px] -mt-[43.4px]',
-    ped: 'h-[28px]', num: 'text-[15px]', badge: 68, av: 50, metal: 'bronze', delay: 0.16,
+    ped: 'h-[34px]', num: 'text-[19px]', badge: 68, av: 50, metal: 'bronze', delay: 0.16,
   },
 };
-// Per metal: [pedestal fill, numeral colour] for light and dark, the sunburst
-// rays, and the glow behind the badge.
+// Per metal: the step's edge bar, its inner glow, the numeral's metal ink
+// (light / dark mode), the sunburst rays, and the glow behind the badge.
+// The steps themselves are the app's capsule colours: black, white in dark mode.
 const MASK = '[-webkit-mask-image:radial-gradient(circle,#000_28%,transparent_68%)] [mask-image:radial-gradient(circle,#000_28%,transparent_68%)]';
 const METAL = {
   gold: {
-    light: ['bg-[linear-gradient(180deg,#FBE08A_0%,#E9B949_45%,#C9922A_100%)]', 'text-[#6B4A00]'],
-    dark: ['bg-[linear-gradient(180deg,#7C5F18_0%,#4A370D_100%)]', 'text-[#F6D06B]'],
+    bar: 'bg-[linear-gradient(90deg,#C9922A,#FBE08A_50%,#C9922A)]',
+    shine: 'bg-[radial-gradient(70%_130%_at_50%_0%,rgba(232,179,11,0.38),transparent_72%)]',
+    ink: { light: 'bg-[linear-gradient(180deg,#FFF1B8,#E8B30B)]', dark: 'bg-[linear-gradient(180deg,#D9A21E,#8A6408)]' },
     ray: 'bg-[repeating-conic-gradient(rgba(214,160,30,0.30)_0deg_5deg,transparent_5deg_15deg)]',
     glow: 'bg-[radial-gradient(circle,rgba(255,204,84,0.55)_0%,transparent_70%)]',
   },
   silver: {
-    light: ['bg-[linear-gradient(180deg,#F3F5F8_0%,#D3D8E0_45%,#AEB6C2_100%)]', 'text-[#46505E]'],
-    dark: ['bg-[linear-gradient(180deg,#4A515C_0%,#2B3038_100%)]', 'text-[#D5DAE3]'],
+    bar: 'bg-[linear-gradient(90deg,#8A94A6,#F3F5F8_50%,#8A94A6)]',
+    shine: 'bg-[radial-gradient(70%_130%_at_50%_0%,rgba(205,212,224,0.30),transparent_72%)]',
+    ink: { light: 'bg-[linear-gradient(180deg,#FFFFFF,#AEB6C2)]', dark: 'bg-[linear-gradient(180deg,#8A94A6,#46505E)]' },
     ray: 'bg-[repeating-conic-gradient(rgba(140,150,165,0.26)_0deg_5deg,transparent_5deg_15deg)]',
     glow: 'bg-[radial-gradient(circle,rgba(205,212,224,0.62)_0%,transparent_70%)]',
   },
   bronze: {
-    light: ['bg-[linear-gradient(180deg,#F6CFA9_0%,#DE9A63_45%,#B9733E_100%)]', 'text-[#6A3A16]'],
-    dark: ['bg-[linear-gradient(180deg,#7A4A24_0%,#4A2C14_100%)]', 'text-[#F0B88A]'],
+    bar: 'bg-[linear-gradient(90deg,#B9733E,#F6CFA9_50%,#B9733E)]',
+    shine: 'bg-[radial-gradient(70%_130%_at_50%_0%,rgba(222,154,99,0.34),transparent_72%)]',
+    ink: { light: 'bg-[linear-gradient(180deg,#FBE1C8,#DE9A63)]', dark: 'bg-[linear-gradient(180deg,#C2772E,#6A3A16)]' },
     ray: 'bg-[repeating-conic-gradient(rgba(190,110,50,0.26)_0deg_5deg,transparent_5deg_15deg)]',
     glow: 'bg-[radial-gradient(circle,rgba(240,172,120,0.50)_0%,transparent_70%)]',
   },
@@ -354,7 +358,6 @@ const BadgeButton = ({ level, size, who, onOpen, float = false, glow = false, he
 const Pedestal = ({ person: p, place, reduce, level, hidden, dept = false, isDark, onBadge }) => {
   const c = PLACE[place];
   const m = METAL[c.metal];
-  const [fill, ink] = m[isDark ? 'dark' : 'light'];
   const first = place === 'first';
   const crest = dept && !level; // a department: its crest stands where a badge would
   const flair = first && !reduce && Boolean(level || crest); // sparkles round the champion
@@ -406,11 +409,15 @@ const Pedestal = ({ person: p, place, reduce, level, hidden, dept = false, isDar
       <div className="mt-[5px] flex items-center">
         <PointsPlate pts={p.pts} hidden={hidden} big={first} />
       </div>
+      {/* the step: a black capsule (white in dark mode) edged and lit in its metal */}
       <div
-        className={`mt-2 flex w-full items-center justify-center rounded-t-[14px] ${c.ped} ${fill} ${isDark ? 'shadow-[inset_0_2px_0_rgba(255,255,255,0.12)]' : 'shadow-[inset_0_2px_0_rgba(255,255,255,0.7),inset_0_-10px_16px_rgba(0,0,0,0.08)]'}`}
+        data-lb-step={place}
+        className={`relative mt-2 flex w-full items-center justify-center overflow-hidden rounded-t-[10px] ${c.ped} ${isDark ? 'bg-[linear-gradient(180deg,#FFFFFF_0%,#E9EBEF_100%)]' : 'bg-[linear-gradient(180deg,#1E1F23_0%,#000_100%)]'}`}
       >
-        <span className={`vs-rank font-extrabold leading-none ${c.num} ${ink} ${isDark ? '[text-shadow:none]' : '[text-shadow:0_1px_0_rgba(255,255,255,0.6)]'}`}>
-          {NUMERAL[place]}
+        <span aria-hidden className={`absolute inset-0 ${m.shine}`} />
+        <span aria-hidden className={`absolute inset-x-0 top-0 h-[3px] ${m.bar}`} />
+        <span className={`lb-exb relative bg-clip-text font-black leading-none text-transparent ${c.num} ${m.ink[isDark ? 'dark' : 'light']}`}>
+          {NUMERAL[place]}<span className="ml-px align-top text-[0.5em]">{ordinalSuffix(Number(NUMERAL[place]))}</span>
         </span>
       </div>
     </motion.div>
