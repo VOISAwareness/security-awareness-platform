@@ -1,8 +1,10 @@
---------------------Prompts to regenerate the Level badges (v6: reference style, with nameplates)----------------------------------------
+--------------------Prompts to regenerate the Level badges (v7: grade rims, laurels by level)----------------------------------------
 
 Style: frontend/VShield/design/badge-renders/style-reference.png. Attach it to EVERY prompt.
 Each badge: level-coloured shield with a thick white rim and a white symbol, one companion object telling the
-level's security story, accent dashes, gold stars for the grade, and a white nameplate with "LEVEL n" and the name.
+level's security story, accent dashes, a white nameplate with "LEVEL n" and the name.
+Grades: rim white (I), silver (II), gold (III), plus 1-3 gold stars.
+Levels: laurel branches appear at Level 2 and grow fuller and turn from green to gold up to Level 7.
 8 generations, 3 badges each. Paste one whole prompt block (between the ==== lines) as it is.
 
 Written for Nano Banana: plain descriptive sentences, exact text in quotes, colours as hex, no Midjourney flags.
@@ -18,18 +20,22 @@ Upload as: L1-new-joiner.png   (left to right: L1G1, L1G2, L1G3)
 Create one image showing three premium 3D cybersecurity rank badges standing side by side on a plain pure white background, in the exact style of the attached reference image: smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels, bright even studio lighting, soft ambient occlusion and gentle drop shadows. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear white space between them, all seen from the same slight three-quarter angle, with their bottoms on one line. Each badge is built like this:
-1. A bold upright security shield in the level colour, with a thick rounded white rim, and one clean white symbol deeply embossed in its centre.
+1. A bold upright security shield in the level colour, with a thick rounded rim whose finish shows the grade (white, silver or gold, given below), and one clean white symbol deeply embossed in its centre.
 2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, slightly turned.
 3. Three or four short rounded accent dashes bursting from the upper right of the shield.
-4. A rounded white nameplate, shaped like a wide pill and made of the same soft white material as the rim, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
-5. Small chunky gold stars (#F5C443) sit along the top of the white rim and show the grade.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
 
-All three badges are Level 1, New Joiner, and are identical except for their stars:
+All three badges are Level 1, New Joiner, and are identical except for their rim and stars:
 - Shield: cool silver-grey #8E9197 shield with a lighter #C3C6CC face. Embossed white symbol: a keyhole.
 - Companion object: an employee access ID card in sky blue #6FA8DC with a small white chip and a navy #2C4A7E lanyard clip.
 - Accent dashes: sky blue #6FA8DC and light grey #C3C6CC.
 - Nameplate first line: "LEVEL 1". Second line, in #2C4A7E: "NEW JOINER".
-- Left badge: 1 gold star. Middle badge: 2 gold stars. Right badge: 3 gold stars, the middle one slightly larger, plus a thin gold #F5C443 line just inside the white rim.
+- Laurel branches: none at this first level; the shield stands on its own.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
 
 The background is completely plain white with nothing else in the image: the only words anywhere are the two nameplate lines given for each badge, and the badges are made of objects and symbols only, without any people, faces or characters.
 
@@ -39,18 +45,22 @@ Upload as: L2-aware-user.png   (left to right: L2G1, L2G2, L2G3)
 Create one image showing three premium 3D cybersecurity rank badges standing side by side on a plain pure white background, in the exact style of the attached reference image: smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels, bright even studio lighting, soft ambient occlusion and gentle drop shadows. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear white space between them, all seen from the same slight three-quarter angle, with their bottoms on one line. Each badge is built like this:
-1. A bold upright security shield in the level colour, with a thick rounded white rim, and one clean white symbol deeply embossed in its centre.
+1. A bold upright security shield in the level colour, with a thick rounded rim whose finish shows the grade (white, silver or gold, given below), and one clean white symbol deeply embossed in its centre.
 2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, slightly turned.
 3. Three or four short rounded accent dashes bursting from the upper right of the shield.
-4. A rounded white nameplate, shaped like a wide pill and made of the same soft white material as the rim, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
-5. Small chunky gold stars (#F5C443) sit along the top of the white rim and show the grade.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
 
-All three badges are Level 2, Aware User, and are identical except for their stars:
+All three badges are Level 2, Aware User, and are identical except for their rim and stars:
 - Shield: royal blue #3D63A1 shield with a lighter #8FB0E6 face. Embossed white symbol: an eye.
 - Companion object: a white email envelope with a yellow #F5C443 magnifying glass resting over it, inspecting it.
 - Accent dashes: yellow #F5C443 and light blue #8FB0E6.
 - Nameplate first line: "LEVEL 2". Second line, in #2C4A7E: "AWARE USER".
-- Left badge: 1 gold star. Middle badge: 2 gold stars. Right badge: 3 gold stars, the middle one slightly larger, plus a thin gold #F5C443 line just inside the white rim.
+- Laurel branches: one small, short laurel sprig on each side at the very bottom of the shield, in fresh green #6FBF73, just peeking out from behind it.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
 
 The background is completely plain white with nothing else in the image: the only words anywhere are the two nameplate lines given for each badge, and the badges are made of objects and symbols only, without any people, faces or characters.
 
@@ -60,18 +70,22 @@ Upload as: L3-safe-handler.png   (left to right: L3G1, L3G2, L3G3)
 Create one image showing three premium 3D cybersecurity rank badges standing side by side on a plain pure white background, in the exact style of the attached reference image: smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels, bright even studio lighting, soft ambient occlusion and gentle drop shadows. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear white space between them, all seen from the same slight three-quarter angle, with their bottoms on one line. Each badge is built like this:
-1. A bold upright security shield in the level colour, with a thick rounded white rim, and one clean white symbol deeply embossed in its centre.
+1. A bold upright security shield in the level colour, with a thick rounded rim whose finish shows the grade (white, silver or gold, given below), and one clean white symbol deeply embossed in its centre.
 2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, slightly turned.
 3. Three or four short rounded accent dashes bursting from the upper right of the shield.
-4. A rounded white nameplate, shaped like a wide pill and made of the same soft white material as the rim, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
-5. Small chunky gold stars (#F5C443) sit along the top of the white rim and show the grade.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
 
-All three badges are Level 3, Safe Handler, and are identical except for their stars:
+All three badges are Level 3, Safe Handler, and are identical except for their rim and stars:
 - Shield: deep green #4E6726 shield with a fresh #A9C97A face. Embossed white symbol: a check mark.
 - Companion object: a sealed white email envelope closed by a small green #3FA34D padlock on its flap.
 - Accent dashes: green #3FA34D and light green #A9C97A.
 - Nameplate first line: "LEVEL 3". Second line, in #3A4F1C: "SAFE HANDLER".
-- Left badge: 1 gold star. Middle badge: 2 gold stars. Right badge: 3 gold stars, the middle one slightly larger, plus a thin gold #F5C443 line just inside the white rim.
+- Laurel branches: a laurel branch on each side, curving up from the bottom to about halfway up the shield, in fresh green #6FBF73.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
 
 The background is completely plain white with nothing else in the image: the only words anywhere are the two nameplate lines given for each badge, and the badges are made of objects and symbols only, without any people, faces or characters.
 
@@ -81,18 +95,22 @@ Upload as: L4-phish-catcher.png   (left to right: L4G1, L4G2, L4G3)
 Create one image showing three premium 3D cybersecurity rank badges standing side by side on a plain pure white background, in the exact style of the attached reference image: smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels, bright even studio lighting, soft ambient occlusion and gentle drop shadows. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear white space between them, all seen from the same slight three-quarter angle, with their bottoms on one line. Each badge is built like this:
-1. A bold upright security shield in the level colour, with a thick rounded white rim, and one clean white symbol deeply embossed in its centre.
+1. A bold upright security shield in the level colour, with a thick rounded rim whose finish shows the grade (white, silver or gold, given below), and one clean white symbol deeply embossed in its centre.
 2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, slightly turned.
 3. Three or four short rounded accent dashes bursting from the upper right of the shield.
-4. A rounded white nameplate, shaped like a wide pill and made of the same soft white material as the rim, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
-5. Small chunky gold stars (#F5C443) sit along the top of the white rim and show the grade.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
 
-All three badges are Level 4, Phish Catcher, and are identical except for their stars:
+All three badges are Level 4, Phish Catcher, and are identical except for their rim and stars:
 - Shield: deep teal #296B6C shield with an aqua #7FC9C7 face. Embossed white symbol: a fishing hook.
 - Companion object: a coral-red #F2765E email envelope with a small orange #F28C38 report flag planted in it.
 - Accent dashes: coral #F2765E and aqua #7FC9C7.
 - Nameplate first line: "LEVEL 4". Second line, in #1E5152: "PHISH CATCHER".
-- Left badge: 1 gold star. Middle badge: 2 gold stars. Right badge: 3 gold stars, the middle one slightly larger, plus a thin gold #F5C443 line just inside the white rim.
+- Laurel branches: a laurel branch on each side, curving up to about two thirds of the shield's height, in green #6FBF73 with its outer leaves turning gold #F5C443.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
 
 The background is completely plain white with nothing else in the image: the only words anywhere are the two nameplate lines given for each badge, and the badges are made of objects and symbols only, without any people, faces or characters.
 
@@ -102,18 +120,23 @@ Upload as: L5-security-champion.png   (left to right: L5G1, L5G2, L5G3)
 Create one image showing three premium 3D cybersecurity rank badges standing side by side on a plain pure white background, in the exact style of the attached reference image: smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels, bright even studio lighting, soft ambient occlusion and gentle drop shadows. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear white space between them, all seen from the same slight three-quarter angle, with their bottoms on one line. Each badge is built like this:
-1. A bold upright security shield in the level colour, with a thick rounded white rim, and one clean white symbol deeply embossed in its centre.
+1. A bold upright security shield in the level colour, with a thick rounded rim whose finish shows the grade (white, silver or gold, given below), and one clean white symbol deeply embossed in its centre.
 2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, slightly turned.
 3. Three or four short rounded accent dashes bursting from the upper right of the shield.
-4. A rounded white nameplate, shaped like a wide pill and made of the same soft white material as the rim, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
-5. Small chunky gold stars (#F5C443) sit along the top of the white rim and show the grade.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
 
-All three badges are Level 5, Security Champion, and are identical except for their stars:
+All three badges are Level 5, Security Champion, and are identical except for their rim and stars:
 - Shield: rich gold #B8862A shield with a warm #E8C46A face. Embossed white symbol: a star.
 - Companion object: a red #E60000 megaphone with a white mouthpiece, pointing up and outward.
 - Accent dashes: red #E60000 and warm gold #E8C46A.
+- The Grade 3 gold rim and the gold laurels are a brighter, lighter gold than this shield, so they stand out against it.
 - Nameplate first line: "LEVEL 5". Second line, in #7A5A12: "SECURITY CHAMPION".
-- Left badge: 1 gold star. Middle badge: 2 gold stars. Right badge: 3 gold stars, the middle one slightly larger, plus a thin gold #F5C443 line just inside the white rim.
+- Laurel branches: a fuller laurel branch on each side, curving up to the top of the shield, mostly gold #F5C443 with a few green #6FBF73 leaves near the base.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
 
 The background is completely plain white with nothing else in the image: the only words anywhere are the two nameplate lines given for each badge, and the badges are made of objects and symbols only, without any people, faces or characters.
 
@@ -123,18 +146,22 @@ Upload as: L6-security-defender.png   (left to right: L6G1, L6G2, L6G3)
 Create one image showing three premium 3D cybersecurity rank badges standing side by side on a plain pure white background, in the exact style of the attached reference image: smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels, bright even studio lighting, soft ambient occlusion and gentle drop shadows. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear white space between them, all seen from the same slight three-quarter angle, with their bottoms on one line. Each badge is built like this:
-1. A bold upright security shield in the level colour, with a thick rounded white rim, and one clean white symbol deeply embossed in its centre.
+1. A bold upright security shield in the level colour, with a thick rounded rim whose finish shows the grade (white, silver or gold, given below), and one clean white symbol deeply embossed in its centre.
 2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, slightly turned.
 3. Three or four short rounded accent dashes bursting from the upper right of the shield.
-4. A rounded white nameplate, shaped like a wide pill and made of the same soft white material as the rim, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
-5. Small chunky gold stars (#F5C443) sit along the top of the white rim and show the grade.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
 
-All three badges are Level 6, Security Defender, and are identical except for their stars:
+All three badges are Level 6, Security Defender, and are identical except for their rim and stars:
 - Shield: royal purple #503B6E shield with a lavender #B9A2E0 face. Embossed white symbol: a padlock.
 - Companion object: a firewall: a short wall of rounded bricks in warm orange #F28C38 with a small blue #6FA8DC shield emblem on its face.
 - Accent dashes: orange #F28C38 and lavender #B9A2E0.
 - Nameplate first line: "LEVEL 6". Second line, in #3E2D57: "SECURITY DEFENDER".
-- Left badge: 1 gold star. Middle badge: 2 gold stars. Right badge: 3 gold stars, the middle one slightly larger, plus a thin gold #F5C443 line just inside the white rim.
+- Laurel branches: a full, rich laurel branch on each side with a double row of leaves, curving up past the top of the shield, all in gold #F5C443.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
 
 The background is completely plain white with nothing else in the image: the only words anywhere are the two nameplate lines given for each badge, and the badges are made of objects and symbols only, without any people, faces or characters.
 
@@ -144,18 +171,22 @@ Upload as: L7-cyber-guardian.png   (left to right: L7G1, L7G2, L7G3)
 Create one image showing three premium 3D cybersecurity rank badges standing side by side on a plain pure white background, in the exact style of the attached reference image: smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels, bright even studio lighting, soft ambient occlusion and gentle drop shadows. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
 
 The three badges are the same size, evenly spaced with clear white space between them, all seen from the same slight three-quarter angle, with their bottoms on one line. Each badge is built like this:
-1. A bold upright security shield in the level colour, with a thick rounded white rim, and one clean white symbol deeply embossed in its centre.
+1. A bold upright security shield in the level colour, with a thick rounded rim whose finish shows the grade (white, silver or gold, given below), and one clean white symbol deeply embossed in its centre.
 2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, slightly turned.
 3. Three or four short rounded accent dashes bursting from the upper right of the shield.
-4. A rounded white nameplate, shaped like a wide pill and made of the same soft white material as the rim, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
-5. Small chunky gold stars (#F5C443) sit along the top of the white rim and show the grade.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in two centred lines of clean bold rounded sans-serif capitals: a small first line in mid grey, and a larger second line in the level's dark colour. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
 
-All three badges are Level 7, Cyber Guardian, and are identical except for their stars:
-- Shield: deep crimson #8E2A31 shield with a rose #F09AA0 face, and a thin gold #F5C443 outer edge on its white rim, as the top level. Embossed white symbol: a fingerprint.
+All three badges are Level 7, Cyber Guardian, and are identical except for their rim and stars:
+- Shield: deep crimson #8E2A31 shield with a rose #F09AA0 face. Embossed white symbol: a fingerprint.
 - Companion object: a glowing network globe in blue #3D7BE0 with white latitude lines and a few small gold #F5C443 connected nodes orbiting it.
 - Accent dashes: gold #F5C443 and rose #F09AA0.
 - Nameplate first line: "LEVEL 7". Second line, in #6E1F25: "CYBER GUARDIAN".
-- Left badge: 1 gold star. Middle badge: 2 gold stars. Right badge: 3 gold stars, the middle one slightly larger, plus a thin gold #F5C443 line just inside the white rim.
+- Laurel branches: a grand, full gold #F5C443 laurel wreath with a double row of leaves on each side, curving up and almost meeting above the stars, framing the whole shield; the most decorated of all levels.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
 
 The background is completely plain white with nothing else in the image: the only words anywhere are the two nameplate lines given for each badge, and the badges are made of objects and symbols only, without any people, faces or characters.
 
