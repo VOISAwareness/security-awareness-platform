@@ -16,9 +16,10 @@ in `docs/database-v3-migration.md` (§3 order, §4 table by table) and
   - round 1: `content_model` (scenarios and landing pages, #477; the app's
     `.env` has `VITE_CONTENT_MODEL=v3`, #478);
   - round 2 (#479): `training_model`, `people_model`, `lists_model`,
-    `progress_model`, `settings_model`.
+    `progress_model`, `settings_model`;
+  - round 3 (#480): `announcements_model` (its email checks wait for
+    announcement sending, which is off in the sandbox).
 - **Still off:**
-  - round 3: `announcements_model`;
   - round 4: `campaigns_v3_streams`, then `campaigns_model`.
 
   Each has a runbook in `docs/runbooks/`.
@@ -130,7 +131,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 - [x] #458 merged: the scheduler and the sender.
 - [x] #460 merged: feedback, tracking, points-engine and `announcements_model`.
 - [x] The sandbox copy re-run without `--resume`, so roll-outs keep both their times (M25): 14 Dec 2026.
-- [ ] The flip, per `docs/runbooks/v3-announcements-switch.md` (round 3). With announcement sending off in the sandbox, the checks that need an email wait until it is turned on.
+- [x] The flip, in round 3 (#480), applied and checked on 14 Dec 2026. The checks that need an email wait until announcement sending is turned on.
 
 ## Before the training flip
 
@@ -168,8 +169,9 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 - [x] #471 merged: tracking, tracking-worker, report-event, report-pull and events (M35).
 - [x] #472 merged: points-engine, Insights, reference-api, the triggers (M36) and `campaigns_model`.
 - [x] `terraform apply` with the settings off: V3 campaigns gets its `status-createdAt-index`.
-- [ ] The sandbox copy re-run without `--resume`, in the quiet period.
-- [ ] `campaigns_v3_streams = true` applied, then the flip, per `docs/runbooks/v3-campaigns-switch.md`.
+- [ ] The sandbox copy re-run without `--resume`, in the quiet period (the last copy).
+- [ ] Round 4a: `campaigns_v3_streams = true` applied (2 to add); the summaries' `#backfill` row deleted.
+- [ ] Round 4b: the flip (`campaigns_model`, 30 to change), then the summaries rebuilt with `--v3`, per `docs/runbooks/v3-campaigns-switch.md`.
 
 ## Before the settings flip
 

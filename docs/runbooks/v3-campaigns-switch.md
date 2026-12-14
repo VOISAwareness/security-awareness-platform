@@ -76,8 +76,9 @@ Insights' summaries from the results stream. Both move to V3's streams:
    The report must show `campaigns`, `recipients` and `events` with no
    failed rows.
 6. A small PR: `campaigns_v3_streams = true` in
-   `infra/terraform/environments/free.tfvars`. Plan: **2 to add** (the two
-   V3 triggers), **0 to destroy**. Apply.
+   `infra/terraform/environments/free.tfvars`. Merge it, then plan: **2 to
+   add** (the two V3 triggers: `points_engine_v3`, `insights_summarise_v3`),
+   **0 to change, 0 to destroy**. Apply.
 7. Delete the summaries' `#backfill` row (DynamoDB console,
    `security-awareness-poc-insights-summaries`, key `#backfill`). Insights
    now reads results directly until the rebuild below.
@@ -94,10 +95,16 @@ Insights' summaries from the results stream. Both move to V3's streams:
    points-engine, insights-api, insights-builder, insights-summarise and
    reference-api. Anything else: stop.
 3. **Apply.**
-4. Rebuild the summaries from V3:
-   `AWS_PROFILE=vshield python backend/seed-data/backfill_insights_summaries.py --v3 --recipients-table security-awareness-poc-v3-campaign-outcome`
-   (a dry run: it prints what it would prune and create), then the same with
-   `--write`. It refuses while the `#backfill` row is there.
+4. Rebuild the summaries from V3, from the repository root, signed in to AWS
+   the same way as for the copy:
+   ```
+   python3 backend/seed-data/backfill_insights_summaries.py --v3 \
+     --recipients-table security-awareness-poc-v3-campaign-outcome
+   ```
+   That is a dry run: it prints how many summaries it would prune and
+   create. Then the same with `--write` at the end. It refuses while the
+   `#backfill` row is there (step 7 above), and writes that row back when it
+   is done.
 
 ## Check after the flip (about 20 minutes, in the browser)
 

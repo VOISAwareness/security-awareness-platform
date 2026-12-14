@@ -88,7 +88,7 @@ progress_model = "v3"
 # every Lambda that uses them at once, in today's shape. The V3 stream
 # triggers go on first, in their own apply after the final copy. Both stay as
 # they are until docs/runbooks/v3-campaigns-switch.md.
-campaigns_v3_streams = false
+campaigns_v3_streams = true
 campaigns_model      = ""
 
 # The Insights targets, the bell's read state and report-pull's place from the
