@@ -66,7 +66,7 @@ def test_the_switch_needs_the_tables_and_defaults_to_off():
 
 def test_the_sandbox_stays_on_today_s_tables_until_the_flip():
     free = (TF / "environments" / "free.tfvars").read_text()
-    assert re.search(r'^announcements_model\s*=\s*""', free, re.M)
+    assert re.search(r'^announcements_model\s*=\s*"(v3|)"', free, re.M)
 
 
 def test_v3_grants_exist_only_with_the_tables():

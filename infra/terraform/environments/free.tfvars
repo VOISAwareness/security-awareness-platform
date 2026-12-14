@@ -61,7 +61,7 @@ allow_request_identity = true
 # Announcements from the V3 tables (decision M24): the whole group of six
 # Lambdas at once, in today's shape, so no screen changes. Stays "" until the
 # flip in docs/runbooks/v3-announcements-switch.md.
-announcements_model = ""
+announcements_model = "v3"
 
 # Training content from the V3 tables (decisions M26, M27): reference-api,
 # package-extract and the Insights Lambdas at once, in today's shape. Stays ""

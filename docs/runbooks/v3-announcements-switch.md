@@ -50,10 +50,16 @@ Existing IDs stay as they are.
 
 1. A small PR: `announcements_model = "v3"` in
    `infra/terraform/environments/free.tfvars`.
-2. Actions → Terraform → **plan**. Expect the six Lambdas' environments
-   changing (`ANNOUNCEMENTS_MODEL`, `V3_TABLE_PREFIX`), and **0 to destroy**.
-   Anything else: stop.
-3. **Apply.** The list responses are cached for up to a minute.
+2. Re-run the copy just before the apply, while authoring is paused (the
+   command in "Before the flip"); Result: OK, no failed rows.
+3. Actions → Terraform → **plan**. Expect **0 to add, 11 to change, 0 to
+   destroy**: the six Lambdas' environments (`ANNOUNCEMENTS_MODEL`, and
+   `V3_TABLE_PREFIX` where it is new: announcement-sender, campaign-scheduler,
+   announcement-feedback) and the "live" alias of five of them, which moves to
+   the new version (announcement-feedback has no alias). The six:
+   reference-api, campaign-scheduler, announcement-sender,
+   announcement-feedback, tracking and points-engine. Anything else: stop.
+4. **Apply.** The list responses are cached for up to a minute.
 
 ## Check after the flip (about 15 minutes, in the browser)
 
@@ -63,11 +69,14 @@ Existing IDs stay as they are.
 | Announcements → templates | create one | it gets the next ID (ANC-000NN); it lists |
 | Roll out | create a test roll-out to yourself, request approval | it is pending |
 | Approvals | approve it as someone else | approved |
-| (at its start time) | wait for the scheduler | the email arrives; the roll-out shows SENT |
-| The email | press "I've read this" | the thank-you page; the outcome shows acknowledged; points arrive |
-| History | open its outcome | sent, delivered, acknowledged |
-| Bell | as the recipient | the new announcement notice |
-| A roll-out sent before the flip | press its "I've read this" | still works (the copied row has its token) |
+| (at its start time) | wait for the scheduler | with sending on: the email arrives and the roll-out shows SENT. With sending off (`announcement_sending_enabled = false`, the sandbox today): it stays APPROVED, as before the flip |
+| The email | press "I've read this" | sending on only: the thank-you page; the outcome shows acknowledged; points arrive |
+| History | open its outcome | sending on only: sent, delivered, acknowledged |
+| Bell | as the recipient | sending on only: the new announcement notice |
+| A roll-out sent before the flip | press its "I've read this" | still works (the copied row has its token); only if one was ever sent |
+
+While sending is off, the rows marked "sending on only" can't be checked; they
+are checked the first time sending is turned on.
 
 If a step fails, note it with the time and send it to Claude. CloudWatch logs
 for each Lambda have one line per step, with IDs and no content.
