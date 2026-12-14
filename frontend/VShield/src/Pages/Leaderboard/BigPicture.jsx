@@ -63,7 +63,7 @@ function ProgressStrip({ r, campaign, ink, isDark }) {
     { id: 'lost', label: 'Hook Points', value: `−${whole(p.lost)}`, sub: 'pts each', Icon: ArrowDownRight, color: ink.bad, hint: 'Points lost per person to clicks and details given away' },
   ];
   return (
-    <div data-bp-progress={p.word} className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))] items-center rounded-[14px] bg-[color:var(--plate)]">
+    <div data-bp-progress={p.word} className="grid min-h-0 flex-1 [zoom:1.1] grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))] items-center rounded-[14px] bg-[color:var(--plate)]">
       <div className="flex min-w-0 items-center gap-3 py-0 pl-3 pr-4">
         <span aria-hidden className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tile}`}>
           <img src={VERDICT_ART[p.word]} alt="" width={26} height={26} />
@@ -414,7 +414,7 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, onD
           />
         )}
         {tab === 'overview' && !opened && (
-          <div data-bp-story className="grid min-h-0 flex-1 grid-cols-3 gap-[14px]">
+          <div data-bp-story className="grid min-h-0 flex-1 grid-cols-3 gap-[14px] [zoom:0.94]">
             {CHAPTERS.map((c) => <Chapter key={c.id} c={c} items={parts[c.id]} when={when} isDark={isDark} onOpen={openFinding} />)}
           </div>
         )}

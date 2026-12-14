@@ -814,10 +814,10 @@ const Leaderboard = () => {
         ...(hasPanel ? { 'aria-expanded': fly === id, 'aria-controls': `lb-panel-${id}` } : {}),
       }
       : {};
-    // The same capsule as the Campaigns screen's left column: 80px tall, 10px
+    // The Campaigns screen's capsule, about 4% larger here: 84px tall, 10px
     // corners, black (white in dark mode) when chosen, its clay art in the corner.
     const capClass = [
-      'relative w-full shrink-0 h-[80px] p-3.5 rounded-[10px] flex flex-col justify-between overflow-hidden border text-left transition-all',
+      'relative w-full shrink-0 h-[84px] p-[15px] rounded-[10px] flex flex-col justify-between overflow-hidden border text-left transition-all',
       canCampaigns ? 'cursor-pointer' : 'cursor-default',
       selected
         ? (isDark ? 'bg-white text-black shadow-md border-transparent' : 'bg-black text-white shadow-md border-transparent')
@@ -827,10 +827,10 @@ const Leaderboard = () => {
     return (
       <Cap {...capProps} className={capClass}>
         <div className="relative z-10 flex items-start justify-between">
-          <h3 className="lb-title m-0 text-[14px] leading-tight">{label}</h3>
+          <h3 className="lb-title m-0 text-[14.5px] leading-tight">{label}</h3>
         </div>
-        <p className={`relative z-10 m-0 max-w-[145px] text-[9px] font-medium leading-tight ${subClass}`}>{sub}</p>
-        <div className="pointer-events-none absolute -bottom-1 -right-1 z-0 h-14 w-14 select-none">
+        <p className={`relative z-10 m-0 max-w-[150px] text-[9.5px] font-medium leading-tight ${subClass}`}>{sub}</p>
+        <div className="pointer-events-none absolute -bottom-1 -right-1 z-0 h-[59px] w-[59px] select-none">
           <img className="h-full w-full object-contain" src={art} alt="" aria-hidden />
         </div>
       </Cap>
