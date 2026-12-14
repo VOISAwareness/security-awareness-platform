@@ -124,7 +124,9 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 
 - [x] #453 merged: screens read the full record before showing, copying or editing its HTML.
 - [x] #454 merged (M23): the editors' autosave keeps working in V3 mode.
-- [ ] The flip, per `docs/runbooks/v3-content-switch.md`.
+- [x] #475 merged (M38): tracking shows a catalogue landing page from V3.
+- [x] #476 merged (M39): the autosave table moves to V3; created by the apply after it.
+- [ ] The flip, per `docs/runbooks/v3-content-switch.md`: this PR, then the copy and the apply.
 
 ## Before the announcements flip
 

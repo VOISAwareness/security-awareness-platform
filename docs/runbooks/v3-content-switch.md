@@ -66,25 +66,32 @@ Campaigns created before the flip keep working as they are.
 
 ## The flip (separate PR, when you are ready)
 
-0. **Just before:** ask people to stop editing scenarios and landing pages for
-   a few minutes, then re-run the copy (with or without `--resume`), so the
-   newest autosaves are in V3's `scenario-drafts`:
-   `python3 copy_convert.py --source-prefix security-awareness-poc --target-prefix security-awareness-poc-v3 --target-bucket <bucket> --out v3-copy`
-   The report must show `scenario-drafts` with no failed rows. An autosave
-   made after this and before the flip stays on today's table only (that is
-   what the pause is for); re-running the copy just before applying picks it
-   up.
+The frontend has no hosting yet: everyone runs it locally (`npm run dev` in
+`frontend/VShield`). "The V3 frontend" means that same app started with
+`VITE_CONTENT_MODEL=v3`.
+
 1. Merge the flip PR: `content_model = "v3"` and `allow_request_identity = true`
    in `infra/terraform/environments/free.tfvars`. (`allow_request_identity`
    takes who is calling from the picked profile, because the sandbox has no
-   sign-in yet. Never in the Vodafone account.)
-2. Actions → Terraform → **plan**. Expect two Lambdas changing: reference-api
-   (three new environment variables) and tracking (`CONTENT_MODEL`,
-   `V3_TABLE_PREFIX`, `CONTENT_BUCKET`), **0 to destroy**. Anything else: stop.
-3. Build the frontend with `VITE_CONTENT_MODEL=v3` and have it ready.
-4. **Apply**, then deploy that frontend straight away, the way the frontend is
-   deployed today. The two are minutes apart at most.
-5. List responses are cached for 60 seconds: wait a minute, or reload twice.
+   sign-in yet. Never in the Vodafone account.) Merging changes nothing until
+   the apply.
+2. Ask people to stop editing scenarios and landing pages, and to close the
+   app, until step 5. Then re-run the copy (with or without `--resume`), so
+   the newest autosaves are in V3's `scenario-drafts`:
+   `python3 copy_convert.py --source-prefix security-awareness-poc --target-prefix security-awareness-poc-v3 --target-bucket <bucket> --out v3-copy`
+   The report must show `scenario-drafts`, `scenarios` and `landing-pages`
+   with no failed rows. An autosave made after this and before the apply
+   stays on today's table only; that is what the pause is for.
+3. Actions → Terraform → **plan**. Expect two Lambdas changing: reference-api
+   (`CONTENT_MODEL`, `V3_TABLE_PREFIX`, `ALLOW_REQUEST_IDENTITY`) and tracking
+   (`CONTENT_MODEL`, `V3_TABLE_PREFIX`, `CONTENT_BUCKET`), **0 to destroy**.
+   Anything else: stop.
+4. **Apply.**
+5. Start the app with V3 on, straight away:
+   `cd frontend/VShield && VITE_CONTENT_MODEL=v3 npm run dev`
+   Everyone else who uses the sandbox app does the same. The old app against
+   the V3 API shows broken scenario and landing page screens.
+6. List responses are cached for 60 seconds: wait a minute, or reload twice.
 
 ## Check after the flip (about 10 minutes, as a person in the browser)
 
@@ -110,7 +117,7 @@ the time. CloudWatch logs for `security-awareness-poc-reference-api` have a
 1. Set `content_model = ""` and `allow_request_identity = false`, merge, plan
    (reference-api's three variables and tracking's three disappear, 0 to
    destroy), apply.
-2. Deploy the frontend built without `VITE_CONTENT_MODEL`.
+2. Start the app without `VITE_CONTENT_MODEL` again (`npm run dev`).
 
 Today's tables were never changed, so they carry on as they were. Anything
 created in V3 mode stays in the V3 tables only; in the sandbox that is fine.

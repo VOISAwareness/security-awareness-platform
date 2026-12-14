@@ -43,10 +43,19 @@ def test_both_switches_default_to_off_and_only_known_values_are_accepted():
     assert "default     = false" in identity
 
 
-def test_the_sandbox_stays_on_todays_tables_until_the_flip_pr():
+def test_the_sandbox_flips_content_and_request_identity_together():
+    """Content is on V3 in the sandbox (the flip PR), and with it the picked
+    profile as the caller, since the sandbox has no sign-in yet. Either one
+    without the other would break the V3 screens or open them to anyone."""
     free = (TF / "environments" / "free.tfvars").read_text()
-    assert re.search(r'^content_model\s*=\s*""', free, re.M)
-    assert re.search(r"^allow_request_identity\s*=\s*false", free, re.M)
+    content = re.search(r'^content_model\s*=\s*"(v3|)"', free, re.M).group(1)
+    identity = re.search(r"^allow_request_identity\s*=\s*(true|false)", free, re.M).group(1)
+    assert (content, identity) in (("v3", "true"), ("", "false"))
+
+
+def test_the_vodafone_account_never_takes_the_caller_from_the_request():
+    prod = (TF / "environments" / "prod.tfvars").read_text()
+    assert not re.search(r"^allow_request_identity\s*=\s*true", prod, re.M)
 
 
 def test_the_role_can_use_the_v3_tables_and_the_content_folders():
