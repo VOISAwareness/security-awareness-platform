@@ -55,8 +55,8 @@ v3_tables = true
 # the flip in docs/runbooks/v3-content-switch.md, which also needs the frontend
 # built with VITE_CONTENT_MODEL=v3. Then: content_model = "v3" and
 # allow_request_identity = true (the sandbox has no sign-in yet).
-content_model          = ""
-allow_request_identity = false
+content_model          = "v3"
+allow_request_identity = true
 
 # Announcements from the V3 tables (decision M24): the whole group of six
 # Lambdas at once, in today's shape, so no screen changes. Stays "" until the
