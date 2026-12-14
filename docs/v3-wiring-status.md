@@ -126,7 +126,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 - [x] #454 merged (M23): the editors' autosave keeps working in V3 mode.
 - [x] #475 merged (M38): tracking shows a catalogue landing page from V3.
 - [x] #476 merged (M39): the autosave table moves to V3; created by the apply after it.
-- [ ] The flip, per `docs/runbooks/v3-content-switch.md`: this PR, then the copy and the apply.
+- [x] The flip (#477), applied and checked on 14 Dec 2026; the app's `.env` sets `VITE_CONTENT_MODEL=v3` (#478).
 
 ## Before the announcements flip
 
@@ -142,28 +142,28 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 - [x] #462 merged: package-extract, the Insights path names and `training_model`.
 - [ ] The sandbox copy re-run without `--resume`, so paths keep their approval and every row has `legacyColumns`.
 - [ ] Unfinished packages unpacked before the flip (`extract_training_packages.py` reads today's table only).
-- [ ] The flip, per `docs/runbooks/v3-training-switch.md`.
+- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
 
 ## Before the people flip
 
 - [x] #463 merged: the directory-index on V3, the copy fix (M28), every reader and `people_model`.
 - [ ] `terraform apply` with the setting off: the V3 table gets its directory-index (built in the background).
 - [ ] The sandbox copy re-run without `--resume`, so every person has the directory attributes.
-- [ ] The flip, per `docs/runbooks/v3-people-switch.md`.
+- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
 
 ## Before the lists flip
 
 - [x] #464 merged: the mapping and copy fix (M29), reference-api and recipient-ingest.
 - [ ] Lists (c) merged: approval, email-sender, announcement-sender and `lists_model`.
 - [ ] The sandbox copy re-run without `--resume`, so lists and senders have `legacyColumns`.
-- [ ] The flip, per `docs/runbooks/v3-lists-switch.md`.
+- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
 
 ## Before the progress flip
 
 - [x] #467 merged: the mapping and copy fixes (M31, M32), reference-api, campaigns-api and Insights.
 - [x] #468 merged: tracking, tracking-worker, points-engine and `progress_model`.
 - [ ] The sandbox copy re-run without `--resume`.
-- [ ] The flip, per `docs/runbooks/v3-progress-switch.md`.
+- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
 
 ## Before the campaigns flip
 
@@ -178,7 +178,7 @@ Status: ⬜ on today's tables · 🟨 V3 code merged, not switched on · ✅ on 
 ## Before the settings flip
 
 - [ ] The settings switch merged: reference-api, report-pull and `settings_model` (M37).
-- [ ] The flip, per `docs/runbooks/v3-settings-switch.md`.
+- [ ] The flip, in round 2 with four others: `docs/runbooks/v3-round-2-switch.md`.
 
 ## Open
 

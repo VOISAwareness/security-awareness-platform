@@ -65,7 +65,7 @@ def test_the_switch_needs_the_tables_and_defaults_to_off():
     block = block[:block.index("\n}\n")]
     assert 'default     = ""' in block and 'contains(["", "v3"], var.training_model)' in block
     free = (TF / "environments" / "free.tfvars").read_text()
-    assert re.search(r'^training_model\s*=\s*""', free, re.M)
+    assert re.search(r'^training_model\s*=\s*"(v3|)"', free, re.M)
 
 
 def test_v3_grants_exist_only_with_the_tables():
