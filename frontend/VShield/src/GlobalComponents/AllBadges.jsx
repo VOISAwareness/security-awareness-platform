@@ -60,6 +60,15 @@ const COMEBACK = {
   LN2: 'Where the comeback begins',
 };
 
+// The app's type: body text in the default sans stack, titles and numbers in
+// Outfit (as on the Leaderboard). The popup sits outside the page, so it loads
+// Outfit itself and points its .vs-rank text at it.
+const APP_FONT = "ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'";
+const TITLE_FONT = `
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&display=swap');
+  [data-all-badges] .vs-rank { font-family: 'Outfit', sans-serif; }
+`;
+
 const THEMES = {
   dark: {
     backdrop: 'rgba(5,7,11,0.74)',
@@ -292,29 +301,30 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
         style={{
           width: '100%', maxWidth: 1260, maxHeight: '100%', overflow: 'hidden', boxSizing: 'border-box',
           display: 'flex', flexDirection: 'column',
-          borderRadius: 26, color: T.text, background: T.panel,
+          borderRadius: 16, color: T.text, background: T.panel,
           border: `1px solid ${T.edge}`, boxShadow: T.panelShadow,
-          fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
+          fontFamily: APP_FONT,
         }}
       >
+        <style>{TITLE_FONT}</style>
         {/* header: stays put while the body scrolls */}
-        <div style={{ flexShrink: 0, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 16, padding: '18px 24px 10px' }}>
+        <div style={{ flexShrink: 0, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 16, padding: '14px 18px 8px 20px' }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.2em', color: T.eyebrow }}>VOIS SHIELD RANKS</div>
-            <h2 id="all-badges-title" className="vs-rank" style={{ margin: '4px 0 0', fontSize: 24, fontWeight: 900, lineHeight: 1.05, letterSpacing: '-0.01em', textTransform: 'uppercase' }}>
-              Badges &amp; levels
+            <div style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.1em', color: T.eyebrow }}>VOIS SHIELD RANKS</div>
+            <h2 id="all-badges-title" className="vs-rank" style={{ margin: '3px 0 0', fontSize: 18, fontWeight: 800, lineHeight: 1.1 }}>
+              Badges &amp; Levels
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, fontWeight: 600, color: T.sub }}>
+            <p style={{ margin: '3px 0 0', fontSize: 10.5, fontWeight: 600, color: T.sub }}>
               Seven levels, three grades each. Earn points to climb. Lose points and you drop.
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {current && (
-              <div data-all-badges-you={current.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 16px 5px 8px', borderRadius: 999, background: T.chip, border: `1px solid ${T.chipEdge}` }}>
-                <Picture level={current} height={40} T={T} />
+              <div data-all-badges-you={current.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 14px 4px 6px', borderRadius: 10, background: T.chip, border: `1px solid ${T.chipEdge}` }}>
+                <Picture level={current} height={36} T={T} />
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                  <span className="vs-rank" style={{ fontSize: 13.5, fontWeight: 900, lineHeight: 1.1, textTransform: 'uppercase' }}>{gradeName(current)}</span>
-                  <span style={{ fontSize: 11.5, fontWeight: 700, color: T.sub }}>
+                  <span className="vs-rank" style={{ fontSize: 12.5, fontWeight: 800, lineHeight: 1.1 }}>{gradeName(current)}</span>
+                  <span style={{ fontSize: 9.5, fontWeight: 600, color: T.sub }}>
                     You{ownPointsShown ? ` · ${fmt(points)} pts` : ''}{rank ? ` · Rank ${rank}${total ? ` of ${total.toLocaleString()}` : ''}` : ''}
                   </span>
                 </span>
@@ -326,9 +336,9 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
               onClick={onClose}
               aria-label="Close all badges"
               className={T.focus}
-              style={{ width: 44, height: 44, borderRadius: 12, border: 0, background: T.chip, color: T.text, display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+              style={{ width: 36, height: 36, borderRadius: 10, border: 0, background: T.chip, color: T.text, display: 'grid', placeItems: 'center', cursor: 'pointer' }}
             >
-              <X size={18} strokeWidth={2.6} />
+              <X size={16} strokeWidth={2.6} />
             </button>
           </div>
         </div>
@@ -337,11 +347,11 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
         <div
           data-all-badges-body
           className="vs-scroll"
-          style={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto', margin: '0 8px 12px 0', padding: '2px 10px 6px 24px' }}
+          style={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto', margin: '0 8px 12px 0', padding: '2px 10px 6px 20px' }}
         >
           <div style={{ minWidth: 1080 }}>
             {/* the seven levels */}
-            <div style={{ paddingTop: 8, display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 14 }}>
+            <div style={{ paddingTop: 8, display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 10 }}>
               {LEVEL_FAMILIES.map((grades) => {
                 const head = grades[0];
                 const accent = T.accent(head);
@@ -357,7 +367,7 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                     data-tier={head.family}
                     data-state={state}
                     style={{
-                      display: 'flex', flexDirection: 'column', borderRadius: 16, overflow: 'hidden',
+                      display: 'flex', flexDirection: 'column', borderRadius: 10, overflow: 'hidden',
                       background: `radial-gradient(70% 42% at 50% 34%, ${rgba(head.color, T.cardGlow[reached])} 0%, rgba(0,0,0,0) 70%), linear-gradient(180deg, ${rgba(head.color, T.cardTint[reached])} 0%, rgba(0,0,0,0) 80%), ${T.cardBase}`,
                       boxShadow: isSel ? `0 0 0 2px ${accent}, ${T.selShadow}` : state === 'current' ? `0 0 0 1px ${accent}` : `0 0 0 1px ${T.edge}`,
                       transform: isSel ? 'translateY(-6px)' : 'none',
@@ -373,7 +383,7 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                     >
                       <span
                         className="vs-rank"
-                        style={{ display: 'block', padding: '9px 6px', background: `linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0)), ${headOf(head)}`, color: '#fff', fontSize: 11, fontWeight: 800, lineHeight: 1.1, letterSpacing: '0.02em', textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                        style={{ display: 'block', padding: '8px 6px', background: `linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0)), ${headOf(head)}`, color: '#fff', fontSize: 11.5, fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                       >
                         {head.name}
                       </span>
@@ -381,8 +391,8 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                         <Picture level={shown} height={88} T={T} dim={state === 'ahead' && !isSel} />
                         <Corner state={state} level={head} T={T} />
                       </span>
-                      <span style={{ display: 'block', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.16em', color: T.sub }}>LEVEL {head.level}</span>
-                      <span style={{ display: 'block', minHeight: 30, marginTop: 3, padding: '0 8px', fontSize: 11.5, fontWeight: 700, lineHeight: 1.3, color: accent }}>
+                      <span style={{ display: 'block', fontSize: 9, fontWeight: 800, letterSpacing: '0.1em', color: T.sub }}>LEVEL {head.level}</span>
+                      <span style={{ display: 'block', minHeight: 26, marginTop: 3, padding: '0 8px', fontSize: 10, fontWeight: 600, lineHeight: 1.3, color: accent }}>
                         {head.label} · {riskText(head)}
                       </span>
                     </button>
@@ -403,8 +413,8 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                             style={{
                               ...look,
                               border: on ? T.grade.picked : look.border,
-                              width: 40, height: 32, padding: 0, borderRadius: 10, cursor: 'pointer', boxSizing: 'border-box',
-                              fontSize: 12.5, fontWeight: 900, transition: 'background .15s ease, color .15s ease',
+                              width: 36, height: 28, padding: 0, borderRadius: 8, cursor: 'pointer', boxSizing: 'border-box',
+                              fontSize: 11.5, fontWeight: 800, transition: 'background .15s ease, color .15s ease',
                             }}
                           >
                             {ROMAN[g.grade]}
@@ -412,7 +422,7 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                         );
                       })}
                     </div>
-                    <div style={{ padding: '3px 8px 10px', textAlign: 'center', fontSize: 11, fontWeight: 700, color: T.faint }}>{familyRangeText(grades)}</div>
+                    <div style={{ padding: '3px 8px 10px', textAlign: 'center', fontSize: 9.5, fontWeight: 600, color: T.faint }}>{familyRangeText(grades)}</div>
                   </div>
                 );
               })}
@@ -424,7 +434,7 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
               aria-label="Selected badge"
               data-all-badges-detail={sel.id}
               style={{
-                marginTop: 12, display: 'grid', gridTemplateColumns: '132px minmax(0, 1fr) 300px', gap: 22, alignItems: 'center', padding: '10px 20px', borderRadius: 18,
+                marginTop: 12, display: 'grid', gridTemplateColumns: '132px minmax(0, 1fr) 280px', gap: 20, alignItems: 'center', padding: '10px 18px', borderRadius: 10,
                 background: `radial-gradient(40% 130% at 8% 50%, ${rgba(sel.color, T.detailGlow)} 0%, rgba(0,0,0,0) 65%), ${T.detail}`,
                 border: `1px solid ${T.edge}`, transition: 'background .3s ease',
               }}
@@ -434,9 +444,9 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                   aria-hidden
                   className="vs-rays"
                   style={{
-                    position: 'absolute', left: '50%', top: '50%', width: 200, height: 200, margin: '-100px 0 0 -100px', borderRadius: '50%',
+                    position: 'absolute', left: '50%', top: '50%', width: 156, height: 156, margin: '-78px 0 0 -78px', borderRadius: '50%',
                     background: `repeating-conic-gradient(${rgba(sel.color, T.rays)} 0deg 5deg, rgba(0,0,0,0) 5deg 15deg)`,
-                    WebkitMaskImage: 'radial-gradient(circle, #000 25%, rgba(0,0,0,0) 66%)', maskImage: 'radial-gradient(circle, #000 25%, rgba(0,0,0,0) 66%)',
+                    WebkitMaskImage: 'radial-gradient(circle, #000 22%, rgba(0,0,0,0) 62%)', maskImage: 'radial-gradient(circle, #000 22%, rgba(0,0,0,0) 62%)',
                   }}
                 />
                 <AnimatePresence mode="wait" initial={false}>
@@ -463,32 +473,32 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                 </AnimatePresence>
               </div>
 
-              <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 7 }}>
-                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.16em', color: selAccent }}>
+              <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.1em', color: selAccent }}>
                   {comeback ? 'COMEBACK ZONE' : `LEVEL ${sel.level}${sel.grade ? ` · GRADE ${ROMAN[sel.grade]}` : ''}`}
                 </div>
-                <h3 className="vs-rank" style={{ margin: 0, fontSize: 26, fontWeight: 900, lineHeight: 1.05, letterSpacing: '-0.01em', textTransform: 'uppercase' }}>{title(sel)}</h3>
+                <h3 className="vs-rank" style={{ margin: 0, fontSize: 20, fontWeight: 800, lineHeight: 1.1 }}>{title(sel)}</h3>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   {!comeback && (
                     <>
-                      <span style={{ padding: '4px 11px', borderRadius: 999, background: rgba(sel.color, T.labelChip), color: selAccent, fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{sel.label}</span>
-                      <span style={{ padding: '4px 11px', borderRadius: 999, background: T.chip, color: T.chipText, fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{riskText(sel)}</span>
+                      <span style={{ padding: '3px 9px', borderRadius: 999, background: rgba(sel.color, T.labelChip), color: selAccent, fontSize: 9, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{sel.label}</span>
+                      <span style={{ padding: '3px 9px', borderRadius: 999, background: T.chip, color: T.chipText, fontSize: 9, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{riskText(sel)}</span>
                     </>
                   )}
-                  <span className="vs-rank" style={{ fontSize: 13.5, fontWeight: 800, color: comeback ? selAccent : T.chipText, marginLeft: comeback ? 0 : 4 }}>
+                  <span className="vs-rank" style={{ fontSize: 12.5, fontWeight: 800, color: comeback ? selAccent : T.chipText, marginLeft: comeback ? 0 : 4 }}>
                     {comeback ? COMEBACK[sel.id] : rangeText(sel)}
                   </span>
                 </div>
                 {subject && subject.levelId === sel.id && (
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: T.chipText }}>{subject.name} holds this badge.</div>
+                  <div style={{ fontSize: 10.5, fontWeight: 600, color: T.chipText }}>{subject.name} holds this badge.</div>
                 )}
                 {status && (
-                  <div data-all-badges-status style={{ padding: '8px 12px', borderRadius: 12, background: T.row, border: `1px solid ${T.edge}` }}>
+                  <div data-all-badges-status style={{ padding: '8px 12px', borderRadius: 10, background: T.row, border: `1px solid ${T.edge}` }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                      {StatusIcon && <StatusIcon size={16} strokeWidth={2.4} color={statusTone} aria-hidden style={{ flexShrink: 0 }} />}
-                      <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, color: T.chipText }}>{status}</span>
+                      {StatusIcon && <StatusIcon size={14} strokeWidth={2.4} color={statusTone} aria-hidden style={{ flexShrink: 0 }} />}
+                      <span style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 700, color: T.chipText }}>{status}</span>
                       {showProgress && ownPointsShown && (
-                        <span style={{ flexShrink: 0, fontSize: 11.5, fontWeight: 700, color: T.sub }}>{fmt(points)} / {fmt(progress.next.min)} pts</span>
+                        <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 600, color: T.sub }}>{fmt(points)} / {fmt(progress.next.min)} pts</span>
                       )}
                     </div>
                     {showProgress && (
@@ -501,16 +511,16 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.16em', color: T.sub, marginBottom: 1 }}>HOW POINTS MOVE</div>
+                <div style={{ fontSize: 9, fontWeight: 800, letterSpacing: '0.1em', color: T.sub, marginBottom: 1 }}>HOW POINTS MOVE</div>
                 {RULES.map((r) => {
                   const v = rules.points[r.event];
                   const [bg, fg] = v > 0 ? T.gain : v < 0 ? T.loss : T.zero;
                   return (
-                    <div key={r.event} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 8px', borderRadius: 9, background: T.row }}>
-                      <span className="vs-rank" style={{ flexShrink: 0, minWidth: 42, textAlign: 'center', padding: '3px 0', borderRadius: 7, fontSize: 12, fontWeight: 800, lineHeight: 1.2, background: bg, color: fg }}>
+                    <div key={r.event} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 8px', borderRadius: 8, background: T.row }}>
+                      <span className="vs-rank" style={{ flexShrink: 0, minWidth: 40, textAlign: 'center', padding: '3px 0', borderRadius: 6, fontSize: 11, fontWeight: 800, lineHeight: 1.2, background: bg, color: fg }}>
                         {rules.loading ? '…' : formatPoints(v)}
                       </span>
-                      <span style={{ fontSize: 12.5, fontWeight: 700, color: T.chipText }}>{r.label}</span>
+                      <span style={{ fontSize: 10.5, fontWeight: 600, color: T.chipText }}>{r.label}</span>
                     </div>
                   );
                 })}
@@ -520,11 +530,11 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
             {/* the comeback zone: the way back up, as a path from Level -2 to a fresh start */}
             <section
               aria-labelledby="all-badges-comeback"
-              style={{ marginTop: 12, padding: '10px 16px 12px', borderRadius: 18, background: T.detail, border: `1px solid ${T.edge}` }}
+              style={{ marginTop: 12, padding: '10px 14px 12px', borderRadius: 10, background: T.detail, border: `1px solid ${T.edge}` }}
             >
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 8 }}>
-                <h3 id="all-badges-comeback" className="vs-rank" style={{ margin: 0, fontSize: 14, fontWeight: 900, lineHeight: 1.1, textTransform: 'uppercase' }}>Comeback zone</h3>
-                <span style={{ fontSize: 11.5, fontWeight: 700, color: T.sub }}>Every report and every finished training moves you up and out.</span>
+                <h3 id="all-badges-comeback" className="vs-rank" style={{ margin: 0, fontSize: 14, fontWeight: 800, lineHeight: 1.1 }}>Comeback Zone</h3>
+                <span style={{ fontSize: 9.5, fontWeight: 600, color: T.sub }}>Every report and every finished training moves you up and out.</span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr)', gap: 8, alignItems: 'center' }}>
               {[...BELOW_LEVELS].reverse().map((l) => {
@@ -540,15 +550,15 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                     aria-pressed={on}
                     aria-label={`${l.name}: ${COMEBACK[l.id]}${st === 'current' ? ', your level' : ''}. Show details`}
                     style={{
-                      position: 'relative', display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', minHeight: 58, boxSizing: 'border-box', borderRadius: 12, border: 0, cursor: 'pointer', textAlign: 'left', color: T.text, font: 'inherit',
+                      position: 'relative', display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', minHeight: 54, boxSizing: 'border-box', borderRadius: 10, border: 0, cursor: 'pointer', textAlign: 'left', color: T.text, font: 'inherit',
                       background: T.comebackCard(l),
                       boxShadow: on ? `0 0 0 2px ${T.accent(l)}, ${T.selShadow}` : `0 0 0 1px ${T.edge}`,
                     }}
                   >
                     <Picture level={l} height={42} T={T} />
                     <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                      <span className="vs-rank" style={{ fontSize: 12, fontWeight: 900, lineHeight: 1.15, textTransform: 'uppercase' }}>{l.name}</span>
-                      <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.3, color: T.accent(l) }}>{COMEBACK[l.id]}</span>
+                      <span className="vs-rank" style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.15 }}>{l.name}</span>
+                      <span style={{ fontSize: 9.5, fontWeight: 600, lineHeight: 1.3, color: T.accent(l) }}>{COMEBACK[l.id]}</span>
                     </span>
                     {st === 'current' && <Corner state="current" level={l} T={T} />}
                   </button>,
@@ -563,14 +573,14 @@ const AllBadges = ({ current = null, points = null, rank = null, total = null, s
                 aria-pressed={sel.id === fresh.id}
                 aria-label={`A fresh start: ${fresh.name}, Level 1. Show details`}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', minHeight: 58, boxSizing: 'border-box', borderRadius: 12, cursor: 'pointer', textAlign: 'left', color: T.text, font: 'inherit',
+                  display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', minHeight: 54, boxSizing: 'border-box', borderRadius: 10, cursor: 'pointer', textAlign: 'left', color: T.text, font: 'inherit',
                   background: 'transparent', border: `1.5px dashed ${T.tone.done}`,
                 }}
               >
                 <Picture level={fresh} height={42} T={T} />
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                  <span className="vs-rank" style={{ fontSize: 12, fontWeight: 900, lineHeight: 1.15, textTransform: 'uppercase', color: T.tone.done }}>Fresh start</span>
-                  <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.3, color: T.sub }}>Level 1 · {fresh.name}</span>
+                  <span className="vs-rank" style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.15, color: T.tone.done }}>Fresh start</span>
+                  <span style={{ fontSize: 9.5, fontWeight: 600, lineHeight: 1.3, color: T.sub }}>Level 1 · {fresh.name}</span>
                 </span>
               </button>
               </div>
