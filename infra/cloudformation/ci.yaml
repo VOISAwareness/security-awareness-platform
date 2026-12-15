@@ -168,6 +168,7 @@ Resources:
                 Action: [cloudfront:CreateDistribution, cloudfront:UpdateDistribution, cloudfront:GetDistribution,
                          cloudfront:GetDistributionConfig, cloudfront:ListDistributions, cloudfront:TagResource,
                          cloudfront:UntagResource, cloudfront:ListTagsForResource, cloudfront:CreateOriginAccessControl,
+                         cloudfront:DeleteDistribution,
                          cloudfront:GetOriginAccessControl, cloudfront:GetOriginAccessControlConfig,
                          cloudfront:UpdateOriginAccessControl, cloudfront:DeleteOriginAccessControl,
                          cloudfront:ListOriginAccessControls, cloudfront:CreateCachePolicy, cloudfront:UpdateCachePolicy,
@@ -188,7 +189,8 @@ Resources:
                 Action: [cloudformation:CreateStack, cloudformation:UpdateStack, cloudformation:DeleteStack,
                          cloudformation:DescribeStacks, cloudformation:DescribeStackEvents,
                          cloudformation:GetTemplate, cloudformation:CreateChangeSet, cloudformation:DescribeChangeSet,
-                         cloudformation:ExecuteChangeSet, cloudformation:DeleteChangeSet]
+                         cloudformation:ExecuteChangeSet, cloudformation:DeleteChangeSet,
+                         cloudformation:TagResource, cloudformation:UntagResource]
                 Resource:
                   - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${Prefix}*
                   - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/*
