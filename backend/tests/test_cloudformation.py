@@ -429,6 +429,25 @@ def test_no_bucket_sets_its_public_access_block():
         assert "PublicAccessBlockConfiguration" not in path.read_text().replace("# No PublicAccessBlockConfiguration", ""), path.name
 
 
+def test_github_s_sign_in_matches_vodafone_s_enterprise_tokens():
+    """The first sign-in test failed ("web identity token could not be
+    validated"): Vodafone's GitHub issues tokens under .../vodafone-group with
+    owner@ID/repo@ID in the subject. The provider, the role's principal and its
+    condition keys must all name that issuer, and the subject must carry the IDs."""
+    template = load(CFN / "ci.yaml")
+    issuer = "token.actions.githubusercontent.com/vodafone-group"
+    assert template["Resources"]["GitHubOidcProvider"]["Properties"]["Url"] == f"https://{issuer}"
+    assert {"GitHubOwnerId", "GitHubRepositoryId"} <= set(template["Parameters"])
+    trust = template["Resources"]["GitHubDeployRole"]["Properties"]["AssumeRolePolicyDocument"]["Statement"][0]
+    _, if_provider, if_account = trust["Principal"]["Federated"]["If"]
+    assert if_provider == {"Ref": "GitHubOidcProvider"}  # the provider exists before the role
+    assert if_account["Sub"].endswith(f"oidc-provider/{issuer}")
+    keys = trust["Condition"]["StringEquals"]
+    assert set(keys) == {f"{issuer}:aud", f"{issuer}:sub"}
+    subject = keys[f"{issuer}:sub"]["Sub"][0]
+    assert subject == "repo:${Owner}@${GitHubOwnerId}/${Name}@${GitHubRepositoryId}:ref:refs/heads/main"
+
+
 # --- the root stack ------------------------------------------------------------------
 
 def test_the_root_passes_each_nested_stack_exactly_its_parameters():

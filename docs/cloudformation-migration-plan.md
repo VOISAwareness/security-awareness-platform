@@ -145,8 +145,16 @@ repository root:
      --stack-name awareness-ci \
      --capabilities CAPABILITY_NAMED_IAM \
      --parameter-overrides GitHubRepository=<vodafone-org>/<repo> \
+       GitHubOwnerId=<organisation ID> GitHubRepositoryId=<repository ID> \
        CreateGitHubOidcProvider=true
    ```
+
+   Vodafone's GitHub is an enterprise: its tokens come from
+   `https://token.actions.githubusercontent.com/vodafone-group` (the provider
+   and the role's trust rule use that address) and the subject carries the
+   numeric IDs, `repo:<org>@<org ID>/<repo>@<repo ID>:ref:refs/heads/main`.
+   Run the **Test AWS sign-in** workflow once: its "Show the token's claims"
+   step prints the `sub` claim, from which both IDs are read.
 
    `CreateGitHubOidcProvider=false` if the account already has GitHub's
    sign-in. Then give whoever runs `deploy.sh` (if it is not the same person)
