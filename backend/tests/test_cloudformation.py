@@ -109,6 +109,20 @@ def test_data_is_never_deleted_by_cloudformation():
     assert deny and set(deny[0]["Action"]) == {"dynamodb:DeleteTable", "s3:DeleteBucket"}
 
 
+def test_the_execution_role_can_tag_and_can_remove_what_the_stack_makes():
+    """deploy.sh tags the stack, and CloudFormation passes the tags on: nested
+    stacks need cloudformation:TagResource, and a tagged distribution is
+    created with CreateDistribution + TagResource. The role must also be able
+    to delete the distribution when the stack goes (it is not data)."""
+    ci = load(CFN / "ci.yaml")["Resources"]["CloudFormationExecutionRole"]["Properties"]["Policies"][0]
+    allowed = {a for s in ci["PolicyDocument"]["Statement"] if s["Effect"] == "Allow"
+               for a in (s["Action"] if isinstance(s["Action"], list) else [s["Action"]])}
+    assert "--tags" in (CFN / "deploy.sh").read_text()
+    needed = {"cloudfront:CreateDistribution", "cloudfront:TagResource", "cloudfront:DeleteDistribution",
+              "cloudformation:TagResource", "cloudformation:UntagResource"}
+    assert needed <= allowed, sorted(needed - allowed)
+
+
 # --- routes ---------------------------------------------------------------------------
 
 def tf_route_list(file, local):
