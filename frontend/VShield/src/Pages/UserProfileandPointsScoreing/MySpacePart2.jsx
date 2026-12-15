@@ -32,7 +32,7 @@ const VODAFONE_FONT_STYLE = `
 // from the design (a 245 x 346 card), with a floor so text stays readable on
 // narrow cards:
 //   title 17/245 · description 7.6/245 · steps 8.6/245 · marks 12/245
-//   art 112/245 wide, from the top, a quarter of it past the right edge
+//   art 112/245 wide, from the top, about a fifth of it past the right edge
 //   (cut there)
 //   steps from just past the middle, 27/245 apart · button 81 x 16 at the
 //   bottom right, 14/245 in from the edges.
@@ -46,7 +46,7 @@ const CQ = {
   markText: "text-[max(8px,3.4cqw)]",
   gapStep: "gap-[max(10px,5.3cqw)]",
   gapMark: "gap-[max(7px,3.3cqw)]",
-  art: "w-[46cqw] h-[46cqw] top-[7cqw] -right-[13cqw]",
+  art: "w-[46cqw] h-[46cqw] top-[7cqw] -right-[10.7cqw]",
   text: "w-[56cqw]",
   pts: "text-[max(10px,3.9cqw)]",
   btn: "h-[max(22px,6.6cqw)] w-[max(84px,33cqw)] text-[max(9px,3.5cqw)]",
