@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Builds, packages and deploys the VShield root stack (main.yaml) for one
-# environment. Plan before apply, as with Terraform: by default it only
+# Builds, packages and deploys the root stack (main.yaml, stack "awareness")
+# into the account you are signed in to. Plan before apply, as with Terraform: by default it only
 # creates a change set and prints what would change; --execute applies it.
 #
 #   infra/cloudformation/deploy.sh <environment> [--execute] [Key=Value ...]
 #
-#   <environment>  a file in parameters/ (vodafone-dev, prod)
+#   <environment>  a file in parameters/ (vodafone)
 #   Key=Value      overrides, for what never goes in git (EmailSenderFrom,
 #                  EmailSenderSmokeRecipient, AlarmEmail, ...)
 #
 # Needs: AWS CLI v2 signed in to the target account, Python 3, and the CI
-# stack (ci.yaml, "<Prefix>-ci") deployed once by an administrator: its
+# stack (ci.yaml, "awareness-ci") deployed once by an administrator: its
 # artifacts bucket and execution role are read from it.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -42,11 +42,11 @@ for key, value in values.items():
     print(f"{key}={value}")
 PY
 )
-prefix="$(printf '%s\n' "${params[@]}" | sed -n 's/^Prefix=//p')"
-[ -n "$prefix" ] || { echo "parameters/$env_name.json has no Prefix" >&2; exit 2; }
+# One platform per account, names without a prefix: the stacks are fixed too.
+stack=awareness
 
 ci_output() {
-  aws cloudformation describe-stacks --stack-name "$prefix-ci" \
+  aws cloudformation describe-stacks --stack-name "$stack-ci" \
     --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
 }
 artifacts="$(ci_output ArtifactsBucketName)"
@@ -55,12 +55,12 @@ role="$(ci_output CloudFormationExecutionRoleArn)"
 python3 "$here/build_functions.py"
 aws cloudformation package \
   --template-file "$here/main.yaml" \
-  --s3-bucket "$artifacts" --s3-prefix "$prefix" \
+  --s3-bucket "$artifacts" --s3-prefix "$stack" \
   --output-template-file "$here/build/packaged.yaml"
 
 deploy_args=(
   --template-file "$here/build/packaged.yaml"
-  --stack-name "$prefix"
+  --stack-name "$stack"
   --role-arn "$role"
   --capabilities CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND
   --parameter-overrides "${params[@]}"
@@ -71,6 +71,6 @@ if [ "$execute" = true ]; then
 else
   aws cloudformation deploy "${deploy_args[@]}" --no-execute-changeset
   echo
-  echo "Review the change set above (CloudFormation console: stack $prefix, Change sets)."
+  echo "Review the change set above (CloudFormation console: stack $stack, Change sets)."
   echo "Nothing to delete or replace among the tables and the bucket? Run again with --execute."
 fi

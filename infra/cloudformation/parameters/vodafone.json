@@ -1,10 +1,8 @@
 {
-  "_comment": "The Vodafone development account. CHANGE-ME marks a value to fill in before the first deploy (deploy.sh refuses while one is left). Never put personal addresses or secrets here: pass EmailSenderFrom, EmailSenderSmokeRecipient and AlarmEmail as Key=Value to deploy.sh. From infra/terraform/environments/prod.tfvars, with development settings.",
-  "Prefix": "vshield-dev",
-  "AssetsBucketName": "CHANGE-ME-vshield-dev-assets",
+  "_comment": "Vodafone's account: the platform's one and final environment, so names have no prefix and the bucket is awareness-assets-<account id> (main.yaml). Never put personal addresses or secrets here: pass EmailSenderFrom, EmailSenderSmokeRecipient and AlarmEmail as Key=Value to deploy.sh. Starting values suit testing while SES is in its sandbox; when real users are mailed (SES production access), raise SendRatePerSecond (prod.tfvars: 7), turn AnnouncementSendingEnabled on with AnnouncementSenderEmail, and raise the alarm thresholds (prod.tfvars: 25, 25, 800).",
   "CorsAllowedOrigins": "http://localhost:5173,http://localhost:5174",
   "TableDeletionProtection": "true",
-  "TableBackups": "false",
+  "TableBackups": "true",
   "AlarmEmail": "",
   "AllowRequestIdentity": "false",
   "SendRatePerSecond": "0.5",

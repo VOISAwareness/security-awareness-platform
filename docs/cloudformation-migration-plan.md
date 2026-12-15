@@ -14,12 +14,20 @@ platform.
 
 ## 1. Decision and scope
 
-- **New accounts use CloudFormation.** The first one is the Vodafone
-  development account (`parameters/vodafone-dev.json`), then production
-  (`parameters/prod.json`).
+- **Vodafone's account uses CloudFormation.** It is treated as the final
+  production environment (`parameters/vodafone.json`), and it holds only this
+  platform.
+- **Final names, no prefix.** No `poc`, `dev`, `prod` or `v3` in any name:
+  tables are `scenarios`, `campaigns`, `master-user-database`; Lambdas are
+  `reference-api`, `email-sender`; roles are `reference-api-role` (under the
+  IAM path `/awareness/`); queues `send-chunks`; topic `alarms`. Two
+  exceptions, because S3 bucket names are unique across all of AWS:
+  `awareness-assets-<account id>` (the app's files) and
+  `awareness-cfn-artifacts-<account id>` (packaged code). The stacks are
+  `awareness` and `awareness-ci`. One environment per account follows from
+  this: a second environment means a second account.
 - **V3 only.** A fresh account has no data from before the migration, so the
-  templates create only the 27 V3 tables, with their **final names**:
-  `<Prefix>-scenarios`, not `<Prefix>-v3-scenarios`. The 25 old tables, the
+  templates create only the 27 V3 tables. The 25 old tables, the
   `*_model` switches' "off" side and the two old stream triggers are not in
   the templates.
 - **The sandbox stays on Terraform** until it is retired. The two are never
@@ -36,7 +44,7 @@ plus a CI stack deployed once by an administrator:
 
 | Stack | Template | What it holds | From Terraform |
 |---|---|---|---|
-| `<Prefix>-ci` | `ci.yaml` | GitHub's OIDC sign-in (optional, one per account), the artifacts bucket for packaged code, the role CloudFormation acts as, the role GitHub Actions assumes | `github_oidc.tf`, `github_actions_terraform.tf`, `github_actions_lambda_deploy.tf` |
+| `awareness-ci` | `ci.yaml` | GitHub's OIDC sign-in (optional, one per account), the artifacts bucket for packaged code, the role CloudFormation acts as, the role GitHub Actions assumes | `github_oidc.tf`, `github_actions_terraform.tf`, `github_actions_lambda_deploy.tf` |
 | Data | `templates/data.yaml` | The assets bucket (encryption, public access block, CORS), the 27 V3 tables, the two SQS queues and their dead-letter queues, the alarms SNS topic, the SES configuration set and its feedback topic | `s3.tf`, `s3_cors.tf`, `v3_tables.tf`, `send_queue.tf`, `tracking_queue.tf`, `monitoring.tf` (topic), `announcement_feedback.tf` (SES) |
 | Edge | `templates/edge.yaml` | The HTTP API and its `$default` stage, CloudFront (SCORM and assets), its functions, cache policy, origin access control and the bucket policy | `apigateway.tf`, `api_stage.tf`, `scorm_cdn.tf`, `functions/*.js` |
 | Functions | `templates/functions.yaml` (SAM) | The 19 Lambdas, each with its own role, a `live` alias, its schedules and its queue / stream / SNS triggers; keep-warm; provisioned concurrency where set | the Lambda files, `lambda_role.tf`, `legacy_lambdas.tf`, `lambda_aliases.tf`, `keep_warm.tf`, `provisioned_concurrency.tf`, `table_env.tf` |
@@ -63,18 +71,19 @@ and `deploy-lambda.yml` zip today (a test checks the lists match).
 | **`DeletionPolicy: Retain`** and **`UpdateReplacePolicy: Retain`** on every table, the bucket and the Data stack | Deleting a stack never deletes data |
 | **The execution role denies `DeleteTable` and `DeleteBucket`** | As Terraform's `NeverDeleteData`: even a change set that would replace a table can't remove the old one |
 | **Change set first** (`deploy.sh` without `--execute`) | The same habit as `terraform plan` before `apply` |
-| **Every `*_MODEL=v3`** in the functions' global environment, `V3_TABLE_PREFIX=<Prefix>` | The code reads V3 names through `vshield_data.table_name` |
-| **Old names point at `<Prefix>-retired-*`** (`TABLE_PREFIX`, and each old `<NAME>_TABLE`) | A leftover read of an old table fails loudly instead of finding a table by accident. No such table exists and no role grants it |
+| **Every `*_MODEL=v3`** in the functions' global environment, and `V3_TABLE_NAMES=bare` | The code reads V3 names through `vshield_data.table_name`, which returns the bare name (`scenarios`) in this mode |
+| **Old names point at `retired-*`** (`TABLE_PREFIX=retired`, and each old `<NAME>_TABLE`) | A leftover read of an old table fails loudly instead of finding a table by accident. No such table exists and no role grants it |
+| **The execution role is limited to exact names** | Without a prefix there is no `name-*` pattern to scope by, so `ci.yaml` lists the 27 tables, 19 functions, 4 queues, 2 topics and 5 schedules by name, and the function roles by their `/awareness/` path. A test keeps the lists equal to the templates |
 | **One role per Lambda**, including the five that shared `lambda-role` in Terraform | Least privilege: each role grants only the V3 tables, queues and folders that Lambda uses |
 | **No secrets or addresses in git** | `EmailSenderFrom`, `EmailSenderSmokeRecipient` and `AlarmEmail` are passed to `deploy.sh` as `Key=Value`. The report-pull secret stays in SSM Parameter Store; the template only grants reading it |
 
 **Intentional differences from the sandbox:**
 
-- V3 tables only, with final names (no `-v3-`).
+- V3 tables only, with final names and no prefix.
 - No old stream triggers, no `campaigns_v3_streams` switch (always on).
 - The five Lambdas Terraform imported from the original POC
   (`legacy_lambdas.tf`) are ordinary SAM functions with their own roles.
-- `AllowRequestIdentity` is `false` in both parameter files (the `X-User-Email`
+- `AllowRequestIdentity` is `false` in `vodafone.json` (the `X-User-Email`
   header is only for the sandbox until Entra ID).
 
 ## 4. What was checked (no AWS account used)
@@ -115,43 +124,56 @@ verification, CloudFront propagation, and the end-to-end run in §7.
 |---|---|---|
 | G1 | **V3-only code** (`docs/sanity-check-and-cleanup.md` §3.2: L1–L4 fixed and the V3-only test passing). Otherwise a Lambda falls back to a `retired` table name and that path fails | Code PRs |
 | G2 | **Tracking's announcement roll-out grant.** It has `UpdateItem` only in Terraform; check in the rehearsal that it never needs `GetItem` | Code review / rehearsal |
-| G3 | **Parameters filled:** every `CHANGE-ME` in `parameters/vodafone-dev.json` (the bucket name must be globally unique). `deploy.sh` refuses while one is left | Team |
+| G3 | **Parameters filled:** `EmailSenderFrom` and `EmailSenderSmokeRecipient` (the two `CHANGE-ME`s in `parameters/vodafone.json`, passed on the command line). `deploy.sh` refuses while one is left | Team |
 | G4 | **SES:** the sender identity verified in the account (and the account's SES sandbox status known); the smoke recipient verified while in the SES sandbox | Account admin |
 | G5 | **SSM parameter** for the report-pull secret created by hand (`ReportPullSecretParameter`, a `/`-path) if report pull will be on | Account admin |
-| G6 | **CI stack** deployed once by an administrator (§6 step 1) | Account admin |
-| G7 | **Region and account** confirmed: the templates are region-neutral; the CloudFront certificate is the default `*.cloudfront.net` one | Team |
+| G6 | **CI stack** deployed once by someone with IAM rights (§6 step 1), and the deployer given the two permissions in §6 step 1 | Team lead (IAM) |
+| G7 | **Region:** Frankfurt, `eu-central-1` (employee data stays in the EU). Sign in there before deploying; the templates are region-neutral and CloudFront uses its default `*.cloudfront.net` certificate | Team |
 
 ## 6. Deploy steps
 
 From a terminal signed in to the target account (`aws sso login`), at the
 repository root:
 
-1. **CI stack, once per account** (administrator):
+1. **CI stack, once per account** (someone with IAM rights):
 
    ```
    aws cloudformation deploy \
      --template-file infra/cloudformation/ci.yaml \
-     --stack-name vshield-dev-ci \
+     --stack-name awareness-ci \
      --capabilities CAPABILITY_NAMED_IAM \
-     --parameter-overrides Prefix=vshield-dev \
-       GitHubRepository=<owner>/<repo> \
-       AssetsBucketName=<the bucket name in parameters/vodafone-dev.json> \
+     --parameter-overrides GitHubRepository=<vodafone-org>/<repo> \
        CreateGitHubOidcProvider=true
    ```
 
    `CreateGitHubOidcProvider=false` if the account already has GitHub's
-   sign-in.
+   sign-in. Then give whoever runs `deploy.sh` (if it is not the same person)
+   these two permissions, and nothing else from IAM:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": "iam:PassRole",
+         "Resource": "arn:aws:iam::<account id>:role/cloudformation-execution",
+         "Condition": { "StringEquals": { "iam:PassedToService": "cloudformation.amazonaws.com" } } },
+       { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:ListBucket"],
+         "Resource": ["arn:aws:s3:::awareness-cfn-artifacts-<account id>",
+                      "arn:aws:s3:::awareness-cfn-artifacts-<account id>/*"] }
+     ]
+   }
+   ```
 
 2. **Change set** (the "plan"):
 
    ```
-   infra/cloudformation/deploy.sh vodafone-dev \
+   infra/cloudformation/deploy.sh vodafone \
      EmailSenderFrom=<verified sender> \
      EmailSenderSmokeRecipient=<verified test inbox> \
      AlarmEmail=<team inbox>
    ```
 
-   Review it in the console (stack `vshield-dev`, Change sets). On a first
+   Review it in the console (stack `awareness`, Change sets). On a first
    deploy everything is "Add". On later deploys: **nothing may "Remove" or
    "Replace" a table or the bucket**.
 
@@ -182,8 +204,7 @@ company's directory import):
    (`aws s3 sync`, with a role that can read the sandbox bucket and write the
    new one; or download and upload).
 3. In the new account, after the deploy (the tables exist and are empty):
-   load each table from the archive into its final name (`<Prefix>-scenarios`,
-   ...). This needs a `--load-into-existing` mode in the archive script,
+   load each table from the archive into its final name (`scenarios`, ...). This needs a `--load-into-existing` mode in the archive script,
    which refuses a table that already holds items; it is added in the same
    PR as the script. (`--restore` creates a new table, which would then
    belong to no stack.)

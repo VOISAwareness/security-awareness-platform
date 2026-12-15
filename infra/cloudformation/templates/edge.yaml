@@ -8,8 +8,6 @@ Description: >-
   because reference-api's settings name CloudFront's address.
 
 Parameters:
-  Prefix:
-    Type: String
   AssetsBucketName:
     Type: String
   AssetsBucketRegionalDomainName:
@@ -22,7 +20,7 @@ Resources:
   HttpApi:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name: !Sub ${Prefix}-api
+      Name: api
       ProtocolType: HTTP
       CorsConfiguration:
         AllowOrigins: !Ref CorsAllowedOrigins
@@ -46,7 +44,7 @@ Resources:
   ApiPathFunction:
     Type: AWS::CloudFront::Function
     Properties:
-      Name: !Sub ${Prefix}-api-path
+      Name: api-path
       AutoPublish: true
       FunctionConfig:
         Comment: /api/<route> -> /<route> for the HTTP API
@@ -64,7 +62,7 @@ Resources:
   ScormPathFunction:
     Type: AWS::CloudFront::Function
     Properties:
-      Name: !Sub ${Prefix}-scorm-path
+      Name: scorm-path
       AutoPublish: true
       FunctionConfig:
         Comment: /scorm/<id>/<path> -> training-content/, /media/<id>/<name> -> public-media/, /covers/<name> -> cover-catalogue/; 404 otherwise
@@ -110,7 +108,7 @@ Resources:
     Type: AWS::CloudFront::CachePolicy
     Properties:
       CachePolicyConfig:
-        Name: !Sub ${Prefix}-api
+        Name: api
         Comment: Keeps only what the API marks s-maxage; query string and Origin in the key
         MinTTL: 0
         DefaultTTL: 0
@@ -130,7 +128,7 @@ Resources:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
       OriginAccessControlConfig:
-        Name: !Sub ${Prefix}-assets
+        Name: assets
         Description: CloudFront reads training-content/ from the private assets bucket
         OriginAccessControlOriginType: s3
         SigningBehavior: always
@@ -141,7 +139,7 @@ Resources:
     Properties:
       DistributionConfig:
         Enabled: true
-        Comment: !Sub ${Prefix} training packages (/scorm/*), pictures (/media/*), cover catalogue (/covers/*) and the API (/api/*)
+        Comment: Awareness training packages (/scorm/*), pictures (/media/*), cover catalogue (/covers/*) and the API (/api/*)
         PriceClass: PriceClass_200 # includes India
         HttpVersion: http2and3
         IPV6Enabled: true

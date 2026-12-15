@@ -332,6 +332,19 @@ def test_the_v3_tables_are_named_apart_from_the_variables_of_todays_tables(monke
     assert vd.table_name("scenarios") == "p-scenarios"
 
 
+def test_bare_table_names_for_an_account_of_its_own(monkeypatch):
+    # infra/cloudformation: "scenarios", no prefix; today's names still lead to retired ones
+    monkeypatch.setenv("TABLE_PREFIX", "retired")
+    monkeypatch.setenv("V3_TABLE_PREFIX", "p-v3")
+    monkeypatch.setenv("V3_TABLE_NAMES", "bare")
+    assert vd.table_name("scenarios") == "scenarios"
+    assert vd.table_name("campaign-outcome") == "campaign-outcome"
+    monkeypatch.setenv("V3_SCENARIOS_TABLE", "one-off")
+    assert vd.table_name("scenarios") == "one-off"  # a table's own variable still wins
+    monkeypatch.setenv("V3_TABLE_NAMES", "")
+    assert vd.table_name("settings") == "p-v3-settings"
+
+
 def test_logs_carry_ids_never_content(data, caplog):
     caplog.set_level(logging.INFO, logger="vshield_data")
     row = draft(data, emailSubject="Secret quarterly bonus")

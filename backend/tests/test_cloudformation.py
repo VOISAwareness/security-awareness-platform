@@ -6,7 +6,7 @@ Terraform's (infra/terraform) where it must, and keeps its own promises.
 - the CloudFront functions, word for word;
 - each function's package: at least the files Terraform's archive (or
   deploy-lambda.yml) gives it, and every package imports as Lambda would;
-- V3 only: no setting names one of today's tables except a "-retired-" one;
+- V3 only: no setting names one of today's tables except a "retired-" one;
 - nothing deletes data: tables and the bucket are retained, and the role
   CloudFormation acts as is denied DeleteTable and DeleteBucket;
 - the root stack passes each nested stack exactly the parameters it takes.
@@ -71,7 +71,7 @@ def cfn_tables():
     out = {}
     for res in resources("data").values():
         if res["Type"] == "AWS::DynamoDB::Table":
-            name = res["Properties"]["TableName"]["Sub"].removeprefix("${Prefix}-")
+            name = res["Properties"]["TableName"]  # the final name, no prefix
             out[name] = res
     return out
 
@@ -230,7 +230,7 @@ def function_settings():
         if res["Type"] != "AWS::Serverless::Function":
             continue
         props = res["Properties"]
-        name = props["FunctionName"]["Sub"].removeprefix("${Prefix}-")
+        name = props["FunctionName"]  # no prefix
         env = {**glob["Environment"]["Variables"], **props.get("Environment", {}).get("Variables", {})}
         out[name] = (props["CodeUri"].removeprefix("../build/"), props.get("Handler", glob["Handler"]), env)
     return out
@@ -284,17 +284,86 @@ def test_no_setting_names_one_of_today_s_tables_but_retired_ones():
     for name, path in [*TEMPLATES.items(), ("main", CFN / "main.yaml"), ("ci", CFN / "ci.yaml")]:
         text = path.read_text()
         for old in OLD_ONLY:  # no permission on one of today's tables
-            assert not re.search(rf"table/\$\{{Prefix\}}-{old}\b", text), (name, old)
+            assert not re.search(rf"table/{old}\b", text), (name, old)
     for function, (_, _, env) in function_settings().items():
         for key, value in env.items():
             text = str(value)
             for old in OLD_ONLY:
-                if re.search(rf"\$\{{Prefix\}}-([a-z-]*-)?{old}\b", text):
-                    assert "${Prefix}-retired-" in text, (function, key, text)
+                if re.search(rf"(^|[^a-z-])([a-z-]*-)?{old}\b", text) and key.endswith("_TABLE"):
+                    assert text.startswith("retired-"), (function, key, text)
     env = function_settings()["tracking"][2]
-    assert env["TABLE_PREFIX"] == {"Sub": "${Prefix}-retired"} and env["V3_TABLE_PREFIX"] == {"Ref": "Prefix"}
+    assert env["TABLE_PREFIX"] == "retired" and env["V3_TABLE_NAMES"] == "bare" and "V3_TABLE_PREFIX" not in env
     models = ("CONTENT", "ANNOUNCEMENTS", "TRAINING", "PEOPLE", "LISTS", "PROGRESS", "CAMPAIGNS", "SETTINGS")
     assert all(env[f"{m}_MODEL"] == "v3" for m in models)
+
+
+# --- names: no prefix, and the execution role's exact scope ----------------------------
+
+def named(template, rtype, prop):
+    return {r["Properties"][prop] for r in resources(template).values() if r["Type"] == rtype}
+
+
+def execution_role_scope(sid):
+    ci = load(CFN / "ci.yaml")["Resources"]["CloudFormationExecutionRole"]["Properties"]
+    statements = ci["Policies"][0]["PolicyDocument"]["Statement"]
+    (statement,) = [st for st in statements if st["Sid"] == sid]
+    found = statement["Resource"]
+    found = found if isinstance(found, list) else [found]
+    return [r["Sub"] if isinstance(r, dict) else r for r in found]
+
+
+def last_part(arns, sep):
+    return {arn.rsplit(sep, 1)[1] for arn in arns}
+
+
+def test_names_have_no_prefix():
+    for path in [*TEMPLATES.values(), CFN / "main.yaml", CFN / "ci.yaml"]:
+        text = path.read_text()
+        assert "${Prefix}" not in text and "!Ref Prefix" not in text, path.name
+        assert not re.search(r"(vshield|security-awareness)-(poc|dev|prod)|-poc-|-v3-", text), path.name
+    assert "scenarios" in cfn_tables() and "reference-api" in function_settings()
+
+
+def test_the_buckets_are_awareness_and_the_account():
+    root = load(CFN / "main.yaml")["Resources"]["Data"]["Properties"]["Parameters"]
+    assert root["AssetsBucketName"] == {"Sub": "awareness-assets-${AWS::AccountId}"}
+    ci = load(CFN / "ci.yaml")["Resources"]
+    assert ci["ArtifactsBucket"]["Properties"]["BucketName"] == {"Sub": "awareness-cfn-artifacts-${AWS::AccountId}"}
+    assert any(r.endswith(":s3:::awareness-assets-${AWS::AccountId}") for r in execution_role_scope("Buckets"))
+
+
+def test_the_execution_role_reaches_exactly_the_template_s_tables_and_functions():
+    tables = execution_role_scope("Tables")
+    assert {a.split(":table/")[1] for a in tables if not a.endswith("/*")} == set(cfn_tables())
+    assert {a.split(":table/")[1][:-2] for a in tables if a.endswith("/*")} == set(cfn_tables())
+    functions = execution_role_scope("Functions")
+    assert {a.split(":function:")[1] for a in functions if not a.endswith(":*")} == set(function_settings())
+    assert {a.split(":function:")[1][:-2] for a in functions if a.endswith(":*")} == set(function_settings())
+
+
+def test_the_execution_role_reaches_exactly_the_template_s_queues_topics_and_schedules():
+    assert last_part(execution_role_scope("Queues"), ":") == named("data", "AWS::SQS::Queue", "QueueName")
+    assert last_part(execution_role_scope("Topics"), ":") == named("data", "AWS::SNS::Topic", "TopicName")
+    schedules = {r["Properties"]["Name"] for r in functions_yaml().values() if r["Type"] == "AWS::Events::Rule"}
+    for res in functions_yaml().values():
+        for event in res.get("Properties", {}).get("Events", {}).values():
+            if event["Type"] == "Schedule":
+                schedules.add(event["Properties"]["Name"])
+    assert last_part(execution_role_scope("Schedules"), "rule/") == schedules
+
+
+def test_every_function_role_is_under_the_awareness_path():
+    roles = [r["Properties"] for r in functions_yaml().values() if r["Type"] == "AWS::IAM::Role"]
+    assert len(roles) == 17 and all(r["Path"] == "/awareness/" for r in roles)
+    for sid in ("FunctionRoles", "FunctionRolesLoggingOnly", "PassRolesToLambdaOnly"):
+        assert all(r.endswith(":role/awareness/*") for r in execution_role_scope(sid)), sid
+
+
+def test_the_snapshot_alarm_listens_to_the_project_the_insights_lambdas_report():
+    alarm = resources("monitoring")["InsightsSnapshotStaleAlarm"]["Properties"]
+    (dimension,) = alarm["Dimensions"]
+    for function in ("insights-api", "insights-builder"):
+        assert function_settings()[function][2]["METRICS_PROJECT"] == dimension["Value"] == "awareness"
 
 
 # --- the root stack ------------------------------------------------------------------

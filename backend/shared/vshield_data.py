@@ -172,17 +172,22 @@ def table_name(name):
     """The table called `name`. In order:
 
     1. V3_<NAME>_TABLE (V3_LANDING_PAGE_CATALOGUE_TABLE), the one table;
-    2. <V3_TABLE_PREFIX>-<name>, when V3_TABLE_PREFIX is set: the V3 tables as
+    2. <name> itself, when V3_TABLE_NAMES=bare: an account that holds only
+       this platform names its tables plainly, "scenarios", with no prefix
+       (infra/cloudformation);
+    3. <V3_TABLE_PREFIX>-<name>, when V3_TABLE_PREFIX is set: the V3 tables as
        a set. A Lambda that still serves other routes from today's tables
        (reference-api, whose SETTINGS_TABLE is today's) names the V3 ones this
        way, so the two never meet;
-    3. <NAME>_TABLE (LANDING_PAGES_TABLE for "landing-pages");
-    4. <TABLE_PREFIX>-<name>. The same rule the Lambdas use (G2).
+    4. <NAME>_TABLE (LANDING_PAGES_TABLE for "landing-pages");
+    5. <TABLE_PREFIX>-<name>. The same rule the Lambdas use (G2).
     """
     suffix = name.upper().replace("-", "_") + "_TABLE"
     own = os.environ.get("V3_" + suffix)
     if own:
         return own
+    if os.environ.get("V3_TABLE_NAMES", "").strip().lower() == "bare":
+        return name
     v3_prefix = os.environ.get("V3_TABLE_PREFIX", "")
     if v3_prefix:
         return f"{v3_prefix}-{name}"

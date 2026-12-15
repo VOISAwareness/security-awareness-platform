@@ -8,10 +8,6 @@ Description: >-
   monitoring.tf, announcement_feedback.tf).
 
 Parameters:
-  Prefix:
-    Type: String
-    Description: Name prefix of every resource (Terraform's name_prefix), e.g. vshield-dev
-    AllowedPattern: "^[a-z][a-z0-9-]{2,30}$"
   AssetsBucketName:
     Type: String
     Description: The private assets bucket (global name; add an account suffix if taken)
@@ -64,13 +60,13 @@ Resources:
             ExposedHeaders: [ETag]
             MaxAge: 300
 
-  # --- the 27 V3 tables (v3_tables.tf), under their final names: no "-v3-" ----------
+  # --- the 27 V3 tables (v3_tables.tf), under their final names, no prefix ("scenarios") --
   ScenariosTable:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-scenarios
+      TableName: scenarios
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -110,7 +106,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-landing-page-catalogue
+      TableName: landing-page-catalogue
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -150,7 +146,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-announcement-templates
+      TableName: announcement-templates
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -190,7 +186,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-training-paths
+      TableName: training-paths
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -220,7 +216,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-training-videos
+      TableName: training-videos
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -250,7 +246,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-training-packages
+      TableName: training-packages
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -280,7 +276,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-training-quizzes
+      TableName: training-quizzes
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -310,7 +306,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-training-certificates
+      TableName: training-certificates
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -340,7 +336,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-training-assignments
+      TableName: training-assignments
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -384,7 +380,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-campaigns
+      TableName: campaigns
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -436,7 +432,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-announcement-rollout
+      TableName: announcement-rollout
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -481,7 +477,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-campaign-outcome
+      TableName: campaign-outcome
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -534,7 +530,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-announcement-outcome
+      TableName: announcement-outcome
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -587,7 +583,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-events
+      TableName: events
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -613,7 +609,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-master-user-database
+      TableName: master-user-database
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -663,7 +659,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-userlists-data
+      TableName: userlists-data
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -680,7 +676,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-userlists-recipient-wise
+      TableName: userlists-recipient-wise
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -710,7 +706,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-sender-identities
+      TableName: sender-identities
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -736,7 +732,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-gamification-rules
+      TableName: gamification-rules
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -753,7 +749,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-points-ledger
+      TableName: points-ledger
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -799,7 +795,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-settings
+      TableName: settings
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -816,7 +812,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-notification-reads
+      TableName: notification-reads
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -833,7 +829,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-insights-summaries
+      TableName: insights-summaries
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -850,7 +846,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-stats-daily
+      TableName: stats-daily
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -871,7 +867,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-people-snapshots
+      TableName: people-snapshots
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -892,7 +888,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-scenario-drafts
+      TableName: scenario-drafts
       BillingMode: PROVISIONED
       ProvisionedThroughput:
         ReadCapacityUnits: 5
@@ -916,7 +912,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub ${Prefix}-audit-log
+      TableName: audit-log
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !Ref TableDeletionProtection
       PointInTimeRecoverySpecification:
@@ -939,14 +935,14 @@ Resources:
   SendChunksDlq:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: !Sub ${Prefix}-send-chunks-dlq
+      QueueName: send-chunks-dlq
       MessageRetentionPeriod: 1209600 # 14 days to find the cause and redrive
       SqsManagedSseEnabled: true
 
   SendChunksQueue:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: !Sub ${Prefix}-send-chunks
+      QueueName: send-chunks
       VisibilityTimeout: 1800 # 6x send-worker's timeout, as AWS advises for a Lambda trigger
       MessageRetentionPeriod: 345600
       SqsManagedSseEnabled: true
@@ -957,14 +953,14 @@ Resources:
   TrackingFollowupsDlq:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: !Sub ${Prefix}-tracking-followups-dlq
+      QueueName: tracking-followups-dlq
       MessageRetentionPeriod: 1209600
       SqsManagedSseEnabled: true
 
   TrackingFollowupsQueue:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: !Sub ${Prefix}-tracking-followups
+      QueueName: tracking-followups
       VisibilityTimeout: 60 # 6x tracking-worker's timeout
       MessageRetentionPeriod: 345600
       SqsManagedSseEnabled: true
@@ -976,7 +972,7 @@ Resources:
   AlarmsTopic:
     Type: AWS::SNS::Topic
     Properties:
-      TopicName: !Sub ${Prefix}-alarms
+      TopicName: alarms
 
   AlarmEmailSubscription:
     Type: AWS::SNS::Subscription
@@ -990,12 +986,12 @@ Resources:
   AnnouncementsConfigurationSet:
     Type: AWS::SES::ConfigurationSet
     Properties:
-      Name: !Sub ${Prefix}-announcements
+      Name: announcements
 
   AnnouncementFeedbackTopic:
     Type: AWS::SNS::Topic
     Properties:
-      TopicName: !Sub ${Prefix}-announcement-feedback
+      TopicName: announcement-feedback
 
   AnnouncementFeedbackTopicPolicy:
     Type: AWS::SNS::TopicPolicy

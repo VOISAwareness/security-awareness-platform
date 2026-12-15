@@ -5,14 +5,12 @@ Description: >-
   queue and stream triggers, and a "live" alias that SAM moves to a new version
   on every change (Terraform's publish = true and lambda_aliases.tf). The target
   is V3 only: every switch on, the V3 tables under their final names, and the
-  old tables' settings pointing at "<Prefix>-retired-*", which do not exist, so
+  old tables' settings pointing at "retired-*", which do not exist, so
   a read of an old table fails loudly instead of touching a V3 table of
   another shape. Converted from infra/terraform (one file per Lambda).
   The code is built into ../build/<function> by ../build_functions.py.
 
 Parameters:
-  Prefix:
-    Type: String
   AssetsBucketName:
     Type: String
   HttpApiEndpoint:
@@ -151,8 +149,9 @@ Globals:
     Environment:
       Variables:
         # V3 only (docs/cloudformation-migration-plan.md, "V3 only"): every
-        # switch on, the V3 tables under their final names.
-        V3_TABLE_PREFIX: !Ref Prefix
+        # switch on, the V3 tables under their final names: "scenarios", no
+        # prefix (the account holds only this platform).
+        V3_TABLE_NAMES: bare
         CONTENT_MODEL: v3
         ANNOUNCEMENTS_MODEL: v3
         TRAINING_MODEL: v3
@@ -163,7 +162,9 @@ Globals:
         SETTINGS_MODEL: v3
         CONTENT_BUCKET: !Ref AssetsBucketName
         # Today's tables are gone: their names lead nowhere.
-        TABLE_PREFIX: !Sub ${Prefix}-retired
+        TABLE_PREFIX: retired
+        # the Project dimension of the Insights snapshot alarm (monitoring.yaml)
+        METRICS_PROJECT: awareness
 
 Resources:
   # =====================================================================================
@@ -172,7 +173,8 @@ Resources:
   ReferenceApiRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-reference-api-role
+      RoleName: reference-api-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -190,8 +192,8 @@ Resources:
                 Action: [dynamodb:GetItem, dynamodb:Scan, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem,
                          dynamodb:DeleteItem, dynamodb:BatchWriteItem, dynamodb:BatchGetItem]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-*/index/*
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/*
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/*/index/*
         - PolicyName: reference-api-s3-and-invoke
           PolicyDocument:
             Version: "2012-10-17"
@@ -243,8 +245,8 @@ Resources:
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource:
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-recipient-ingest:live
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-package-extract:live
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:recipient-ingest:live
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:package-extract:live
         - PolicyName: reference-api-ses-verify
           PolicyDocument:
             Version: "2012-10-17"
@@ -259,7 +261,7 @@ Resources:
   ReferenceApiFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-reference-api
+      FunctionName: reference-api
       CodeUri: ../build/reference-api
       Role: !GetAtt ReferenceApiRole.Arn
       Timeout: 10
@@ -271,8 +273,8 @@ Resources:
       Environment:
         Variables:
           UPLOAD_BUCKET: !Ref AssetsBucketName
-          INGEST_FUNCTION: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-recipient-ingest:live
-          EXTRACT_FUNCTION: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-package-extract:live
+          INGEST_FUNCTION: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:recipient-ingest:live
+          EXTRACT_FUNCTION: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:package-extract:live
           MEDIA_BASE_URL: !Sub https://${CdnDomainName}/media
           COVER_BASE_URL: !Sub https://${CdnDomainName}/covers
           ALLOW_REQUEST_IDENTITY: !Ref AllowRequestIdentity
@@ -283,7 +285,8 @@ Resources:
   CampaignsApiRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-campaigns-api-role
+      RoleName: campaigns-api-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -300,17 +303,17 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query, dynamodb:Scan]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns/index/status-createdAt-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns/index/status-createdAt-index
               - Effect: Allow
                 Action: dynamodb:Query
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
               - Effect: Allow
                 Action: dynamodb:GetItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-master-user-database
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/master-user-database
               - Effect: Allow
                 Action: dynamodb:BatchGetItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-training-assignments
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-assignments
               - Effect: Allow
                 Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
                 Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/campaign-media/*
@@ -318,7 +321,7 @@ Resources:
   CampaignsApiFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-campaigns-api
+      FunctionName: campaigns-api
       CodeUri: ../build/campaigns-api
       Role: !GetAtt CampaignsApiRole.Arn
       Timeout: 10
@@ -335,7 +338,8 @@ Resources:
   InsightsRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-insights-api-role
+      RoleName: insights-api-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -352,29 +356,29 @@ Resources:
               - Effect: Allow
                 Action: dynamodb:Scan
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-training-paths
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-master-user-database
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-paths
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/master-user-database
               - Effect: Allow
                 Action: [dynamodb:Scan, dynamodb:GetItem, dynamodb:Query]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-training-assignments
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-gamification-rules
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-points-ledger/index/board-points-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-assignments
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/gamification-rules
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/points-ledger/index/board-points-index
               - Effect: Allow
                 Action: [dynamodb:Scan, dynamodb:Query]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns/index/status-createdAt-index
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns/index/status-createdAt-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
               # the summaries: the builder reads them, insights-summarise and the
               # backfill marker check write and read them (M36)
               - Effect: Allow
                 Action: [dynamodb:Scan, dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:BatchWriteItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-insights-summaries
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/insights-summaries
               # insights-summarise: the campaign-outcome stream only
               - Effect: Allow
                 Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome/stream/*
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome/stream/*
               - Effect: Allow
                 Action: dynamodb:ListStreams
                 Resource: "*"
@@ -399,7 +403,7 @@ Resources:
   InsightsApiFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-insights-api
+      FunctionName: insights-api
       CodeUri: ../build/insights-api
       Role: !GetAtt InsightsRole.Arn
       Timeout: 28
@@ -413,12 +417,12 @@ Resources:
           CACHE_SECONDS: "300"
           SNAPSHOT_BUCKET: !Ref AssetsBucketName
           SNAPSHOT_PREFIX: insights-snapshots/
-          SUMMARIES_TABLE: !Sub ${Prefix}-insights-summaries
+          SUMMARIES_TABLE: insights-summaries
 
   InsightsBuilderFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-insights-builder
+      FunctionName: insights-builder
       CodeUri: ../build/insights-api
       Handler: lambda_function.build_handler
       Role: !GetAtt InsightsRole.Arn
@@ -428,12 +432,12 @@ Resources:
         Variables:
           SNAPSHOT_BUCKET: !Ref AssetsBucketName
           SNAPSHOT_PREFIX: insights-snapshots/
-          SUMMARIES_TABLE: !Sub ${Prefix}-insights-summaries
+          SUMMARIES_TABLE: insights-summaries
       Events:
         FullRebuild:
           Type: Schedule
           Properties:
-            Name: !Sub ${Prefix}-insights-full
+            Name: insights-full
             Description: Rebuilds Insights and the boards from every table
             Schedule: !Ref InsightsFullRebuildSchedule
             Input: '{"build": "full"}'
@@ -443,7 +447,7 @@ Resources:
         CampaignsRefresh:
           Type: Schedule
           Properties:
-            Name: !Sub ${Prefix}-insights-campaigns
+            Name: insights-campaigns
             Description: Refreshes Insights' campaign reports while a campaign is live
             Schedule: !Ref InsightsCampaignsRefreshSchedule
             Input: '{"build": "campaigns"}'
@@ -454,7 +458,7 @@ Resources:
   InsightsSummariseFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-insights-summarise
+      FunctionName: insights-summarise
       CodeUri: ../build/insights-api
       Handler: lambda_function.summarise_handler
       Role: !GetAtt InsightsRole.Arn
@@ -462,7 +466,7 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
-          SUMMARIES_TABLE: !Sub ${Prefix}-insights-summaries
+          SUMMARIES_TABLE: insights-summaries
       Events:
         CampaignOutcomeStream:
           Type: DynamoDB
@@ -485,7 +489,8 @@ Resources:
   PointsEngineRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-points-engine-role
+      RoleName: points-engine-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -501,29 +506,29 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-events/stream/*
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/events/stream/*
               - Effect: Allow
                 Action: dynamodb:ListStreams
                 Resource: "*"
               - Effect: Allow
                 Action: dynamodb:GetItem
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-rollout
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-gamification-rules
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-rollout
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/gamification-rules
               - Effect: Allow
                 Action: dynamodb:Query
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-outcome
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome
               # the entry and the total, written together in one transaction
               - Effect: Allow
                 Action: [dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:ConditionCheckItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-points-ledger
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/points-ledger
 
   PointsEngineFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-points-engine
+      FunctionName: points-engine
       CodeUri: ../build/points-engine
       Role: !GetAtt PointsEngineRole.Arn
       Timeout: 30
@@ -549,7 +554,8 @@ Resources:
   CampaignSchedulerRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-campaign-scheduler-role
+      RoleName: campaign-scheduler-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -566,34 +572,34 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:Query, dynamodb:UpdateItem]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns/index/status-createdAt-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns/index/status-createdAt-index
               - Effect: Allow
                 Action: dynamodb:Query
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-rollout/index/status-startAt-index
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-rollout/index/status-startAt-index
               - Effect: Allow
                 Action: dynamodb:UpdateItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-rollout
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-rollout
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource:
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-email-sender:live
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-announcement-sender:live
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:email-sender:live
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-sender:live
 
   CampaignSchedulerFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-campaign-scheduler
+      FunctionName: campaign-scheduler
       CodeUri: ../build/campaign-scheduler
       Role: !GetAtt CampaignSchedulerRole.Arn
       Timeout: 30
       MemorySize: 128
       Environment:
         Variables:
-          CAMPAIGNS_TABLE: !Sub ${Prefix}-retired-campaigns
-          ANNOUNCEMENTS_TABLE: !Sub ${Prefix}-retired-announcements
-          EMAIL_SENDER_FUNCTION: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-email-sender:live
-          ANNOUNCEMENT_SENDER_FUNCTION: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-announcement-sender:live
+          CAMPAIGNS_TABLE: retired-campaigns
+          ANNOUNCEMENTS_TABLE: retired-announcements
+          EMAIL_SENDER_FUNCTION: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:email-sender:live
+          ANNOUNCEMENT_SENDER_FUNCTION: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-sender:live
           STATUS_INDEX: status-index # V3Campaigns reads it as status-createdAt-index (M33)
           DEFAULT_UTC_OFFSET_MINUTES: "330" # campaigns saved before startAt existed: IST
           MAX_LATENESS_MINUTES: "60" # a start more than an hour past is logged as missed
@@ -602,7 +608,7 @@ Resources:
         EveryMinute:
           Type: Schedule
           Properties:
-            Name: !Sub ${Prefix}-campaign-scheduler
+            Name: campaign-scheduler
             Description: Sends approved campaigns and roll-outs at their scheduled start
             Schedule: rate(1 minute)
 
@@ -612,7 +618,8 @@ Resources:
   ReportPullRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-report-pull-role
+      RoleName: report-pull-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -630,16 +637,16 @@ Resources:
                 Effect: Allow
                 Action: [dynamodb:Query, dynamodb:UpdateItem]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome/index/sesMessageId-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome/index/sesMessageId-index
               - Sid: RecordTheEvent
                 Effect: Allow
                 Action: dynamodb:PutItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-events
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/events
               - Sid: Watermark
                 Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-settings
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/settings
                 Condition:
                   "ForAllValues:StringEquals":
                     "dynamodb:LeadingKeys": ["report-pull#state"]
@@ -655,7 +662,7 @@ Resources:
   ReportPullFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-report-pull
+      FunctionName: report-pull
       CodeUri: ../build/report-pull
       Role: !GetAtt ReportPullRole.Arn
       Timeout: 300 # a run reads a few hundred reports at most; Graph's retries are inside it
@@ -676,7 +683,7 @@ Resources:
         Pull:
           Type: Schedule
           Properties:
-            Name: !Sub ${Prefix}-report-pull
+            Name: report-pull
             Description: Reads reported emails from the SharePoint list
             Schedule: !Ref ReportPullSchedule
             State: !If [ReportPullOn, ENABLED, DISABLED]
@@ -690,7 +697,8 @@ Resources:
   SendWorkerRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-send-worker-role
+      RoleName: send-worker-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -706,10 +714,10 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:UpdateItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
               - Effect: Allow
                 Action: s3:GetObject
                 Resource:
@@ -725,7 +733,7 @@ Resources:
   SendWorkerFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-send-worker
+      FunctionName: send-worker
       CodeUri: ../build/send-worker
       Handler: lambda_function.send_worker_handler
       Role: !GetAtt SendWorkerRole.Arn
@@ -733,8 +741,8 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
-          CAMPAIGNS_TABLE: !Sub ${Prefix}-retired-campaigns
-          RECIPIENTS_TABLE: !Sub ${Prefix}-retired-recipients
+          CAMPAIGNS_TABLE: retired-campaigns
+          RECIPIENTS_TABLE: retired-recipients
           SES_REGION: !If [SesInThisRegion, !Ref AWS::Region, !Ref SesRegion]
           API_BASE_URL: !Ref HttpApiEndpoint
           SEND_RATE_PER_SECOND: !Ref SendRatePerSecond
@@ -754,7 +762,8 @@ Resources:
   TrackingWorkerRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-tracking-worker-role
+      RoleName: tracking-worker-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -771,17 +780,17 @@ Resources:
               - Effect: Allow
                 Action: dynamodb:GetItem
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-master-user-database
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/master-user-database
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
               - Effect: Allow
                 Action: dynamodb:UpdateItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
               - Effect: Allow
                 Action: dynamodb:PutItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-events
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/events
               - Effect: Allow
                 Action: [dynamodb:Query, dynamodb:PutItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-training-assignments
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-assignments
               - Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/campaign-media/*
@@ -792,7 +801,7 @@ Resources:
   TrackingWorkerFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-tracking-worker
+      FunctionName: tracking-worker
       CodeUri: ../build/tracking-worker
       Handler: lambda_function.worker_handler
       Role: !GetAtt TrackingWorkerRole.Arn
@@ -800,8 +809,8 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
-          RECIPIENTS_TABLE: !Sub ${Prefix}-retired-recipients
-          EVENTS_TABLE: !Sub ${Prefix}-retired-events
+          RECIPIENTS_TABLE: retired-recipients
+          EVENTS_TABLE: retired-events
           TRACKING_TOKEN_INDEX: trackingToken-index
       Events:
         Followups:
@@ -818,7 +827,8 @@ Resources:
   RecipientIngestRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-recipient-ingest-role
+      RoleName: recipient-ingest-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -838,19 +848,19 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:DeleteItem, dynamodb:BatchWriteItem]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-userlists-data
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-userlists-recipient-wise
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-data
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-recipient-wise
               # a big file carries on in a new run of itself
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource:
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-recipient-ingest
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-recipient-ingest:live
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:recipient-ingest
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:recipient-ingest:live
 
   RecipientIngestFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-recipient-ingest
+      FunctionName: recipient-ingest
       CodeUri: ../build/recipient-ingest
       Role: !GetAtt RecipientIngestRole.Arn
       Timeout: 300
@@ -862,7 +872,8 @@ Resources:
   PackageExtractRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-package-extract-role
+      RoleName: package-extract-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -890,12 +901,12 @@ Resources:
                     "s3:prefix": [training-content/*]
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:UpdateItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-training-packages
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-packages
 
   PackageExtractFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-package-extract
+      FunctionName: package-extract
       CodeUri: ../build/package-extract
       Role: !GetAtt PackageExtractRole.Arn
       Timeout: 600
@@ -912,7 +923,8 @@ Resources:
   AnnouncementSenderRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-announcement-sender-role
+      RoleName: announcement-sender-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -928,13 +940,13 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:UpdateItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-rollout
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-rollout
               - Effect: Allow
                 Action: [dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-outcome
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome
               - Effect: Allow
                 Action: dynamodb:Query
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-userlists-recipient-wise
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-recipient-wise
               - Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/announcement-rollout-media/*
@@ -948,22 +960,22 @@ Resources:
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource:
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-announcement-sender
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-announcement-sender:live
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-sender
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-sender:live
 
   AnnouncementSenderFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-announcement-sender
+      FunctionName: announcement-sender
       CodeUri: ../build/announcement-sender
       Role: !GetAtt AnnouncementSenderRole.Arn
       Timeout: 900
       MemorySize: 256
       Environment:
         Variables:
-          ANNOUNCEMENTS_TABLE: !Sub ${Prefix}-retired-announcements
-          RECIPIENTS_TABLE: !Sub ${Prefix}-retired-recipients
-          USER_LIST_MEMBERS_TABLE: !Sub ${Prefix}-retired-user-list-members
+          ANNOUNCEMENTS_TABLE: retired-announcements
+          RECIPIENTS_TABLE: retired-recipients
+          USER_LIST_MEMBERS_TABLE: retired-user-list-members
           SES_REGION: !If [SesInThisRegion, !Ref AWS::Region, !Ref SesRegion]
           ANNOUNCEMENT_SENDING_ENABLED: !Ref AnnouncementSendingEnabled
           ANNOUNCEMENT_SENDER_EMAIL: !Ref AnnouncementSenderEmail
@@ -979,7 +991,8 @@ Resources:
   AnnouncementFeedbackRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-announcement-feedback-role
+      RoleName: announcement-feedback-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -996,22 +1009,22 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:Query, dynamodb:UpdateItem]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-outcome
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-outcome/index/sesMessageId-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome/index/sesMessageId-index
 
   # In a new account the subscription can call the alias from the start (in the
   # sandbox it stays on the bare function: lambda_aliases.tf).
   AnnouncementFeedbackFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-announcement-feedback
+      FunctionName: announcement-feedback
       CodeUri: ../build/announcement-feedback
       Role: !GetAtt AnnouncementFeedbackRole.Arn
       Timeout: 30
       MemorySize: 128
       Environment:
         Variables:
-          RECIPIENTS_TABLE: !Sub ${Prefix}-retired-recipients
+          RECIPIENTS_TABLE: retired-recipients
       Events:
         Feedback:
           Type: SNS
@@ -1026,7 +1039,8 @@ Resources:
   ApprovalRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-approval-role
+      RoleName: approval-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -1042,14 +1056,14 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:UpdateItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
               # is the chosen list ready (M29)
               - Effect: Allow
                 Action: dynamodb:GetItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-userlists-data
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-data
               - Effect: Allow
                 Action: dynamodb:Query
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-userlists-recipient-wise
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-recipient-wise
               - Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/campaign-media/*
@@ -1057,7 +1071,7 @@ Resources:
   ApprovalFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-approval
+      FunctionName: approval
       CodeUri: ../build/approval
       Runtime: python3.14
       Architectures: [x86_64]
@@ -1066,12 +1080,13 @@ Resources:
       MemorySize: 128
       Environment:
         Variables:
-          CAMPAIGNS_TABLE: !Sub ${Prefix}-retired-campaigns
+          CAMPAIGNS_TABLE: retired-campaigns
 
   CampaignReaderRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-campaign-reader-role
+      RoleName: campaign-reader-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -1087,7 +1102,7 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: dynamodb:GetItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
               - Effect: Allow
                 Action: s3:GetObject
                 Resource:
@@ -1099,7 +1114,7 @@ Resources:
   CampaignReaderFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-campaign-reader
+      FunctionName: campaign-reader
       CodeUri: ../build/campaign-reader
       Runtime: python3.14
       Architectures: [x86_64]
@@ -1108,14 +1123,15 @@ Resources:
       MemorySize: 128
       Environment:
         Variables:
-          CAMPAIGNS_TABLE: !Sub ${Prefix}-retired-campaigns
+          CAMPAIGNS_TABLE: retired-campaigns
           TEMPLATE_BUCKET: !Ref AssetsBucketName
           TEMPLATE_KEY: email-templates/security-awareness-v1.html
 
   EmailSenderRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-email-sender-role
+      RoleName: email-sender-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -1131,20 +1147,20 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:UpdateItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
               # one row per person, written before the email (M34)
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome/index/trackingToken-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome/index/trackingToken-index
               # a campaign's list members (M29)
               - Effect: Allow
                 Action: dynamodb:GetItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-userlists-data
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-data
               - Effect: Allow
                 Action: dynamodb:Query
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-userlists-recipient-wise
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-recipient-wise
               - Effect: Allow
                 Action: s3:GetObject
                 Resource:
@@ -1167,13 +1183,13 @@ Resources:
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource:
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-email-sender
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Prefix}-email-sender:live
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:email-sender
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:email-sender:live
 
   EmailSenderFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-email-sender
+      FunctionName: email-sender
       CodeUri: ../build/email-sender
       Runtime: python3.14
       Architectures: [x86_64]
@@ -1183,9 +1199,9 @@ Resources:
       Environment:
         Variables:
           API_BASE_URL: !Ref HttpApiEndpoint
-          CAMPAIGNS_TABLE: !Sub ${Prefix}-retired-campaigns
-          RECIPIENTS_TABLE: !Sub ${Prefix}-retired-recipients
-          USER_LIST_MEMBERS_TABLE: !Sub ${Prefix}-retired-user-list-members
+          CAMPAIGNS_TABLE: retired-campaigns
+          RECIPIENTS_TABLE: retired-recipients
+          USER_LIST_MEMBERS_TABLE: retired-user-list-members
           SES_REGION: !If [SesInThisRegion, !Ref AWS::Region, !Ref SesRegion]
           TEMPLATE_BUCKET: !Ref AssetsBucketName
           TEMPLATE_KEY: email-templates/security-awareness-v1.html
@@ -1197,7 +1213,8 @@ Resources:
   ReportEventRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-report-event-role
+      RoleName: report-event-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -1214,16 +1231,16 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:Query, dynamodb:UpdateItem]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome/index/trackingToken-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome/index/trackingToken-index
               - Effect: Allow
                 Action: dynamodb:PutItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-events
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/events
 
   ReportEventFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-report-event
+      FunctionName: report-event
       CodeUri: ../build/report-event
       Runtime: python3.14
       Architectures: [x86_64]
@@ -1232,14 +1249,15 @@ Resources:
       MemorySize: 128
       Environment:
         Variables:
-          RECIPIENTS_TABLE: !Sub ${Prefix}-retired-recipients
-          EVENTS_TABLE: !Sub ${Prefix}-retired-events
+          RECIPIENTS_TABLE: retired-recipients
+          EVENTS_TABLE: retired-events
           TRACKING_TOKEN_INDEX: trackingToken-index
 
   TrackingRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${Prefix}-tracking-role
+      RoleName: tracking-role
+      Path: /awareness/ # what cloudformation-execution may manage (ci.yaml)
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -1256,42 +1274,42 @@ Resources:
               # the campaign, its landing page, its results and the press as an event (M33-M35)
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:UpdateItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaigns
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-campaign-outcome/index/trackingToken-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome/index/trackingToken-index
               - Effect: Allow
                 Action: dynamodb:PutItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-events
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/events
               # the catalogue landing page a campaign names (M38)
               - Effect: Allow
                 Action: dynamodb:GetItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-landing-page-catalogue
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/landing-page-catalogue
               # an announcement's "I've read this" (M24)
               - Effect: Allow
                 Action: [dynamodb:Query, dynamodb:UpdateItem]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-outcome
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-outcome/index/trackingToken-index
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome/index/trackingToken-index
               - Effect: Allow
                 Action: dynamodb:UpdateItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-announcement-rollout
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-rollout
               # the person's department and country, and the training a click assigns
               - Effect: Allow
                 Action: dynamodb:GetItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-master-user-database
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/master-user-database
               - Effect: Allow
                 Action: [dynamodb:Query, dynamodb:PutItem]
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-training-assignments
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-assignments
               # lists, read through the shared lists module (M29)
               - Effect: Allow
                 Action: dynamodb:GetItem
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-userlists-data
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-data
               - Effect: Allow
                 Action: dynamodb:Query
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Prefix}-userlists-recipient-wise
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-recipient-wise
               - Effect: Allow
                 Action: s3:GetObject
                 Resource:
@@ -1305,7 +1323,7 @@ Resources:
   TrackingFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub ${Prefix}-tracking
+      FunctionName: tracking
       CodeUri: ../build/tracking
       Runtime: python3.14
       Architectures: [x86_64]
@@ -1314,8 +1332,8 @@ Resources:
       MemorySize: 512
       Environment:
         Variables:
-          RECIPIENTS_TABLE: !Sub ${Prefix}-retired-recipients
-          EVENTS_TABLE: !Sub ${Prefix}-retired-events
+          RECIPIENTS_TABLE: retired-recipients
+          EVENTS_TABLE: retired-events
           TRACKING_TOKEN_INDEX: trackingToken-index
           TRACKING_QUEUE_URL: !Ref TrackingFollowupsQueueUrl
 
@@ -1327,7 +1345,7 @@ Resources:
     Type: AWS::Events::Rule
     Condition: KeepWarm
     Properties:
-      Name: !Sub ${Prefix}-keep-warm
+      Name: keep-warm
       Description: Keeps the API Lambdas started (a warm ping every 5 minutes)
       ScheduleExpression: rate(5 minutes)
       Targets:

@@ -5,14 +5,11 @@ Description: >-
   The CloudFormation form of infra/terraform for a new account, V3 only
   (docs/cloudformation-migration-plan.md). Deploy with ./deploy.sh, which
   builds the function packages, packages this template and deploys it.
+  Names have no prefix ("scenarios", "reference-api"): the account holds only
+  this platform. The one exception is the bucket, whose name must be unique
+  across AWS: awareness-assets-<account id>.
 
 Parameters:
-  Prefix:
-    Type: String
-    AllowedPattern: "^[a-z][a-z0-9-]{2,30}$"
-    Description: Name prefix of every resource, e.g. vshield-dev
-  AssetsBucketName:
-    Type: String
   CorsAllowedOrigins:
     Type: CommaDelimitedList
     Description: The app's origins (the API's CORS and the bucket's uploads)
@@ -128,8 +125,7 @@ Resources:
     Properties:
       TemplateURL: templates/data.yaml
       Parameters:
-        Prefix: !Ref Prefix
-        AssetsBucketName: !Ref AssetsBucketName
+        AssetsBucketName: !Sub awareness-assets-${AWS::AccountId}
         CorsAllowedOrigins: !Join [",", !Ref CorsAllowedOrigins]
         TableDeletionProtection: !Ref TableDeletionProtection
         TableBackups: !Ref TableBackups
@@ -140,7 +136,6 @@ Resources:
     Properties:
       TemplateURL: templates/edge.yaml
       Parameters:
-        Prefix: !Ref Prefix
         AssetsBucketName: !GetAtt Data.Outputs.AssetsBucketName
         AssetsBucketRegionalDomainName: !GetAtt Data.Outputs.AssetsBucketRegionalDomainName
         CorsAllowedOrigins: !Join [",", !Ref CorsAllowedOrigins]
@@ -150,7 +145,6 @@ Resources:
     Properties:
       TemplateURL: templates/functions.yaml
       Parameters:
-        Prefix: !Ref Prefix
         AssetsBucketName: !GetAtt Data.Outputs.AssetsBucketName
         HttpApiEndpoint: !GetAtt Edge.Outputs.HttpApiEndpoint
         CdnDomainName: !GetAtt Edge.Outputs.CdnDomainName
@@ -209,7 +203,6 @@ Resources:
     Properties:
       TemplateURL: templates/monitoring.yaml
       Parameters:
-        Prefix: !Ref Prefix
         HttpApiId: !GetAtt Edge.Outputs.HttpApiId
         AlarmsTopicArn: !GetAtt Data.Outputs.AlarmsTopicArn
         SendChunksDlqName: !GetAtt Data.Outputs.SendChunksDlqName
