@@ -133,13 +133,6 @@ const PointsAndBadges = ({ standing, isDark, onOpenBadges }) => {
         />
         <span
           aria-hidden
-          className="absolute left-1/2 top-1/2 w-[214px] h-[214px] -ml-[107px] -mt-[107px] rounded-full pointer-events-none border-2 border-dashed"
-          style={{
-            borderColor: isDark ? `${level.light}40` : `${level.color}40`,
-          }}
-        />
-        <span
-          aria-hidden
           className="absolute left-1/2 top-1/2 w-[176px] h-[176px] -ml-[88px] -mt-[88px] rounded-full pointer-events-none"
           style={{
             background: `radial-gradient(circle, ${isDark ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.95)"} 0%, transparent 70%)`,
