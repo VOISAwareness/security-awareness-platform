@@ -17,7 +17,7 @@ Reference images:
 
 Upload: save each generation as-is (all 3 badges in one PNG, left to right as listed) to
   frontend/VShield/design/badge-renders/<file name below>
-Claude cuts them apart and publishes them as src/assets/badges/<id>-128/256/512/1024.webp (no code changes).
+The sheets are then cut apart and published as src/assets/badges/<id>-128/256/512/1024.webp (no code changes).
 
 ==================== Prompt 1 of 8 : Level 1 "New Joiner" ====================
 Upload as: L1-new-joiner.png   (left to right: L1G1, L1G2, L1G3)
