@@ -29,6 +29,20 @@ jobs:
           fi
           echo "Role to assume: $ROLE"
 
+      - name: Show the token's claims (never the token)
+        run: |
+          TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -r '.value')
+          echo "::add-mask::$TOKEN"
+          echo "Token service host: $(echo "$ACTIONS_ID_TOKEN_REQUEST_URL" | cut -d/ -f3)"
+          TOKEN="$TOKEN" python3 - <<'PY'
+          import base64, json, os
+          part = os.environ["TOKEN"].split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+          for key in ("iss", "aud", "sub", "repository", "repository_owner", "ref", "job_workflow_ref", "enterprise"):
+              print(f"{key} = {claims.get(key)}")
+          PY
+
       - name: Sign in to AWS with OIDC
         uses: aws-actions/configure-aws-credentials@v6
         with:
