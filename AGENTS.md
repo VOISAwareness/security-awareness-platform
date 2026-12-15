@@ -51,6 +51,8 @@ backend/                 Lambda functions, one dir each (lambda_function.py)
   seed-data/             Sample S3 payloads (sender whitelist, recipient CSV)
 frontend/VShield/        React app (Vite)
 infra/terraform/         IaC: tables, bucket, HTTP API (imported)
+infra/cloudformation/    The same platform as CloudFormation, V3 only, for new
+                         accounts (docs/cloudformation-migration-plan.md)
 docs/                    Architecture + CICD diagrams (being corrected)
 .github/workflows/       deploy-lambda.yml (deploy), ci.yml (lint+test),
                          terraform.yml (plan/apply button)

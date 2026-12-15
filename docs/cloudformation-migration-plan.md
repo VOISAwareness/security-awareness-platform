@@ -1,0 +1,222 @@
+# CloudFormation: plan for the Vodafone account
+
+The Vodafone accounts are built with **AWS CloudFormation**, not Terraform.
+This is the plan: what was converted, how it is laid out, what must be true
+before the first deploy, and the steps from an empty account to a working
+platform.
+
+| | |
+|---|---|
+| Status | **Templates written and checked, 15 Dec 2026. Not deployed anywhere yet** |
+| Code | `infra/cloudformation/` (see its `README.md` for the commands) |
+| Converted from | `infra/terraform/` on `main` at #482 |
+| Related | `docs/sanity-check-and-cleanup.md` (its §3.1 archive and §3.2 V3-only fixes are prerequisites), `docs/aws-account-migration.md` |
+
+## 1. Decision and scope
+
+- **New accounts use CloudFormation.** The first one is the Vodafone
+  development account (`parameters/vodafone-dev.json`), then production
+  (`parameters/prod.json`).
+- **V3 only.** A fresh account has no data from before the migration, so the
+  templates create only the 27 V3 tables, with their **final names**:
+  `<Prefix>-scenarios`, not `<Prefix>-v3-scenarios`. The 25 old tables, the
+  `*_model` switches' "off" side and the two old stream triggers are not in
+  the templates.
+- **The sandbox stays on Terraform** until it is retired. The two are never
+  pointed at the same account: CloudFormation would try to create resources
+  that Terraform already owns.
+- **Same application.** The Lambda code, the routes, the screens and the
+  frontend's API calls are unchanged. Only the tool that creates the AWS
+  resources changes.
+
+## 2. Layout
+
+One root stack (`main.yaml`) with five nested stacks, in dependency order,
+plus a CI stack deployed once by an administrator:
+
+| Stack | Template | What it holds | From Terraform |
+|---|---|---|---|
+| `<Prefix>-ci` | `ci.yaml` | GitHub's OIDC sign-in (optional, one per account), the artifacts bucket for packaged code, the role CloudFormation acts as, the role GitHub Actions assumes | `github_oidc.tf`, `github_actions_terraform.tf`, `github_actions_lambda_deploy.tf` |
+| Data | `templates/data.yaml` | The assets bucket (encryption, public access block, CORS), the 27 V3 tables, the two SQS queues and their dead-letter queues, the alarms SNS topic, the SES configuration set and its feedback topic | `s3.tf`, `s3_cors.tf`, `v3_tables.tf`, `send_queue.tf`, `tracking_queue.tf`, `monitoring.tf` (topic), `announcement_feedback.tf` (SES) |
+| Edge | `templates/edge.yaml` | The HTTP API and its `$default` stage, CloudFront (SCORM and assets), its functions, cache policy, origin access control and the bucket policy | `apigateway.tf`, `api_stage.tf`, `scorm_cdn.tf`, `functions/*.js` |
+| Functions | `templates/functions.yaml` (SAM) | The 19 Lambdas, each with its own role, a `live` alias, its schedules and its queue / stream / SNS triggers; keep-warm; provisioned concurrency where set | the Lambda files, `lambda_role.tf`, `legacy_lambdas.tf`, `lambda_aliases.tf`, `keep_warm.tf`, `provisioned_concurrency.tf`, `table_env.tf` |
+| Routes | `templates/routes.yaml` | The 7 API integrations (to the `live` aliases), their invoke permissions, the 111 routes | `api_original_routes.tf`, `send_routes.tf`, `approval_routes.tf`, `tracking_*_route.tf`, the route parts of each Lambda file |
+| Monitoring | `templates/monitoring.yaml` | 13 alarms and the dashboard | `monitoring.tf` |
+
+Edge comes before Functions because reference-api needs CloudFront's domain
+in its environment. Routes come after Functions because each integration
+targets a Lambda alias.
+
+**Code packaging:** `build_functions.py` copies each Lambda's directory and the
+shared modules it needs (`vshield_data`, `shared/*.py`) into
+`infra/cloudformation/build/<package>`, the same files the Terraform archives
+and `deploy-lambda.yml` zip today (a test checks the lists match).
+`aws cloudformation package` uploads them to the artifacts bucket.
+
+## 3. Design choices
+
+| Choice | Why |
+|---|---|
+| **Nested stacks**, not one template | Once SAM expands the functions (role, version, alias, permissions, schedules per Lambda) and the 111 routes are added, one template would be close to CloudFormation's 500-resource limit. Each nested stack can also be read and changed on its own |
+| **SAM** (`AWS::Serverless-2016-10-31`) for the functions | `AutoPublishAlias: live` gives the same published version + alias as Terraform's `lambda_aliases.tf`, with far less YAML |
+| **`AWS::LanguageExtensions`** for routes | `Fn::ForEach` writes the 111 routes as five loops over lists of paths, one per integration |
+| **`DeletionPolicy: Retain`** and **`UpdateReplacePolicy: Retain`** on every table, the bucket and the Data stack | Deleting a stack never deletes data |
+| **The execution role denies `DeleteTable` and `DeleteBucket`** | As Terraform's `NeverDeleteData`: even a change set that would replace a table can't remove the old one |
+| **Change set first** (`deploy.sh` without `--execute`) | The same habit as `terraform plan` before `apply` |
+| **Every `*_MODEL=v3`** in the functions' global environment, `V3_TABLE_PREFIX=<Prefix>` | The code reads V3 names through `vshield_data.table_name` |
+| **Old names point at `<Prefix>-retired-*`** (`TABLE_PREFIX`, and each old `<NAME>_TABLE`) | A leftover read of an old table fails loudly instead of finding a table by accident. No such table exists and no role grants it |
+| **One role per Lambda**, including the five that shared `lambda-role` in Terraform | Least privilege: each role grants only the V3 tables, queues and folders that Lambda uses |
+| **No secrets or addresses in git** | `EmailSenderFrom`, `EmailSenderSmokeRecipient` and `AlarmEmail` are passed to `deploy.sh` as `Key=Value`. The report-pull secret stays in SSM Parameter Store; the template only grants reading it |
+
+**Intentional differences from the sandbox:**
+
+- V3 tables only, with final names (no `-v3-`).
+- No old stream triggers, no `campaigns_v3_streams` switch (always on).
+- The five Lambdas Terraform imported from the original POC
+  (`legacy_lambdas.tf`) are ordinary SAM functions with their own roles.
+- `AllowRequestIdentity` is `false` in both parameter files (the `X-User-Email`
+  header is only for the sandbox until Entra ID).
+
+## 4. What was checked (no AWS account used)
+
+- **cfn-lint** passes on every template (`main.yaml` with W3002, the local
+  `TemplateURL` warning that `aws cloudformation package` resolves).
+- **`backend/tests/test_cloudformation.py`, 58 tests**, run in CI with the
+  rest of the backend tests:
+  - each table's keys and indexes match `v3_tables.tf` (via
+    `test_v3_tables.py`'s specs);
+  - every table and the bucket keep `Retain`; the execution role denies
+    deleting them;
+  - the 111 routes match Terraform's exactly, method and path;
+  - integrations and permissions target the `live` aliases;
+  - the CloudFront function code is identical to `infra/terraform/functions/`;
+  - each package holds every file Terraform's archive and the deploy workflow
+    hold (the only addition: `send-worker` gets `shared/v3_lists.py`, which it
+    imports);
+  - each package imports cleanly on its own (`python -I`, flat layout, as in
+    Lambda), with its template environment;
+  - no function environment or IAM statement names an old table, except the
+    `retired` names;
+  - every nested stack gets every parameter it requires;
+  - the parameter files keep `AllowRequestIdentity` false and contain no
+    email addresses;
+  - cfn-lint itself, when installed.
+- **Breaking the templates on purpose** (a route removed or changed, an index
+  renamed, a table's `DeletionPolicy` removed, a package file missing, an old
+  table name added, CloudFront code changed, a nested parameter missing):
+  8 of 8 were caught by the tests.
+
+What can only be checked in an account: the change set itself, SES identity
+verification, CloudFront propagation, and the end-to-end run in §7.
+
+## 5. Before the first deploy
+
+| # | Gate | Who |
+|---|---|---|
+| G1 | **V3-only code** (`docs/sanity-check-and-cleanup.md` §3.2: L1–L4 fixed and the V3-only test passing). Otherwise a Lambda falls back to a `retired` table name and that path fails | Code PRs |
+| G2 | **Tracking's announcement roll-out grant.** It has `UpdateItem` only in Terraform; check in the rehearsal that it never needs `GetItem` | Code review / rehearsal |
+| G3 | **Parameters filled:** every `CHANGE-ME` in `parameters/vodafone-dev.json` (the bucket name must be globally unique). `deploy.sh` refuses while one is left | Team |
+| G4 | **SES:** the sender identity verified in the account (and the account's SES sandbox status known); the smoke recipient verified while in the SES sandbox | Account admin |
+| G5 | **SSM parameter** for the report-pull secret created by hand (`ReportPullSecretParameter`, a `/`-path) if report pull will be on | Account admin |
+| G6 | **CI stack** deployed once by an administrator (§6 step 1) | Account admin |
+| G7 | **Region and account** confirmed: the templates are region-neutral; the CloudFront certificate is the default `*.cloudfront.net` one | Team |
+
+## 6. Deploy steps
+
+From a terminal signed in to the target account (`aws sso login`), at the
+repository root:
+
+1. **CI stack, once per account** (administrator):
+
+   ```
+   aws cloudformation deploy \
+     --template-file infra/cloudformation/ci.yaml \
+     --stack-name vshield-dev-ci \
+     --capabilities CAPABILITY_NAMED_IAM \
+     --parameter-overrides Prefix=vshield-dev \
+       GitHubRepository=<owner>/<repo> \
+       AssetsBucketName=<the bucket name in parameters/vodafone-dev.json> \
+       CreateGitHubOidcProvider=true
+   ```
+
+   `CreateGitHubOidcProvider=false` if the account already has GitHub's
+   sign-in.
+
+2. **Change set** (the "plan"):
+
+   ```
+   infra/cloudformation/deploy.sh vodafone-dev \
+     EmailSenderFrom=<verified sender> \
+     EmailSenderSmokeRecipient=<verified test inbox> \
+     AlarmEmail=<team inbox>
+   ```
+
+   Review it in the console (stack `vshield-dev`, Change sets). On a first
+   deploy everything is "Add". On later deploys: **nothing may "Remove" or
+   "Replace" a table or the bucket**.
+
+3. **Apply:** the same command with `--execute`.
+
+4. **Outputs:** the root stack's outputs give `ApiEndpoint` (the HTTP API
+   itself), `ApiCdnBaseUrl` (the API through CloudFront) and `CdnDomainName`.
+   In the frontend's `.env`: `VITE_API_BASE_URL` = `ApiCdnBaseUrl` (the
+   sandbox uses the CloudFront address the same way), `VITE_COVERS_BASE_URL`
+   on the new CloudFront domain, and `VITE_CONTENT_MODEL=v3`.
+
+5. **Data** (§7), then the **sanity check** (§8).
+
+**Later changes** follow the same two steps: change set, review, `--execute`.
+Changing a table's key (or its name) replaces the table in CloudFormation,
+which the deny refuses: such a change is a new table plus a copy, as in the
+V3 move. Adding or removing an index is an in-place update.
+
+## 7. Moving the data
+
+Only if the development account should start with the sandbox's data (test
+content, not people's real data; production starts empty or from the
+company's directory import):
+
+1. In the sandbox: run the archive script (`docs/sanity-check-and-cleanup.md`
+   §3.1) on the V3 tables, `--write` and `--verify`.
+2. Copy the archive and the content folders to the new account's bucket
+   (`aws s3 sync`, with a role that can read the sandbox bucket and write the
+   new one; or download and upload).
+3. In the new account, after the deploy (the tables exist and are empty):
+   load each table from the archive into its final name (`<Prefix>-scenarios`,
+   ...). This needs a `--load-into-existing` mode in the archive script,
+   which refuses a table that already holds items; it is added in the same
+   PR as the script. (`--restore` creates a new table, which would then
+   belong to no stack.)
+4. Run the Insights backfill and builders once, so summaries and snapshots are
+   rebuilt for the new account.
+5. The ID counters in `settings` come with the copy, so new IDs continue after
+   the copied ones.
+
+## 8. After the deploy: the checks
+
+The same checklist as `docs/sanity-check-and-cleanup.md` §4, against the new
+account: the automated script (with the new prefix) and the browser pass.
+Email only to verified identities while SES is in its sandbox.
+
+## 9. CI/CD (next PRs, after the first manual deploy works)
+
+| Today (Terraform) | CloudFormation |
+|---|---|
+| `terraform.yml`: plan / apply button | `cloudformation.yml`: a manual workflow on `main` that runs `deploy.sh` as `GitHubActionsCloudFormationRole`: "change set" by default, "execute" when ticked, refusing a change set that removes or replaces a table or the bucket |
+| `deploy-lambda.yml`: zip and `update-function-code` | Not needed for CloudFormation accounts: code ships with the stack (`AutoPublishAlias` publishes and moves `live`). Kept for the sandbox until it is retired |
+| `ci.yml` | Unchanged; it already runs the CloudFormation tests and cfn-lint |
+
+## 10. Open items
+
+- **Frontend hosting.** The app runs locally today (`npm run dev`). Hosting
+  (S3 + CloudFront, or Vodafone's own) is a separate decision and a separate
+  stack.
+- **Entra ID.** The authorizer is designed-for but not built; it will be a JWT
+  authorizer on the HTTP API in `edge.yaml`, attached in `routes.yaml`.
+- **Announcement sending** stays off (`AnnouncementSendingEnabled=false`)
+  until SES production access.
+- **Report pull** stays off (`ReportPullEnabled=false`) until its secret and
+  mailbox exist.
+- **Retiring the sandbox.** After the development account is checked, the
+  sandbox's Terraform state and resources are retired by a person, following
+  the archive-first rule.

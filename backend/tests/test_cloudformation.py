@@ -1,0 +1,329 @@
+"""The CloudFormation form of the infrastructure (infra/cloudformation) matches
+Terraform's (infra/terraform) where it must, and keeps its own promises.
+
+- the 27 V3 tables: names, keys, indexes, streams, TTL, capacity;
+- every API route key, character for character, and which function it calls;
+- the CloudFront functions, word for word;
+- each function's package: at least the files Terraform's archive (or
+  deploy-lambda.yml) gives it, and every package imports as Lambda would;
+- V3 only: no setting names one of today's tables except a "-retired-" one;
+- nothing deletes data: tables and the bucket are retained, and the role
+  CloudFormation acts as is denied DeleteTable and DeleteBucket;
+- the root stack passes each nested stack exactly the parameters it takes.
+
+The templates are read as YAML (CI has no AWS). cfn-lint runs when installed.
+"""
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+CFN = ROOT / "infra" / "cloudformation"
+TF = ROOT / "infra" / "terraform"
+TEMPLATES = {p.stem: p for p in (CFN / "templates").glob("*.yaml")}
+
+
+class CfnLoader(yaml.SafeLoader):
+    """YAML with CloudFormation's short tags (!Ref, !Sub, ...) kept as {tag: value}."""
+
+
+def _tag(loader, suffix, node):
+    if isinstance(node, yaml.ScalarNode):
+        value = loader.construct_scalar(node)
+    elif isinstance(node, yaml.SequenceNode):
+        value = loader.construct_sequence(node, deep=True)
+    else:
+        value = loader.construct_mapping(node, deep=True)
+    return {suffix: value}
+
+
+CfnLoader.add_multi_constructor("!", _tag)
+
+
+def load(path):
+    return yaml.load(Path(path).read_text(), Loader=CfnLoader)
+
+
+def resources(name):
+    return load(TEMPLATES[name])["Resources"]
+
+
+def build_module():
+    spec = importlib.util.spec_from_file_location("build_functions", CFN / "build_functions.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# --- tables ---------------------------------------------------------------------------
+
+sys.path.insert(0, str(ROOT / "backend"))
+from tests import test_v3_tables as tf_tables  # noqa: E402  (Terraform's V3 specs, read as text)
+
+
+def cfn_tables():
+    out = {}
+    for res in resources("data").values():
+        if res["Type"] == "AWS::DynamoDB::Table":
+            name = res["Properties"]["TableName"]["Sub"].removeprefix("${Prefix}-")
+            out[name] = res
+    return out
+
+
+def test_the_27_v3_tables_under_their_final_names():
+    tables = cfn_tables()
+    assert sorted(tables) == sorted(tf_tables.SPECS)
+    assert len(tables) == 27
+
+
+@pytest.mark.parametrize("name", sorted(tf_tables.SPECS))
+def test_each_table_has_terraform_s_keys_and_indexes(name):
+    props = cfn_tables()[name]["Properties"]
+    keys = tuple(k["AttributeName"] for k in props["KeySchema"])
+    assert keys == tf_tables.keys(name)
+    assert {g["IndexName"] for g in props.get("GlobalSecondaryIndexes", [])} == tf_tables.indexes(name)
+    spec = tf_tables.SPECS[name]
+    assert ("StreamSpecification" in props) == bool(re.search(r"\bstream\s*=\s*true", spec))
+    assert ("TimeToLiveSpecification" in props) == bool(re.search(r"\bttl\s*=\s*true", spec))
+    assert (props["BillingMode"] == "PROVISIONED") == bool(re.search(r"\bcapacity\s*=", spec))
+    types = {a["AttributeName"]: a["AttributeType"] for a in props["AttributeDefinitions"]}
+    assert all(t == ("N" if a == "points" else "S") for a, t in types.items())
+
+
+def test_data_is_never_deleted_by_cloudformation():
+    for lid, res in resources("data").items():
+        if res["Type"] in ("AWS::DynamoDB::Table", "AWS::S3::Bucket"):
+            assert res.get("DeletionPolicy") == "Retain" and res.get("UpdateReplacePolicy") == "Retain", lid
+        if res["Type"] == "AWS::DynamoDB::Table":
+            assert res["Properties"]["DeletionProtectionEnabled"] == {"Ref": "TableDeletionProtection"}, lid
+    main = load(CFN / "main.yaml")["Resources"]
+    assert main["Data"]["DeletionPolicy"] == "Retain"
+    ci = load(CFN / "ci.yaml")["Resources"]["CloudFormationExecutionRole"]["Properties"]["Policies"][0]
+    deny = [s for s in ci["PolicyDocument"]["Statement"] if s["Effect"] == "Deny"]
+    assert deny and set(deny[0]["Action"]) == {"dynamodb:DeleteTable", "s3:DeleteBucket"}
+
+
+# --- routes ---------------------------------------------------------------------------
+
+def tf_route_list(file, local):
+    text = (TF / file).read_text()
+    block = text[text.index(f"{local} = ["):]
+    block = block[:block.index("]")]
+    return re.findall(r'"((?:GET|POST|PUT|DELETE) [^"]+)"', block)
+
+
+def tf_routes():
+    """route key -> the function it calls, from Terraform."""
+    out = {}
+    for key in tf_route_list("reference_api.tf", "reference_routes"):
+        out[key] = "ReferenceApi"
+    for key in tf_route_list("campaigns_api.tf", "campaign_routes") + ["GET /campaigns/{campaignId}"]:
+        out[key] = "CampaignsApi"
+    insights = (TF / "insights_api.tf").read_text()
+    for key in re.findall(r'"(GET /insights[^"]*)"', insights[insights.index('resource "aws_apigatewayv2_route" "insights"'):]):
+        out[key] = "InsightsApi"
+    original = (TF / "api_original_routes.tf").read_text()
+    for key, integration in re.findall(r'"((?:GET|POST) /[^"]+)"\s*=\s*aws_apigatewayv2_integration\.(\w+)\.id', original):
+        out[key] = {"tracking": "Tracking", "report_event": "ReportEvent", "approval": "Approval"}[integration]
+    for file, integration in (("approval_routes.tf", "Approval"), ("send_routes.tf", "EmailSender"),
+                              ("tracking_ack_route.tf", "Tracking"), ("tracking_compromise_route.tf", "Tracking")):
+        for key in re.findall(r'route_key\s*=\s*"([^"]+)"', (TF / file).read_text()):
+            out[key] = integration
+    return out
+
+
+def cfn_routes():
+    out = {}
+    for name, loop in resources("routes").items():
+        if not name.startswith("Fn::ForEach::"):
+            continue
+        _, keys, body = loop
+        (route,) = body.values()
+        target = route["Properties"]["Target"]["Sub"]
+        integration = re.fullmatch(r"integrations/\$\{(\w+)Integration\}", target).group(1)
+        for key in keys:
+            assert key not in out, key
+            out[key] = integration
+    return out
+
+
+def test_every_route_key_calls_the_same_function():
+    tf, cfn = tf_routes(), cfn_routes()
+    assert len(tf) == 111
+    assert cfn == tf
+
+
+def test_each_integration_calls_a_live_alias():
+    for lid, res in resources("routes").items():
+        if lid.startswith("Fn::"):
+            continue
+        if res["Type"] == "AWS::ApiGatewayV2::Integration":
+            assert res["Properties"]["IntegrationUri"]["Ref"].endswith("AliasArn"), lid
+        if res["Type"] == "AWS::Lambda::Permission":
+            assert res["Properties"]["FunctionName"]["Ref"].endswith("AliasArn"), lid
+
+
+# --- CloudFront -----------------------------------------------------------------------
+
+@pytest.mark.parametrize("lid,file", [("ApiPathFunction", "api_path.js"), ("ScormPathFunction", "scorm_path.js")])
+def test_the_cloudfront_functions_are_terraform_s_word_for_word(lid, file):
+    code = resources("edge")[lid]["Properties"]["FunctionCode"]
+    assert code == (TF / "functions" / file).read_text()
+
+
+# --- function packages ----------------------------------------------------------------
+
+TF_ARCHIVES = {
+    "reference_api": "reference-api", "campaigns_api": "campaigns-api", "insights_api": "insights-api",
+    "points_engine": "points-engine", "campaign_scheduler": "campaign-scheduler", "report_pull": "report-pull",
+    "send_worker": "send-worker", "tracking_worker": "tracking-worker", "recipient_ingest": "recipient-ingest",
+    "package_extract": "package-extract", "announcement_sender": "announcement-sender",
+    "announcement_feedback": "announcement-feedback",
+}
+
+
+def tf_archive_files():
+    out = {}
+    for path in TF.glob("*.tf"):
+        for name, body in re.findall(r'data "archive_file" "(\w+)" \{(.*?)\n\}', path.read_text(), re.S):
+            if name in TF_ARCHIVES:
+                out[TF_ARCHIVES[name]] = set(re.findall(r"backend/([\w./-]+\.py)", body))
+    return out
+
+
+def workflow_files():
+    """The five first made by hand: lambda_function.py and what deploy-lambda.yml adds."""
+    text = (ROOT / ".github" / "workflows" / "deploy-lambda.yml").read_text().replace("\\\n", " ")
+    out = {fn: {f"{fn}/lambda_function.py"} for fn in ("campaign-reader", "email-sender", "tracking", "report-event", "approval")}
+    for condition, files in re.findall(r'if (\[.*?);\s*then\s+zip -q -j "backend/\$fn/lambda.zip"([^\n]+)', text):
+        for fn in re.findall(r'"\$fn" = ([\w-]+)', condition):
+            out[fn] |= set(re.findall(r"backend/([\w./-]+\.py)", files))
+    return out
+
+
+def test_each_package_has_at_least_what_it_ships_with_today():
+    manifest = {fn: set(build_module().files_of(fn)) for fn in build_module().PACKAGES}
+    expected = {**tf_archive_files(), **workflow_files()}
+    assert set(expected) == set(manifest)
+    extra = {fn: sorted(manifest[fn] - expected[fn]) for fn in manifest if manifest[fn] - expected[fn]}
+    missing = {fn: sorted(expected[fn] - manifest[fn]) for fn in manifest if expected[fn] - manifest[fn]}
+    assert missing == {}
+    assert extra == {"send-worker": ["shared/v3_lists.py"]}  # LISTS_MODEL is on everywhere in V3 only
+
+
+def functions_yaml():
+    return resources("functions")
+
+
+def function_settings():
+    """function name -> (package, handler, its environment, globals merged)."""
+    template = load(TEMPLATES["functions"])
+    glob = template["Globals"]["Function"]
+    out = {}
+    for res in template["Resources"].values():
+        if res["Type"] != "AWS::Serverless::Function":
+            continue
+        props = res["Properties"]
+        name = props["FunctionName"]["Sub"].removeprefix("${Prefix}-")
+        env = {**glob["Environment"]["Variables"], **props.get("Environment", {}).get("Variables", {})}
+        out[name] = (props["CodeUri"].removeprefix("../build/"), props.get("Handler", glob["Handler"]), env)
+    return out
+
+
+def test_every_function_runs_a_built_package():
+    settings = function_settings()
+    assert len(settings) == 19  # Terraform's 14 resources and the five first made by hand
+    assert {pkg for pkg, _, _ in settings.values()} == set(build_module().PACKAGES)
+
+
+def flat(value, params):
+    """A template value as a plain string for an import check: a parameter's
+    default where it has one, else a stand-in."""
+    if isinstance(value, dict):
+        (tag, inner), = value.items()
+        if tag == "Sub":
+            return re.sub(r"\$\{[^}]+\}", "x", inner if isinstance(inner, str) else inner[0])
+        if tag == "Ref" and "Default" in params.get(inner, {}):
+            return str(params[inner]["Default"])
+        if tag == "If":
+            return flat(inner[1], params)
+        return "x"
+    return str(value)
+
+
+@pytest.mark.parametrize("function", sorted(function_settings()))
+def test_each_package_imports_as_lambda_would(function, tmp_path):
+    """Built flat, run with -I (nothing from the repository on the path): the
+    handler exists, so every module it imports at start-up is in the package."""
+    package, handler, env = function_settings()[function]
+    built = build_module().build(tmp_path / "build")
+    module, attr = handler.rsplit(".", 1)
+    params = load(TEMPLATES["functions"])["Parameters"]
+    run_env = {k: flat(v, params) for k, v in env.items()}
+    run_env.update(AWS_DEFAULT_REGION="ap-south-1", AWS_ACCESS_KEY_ID="x", AWS_SECRET_ACCESS_KEY="x",
+                   AWS_LAMBDA_FUNCTION_NAME=f"x-{function}", PATH=os.environ.get("PATH", ""))
+    code = f"import sys; sys.path.insert(0, '.'); import {module} as m; assert callable(m.{attr}), '{attr}'"
+    result = subprocess.run([sys.executable, "-I", "-c", code], cwd=built / package, env=run_env,
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr[-2000:]
+
+
+# --- V3 only ----------------------------------------------------------------------------
+
+OLD_ONLY = ("recipients", "landing-pages", "users", "user-lists", "user-list-members", "announcements",
+            "campaigns-catalog")
+
+
+def test_no_setting_names_one_of_today_s_tables_but_retired_ones():
+    for name, path in [*TEMPLATES.items(), ("main", CFN / "main.yaml"), ("ci", CFN / "ci.yaml")]:
+        text = path.read_text()
+        for old in OLD_ONLY:  # no permission on one of today's tables
+            assert not re.search(rf"table/\$\{{Prefix\}}-{old}\b", text), (name, old)
+    for function, (_, _, env) in function_settings().items():
+        for key, value in env.items():
+            text = str(value)
+            for old in OLD_ONLY:
+                if re.search(rf"\$\{{Prefix\}}-([a-z-]*-)?{old}\b", text):
+                    assert "${Prefix}-retired-" in text, (function, key, text)
+    env = function_settings()["tracking"][2]
+    assert env["TABLE_PREFIX"] == {"Sub": "${Prefix}-retired"} and env["V3_TABLE_PREFIX"] == {"Ref": "Prefix"}
+    models = ("CONTENT", "ANNOUNCEMENTS", "TRAINING", "PEOPLE", "LISTS", "PROGRESS", "CAMPAIGNS", "SETTINGS")
+    assert all(env[f"{m}_MODEL"] == "v3" for m in models)
+
+
+# --- the root stack ------------------------------------------------------------------
+
+def test_the_root_passes_each_nested_stack_exactly_its_parameters():
+    main = load(CFN / "main.yaml")["Resources"]
+    for lid, res in main.items():
+        child = load(CFN / res["Properties"]["TemplateURL"])
+        params = child.get("Parameters", {})
+        given = set(res["Properties"].get("Parameters", {}))
+        required = {k for k, v in params.items() if "Default" not in v}
+        assert given <= set(params), (lid, given - set(params))
+        assert required <= given, (lid, required - given)
+
+
+def test_the_parameter_files_name_only_the_root_s_parameters():
+    import json
+    params = load(CFN / "main.yaml")["Parameters"]
+    for path in (CFN / "parameters").glob("*.json"):
+        values = {k: v for k, v in json.loads(path.read_text()).items() if not k.startswith("_")}
+        assert set(values) <= set(params), (path.name, set(values) - set(params))
+        assert values["AllowRequestIdentity"] == "false", path.name  # Entra ID sign-in there, never the picker
+        assert "@" not in json.dumps(values), path.name  # no addresses in git
+
+
+@pytest.mark.skipif(importlib.util.find_spec("cfnlint") is None, reason="cfn-lint is not installed")
+def test_cfn_lint_finds_nothing():
+    files = ["main.yaml", "ci.yaml", *(f"templates/{p.name}" for p in (CFN / "templates").glob("*.yaml"))]
+    # the same Python as the tests, so a venv's cfn-lint is found without PATH
+    cmd = [sys.executable, "-c", "import sys; from cfnlint.runner import main; sys.exit(main())", *files]
+    result = subprocess.run(cmd, cwd=CFN, capture_output=True, text=True, timeout=600)
+    assert result.returncode == 0, result.stdout[-3000:]

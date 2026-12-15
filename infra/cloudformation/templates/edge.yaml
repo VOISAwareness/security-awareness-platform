@@ -1,0 +1,237 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  VShield edge: the HTTP API (without its routes: those come with the
+  functions, routes.yaml), CloudFront in front of the training content, the
+  pictures, the cover catalogue and the API (/api/*), and the bucket policy that
+  lets only CloudFront read those folders. Converted from infra/terraform
+  (apigateway.tf, api_stage.tf, scorm_cdn.tf). It comes before the functions
+  because reference-api's settings name CloudFront's address.
+
+Parameters:
+  Prefix:
+    Type: String
+  AssetsBucketName:
+    Type: String
+  AssetsBucketRegionalDomainName:
+    Type: String
+  CorsAllowedOrigins:
+    Type: CommaDelimitedList
+
+Resources:
+  # --- the HTTP API (apigateway.tf, api_stage.tf) ------------------------------------
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub ${Prefix}-api
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: !Ref CorsAllowedOrigins
+        AllowMethods: [GET, POST, PUT, DELETE, OPTIONS]
+        AllowHeaders: [authorization, content-type]
+        AllowCredentials: false
+        MaxAge: 300
+
+  HttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        DetailedMetricsEnabled: false
+
+  # --- CloudFront (scorm_cdn.tf) ------------------------------------------------------
+  # The two functions are infra/terraform/functions/*.js, word for word
+  # (backend/tests/test_cloudformation.py checks).
+  ApiPathFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub ${Prefix}-api-path
+      AutoPublish: true
+      FunctionConfig:
+        Comment: /api/<route> -> /<route> for the HTTP API
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+          // CloudFront viewer-request function (cloudfront-js-2.0) for the API path of
+          // the app's distribution (scorm_cdn.tf): /api/<route> -> /<route>, as the
+          // HTTP API knows it. The query string is left as it is.
+          function handler(event) {
+            var request = event.request;
+            request.uri = request.uri.replace(/^\/api(?=\/|$)/, '') || '/';
+            return request;
+          }
+
+  ScormPathFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub ${Prefix}-scorm-path
+      AutoPublish: true
+      FunctionConfig:
+        Comment: /scorm/<id>/<path> -> training-content/, /media/<id>/<name> -> public-media/, /covers/<name> -> cover-catalogue/; 404 otherwise
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+          // CloudFront viewer-request function (cloudfront-js-2.0) for the training
+          // packages distribution (scorm_cdn.tf).
+          //
+          // /scorm/<32 hex upload id>/<path>  ->  /training-content/<id>/<path>
+          // /media/<32 hex upload id>/<name>   ->  /public-media/<id>/<name>
+          //   (pictures in emails and browser pages; one flat, safe file name)
+          // /covers/<CovImg-NNN.png|index.json> ->  /cover-catalogue/<name>
+          //   (the ready-made scenario cover catalogue; fixed stock artwork shipped by
+          //   us, identical for every user, so there is nothing to guess and no per-user
+          //   check. Only these two exact shapes are served.)
+          // Anything else, or a path that tries to climb out with "..", is 404, so
+          // no other key in the bucket can be asked for through CloudFront.
+          var SCORM = /^\/scorm\/([0-9a-f]{32})\/(.+)$/;
+          var MEDIA = /^\/media\/([0-9a-f]{32})\/([A-Za-z0-9._-]{1,120})$/;
+          var COVERS = /^\/covers\/(index\.json|CovImg-[0-9]{3}\.png)$/;
+          
+          function handler(event) {
+            var request = event.request;
+            var covers = request.uri.match(COVERS);
+            if (covers) {
+              request.uri = '/cover-catalogue/' + covers[1];
+              return request;
+            }
+            var media = request.uri.match(MEDIA);
+            if (media && !/^\.+$/.test(media[2])) {
+              request.uri = '/public-media/' + media[1] + '/' + media[2];
+              return request;
+            }
+            var m = request.uri.match(SCORM);
+            if (!m || /(^|\/)(\.|%2e){2}(\/|$)/i.test(m[2])) {
+              return { statusCode: 404, statusDescription: 'Not Found' };
+            }
+            request.uri = '/training-content/' + m[1] + '/' + m[2];
+            return request;
+          }
+
+  ApiCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub ${Prefix}-api
+        Comment: Keeps only what the API marks s-maxage; query string and Origin in the key
+        MinTTL: 0
+        DefaultTTL: 0
+        MaxTTL: 600
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          CookiesConfig:
+            CookieBehavior: none
+          HeadersConfig:
+            HeaderBehavior: whitelist
+            Headers: [Origin]
+          QueryStringsConfig:
+            QueryStringBehavior: all
+
+  AssetsOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub ${Prefix}-assets
+        Description: CloudFront reads training-content/ from the private assets bucket
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub ${Prefix} training packages (/scorm/*), pictures (/media/*), cover catalogue (/covers/*) and the API (/api/*)
+        PriceClass: PriceClass_200 # includes India
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        Origins:
+          - Id: training-content
+            DomainName: !Ref AssetsBucketRegionalDomainName
+            OriginAccessControlId: !GetAtt AssetsOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+          - Id: http-api
+            DomainName: !Select [2, !Split ["/", !GetAtt HttpApi.ApiEndpoint]]
+            CustomOriginConfig:
+              HTTPPort: 80
+              HTTPSPort: 443
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+              OriginReadTimeout: 30
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: http-api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: !Ref ApiCachePolicy
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # AllViewerExceptHostHeader (managed)
+            FunctionAssociations:
+              - EventType: viewer-request
+                FunctionARN: !GetAtt ApiPathFunction.FunctionARN
+        DefaultCacheBehavior:
+          TargetOriginId: training-content
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized (managed)
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # SecurityHeadersPolicy (managed)
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt ScormPathFunction.FunctionARN
+        Restrictions:
+          GeoRestriction:
+            RestrictionType: none
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+  # Only CloudFront reads, and only these three folders.
+  AssetsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AssetsBucketName
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CloudFrontReadsTrainingContent
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/training-content/*
+            Condition:
+              StringEquals:
+                "AWS:SourceArn": !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+          - Sid: CloudFrontReadsPublicMedia
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/public-media/*
+            Condition:
+              StringEquals:
+                "AWS:SourceArn": !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+          - Sid: CloudFrontReadsCoverCatalogue
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/cover-catalogue/*
+            Condition:
+              StringEquals:
+                "AWS:SourceArn": !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+
+Outputs:
+  HttpApiId:
+    Value: !Ref HttpApi
+  HttpApiEndpoint:
+    Description: The API itself (Terraform's api_endpoint)
+    Value: !GetAtt HttpApi.ApiEndpoint
+  HttpApiExecutionArn:
+    Description: Source ARN prefix for the functions' invoke permissions
+    Value: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}
+  CdnDomainName:
+    Value: !GetAtt Distribution.DomainName
+  ApiCdnBaseUrl:
+    Description: The API through CloudFront (the app's VITE_API_BASE_URL)
+    Value: !Sub https://${Distribution.DomainName}/api
