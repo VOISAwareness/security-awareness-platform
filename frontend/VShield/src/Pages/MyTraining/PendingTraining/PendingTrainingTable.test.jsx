@@ -119,4 +119,23 @@ describe("MyTrainingTableData", () => {
       screen.getByText(/no matching training assignments found/i),
     ).toBeInTheDocument();
   });
+
+  test("shows the training type, and no expiry for a course", () => {
+    useMyTraining.mockReturnValue({
+      trainings: [
+        rows[0],
+        { ...rows[1], dueDate: "", dueInDays: "", noExpiry: true, trainingType: "COURSE" },
+      ],
+    });
+    const { container } = renderTable();
+
+    expect(screen.getByRole("button", { name: /training type/i })).toBeInTheDocument();
+    const allocated = container.querySelector('[data-training-type="allocated"]');
+    const course = container.querySelector('[data-training-type="course"]');
+    expect(allocated).toHaveTextContent("Allocated Training");
+    expect(allocated).toHaveTextContent("Mandatory");
+    expect(course).toHaveTextContent("Course");
+    expect(course).toHaveTextContent("Non-Mandatory");
+    expect(screen.getAllByText("No expiry")).toHaveLength(2);
+  });
 });

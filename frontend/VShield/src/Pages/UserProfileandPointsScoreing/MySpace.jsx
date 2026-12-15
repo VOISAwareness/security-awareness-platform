@@ -234,8 +234,8 @@ const DraggableIdBadge = ({
               aria-label={`${levelAltText(level)}. See all badges`}
               className={`w-full min-h-[80px] flex items-center justify-center gap-3 p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
                 isDark
-                  ? "border-white/10 bg-[#1F2127]/90 hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
-                  : "border-white/80 bg-white/70 backdrop-blur-[2px] hover:bg-white/85 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
+                  ? "border-white/15 bg-transparent hover:bg-white/5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
+                  : "border-slate-300/80 bg-transparent hover:bg-white/30 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
               }`}
             >
               <span className="w-[64px] h-[64px] flex-shrink-0 flex items-center justify-center">
@@ -272,8 +272,8 @@ const DraggableIdBadge = ({
             }
             className={`group w-full min-h-[60px] flex items-center justify-center gap-3 mt-2 lg:mt-[calc(8px_+_var(--ms-extra,0)_*_22px)] p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
               isDark
-                ? "border-white/10 bg-[#1F2127]/90 hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
-                : "border-white/80 bg-white/70 backdrop-blur-[2px] hover:bg-white/85 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
+                ? "border-white/15 bg-transparent hover:bg-white/5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
+                : "border-slate-300/80 bg-transparent hover:bg-white/30 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
             }`}
           >
             <span className="relative w-[64px] h-[44px] flex-shrink-0 flex items-center justify-center">
@@ -410,9 +410,19 @@ const ActivityGauge = ({ percentage, subLabel, color, isDark }) => {
 // =========================================================================
 // 🌟 3. HIGH-EFFICIENCY VERTICAL ACCORDION GALLERY
 // =========================================================================
+const HOVER_OPEN_DELAY_MS = 5000;
+
 const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
   const level = standing?.level;
   const [active, setActive] = useState(0); // 0: Points & Badges (Default), 1: My Activities, 2: Risk Score
+  // For the first few seconds on the page a pointer passing over another
+  // section does not open it (a click still does), so a stray move on
+  // arrival does not swap away from Points & Badges.
+  const [hoverReady, setHoverReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setHoverReady(true), HOVER_OPEN_DELAY_MS);
+    return () => clearTimeout(t);
+  }, []);
 
   const sections = [
     {
@@ -454,7 +464,9 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
           // animated, so a width change (the navigation bar opening) is not.
           <motion.div
             key={section.id}
-            onMouseEnter={() => setActive(index)}
+            data-ms-section={section.id}
+            data-active={isActive ? "true" : "false"}
+            onMouseEnter={() => hoverReady && setActive(index)}
             onClick={() => setActive(index)}
             className={`relative rounded-[8px] border transition-[flex-grow,background-color,border-color] duration-[450ms] ease-[cubic-bezier(0.25,1,0.5,1)] motion-reduce:transition-none overflow-hidden cursor-pointer ${
               isActive

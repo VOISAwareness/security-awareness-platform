@@ -632,3 +632,41 @@
   background: rgba(230, 0, 0, 0.18);
   color: #fca5a5;
 }
+
+/* Training Type column: the type, then a small pill */
+.training-type-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.training-type-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.6;
+}
+
+.training-type-pill.allocated {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.training-type-pill.course {
+  background: #e2f6da;
+  color: #3f8f22;
+}
+
+.dark .training-type-pill.allocated {
+  background: rgba(230, 0, 0, 0.18);
+  color: #fca5a5;
+}
+
+.dark .training-type-pill.course {
+  background: rgba(142, 217, 115, 0.16);
+  color: #8ed973;
+}

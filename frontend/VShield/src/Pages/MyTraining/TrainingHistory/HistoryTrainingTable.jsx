@@ -4,6 +4,8 @@ import "../TrainingTable.css";
 import { FilePlay, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatDate as formatAppDate } from '../../../shared/dateTime';
+import TrainingTypeCell from "../TrainingTypeCell";
+import { trainingTypeOf } from "../trainingType";
 
 const ITEMS_PER_PAGE = 6;
 // The path's name from the training catalogue (services/myTraining.js).
@@ -245,6 +247,7 @@ export default function MyTrainingTableData({
             "Due Date",
             "Due in Days",
             "Status",
+            "Training Type",
         ];
 
         const escapeCSV = (value) =>
@@ -254,9 +257,10 @@ export default function MyTrainingTableData({
             training.TrainingPathName,
             training.TrainingPathID,
             formatDate(training.assignedDate ?? training.AssignedDate),
-            formatDate(training.dueDate ?? training.DueDate),
-            training.dueInDays ?? training.DueInDays ?? "—",
+            training.noExpiry ? "No expiry" : formatDate(training.dueDate ?? training.DueDate),
+            training.noExpiry ? "No expiry" : training.dueInDays ?? training.DueInDays ?? "—",
             training.trainingStatus,
+            trainingTypeOf(training).label,
         ]);
 
         const csvContent = [headers, ...rows]
@@ -358,6 +362,15 @@ export default function MyTrainingTableData({
                                         Status {getSortIcon("trainingStatus")}
                                     </button>
                                 </th>
+
+                                <th>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSort("trainingType")}
+                                    >
+                                        Training Type {getSortIcon("trainingType")}
+                                    </button>
+                                </th>
                             
                             </tr>
                         </thead>
@@ -409,7 +422,7 @@ export default function MyTrainingTableData({
 
                                         <td>
                                             <strong>
-                                                {formatDate(training.dueDate ?? training.DueDate)}
+                                                {training.noExpiry ? "No expiry" : formatDate(training.dueDate ?? training.DueDate)}
                                             </strong>
                                         </td>
 
@@ -440,12 +453,16 @@ export default function MyTrainingTableData({
                                                 {getTrainingStatusLabel(training.trainingStatus)}
                                             </span>
                                         </td>
+
+                                        <td>
+                                            <TrainingTypeCell training={training} />
+                                        </td>
                                         
                                     </tr>
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan={5} className="training-empty-state">
+                                    <td colSpan={7} className="training-empty-state">
                                         No matching training assignments found.
                                     </td>
                                 </tr>

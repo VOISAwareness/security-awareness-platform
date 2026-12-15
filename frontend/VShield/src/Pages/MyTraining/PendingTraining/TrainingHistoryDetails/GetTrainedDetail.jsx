@@ -696,10 +696,10 @@ const GetTrainedDetailContent = ({ onVideoCompleted, trainingPathID }) => {
   const assignedDate =
     allocation.assignedDate || allocation.AssignedDate || "Not recorded";
 
-  const dueDate = allocation.dueDate || allocation.DueDate || "Not recorded";
+  const dueDate = allocation.noExpiry ? "No expiry" : allocation.dueDate || allocation.DueDate || "Not recorded";
 
   const dueInDays =
-    allocation.dueInDays || allocation.DueInDays || "Not available";
+    allocation.noExpiry ? "No expiry" : allocation.dueInDays || allocation.DueInDays || "Not available";
 
   const attemptsValue = allocation.attemptCount ?? allocation.AttemptCount ?? 0;
 

@@ -4,6 +4,7 @@ import "../TrainingTable.css";
 import { FilePlay, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatDate as formatAppDate } from '../../../shared/dateTime';
+import TrainingTypeCell from "../TrainingTypeCell";
 
 const ITEMS_PER_PAGE = 6;
 // The path's name from the training catalogue (services/myTraining.js).
@@ -228,7 +229,12 @@ export default function MyTrainingTableData({
                     Status {getSortIcon("trainingStatus")}
                   </button>
                 </th>
-                <th></th>
+
+                <th>
+                  <button type="button" onClick={() => handleSort("trainingType")}>
+                    Training Type {getSortIcon("trainingType")}
+                  </button>
+                </th>
               </tr>
             </thead>
 
@@ -270,13 +276,13 @@ export default function MyTrainingTableData({
 
                     <td>
                       <strong>
-                        {formatDate(training.dueDate ?? training.DueDate)}
+                        {training.noExpiry ? "No expiry" : formatDate(training.dueDate ?? training.DueDate)}
                       </strong>
                     </td>
 
                     <td>
                       <strong>
-                        {training.dueInDays ?? training.DueInDays ?? "—"}
+                        {training.noExpiry ? "No expiry" : training.dueInDays ?? training.DueInDays ?? "—"}
                       </strong>
                     </td>
 
@@ -306,11 +312,15 @@ export default function MyTrainingTableData({
                         {getTrainingStatusLabel(training.trainingStatus)}
                       </Link>
                     </td>
+
+                    <td>
+                      <TrainingTypeCell training={training} />
+                    </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} className="training-empty-state">
+                  <td colSpan={6} className="training-empty-state">
                     No matching training assignments found.
                   </td>
                 </tr>
