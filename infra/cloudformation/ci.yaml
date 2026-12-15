@@ -71,236 +71,272 @@ Resources:
           - Effect: Allow
             Principal: { Service: cloudformation.amazonaws.com }
             Action: sts:AssumeRole
-      Policies:
-        - PolicyName: project-resources
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Sid: Tables
-                Effect: Allow
-                Action: [dynamodb:Describe*, dynamodb:List*, dynamodb:CreateTable, dynamodb:UpdateTable,
-                         dynamodb:UpdateTimeToLive, dynamodb:UpdateContinuousBackups, dynamodb:TagResource,
-                         dynamodb:UntagResource, dynamodb:GetResourcePolicy]
-                Resource: # the 27 tables in data.yaml, their indexes and streams
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/scenarios
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/scenarios/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/landing-page-catalogue
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/landing-page-catalogue/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-templates
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-templates/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-paths
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-paths/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-videos
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-videos/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-packages
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-packages/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-quizzes
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-quizzes/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-certificates
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-certificates/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-assignments
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-assignments/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-rollout
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-rollout/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/events
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/events/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/master-user-database
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/master-user-database/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-data
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-data/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-recipient-wise
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-recipient-wise/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/sender-identities
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/sender-identities/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/gamification-rules
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/gamification-rules/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/points-ledger
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/points-ledger/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/settings
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/settings/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/notification-reads
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/notification-reads/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/insights-summaries
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/insights-summaries/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/stats-daily
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/stats-daily/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/people-snapshots
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/people-snapshots/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/scenario-drafts
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/scenario-drafts/*
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/audit-log
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/audit-log/*
-              - Sid: TablesList
-                Effect: Allow
-                Action: [dynamodb:ListTables, dynamodb:DescribeLimits]
-                Resource: "*"
-              - Sid: Buckets
-                Effect: Allow
-                Action: [s3:CreateBucket, s3:GetBucket*, s3:ListBucket, s3:PutBucket*, s3:PutEncryptionConfiguration,
-                         s3:GetEncryptionConfiguration, s3:PutLifecycleConfiguration, s3:GetLifecycleConfiguration,
-                         s3:PutBucketPolicy, s3:DeleteBucketPolicy]
-                Resource: !Sub arn:${AWS::Partition}:s3:::awareness-assets-${AWS::AccountId}
-              - Sid: Packages
-                Effect: Allow
-                Action: s3:GetObject
-                Resource: !Sub ${ArtifactsBucket.Arn}/*
-              - Sid: Functions
-                Effect: Allow
-                Action: [lambda:Get*, lambda:List*, lambda:CreateFunction, lambda:UpdateFunctionCode,
-                         lambda:UpdateFunctionConfiguration, lambda:DeleteFunction, lambda:AddPermission,
-                         lambda:RemovePermission, lambda:TagResource, lambda:UntagResource, lambda:PublishVersion,
-                         lambda:DeleteFunctionConcurrency, lambda:CreateAlias, lambda:UpdateAlias, lambda:DeleteAlias,
-                         lambda:PutProvisionedConcurrencyConfig, lambda:DeleteProvisionedConcurrencyConfig]
-                Resource: # the 19 functions in functions.yaml, their versions and aliases
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:reference-api
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:reference-api:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaigns-api
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaigns-api:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-api
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-api:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-builder
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-builder:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-summarise
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-summarise:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:points-engine
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:points-engine:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaign-scheduler
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaign-scheduler:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:report-pull
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:report-pull:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:send-worker
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:send-worker:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:tracking-worker
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:tracking-worker:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:recipient-ingest
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:recipient-ingest:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:package-extract
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:package-extract:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-sender
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-sender:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-feedback
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-feedback:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:approval
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:approval:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaign-reader
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaign-reader:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:email-sender
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:email-sender:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:report-event
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:report-event:*
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:tracking
-                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:tracking:*
-              - Sid: FunctionTriggers
-                Effect: Allow
-                Action: [lambda:CreateEventSourceMapping, lambda:UpdateEventSourceMapping, lambda:DeleteEventSourceMapping,
-                         lambda:GetEventSourceMapping, lambda:ListEventSourceMappings, lambda:TagResource]
-                Resource: "*"
-              - Sid: FunctionRoles
-                Effect: Allow
-                Action: [iam:GetRole, iam:GetRolePolicy, iam:ListRolePolicies, iam:ListAttachedRolePolicies,
-                         iam:CreateRole, iam:UpdateRole, iam:UpdateAssumeRolePolicy, iam:DeleteRole,
-                         iam:PutRolePolicy, iam:DeleteRolePolicy, iam:TagRole, iam:UntagRole]
-                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/awareness/*
-              - Sid: FunctionRolesLoggingOnly
-                Effect: Allow
-                Action: [iam:AttachRolePolicy, iam:DetachRolePolicy]
-                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/awareness/*
-                Condition:
-                  ArnEquals:
-                    "iam:PolicyARN": !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-              - Sid: PassRolesToLambdaOnly
-                Effect: Allow
-                Action: iam:PassRole
-                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/awareness/*
-                Condition:
-                  StringEquals:
-                    "iam:PassedToService": lambda.amazonaws.com
-              - Sid: Queues
-                Effect: Allow
-                Action: [sqs:CreateQueue, sqs:DeleteQueue, sqs:GetQueueAttributes, sqs:SetQueueAttributes,
-                         sqs:GetQueueUrl, sqs:ListQueueTags, sqs:TagQueue, sqs:UntagQueue]
-                Resource:
-                  - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:send-chunks-dlq
-                  - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:send-chunks
-                  - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:tracking-followups-dlq
-                  - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:tracking-followups
-              - Sid: Topics
-                Effect: Allow
-                Action: [sns:CreateTopic, sns:DeleteTopic, sns:GetTopicAttributes, sns:SetTopicAttributes,
-                         sns:ListTagsForResource, sns:TagResource, sns:UntagResource, sns:Subscribe, sns:Unsubscribe,
-                         sns:GetSubscriptionAttributes, sns:SetSubscriptionAttributes, sns:ListSubscriptionsByTopic]
-                Resource:
-                  - !Sub arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:alarms
-                  - !Sub arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:announcement-feedback
-              - Sid: Schedules
-                Effect: Allow
-                Action: [events:DescribeRule, events:PutRule, events:DeleteRule, events:EnableRule, events:DisableRule,
-                         events:ListTargetsByRule, events:PutTargets, events:RemoveTargets, events:ListTagsForResource,
-                         events:TagResource, events:UntagResource]
-                Resource:
-                  - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/insights-full
-                  - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/insights-campaigns
-                  - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/campaign-scheduler
-                  - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/report-pull
-                  - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/keep-warm
-              - Sid: SesConfigurationSets
-                Effect: Allow
-                Action: [ses:CreateConfigurationSet, ses:DeleteConfigurationSet, ses:DescribeConfigurationSet,
-                         ses:CreateConfigurationSetEventDestination, ses:UpdateConfigurationSetEventDestination,
-                         ses:DeleteConfigurationSetEventDestination]
-                Resource: "*"
-              - Sid: Api
-                Effect: Allow
-                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE]
-                Resource:
-                  - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis
-                  - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*
-                  - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*
-              - Sid: Cdn
-                Effect: Allow
-                Action: [cloudfront:CreateDistribution, cloudfront:UpdateDistribution, cloudfront:GetDistribution,
-                         cloudfront:GetDistributionConfig, cloudfront:ListDistributions, cloudfront:TagResource,
-                         cloudfront:UntagResource, cloudfront:ListTagsForResource, cloudfront:CreateOriginAccessControl,
-                         cloudfront:DeleteDistribution,
-                         cloudfront:GetOriginAccessControl, cloudfront:GetOriginAccessControlConfig,
-                         cloudfront:UpdateOriginAccessControl, cloudfront:DeleteOriginAccessControl,
-                         cloudfront:ListOriginAccessControls, cloudfront:CreateCachePolicy, cloudfront:UpdateCachePolicy,
-                         cloudfront:DeleteCachePolicy, cloudfront:GetCachePolicy, cloudfront:GetCachePolicyConfig,
-                         cloudfront:ListCachePolicies, cloudfront:GetOriginRequestPolicy, cloudfront:GetResponseHeadersPolicy,
-                         cloudfront:CreateFunction, cloudfront:UpdateFunction, cloudfront:PublishFunction,
-                         cloudfront:DescribeFunction, cloudfront:GetFunction, cloudfront:DeleteFunction]
-                Resource: "*"
-              - Sid: AlarmsAndDashboards
-                Effect: Allow
-                Action: [cloudwatch:PutMetricAlarm, cloudwatch:DeleteAlarms, cloudwatch:DescribeAlarms,
-                         cloudwatch:ListTagsForResource, cloudwatch:TagResource, cloudwatch:UntagResource,
-                         cloudwatch:PutDashboard, cloudwatch:GetDashboard, cloudwatch:DeleteDashboards,
-                         cloudwatch:ListDashboards]
-                Resource: "*"
-              - Sid: NestedStacks
-                Effect: Allow
-                Action: [cloudformation:CreateStack, cloudformation:UpdateStack, cloudformation:DeleteStack,
-                         cloudformation:DescribeStacks, cloudformation:DescribeStackEvents,
-                         cloudformation:GetTemplate, cloudformation:CreateChangeSet, cloudformation:DescribeChangeSet,
-                         cloudformation:ExecuteChangeSet, cloudformation:DeleteChangeSet,
-                         cloudformation:TagResource, cloudformation:UntagResource]
-                Resource:
-                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/awareness*
-                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/*
-              # Data can only be destroyed by a person, whatever a template or a
-              # change set says (Terraform's NeverDeleteData).
-              - Sid: NeverDeleteData
-                Effect: Deny
-                Action: [dynamodb:DeleteTable, s3:DeleteBucket]
-                Resource:
-                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/*
-                  - !Sub arn:${AWS::Partition}:s3:::awareness-assets-${AWS::AccountId}
+      ManagedPolicyArns: # several, because one role policy may not exceed 10,240 characters
+        - !Ref ExecutionPolicyTables
+        - !Ref ExecutionPolicyData
+        - !Ref ExecutionPolicyFunctions
+        - !Ref ExecutionPolicyEdge
+
+  ExecutionPolicyTables:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: cloudformation-execution-tables
+      Description: The 27 tables by exact name; never deletes data or buckets
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+            - Sid: Tables
+              Effect: Allow
+              Action: [dynamodb:Describe*, dynamodb:List*, dynamodb:CreateTable, dynamodb:UpdateTable,
+                       dynamodb:UpdateTimeToLive, dynamodb:UpdateContinuousBackups, dynamodb:TagResource,
+                       dynamodb:UntagResource, dynamodb:GetResourcePolicy]
+              Resource: # the 27 tables in data.yaml, their indexes and streams
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/scenarios
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/scenarios/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/landing-page-catalogue
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/landing-page-catalogue/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-templates
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-templates/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-paths
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-paths/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-videos
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-videos/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-packages
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-packages/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-quizzes
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-quizzes/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-certificates
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-certificates/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-assignments
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-assignments/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaigns/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-rollout
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-rollout/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/campaign-outcome/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/announcement-outcome/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/events
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/events/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/master-user-database
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/master-user-database/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-data
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-data/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-recipient-wise
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/userlists-recipient-wise/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/sender-identities
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/sender-identities/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/gamification-rules
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/gamification-rules/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/points-ledger
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/points-ledger/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/settings
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/settings/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/notification-reads
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/notification-reads/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/insights-summaries
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/insights-summaries/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/stats-daily
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/stats-daily/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/people-snapshots
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/people-snapshots/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/scenario-drafts
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/scenario-drafts/*
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/audit-log
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/audit-log/*
+            - Sid: TablesList
+              Effect: Allow
+              Action: [dynamodb:ListTables, dynamodb:DescribeLimits]
+              Resource: "*"
+            - Sid: NeverDeleteData
+              Effect: Deny
+              Action: [dynamodb:DeleteTable, s3:DeleteBucket]
+              Resource:
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/*
+                - !Sub arn:${AWS::Partition}:s3:::awareness-assets-${AWS::AccountId}
+
+  ExecutionPolicyData:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: cloudformation-execution-data
+      Description: The bucket, queues, topics, schedules and SES, by exact name
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+            - Sid: Buckets
+              Effect: Allow
+              Action: [s3:CreateBucket, s3:GetBucket*, s3:ListBucket, s3:PutBucket*, s3:PutEncryptionConfiguration,
+                       s3:GetEncryptionConfiguration, s3:PutLifecycleConfiguration, s3:GetLifecycleConfiguration,
+                       s3:PutBucketPolicy, s3:DeleteBucketPolicy]
+              Resource: !Sub arn:${AWS::Partition}:s3:::awareness-assets-${AWS::AccountId}
+            - Sid: Packages
+              Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${ArtifactsBucket.Arn}/*
+            - Sid: Queues
+              Effect: Allow
+              Action: [sqs:CreateQueue, sqs:DeleteQueue, sqs:GetQueueAttributes, sqs:SetQueueAttributes,
+                       sqs:GetQueueUrl, sqs:ListQueueTags, sqs:TagQueue, sqs:UntagQueue]
+              Resource:
+                - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:send-chunks-dlq
+                - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:send-chunks
+                - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:tracking-followups-dlq
+                - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:tracking-followups
+            - Sid: Topics
+              Effect: Allow
+              Action: [sns:CreateTopic, sns:DeleteTopic, sns:GetTopicAttributes, sns:SetTopicAttributes,
+                       sns:ListTagsForResource, sns:TagResource, sns:UntagResource, sns:Subscribe, sns:Unsubscribe,
+                       sns:GetSubscriptionAttributes, sns:SetSubscriptionAttributes, sns:ListSubscriptionsByTopic]
+              Resource:
+                - !Sub arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:alarms
+                - !Sub arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:announcement-feedback
+            - Sid: Schedules
+              Effect: Allow
+              Action: [events:DescribeRule, events:PutRule, events:DeleteRule, events:EnableRule, events:DisableRule,
+                       events:ListTargetsByRule, events:PutTargets, events:RemoveTargets, events:ListTagsForResource,
+                       events:TagResource, events:UntagResource]
+              Resource:
+                - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/insights-full
+                - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/insights-campaigns
+                - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/campaign-scheduler
+                - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/report-pull
+                - !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/keep-warm
+            - Sid: SesConfigurationSets
+              Effect: Allow
+              Action: [ses:CreateConfigurationSet, ses:DeleteConfigurationSet, ses:DescribeConfigurationSet,
+                       ses:CreateConfigurationSetEventDestination, ses:UpdateConfigurationSetEventDestination,
+                       ses:DeleteConfigurationSetEventDestination]
+              Resource: "*"
+
+  ExecutionPolicyFunctions:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: cloudformation-execution-functions
+      Description: The 19 functions, their roles under /awareness/ and their triggers
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+            - Sid: Functions
+              Effect: Allow
+              Action: [lambda:Get*, lambda:List*, lambda:CreateFunction, lambda:UpdateFunctionCode,
+                       lambda:UpdateFunctionConfiguration, lambda:DeleteFunction, lambda:AddPermission,
+                       lambda:RemovePermission, lambda:TagResource, lambda:UntagResource, lambda:PublishVersion,
+                       lambda:DeleteFunctionConcurrency, lambda:CreateAlias, lambda:UpdateAlias, lambda:DeleteAlias,
+                       lambda:PutProvisionedConcurrencyConfig, lambda:DeleteProvisionedConcurrencyConfig]
+              Resource: # the 19 functions in functions.yaml, their versions and aliases
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:reference-api
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:reference-api:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaigns-api
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaigns-api:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-api
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-api:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-builder
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-builder:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-summarise
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insights-summarise:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:points-engine
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:points-engine:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaign-scheduler
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaign-scheduler:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:report-pull
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:report-pull:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:send-worker
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:send-worker:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:tracking-worker
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:tracking-worker:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:recipient-ingest
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:recipient-ingest:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:package-extract
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:package-extract:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-sender
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-sender:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-feedback
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:announcement-feedback:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:approval
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:approval:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaign-reader
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:campaign-reader:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:email-sender
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:email-sender:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:report-event
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:report-event:*
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:tracking
+                - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:tracking:*
+            - Sid: FunctionTriggers
+              Effect: Allow
+              Action: [lambda:CreateEventSourceMapping, lambda:UpdateEventSourceMapping, lambda:DeleteEventSourceMapping,
+                       lambda:GetEventSourceMapping, lambda:ListEventSourceMappings, lambda:TagResource]
+              Resource: "*"
+            - Sid: FunctionRoles
+              Effect: Allow
+              Action: [iam:GetRole, iam:GetRolePolicy, iam:ListRolePolicies, iam:ListAttachedRolePolicies,
+                       iam:CreateRole, iam:UpdateRole, iam:UpdateAssumeRolePolicy, iam:DeleteRole,
+                       iam:PutRolePolicy, iam:DeleteRolePolicy, iam:TagRole, iam:UntagRole]
+              Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/awareness/*
+            - Sid: FunctionRolesLoggingOnly
+              Effect: Allow
+              Action: [iam:AttachRolePolicy, iam:DetachRolePolicy]
+              Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/awareness/*
+              Condition:
+                ArnEquals:
+                  "iam:PolicyARN": !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+            - Sid: PassRolesToLambdaOnly
+              Effect: Allow
+              Action: iam:PassRole
+              Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/awareness/*
+              Condition:
+                StringEquals:
+                  "iam:PassedToService": lambda.amazonaws.com
+
+  ExecutionPolicyEdge:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: cloudformation-execution-edge
+      Description: API, CloudFront, alarms and the nested stacks
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+            - Sid: Api
+              Effect: Allow
+              Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE]
+              Resource:
+                - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis
+                - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*
+                - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*
+            - Sid: Cdn
+              Effect: Allow
+              Action: [cloudfront:CreateDistribution, cloudfront:UpdateDistribution, cloudfront:GetDistribution,
+                       cloudfront:GetDistributionConfig, cloudfront:ListDistributions, cloudfront:TagResource,
+                       cloudfront:UntagResource, cloudfront:ListTagsForResource, cloudfront:CreateOriginAccessControl,
+                       cloudfront:DeleteDistribution,
+                       cloudfront:GetOriginAccessControl, cloudfront:GetOriginAccessControlConfig,
+                       cloudfront:UpdateOriginAccessControl, cloudfront:DeleteOriginAccessControl,
+                       cloudfront:ListOriginAccessControls, cloudfront:CreateCachePolicy, cloudfront:UpdateCachePolicy,
+                       cloudfront:DeleteCachePolicy, cloudfront:GetCachePolicy, cloudfront:GetCachePolicyConfig,
+                       cloudfront:ListCachePolicies, cloudfront:GetOriginRequestPolicy, cloudfront:GetResponseHeadersPolicy,
+                       cloudfront:CreateFunction, cloudfront:UpdateFunction, cloudfront:PublishFunction,
+                       cloudfront:DescribeFunction, cloudfront:GetFunction, cloudfront:DeleteFunction]
+              Resource: "*"
+            - Sid: AlarmsAndDashboards
+              Effect: Allow
+              Action: [cloudwatch:PutMetricAlarm, cloudwatch:DeleteAlarms, cloudwatch:DescribeAlarms,
+                       cloudwatch:ListTagsForResource, cloudwatch:TagResource, cloudwatch:UntagResource,
+                       cloudwatch:PutDashboard, cloudwatch:GetDashboard, cloudwatch:DeleteDashboards,
+                       cloudwatch:ListDashboards]
+              Resource: "*"
+            - Sid: NestedStacks
+              Effect: Allow
+              Action: [cloudformation:CreateStack, cloudformation:UpdateStack, cloudformation:DeleteStack,
+                       cloudformation:DescribeStacks, cloudformation:DescribeStackEvents,
+                       cloudformation:GetTemplate, cloudformation:CreateChangeSet, cloudformation:DescribeChangeSet,
+                       cloudformation:ExecuteChangeSet, cloudformation:DeleteChangeSet,
+                       cloudformation:TagResource, cloudformation:UntagResource]
+              Resource:
+                - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/awareness*
+                - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/*
+            # Data can only be destroyed by a person, whatever a template or a
+            # change set says (Terraform's NeverDeleteData).
 
   # What the GitHub Actions workflow on main assumes: it can drive the project's
   # stacks, only through the execution role above, and upload packages.
