@@ -42,11 +42,10 @@ Resources:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
             BucketKeyEnabled: true
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
+      # No PublicAccessBlockConfiguration here: a Vodafone service control policy
+      # denies s3:PutBucketPublicAccessBlock to everyone, so setting it fails the
+      # stack. Public access is blocked for the whole account by Vodafone
+      # (docs/cloudformation-migration-plan.md, gate G9).
       OwnershipControls:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced
