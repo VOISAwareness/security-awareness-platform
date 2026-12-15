@@ -138,4 +138,19 @@ describe("MyTrainingTableData", () => {
     expect(course).toHaveTextContent("Non-Mandatory");
     expect(screen.getAllByText("No expiry")).toHaveLength(2);
   });
+
+  test("Due Soonest puts the nearest due date first and no-expiry courses last", () => {
+    useMyTraining.mockReturnValue({
+      trainings: [
+        { ...rows[0], TrainingPathName: "Course", dueDate: "", noExpiry: true, trainingType: "COURSE" },
+        { ...rows[1], TrainingPathName: "Later", dueDate: "2026-12-20" },
+        { ...rows[0], TrainingID: "T9", TrainingPathName: "Sooner", dueDate: "2026-12-10" },
+      ],
+    });
+    const { container } = renderTable({ sortBy: "Due Soonest" });
+    const names = [...container.querySelectorAll("tbody tr td:first-child strong")].map((n) => n.textContent);
+    expect(names[0]).toMatch(/^Sooner/);
+    expect(names[1]).toMatch(/^Later/);
+    expect(names[2]).toMatch(/^Course/);
+  });
 });

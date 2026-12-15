@@ -14,9 +14,10 @@ vi.mock("../../GlobalComponents/useIsWide", () => ({
 }));
 
 vi.mock("./PendingTraining/PendingTrainingTable", () => ({
-  default: ({ searchTerm, onCountChange }) => (
+  default: ({ searchTerm, sortBy, onCountChange }) => (
     <div>
       <span>Pending Table {searchTerm}</span>
+      <span>Pending sorted by {sortBy}</span>
 
       <button onClick={() => onCountChange(3)}>Pending Count</button>
     </div>
@@ -24,9 +25,10 @@ vi.mock("./PendingTraining/PendingTrainingTable", () => ({
 }));
 
 vi.mock("./TrainingHistory/HistoryTrainingTable", () => ({
-  default: ({ searchTerm, onCountChange }) => (
+  default: ({ searchTerm, sortBy, onCountChange }) => (
     <div>
       <span>History Table {searchTerm}</span>
+      <span>History sorted by {sortBy}</span>
 
       <button onClick={() => onCountChange(5)}>History Count</button>
     </div>
@@ -78,7 +80,7 @@ describe("MyTraining", () => {
   test("passes search to active table", () => {
     render(<MyTraining />);
 
-    fireEvent.change(screen.getByPlaceholderText("Search by Training Name"), {
+    fireEvent.change(screen.getByPlaceholderText("Search by Training Name or Training ID"), {
       target: {
         value: "React",
       },
@@ -97,5 +99,25 @@ describe("MyTraining", () => {
     );
 
     expect(screen.getByText("3")).toBeInTheDocument();
+  });
+
+  test("Sort By offers each table's own choices and passes the pick on", () => {
+    render(<MyTraining />);
+    expect(screen.getByText("Pending sorted by Latest Assigned")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /sort by/i }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Latest Assigned", "Oldest Assigned", "Due Soonest", "Training Name A-Z",
+    ]);
+    fireEvent.click(screen.getByRole("option", { name: "Due Soonest" }));
+    expect(screen.getByText("Pending sorted by Due Soonest")).toBeInTheDocument();
+
+    // History has no due dates to sort by; a pick it lacks falls back
+    fireEvent.click(screen.getByText("Training History"));
+    expect(screen.getByText("History sorted by Latest Assigned")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /sort by/i }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Latest Assigned", "Oldest Assigned", "Most Points", "Training Name A-Z",
+    ]);
   });
 });
