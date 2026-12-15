@@ -1,0 +1,44 @@
+name: Test AWS sign-in
+
+# A manual, read-only check that GitHub Actions can sign in to AWS without a
+# password or key (OIDC): it assumes the deploy role, prints who it is, and
+# reads the awareness-ci stack's status. Nothing is created or changed.
+#
+# Needs the repository variable AWS_DEPLOY_ROLE_ARN (the awareness-ci stack's
+# GitHubDeployRoleArn output). The role trusts only this repository's main
+# branch, so run it from main.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  signin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the variable is set
+        env:
+          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ -z "$ROLE" ]; then
+            echo "::error::Set the repository variable AWS_DEPLOY_ROLE_ARN (Settings > Secrets and variables > Actions > Variables)"
+            exit 1
+          fi
+          echo "Role to assume: $ROLE"
+
+      - name: Sign in to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-central-1' }}
+
+      - name: Who am I?
+        run: aws sts get-caller-identity
+
+      - name: Read the awareness-ci stack (read-only)
+        run: |
+          aws cloudformation describe-stacks --stack-name awareness-ci \
+            --query "Stacks[0].[StackName,StackStatus]" --output text
