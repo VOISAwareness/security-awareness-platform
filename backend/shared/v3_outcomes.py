@@ -105,6 +105,14 @@ def campaigns_v3():
     return os.environ.get("CAMPAIGNS_MODEL", "").strip().lower() == "v3"
 
 
+def legacy_tables():
+    """False in an account that never had today's tables (LEGACY_TABLES=off,
+    infra/cloudformation): the code that only exists to read them is skipped,
+    since they are not there. Unset (the sandbox), it is as it always was."""
+    import os
+    return os.environ.get("LEGACY_TABLES", "").strip().lower() != "off"
+
+
 def find(legacy_table, index, attr, value, dynamodb=None, limit=1):
     """([today's rows], in_v3) for an index lookup (trackingToken-index,
     sesMessageId-index)."""
@@ -114,6 +122,8 @@ def find(legacy_table, index, attr, value, dynamodb=None, limit=1):
         rows = V3Outcomes(dynamodb).query(**cond).get("Items", [])
         if rows:
             return rows, True
+        if not legacy_tables():
+            return [], False  # an unknown token: nothing else to look in
         rows = [r for r in legacy_table.query(**cond).get("Items", []) if r.get("kind") == "ANNOUNCEMENT"]
         return rows, False
     return legacy_table.query(**cond).get("Items", []), False

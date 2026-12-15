@@ -43,6 +43,16 @@ before any table is retired.
 | L5 | The two old stream triggers: `aws_lambda_event_source_mapping.points_engine` (today's `events`) and `.insights_summarise` (today's `recipients`) | Left on so anything written just before the switch is processed | Remove them in Terraform after the drain check (§3.3) |
 | L6 | Environment variables and IAM | Every Lambda still has its old `<NAME>_TABLE` variables and grants on today's table ARNs, as the fallback when a switch is off | Remove in the retirement PR (§3.4), after which the switches can only be "v3" |
 
+**Update, 15 Dec 2026 (CloudFormation account).** The new account has none of today's
+tables, so its templates set `LEGACY_TABLES=off` and the code that only exists to
+read them is skipped: L1 (points-engine skips an event without an email), L2
+(`find()` answers "not found" for an unknown token instead of querying a missing
+table: without this a bad tracking link was an error, not a 404) and L4
+(`GET /campaigns-catalog` answers an empty list). L3 is already V3's table in the
+templates (`SUMMARIES_TABLE: insights-summaries`), and L5 and L6 do not exist there.
+Tests: `tests/test_legacy_tables_off.py`. In the sandbox the variable is unset, so
+nothing changes until §3.2 and §3.4 remove the fallbacks for good.
+
 The `*_model` switches themselves stay in the code until §3.4. Removing them is
 a separate tidy-up once today's tables are gone, so a revert stays one variable
 until then.

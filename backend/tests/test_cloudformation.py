@@ -315,6 +315,7 @@ def test_no_setting_names_one_of_today_s_tables_but_retired_ones():
                     assert text.startswith("retired-"), (function, key, text)
     env = function_settings()["tracking"][2]
     assert env["TABLE_PREFIX"] == "retired" and env["V3_TABLE_NAMES"] == "bare" and "V3_TABLE_PREFIX" not in env
+    assert env["LEGACY_TABLES"] == "off"  # the fallbacks to today's tables are skipped
     models = ("CONTENT", "ANNOUNCEMENTS", "TRAINING", "PEOPLE", "LISTS", "PROGRESS", "CAMPAIGNS", "SETTINGS")
     assert all(env[f"{m}_MODEL"] == "v3" for m in models)
 
@@ -446,6 +447,49 @@ def test_github_s_sign_in_matches_vodafone_s_enterprise_tokens():
     assert set(keys) == {f"{issuer}:aud", f"{issuer}:sub"}
     subject = keys[f"{issuer}:sub"]["Sub"][0]
     assert subject == "repo:${Owner}@${GitHubOwnerId}/${Name}@${GitHubRepositoryId}:ref:refs/heads/main"
+
+
+# --- the Deploy workflow ---------------------------------------------------------------
+
+WORKFLOWS = ROOT / ".github" / "workflows"
+
+
+def workflow(name):
+    return yaml.safe_load((WORKFLOWS / name).read_text())
+
+
+def test_the_deploy_workflow_hands_deploy_sh_every_value_the_parameter_file_leaves_open():
+    import json
+    wf = workflow("deploy-cloudformation.yml")
+    assert wf[True]["workflow_dispatch"]["inputs"]["mode"]["options"] == ["change-set", "execute"]
+    job = wf["jobs"]["deploy"]
+    assert "refs/heads/main" in job["if"] and "AWS_DEPLOY_ROLE_ARN" in job["if"]  # main only, and where the role is set
+    steps = {st.get("name", ""): st for st in job["steps"]}
+    run = next(st["run"] for name, st in steps.items() if name.startswith("Build, package"))
+    assert "infra/cloudformation/deploy.sh" in run and "--execute" in run
+    values = json.loads((CFN / "parameters" / "vodafone.json").read_text())
+    open_ones = {k for k, v in values.items() if "CHANGE-ME" in str(v)}
+    root = set(load(CFN / "main.yaml")["Parameters"])
+    given = set(re.findall(r'"(\w+)=\$', run))
+    assert open_ones <= given <= root, (open_ones - given, given - root)
+    # the repository variables it names are the ones its own header documents
+    header = (WORKFLOWS / "deploy-cloudformation.yml").read_text().split("\non:")[0]
+    for var in re.findall(r"vars\.([A-Z_]+)", (WORKFLOWS / "deploy-cloudformation.yml").read_text()):
+        assert var in header, var
+
+
+def test_the_deploy_role_can_do_what_deploy_sh_does():
+    ci = load(CFN / "ci.yaml")["Resources"]["GitHubDeployRole"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
+    allowed = {a for st in ci for a in (st["Action"] if isinstance(st["Action"], list) else [st["Action"]])}
+    needed = {"cloudformation:CreateChangeSet", "cloudformation:DescribeChangeSet", "cloudformation:ExecuteChangeSet",
+              "cloudformation:ListChangeSets", "cloudformation:DescribeStacks", "cloudformation:TagResource",
+              "s3:PutObject", "s3:GetObject", "iam:PassRole"}  # --tags needs TagResource; the workflow lists change sets
+    assert needed <= allowed, sorted(needed - allowed)
+
+
+def test_the_sandbox_deploy_does_not_run_in_the_vodafone_repository():
+    guard = workflow("deploy-lambda.yml")["jobs"]["deploy"]["if"]
+    assert "github.repository" in guard and "VOISAwareness" in guard
 
 
 # --- the root stack ------------------------------------------------------------------
