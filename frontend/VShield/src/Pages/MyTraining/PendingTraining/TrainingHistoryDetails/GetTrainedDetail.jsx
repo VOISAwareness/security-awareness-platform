@@ -33,7 +33,7 @@ const TARGET_SCORE = 80;
 
 const GREEN = "#0D9B77";
 
-const RED = "#E11D48";
+const RED = "#F43F5E";
 
 const THEMES = {
   light: {
@@ -280,14 +280,14 @@ const STATUS_CONFIG = {
 
     accent: RED,
 
-    gradient: ["#9F1239", RED],
+    gradient: [RED, RED],
 
     light: {
       bg: "#FFF1F2",
 
       border: "#FECDD3",
 
-      text: "#9F1239",
+      text: "#F43F5E",
     },
 
     dark: {
@@ -673,7 +673,7 @@ const GetTrainedDetailContent = ({ onVideoCompleted, trainingPathID }) => {
           color: t.primaryText,
         }}
       >
-        <BookOpen size={38} color="#E60000" />{" "}
+        <BookOpen size={38} color="#F43F5E" />{" "}
         <h2 className="text-xl font-bold">Training not found </h2>{" "}
         <p className="text-sm text-center" style={{ color: t.secondaryText }}>
           No training allocation was found for ID: {trainingPathID || "Unknown"}

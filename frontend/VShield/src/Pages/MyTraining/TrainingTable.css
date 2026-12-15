@@ -405,9 +405,9 @@
 
 /* Active page */
 .pagination-page.active {
-  background: #e60000;
+  background: #F43F5E;
   color: #ffffff;
-  border-color: #e60000;
+  border-color: #F43F5E;
 }
 
 /* Disabled arrows */
@@ -433,14 +433,14 @@
 
 .dark .pagination-page:hover:not(:disabled),
 .dark .pagination-arrow:hover:not(:disabled) {
-  border-color: #e60000;
-  color: #ff5555;
+  border-color: #F43F5E;
+  color: #F43F5E;
 }
 
 .dark .pagination-page.active {
-  background: #e60000;
+  background: #F43F5E;
   color: #ffffff;
-  border-color: #e60000;
+  border-color: #F43F5E;
 }
 
 .dark .pagination-arrow:disabled {
@@ -497,8 +497,8 @@
 }
 
 .pagination-page.active {
-  background: #e60000;
-  border-color: #e60000;
+  background: #F43F5E;
+  border-color: #F43F5E;
   color: #fff;
 }
 
@@ -614,8 +614,8 @@
   margin-left: 8px;
   padding: 1px 8px;
   border-radius: 999px;
-  background: #fee2e2;
-  color: #b91c1c;
+  background: rgba(244, 63, 94, 0.12);
+  color: #F43F5E;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -624,8 +624,8 @@
 }
 
 .dark .training-mandatory-tag {
-  background: rgba(230, 0, 0, 0.18);
-  color: #fca5a5;
+  background: rgba(244, 63, 94, 0.18);
+  color: #F43F5E;
 }
 
 /* Training Type column: the type, then a small pill */
@@ -647,8 +647,8 @@
 }
 
 .training-type-pill.allocated {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: rgba(244, 63, 94, 0.12);
+  color: #F43F5E;
 }
 
 .training-type-pill.course {
@@ -657,8 +657,8 @@
 }
 
 .dark .training-type-pill.allocated {
-  background: rgba(230, 0, 0, 0.18);
-  color: #fca5a5;
+  background: rgba(244, 63, 94, 0.18);
+  color: #F43F5E;
 }
 
 .dark .training-type-pill.course {

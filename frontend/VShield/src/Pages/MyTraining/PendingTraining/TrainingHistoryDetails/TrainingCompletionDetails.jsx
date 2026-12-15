@@ -21,7 +21,7 @@ const RING_DELAY = 250;
 
 const PASS_GREEN = "#22C55E";
 const PASS_TEAL = "#14B8A6";
-const FAIL_RED = "#E11D48";
+const FAIL_RED = "#F43F5E";
 const AMBER = "#F59E0B";
 
 const CONFETTI_COLORS = [

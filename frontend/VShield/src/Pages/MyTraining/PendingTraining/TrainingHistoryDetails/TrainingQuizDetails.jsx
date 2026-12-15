@@ -42,7 +42,7 @@ const REMOVE_DUPLICATE_QUESTIONS = false;
 
 const GREEN = "#0D9B77";
 
-const RED = "#E11D48";
+const RED = "#F43F5E";
 
 const AMBER = "#E6A700";
 
@@ -704,7 +704,7 @@ function QuizSession({
               </div>
 
               <h2 className="mb-2 text-xs font-bold leading-snug sm:text-sm">
-                <span style={{ color: "#E60000" }}>
+                <span style={{ color: "#F43F5E" }}>
                   Question {String(currentIndex + 1).padStart(2, "0")}:
                 </span>{" "}
                 {currentQuestion.question}
@@ -804,7 +804,7 @@ function QuizSession({
                 {!currentSubmitted ? (
                   <>
                     {checkError && (
-                      <span role="alert" className="text-xs font-bold text-[#B91C1C]">
+                      <span role="alert" className="text-xs font-bold text-[#F43F5E]">
                         {checkError}
                       </span>
                     )}
@@ -1031,7 +1031,7 @@ export default function TrainingQuizDetails({
         }}
         role="alert"
       >
-        <ClipboardList size={38} color="#E60000" />
+        <ClipboardList size={38} color="#F43F5E" />
 
         <h2 className="text-xl font-bold font-voda">{quizSetup.error.title}</h2>
 

@@ -282,7 +282,7 @@ const MySpacePart2 = () => {
         </div>
 
         {startError && (
-          <div role="alert" className="w-full rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] font-semibold text-red-600 dark:text-red-400">
+          <div role="alert" className="w-full rounded-xl border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-2 text-[11px] font-semibold text-[#F43F5E]">
             {startError}
           </div>
         )}
