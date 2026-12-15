@@ -525,6 +525,66 @@ describe("CreateNewTrainingPath", () => {
     expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("sets a course's completion points in the last step", () => {
+    setup({ defaultAlwaysAvailable: true });
+
+    fireEvent.change(screen.getByPlaceholderText(/executive cybersecurity/i), {
+      target: { value: "Phishing Basics" },
+    });
+    next();
+    next();
+    fireEvent.click(screen.getByRole("button", { name: "Select Video" }));
+    next();
+    next();
+
+    const slider = screen.getByRole("slider", { name: /completion points/i });
+    expect(slider).toHaveValue("50");
+    fireEvent.change(slider, { target: { value: "80" } });
+
+    // typing past the top stops at +100
+    fireEvent.change(screen.getByRole("spinbutton", { name: /completion points/i }), {
+      target: { value: "250" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /request approval/i }));
+
+    expect(defaultProps.onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        TrainingPathName: "Phishing Basics",
+        isAlwaysAvailable: true,
+        CompletionPoints: 100,
+      }),
+    );
+  });
+
+  it("keeps an edited course's points", () => {
+    setup({
+      editingPath: {
+        TrainingPathID: "TP-77777",
+        TrainingPathName: "Old Course",
+        isAlwaysAvailable: true,
+        TrainingVideoAttached: ["VID-001"],
+        CompletionPoints: 30,
+      },
+    });
+    next();
+    next();
+    next();
+    next();
+
+    expect(screen.getByRole("slider", { name: /completion points/i })).toHaveValue("30");
+  });
+
+  it("has no points step for a learning path", () => {
+    setup();
+    goToCover();
+    next();
+
+    expect(screen.queryByRole("slider", { name: /completion points/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /request approval/i }));
+    expect(defaultProps.onSave.mock.calls[0][0].CompletionPoints).toBeUndefined();
+  });
+
   // ==========================================================
   // EDITING
   // ==========================================================
