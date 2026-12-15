@@ -144,8 +144,11 @@ def test_training_assignments(mod, db):
     a = db["assignments"]
     a.put_item(Item={"owner": ANA, "assignmentId": "A#1#TP1", "TrainingPathID": "TP1", "source": "ASSIGNED",
                      "assignedAt": iso(-timedelta(days=12)), "dueAt": iso(timedelta(days=2)), "status": "ASSIGNED"})
-    a.put_item(Item={"owner": ANA, "assignmentId": "A#2#TP2", "TrainingPathID": "TP2", "source": "VOLUNTARY",
+    a.put_item(Item={"owner": ANA, "assignmentId": "A#2#TP2", "TrainingPathID": "TP2", "source": "ASSIGNED",
                      "assignedAt": iso(-timedelta(days=20)), "dueAt": iso(-timedelta(days=1)), "status": "IN_PROGRESS"})
+    # a course started from My Space has no due date, even an older row that carries one
+    a.put_item(Item={"owner": ANA, "assignmentId": "A#4#TP3", "TrainingPathID": "TP3", "source": "VOLUNTARY",
+                     "assignedAt": iso(-timedelta(days=30)), "dueAt": iso(-timedelta(days=5)), "status": "IN_PROGRESS"})
     a.put_item(Item={"owner": ANA, "assignmentId": "A#3#TP1", "TrainingPathID": "TP1", "source": "VOLUNTARY",
                      "assignedAt": iso(-timedelta(days=3)), "dueAt": iso(timedelta(days=11)), "status": "COMPLETED",
                      "certificateIssuedAt": iso(-timedelta(hours=3))})
@@ -154,6 +157,7 @@ def test_training_assignments(mod, db):
     assert set(types(view)) == {"training.assigned", "training.due_soon", "training.overdue", "training.certificate"}
     assert titles["training.due_soon"] == "Spot the phish is due in 2 days"
     assert titles["training.overdue"] == "TP2 is overdue"  # a path that no longer exists keeps its id
+    assert types(view).count("training.overdue") == 1
     assert titles["training.certificate"] == "You earned a certificate for Spot the phish"
 
 

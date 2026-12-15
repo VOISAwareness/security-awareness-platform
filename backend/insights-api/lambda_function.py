@@ -399,7 +399,8 @@ def training_view(a):
         "assignedAt": assigned,
         "startedAt": when(a.get("startedAt")) or (completed if passed else None),
         "completedAt": completed if passed else None,
-        "dueAt": when(a.get("dueAt")),
+        # a course someone started themselves has no due date (older rows carry one)
+        "dueAt": when(a.get("dueAt")) if a.get("source") != "VOLUNTARY" else None,
         "lastAttemptAt": when(a.get("lastAttemptAt")),
         "quizScore": int(a["quizScore"]) if a.get("quizScore") is not None else None,
         "passed": passed,

@@ -113,3 +113,10 @@ test('legacyAllocation: a course started from My Space has no expiry and is a Co
   assert.equal(given.noExpiry, false);
   assert.notEqual(given.dueDate, '');
 });
+
+test('legacyAllocation: a course scores its completion points once passed', () => {
+  const open = legacyAllocation({ source: 'VOLUNTARY', status: 'IN_PROGRESS', coursePoints: 40 }, NOW);
+  assert.deepEqual([open.trainingPoints, open.evaluationPoints, open.trainingTotalPoints], ['0', '0', '40']);
+  const done = legacyAllocation({ source: 'VOLUNTARY', status: 'COMPLETED', quizPassed: true, coursePoints: 40 }, NOW);
+  assert.deepEqual([done.trainingPoints, done.evaluationPoints, done.trainingTotalPoints], ['40', '0', '40']);
+});

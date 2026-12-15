@@ -51,6 +51,7 @@ export function legacyAllocation(a, now = Date.now()) {
   // A course the person started themselves (My Space) has no deadline: the
   // server still stamps one, but it is not shown or counted down.
   const course = a?.source === 'VOLUNTARY';
+  const coursePts = Math.max(0, Math.min(100, Number(a?.coursePoints) || 0));
   return {
     assignmentId: a.assignmentId,
     TrainingPathID: a.TrainingPathID,
@@ -67,9 +68,11 @@ export function legacyAllocation(a, now = Date.now()) {
     ...legacyStatus(a),
     currentScore: `${Number(a.quizScore) || 0}%`,
     attemptCount: Number(a.attemptCount) || 0,
-    trainingPoints: String(a.status === 'COMPLETED' ? TRAINED_POINTS : 0),
-    evaluationPoints: String(passed ? EVALUATED_POINTS : 0),
-    trainingTotalPoints: String(TRAINED_POINTS + EVALUATED_POINTS),
+    // A course scores its own completion points once passed; allocated
+    // training scores Trained and Evaluated.
+    trainingPoints: String(course ? (passed ? coursePts : 0) : a.status === 'COMPLETED' ? TRAINED_POINTS : 0),
+    evaluationPoints: String(course || !passed ? 0 : EVALUATED_POINTS),
+    trainingTotalPoints: String(course ? coursePts : TRAINED_POINTS + EVALUATED_POINTS),
     // The next video to watch, or the first once all are watched.
     TrainingVideoID: videos.find((v) => !watched.has(v)) || videos[0] || '',
     TrainingQuizID: a.TrainingQuizID || '',
