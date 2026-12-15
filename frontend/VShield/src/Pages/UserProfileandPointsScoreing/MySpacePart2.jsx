@@ -28,27 +28,50 @@ const VODAFONE_FONT_STYLE = `
   .rounded-md  { border-radius: ${Math.round(6 * VarOverallRoundednessScale)}px !important; }
 `;
 
+// Every size on a course card is a share of the card's width (cqw), taken
+// from the design (a 245 x 346 card), with a floor so text stays readable on
+// narrow cards:
+//   title 17/245 · description 7.6/245 · steps 8.6/245 · marks 12/245
+//   art 112/245 wide, from the top, running off the right edge (cut there)
+//   steps from just past the middle, 27/245 apart · button 81 x 16 at the
+//   bottom right, 14/245 in from the edges.
+const CQ = {
+  pad: "px-[5.7cqw] pt-[9.5cqw] pb-[5cqw]",
+  title: "text-[max(13px,6.9cqw)] leading-[1.18]",
+  desc: "text-[max(8px,3.1cqw)] leading-[1.38]",
+  step: "text-[max(8.5px,3.5cqw)] leading-[1.25]",
+  mark: "w-[max(11px,4.9cqw)] h-[max(11px,4.9cqw)]",
+  markIcon: "w-[62%] h-[62%]",
+  markText: "text-[max(8px,3.4cqw)]",
+  gapStep: "gap-[max(10px,5.3cqw)]",
+  gapMark: "gap-[max(7px,3.3cqw)]",
+  art: "w-[46cqw] h-[46cqw] top-[7cqw] -right-[7cqw]",
+  text: "w-[56cqw]",
+  pts: "text-[max(10px,3.9cqw)]",
+  btn: "h-[max(22px,6.6cqw)] w-[max(84px,33cqw)] text-[max(9px,3.5cqw)]",
+};
+
 // A step's mark: a filled play triangle, or a filled disc with its symbol
 // knocked out in the card's colour.
 const StepMark = ({ id, isDark }) => {
   const ink = isDark ? "text-white" : "text-black";
-  const disc = `w-4 h-4 flex-shrink-0 rounded-full flex items-center justify-center ${isDark ? "bg-white text-black" : "bg-black text-white"}`;
+  const disc = `${CQ.mark} flex-shrink-0 rounded-full flex items-center justify-center ${isDark ? "bg-white text-[#262626]" : "bg-black text-white"}`;
   if (id === "videos" || id === "course") {
-    return <Play aria-hidden className={`w-4 h-4 flex-shrink-0 fill-current ${ink}`} strokeWidth={1.5} />;
+    return <Play aria-hidden className={`${CQ.mark} flex-shrink-0 fill-current ${ink}`} strokeWidth={1.5} />;
   }
   if (id === "quiz") {
-    return <span aria-hidden className={`${disc} text-[10.5px] font-black leading-none`}>?</span>;
+    return <span aria-hidden className={`${disc} ${CQ.markText} font-black leading-none`}>?</span>;
   }
   if (id === "certificate") {
     return (
       <span aria-hidden className={disc}>
-        <Award className="w-3 h-3" strokeWidth={2.6} />
+        <Award className={CQ.markIcon} strokeWidth={2.6} />
       </span>
     );
   }
   return (
     <span aria-hidden className={disc}>
-      <Check className="w-2.5 h-2.5" strokeWidth={3.5} />
+      <Check className={CQ.markIcon} strokeWidth={3.5} />
     </span>
   );
 };
@@ -59,9 +82,10 @@ const BUTTON_LABEL = {
   COMPLETED: "Retake Course",
 };
 
-// One course, as designed: title and description with the course's cover art
-// at the top right, what it takes, the points, then Start Course. White in
-// light mode, black in dark mode.
+// One course, as designed: title and description on the left, the course's
+// cover art at the top right cut off by the card's right edge, what it takes
+// from just past the middle, the points, then Start Course at the bottom
+// right. White in light mode, #262626 in dark mode.
 const CourseCard = ({ course, isDark, busy, onStart }) => {
   const steps = courseSteps(course);
   const art = coverImageUrl(course.cover);
@@ -75,74 +99,76 @@ const CourseCard = ({ course, isDark, busy, onStart }) => {
       transition={{ duration: 0.25, ease: "easeOut" }}
       data-course={course.id}
       data-course-status={course.status}
-      className={`h-full min-h-[300px] rounded-[10px] border p-4 flex flex-col transition-shadow duration-300 ${
-        isDark
-          ? "bg-black border-white/15 text-white hover:shadow-[0_12px_32px_rgba(0,0,0,0.6)]"
-          : "bg-white border-black/10 text-black shadow-[0_6px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_28px_rgba(0,0,0,0.10)]"
-      }`}
+      className="h-full [container-type:inline-size]"
     >
-      {/* title and description, the cover art beside them */}
-      <div className="flex items-start gap-2">
-        <div className="flex-1 min-w-0">
-          <h3 className="font-voda text-[17px] leading-[1.15] tracking-tight line-clamp-3 m-0">
-            {course.name}
-          </h3>
-          {course.description && (
-            <p className={`mt-2 mb-0 text-[9.5px] font-medium leading-[1.35] line-clamp-5 ${isDark ? "text-slate-300" : "text-slate-700"}`}>
-              {course.description}
-            </p>
-          )}
-        </div>
+      <div
+        className={`relative h-full min-h-[340px] aspect-[245/346] w-full overflow-hidden rounded-[10px] border flex flex-col ${CQ.pad} transition-shadow duration-300 ${
+          isDark
+            ? "bg-[#262626] border-white/10 text-white hover:shadow-[0_12px_32px_rgba(0,0,0,0.6)]"
+            : "bg-white border-black/10 text-black shadow-[0_6px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_28px_rgba(0,0,0,0.10)]"
+        }`}
+      >
+        {/* the cover art, running off the right edge */}
         {art && (
           <img
             src={art}
             alt=""
             aria-hidden
-            className="w-[84px] h-[84px] flex-shrink-0 object-contain -mt-1 -mr-1"
+            className={`absolute ${CQ.art} object-contain pointer-events-none select-none`}
             onError={(e) => {
               e.currentTarget.style.display = "none";
             }}
           />
         )}
-      </div>
 
-      {/* what it takes, then the points */}
-      <ul className="list-none m-0 mt-4 p-0 flex flex-col gap-3">
-        {steps.map((s) => (
-          <li key={s.id} className="flex items-center gap-2.5">
-            <StepMark id={s.id} isDark={isDark} />
-            <span className="text-[10.5px] font-bold leading-tight">{s.label}</span>
-          </li>
-        ))}
-        <li className="flex items-center gap-2.5" data-course-points={course.points ?? "none"}>
-          <StepMark id="points" isDark={isDark} />
-          <span className="flex-1 min-w-0 text-[10.5px] font-bold leading-tight">
-            {done ? "Points earned. Keep climbing the Leaderboard." : "Earn Points and Move Up on the Leaderboard."}
-          </span>
-          {course.points !== null && (
-            <span className="font-voda text-[12px] text-[#5DBB3C] flex-shrink-0">+{course.points}</span>
+        {/* title and description, left of the art */}
+        <div className={`relative ${CQ.text}`}>
+          <h3 className={`font-voda ${CQ.title} tracking-tight line-clamp-3 m-0`}>{course.name}</h3>
+          {course.description && (
+            <p className={`mt-[3.6cqw] mb-0 ${CQ.desc} font-medium line-clamp-5 ${isDark ? "text-white/85" : "text-black/85"}`}>
+              {course.description}
+            </p>
           )}
-        </li>
-      </ul>
+        </div>
 
-      {/* Start Course (or carry on, or take it again) */}
-      <div className="mt-auto pt-4 flex justify-end">
-        <button
-          type="button"
-          onClick={() => onStart(course)}
-          disabled={busy}
-          aria-label={`${BUTTON_LABEL[course.status]}: ${course.name}`}
-          className={`h-6 px-5 rounded-full text-[10px] font-voda tracking-wide flex items-center gap-1.5 cursor-pointer transition-all hover:brightness-105 active:scale-95 disabled:cursor-wait disabled:opacity-70 ${
-            done
-              ? isDark
-                ? "bg-white/10 text-white border border-white/20"
-                : "bg-black/5 text-black border border-black/15"
-              : "bg-[#8ED973] text-white shadow-sm"
-          }`}
-        >
-          {busy && <Loader2 aria-hidden className="w-3 h-3 animate-spin" />}
-          {BUTTON_LABEL[course.status]}
-        </button>
+        {/* what it takes, then the points */}
+        <ul className={`list-none m-0 mt-auto p-0 flex flex-col ${CQ.gapStep}`}>
+          {steps.map((s) => (
+            <li key={s.id} className={`flex items-center ${CQ.gapMark}`}>
+              <StepMark id={s.id} isDark={isDark} />
+              <span className={`${CQ.step} font-bold`}>{s.label}</span>
+            </li>
+          ))}
+          <li className={`flex items-center ${CQ.gapMark}`} data-course-points={course.points ?? "none"}>
+            <StepMark id="points" isDark={isDark} />
+            <span className={`flex-1 min-w-0 ${CQ.step} font-bold`}>
+              {done ? "Points earned. Keep climbing the Leaderboard." : "Earn Points and Move Up on the Leaderboard."}
+            </span>
+            {course.points !== null && (
+              <span className={`font-voda ${CQ.pts} text-[#8ED973] flex-shrink-0`}>+{course.points}</span>
+            )}
+          </li>
+        </ul>
+
+        {/* Start Course (or carry on, or take it again) */}
+        <div className="mt-[14cqw] flex justify-end">
+          <button
+            type="button"
+            onClick={() => onStart(course)}
+            disabled={busy}
+            aria-label={`${BUTTON_LABEL[course.status]}: ${course.name}`}
+            className={`${CQ.btn} rounded-full font-voda tracking-wide flex items-center justify-center gap-1.5 cursor-pointer transition-all hover:brightness-105 active:scale-95 disabled:cursor-wait disabled:opacity-70 ${
+              done
+                ? isDark
+                  ? "bg-white/10 text-white border border-white/20"
+                  : "bg-black/5 text-black border border-black/15"
+                : "bg-[#8ED973] text-white"
+            }`}
+          >
+            {busy && <Loader2 aria-hidden className="w-3 h-3 animate-spin" />}
+            {BUTTON_LABEL[course.status]}
+          </button>
+        </div>
       </div>
     </motion.div>
   );
