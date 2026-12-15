@@ -56,6 +56,16 @@ jobs:
       - name: Install dev dependencies
         run: pip install -r backend/requirements-dev.txt
 
+      # DynamoDB Local's jars, kept between runs: Maven Central is asked only
+      # when the version in dynamodb_local.sh changes. Without this, every run
+      # downloaded them, and Central's rate limit (429 Too Many Requests)
+      # failed this job before any test ran (twice on 14 Dec 2026).
+      - name: Cache DynamoDB Local
+        uses: actions/cache@v4
+        with:
+          path: backend/tests/contract/.dynamodb-local/lib
+          key: dynamodb-local-${{ hashFiles('backend/tests/contract/dynamodb_local.sh') }}
+
       - name: Start DynamoDB Local
         run: |
           java -version
