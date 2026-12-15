@@ -481,15 +481,14 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                   transition={{ duration: 0.2 }}
                   className="w-full h-full flex items-center justify-between"
                 >
-                  {/* Left Pastel Solid Tag with 2-line Text */}
+                  {/* Left tag with 2-line text: black with white text (reversed in dark mode) */}
                   <div
-                    className="h-full px-4 flex flex-col justify-center items-start min-w-[130px] flex-shrink-0"
-                    style={{ backgroundColor: section.color }}
+                    className={`h-full px-4 flex flex-col justify-center items-start min-w-[130px] flex-shrink-0 ${isDark ? "bg-white text-black" : "bg-black text-white"}`}
                   >
-                    <span className="text-[11px] font-voda font-semibold uppercase leading-none text-black">
+                    <span className="text-[11px] font-voda font-semibold uppercase leading-none">
                       {section.line1}
                     </span>
-                    <span className="text-[11px] font-voda font-semibold uppercase leading-none text-black mt-0.5">
+                    <span className="text-[11px] font-voda font-semibold uppercase leading-none mt-0.5">
                       {section.line2}
                     </span>
                   </div>
@@ -577,8 +576,7 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
 
                     {/* End Dot Indicator */}
                     <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: section.color }}
+                      className={`w-2 h-2 rounded-full ${isDark ? "bg-white" : "bg-black"}`}
                     />
                   </div>
                 </motion.div>
@@ -596,8 +594,7 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                   <div className="flex items-center justify-between pb-1.5 border-b border-black/5 dark:border-white/5 flex-shrink-0">
                     <div className="flex items-center gap-2">
                       <span
-                        className="w-1.5 h-4 rounded-full"
-                        style={{ backgroundColor: section.color }}
+                        className={`w-1.5 h-4 rounded-full ${isDark ? "bg-white" : "bg-black"}`}
                       />
                       <h3
                         className={`text-xs font-voda font-semibold tracking-tight uppercase ${isDark ? "text-white" : "text-slate-900"}`}
