@@ -421,6 +421,14 @@ def test_the_iam_policies_fit_the_limits_iam_enforces():
             assert sum(size(p["PolicyDocument"]) for p in res["Properties"].get("Policies", [])) <= 10240
 
 
+def test_no_bucket_sets_its_public_access_block():
+    """A Vodafone service control policy denies s3:PutBucketPublicAccessBlock
+    to everyone (the first awareness-ci deploy failed on it); the account blocks
+    public access itself."""
+    for path in [*TEMPLATES.values(), CFN / "ci.yaml"]:
+        assert "PublicAccessBlockConfiguration" not in path.read_text().replace("# No PublicAccessBlockConfiguration", ""), path.name
+
+
 # --- the root stack ------------------------------------------------------------------
 
 def test_the_root_passes_each_nested_stack_exactly_its_parameters():
