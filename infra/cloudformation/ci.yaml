@@ -2,8 +2,11 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   VShield CI: GitHub's sign-in, the bucket deploy.sh packages into, the role
   CloudFormation acts as, and the role GitHub Actions assumes to drive the
-  project's stacks. Deployed once per account, by an administrator, from a
-  terminal (as Terraform's github_actions_terraform.tf is today). Converted
+  project's stacks. Deployed once per account by someone with IAM rights, from
+  the console or CloudShell (as Terraform's github_actions_terraform.tf is
+  today). Vodafone's GitHub is an enterprise whose tokens are issued under
+  https://token.actions.githubusercontent.com/vodafone-group, with the
+  organisation's and the repository's numeric IDs in the subject. Converted
   from infra/terraform (github_oidc.tf, github_actions_terraform.tf,
   github_actions_lambda_deploy.tf).
 
@@ -12,6 +15,12 @@ Parameters:
     Type: String
     Description: owner/name of the repository whose main branch may deploy
     AllowedPattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+  GitHubOwnerId:
+    Type: Number
+    Description: The organisation's numeric ID (the number after the owner's name in a token's sub claim, owner@ID)
+  GitHubRepositoryId:
+    Type: Number
+    Description: The repository's numeric ID (the number after the repository's name in a token's sub claim, repo@ID)
   CreateGitHubOidcProvider:
     Type: String
     AllowedValues: ["true", "false"]
@@ -26,7 +35,7 @@ Resources:
     Type: AWS::IAM::OIDCProvider
     Condition: CreateOidc
     Properties:
-      Url: https://token.actions.githubusercontent.com
+      Url: https://token.actions.githubusercontent.com/vodafone-group
       ClientIdList: [sts.amazonaws.com]
 
   # deploy.sh / `aws cloudformation package` upload the function packages and
@@ -350,13 +359,20 @@ Resources:
         Statement:
           - Effect: Allow
             Principal:
-              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+              # the provider's own ARN when this stack makes it (so it exists first), else the account's
+              Federated: !If
+                - CreateOidc
+                - !Ref GitHubOidcProvider
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com/vodafone-group
             Action: sts:AssumeRoleWithWebIdentity
             Condition:
               StringEquals:
-                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
-              StringLike:
-                "token.actions.githubusercontent.com:sub": !Sub repo:${GitHubRepository}:ref:refs/heads/main
+                "token.actions.githubusercontent.com/vodafone-group:aud": sts.amazonaws.com
+                # the subject GitHub's enterprise issuer sends: owner@ID/repo@ID, then the ref
+                "token.actions.githubusercontent.com/vodafone-group:sub": !Sub
+                  - repo:${Owner}@${GitHubOwnerId}/${Name}@${GitHubRepositoryId}:ref:refs/heads/main
+                  - Owner: !Select [0, !Split ["/", !Ref GitHubRepository]]
+                    Name: !Select [1, !Split ["/", !Ref GitHubRepository]]
       Policies:
         - PolicyName: drive-project-stacks
           PolicyDocument:

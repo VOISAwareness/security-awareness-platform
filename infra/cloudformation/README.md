@@ -35,7 +35,10 @@ Signed in to the target account (`aws sso login`), from the repository root.
 # once per account (someone with IAM rights)
 aws cloudformation deploy --template-file infra/cloudformation/ci.yaml \
   --stack-name awareness-ci --capabilities CAPABILITY_NAMED_IAM \
-  --parameter-overrides GitHubRepository=<vodafone-org>/<repo>
+  --parameter-overrides GitHubRepository=<vodafone-org>/<repo> \
+    GitHubOwnerId=<organisation ID> GitHubRepositoryId=<repository ID>
+# (the IDs are in the sub claim the "Test AWS sign-in" workflow prints:
+#  repo:<org>@<org ID>/<repo>@<repo ID>:ref:refs/heads/main)
 
 # the "plan": builds, packages and creates a change set; changes nothing
 infra/cloudformation/deploy.sh vodafone \
