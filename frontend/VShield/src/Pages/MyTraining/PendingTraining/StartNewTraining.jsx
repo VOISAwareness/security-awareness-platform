@@ -103,7 +103,7 @@ const TrainingTabs = ({ activeTab, onTabChange, isPackage = false }) => {
                     cursor-not-allowed
                     ${
                       isCompleted
-                        ? "bg-black dark:bg-white text-[#8ED973] dark:text-[#74D054]"
+                        ? "bg-black dark:bg-white text-[#8ED973] dark:text-[#8ED973]"
                         : ""
                     }
                   `
@@ -127,7 +127,7 @@ const TrainingTabs = ({ activeTab, onTabChange, isPackage = false }) => {
                    isCurrent
                      ? "bg-white dark:bg-black text-black dark:text-white"
                      : isCompleted
-                       ? "bg-[#8ED973] dark:bg-[#74D054] text-white"
+                       ? "bg-[#8ED973] dark:bg-[#8ED973] text-white"
                        : "bg-slate-900 text-white dark:bg-white dark:text-black"
                  }
               `}
@@ -405,7 +405,7 @@ const StartNewTraining = () => {
       h-[24px]
       rounded-3xl
       bg-[#8ED973]
-      hover:bg-[#7ec963]
+      hover:brightness-95
       text-white
       font-voda
       font-bold
@@ -496,7 +496,7 @@ const StartNewTraining = () => {
     h-[24px]
     rounded-3xl
     bg-[#8ED973]
-    hover:bg-[#7ec963]
+    hover:brightness-95
     text-white
     font-voda
     font-bold
@@ -515,7 +515,7 @@ const StartNewTraining = () => {
     disabled:cursor-not-allowed
     ${
       isVideoCompleted
-        ? "bg-[#8ED973] hover:bg-[#7ec963]"
+        ? "bg-[#8ED973] hover:brightness-95"
         : "bg-[#8ED973] cursor-not-allowed"
     }
   `}
@@ -575,7 +575,7 @@ const StartNewTraining = () => {
               <button
                 type="button"
                 onClick={handleViewResults}
-                className="mt-6 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#8ED973] px-4 text-sm font-bold text-white transition hover:bg-[#7ec963]"
+                className="mt-6 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#8ED973] px-4 text-sm font-bold text-white transition hover:brightness-95"
               >
                 View Results
                 <Check className="h-4 w-4" />

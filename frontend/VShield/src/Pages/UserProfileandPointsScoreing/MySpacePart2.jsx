@@ -219,9 +219,9 @@ const MySpacePart2 = () => {
   };
 
   const filterTabs = [
-    { id: "ALL", label: "ALL", count: courses.length, color: "bg-[#E60000]" },
-    { id: "COMPLETED", label: "COMPLETED", count: completedCount, color: "bg-[#22C55E]" },
-    { id: "PENDING", label: "PENDING", count: pendingCount, color: "bg-amber-500" },
+    { id: "ALL", label: "ALL", count: courses.length, color: "bg-[#F43F5E]", ink: "text-white" },
+    { id: "COMPLETED", label: "COMPLETED", count: completedCount, color: "bg-[#8ED973]", ink: "text-white" },
+    { id: "PENDING", label: "PENDING", count: pendingCount, color: "bg-[#F2CF82]", ink: "text-black" },
   ];
 
   const panel = isDark ? "bg-[#202127] border-white/5 text-slate-400" : "bg-[#F1F3F7] border-slate-200 text-slate-500";
@@ -264,7 +264,7 @@ const MySpacePart2 = () => {
                   type="button"
                   onClick={() => setActiveFilter(tab.id)}
                   className={`relative px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-tight transition-colors cursor-pointer z-10 ${
-                    isSelected ? "text-white" : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
+                    isSelected ? tab.ink : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   {isSelected && (

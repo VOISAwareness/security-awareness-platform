@@ -834,7 +834,7 @@ export default function TrainingCompletionDetails({
               onClick={onRetake}
               className="tqc-rise tqc-btn tqc-shine inline-flex h-10 items-center justify-center gap-2 rounded-full px-6 text-sm font-bold text-white"
               style={{
-                backgroundColor: PASS_GREEN,
+                backgroundColor: "#8ED973",
                 ...delay(300),
               }}
             >
@@ -1180,8 +1180,8 @@ export default function TrainingCompletionDetails({
                     onClick={() => navigate(leaderboardPath)}
                     className="tqc-btn inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 py-3 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-offset-2"
                     style={{
-                      background: "linear-gradient(100deg, #EF4444, #DC2626)",
-                      "--tw-ring-color": "#EF4444",
+                      background: "#F43F5E",
+                      "--tw-ring-color": "#F43F5E",
                       "--tw-ring-offset-color": t.shellBg,
                     }}
                   >
@@ -1196,7 +1196,7 @@ export default function TrainingCompletionDetails({
                     onClick={onRetake}
                     className="tqc-btn tqc-shine inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-offset-2"
                     style={{
-                      background: "linear-gradient(100deg, #E11D48, #BE123C)",
+                      background: "#F43F5E",
                       "--tw-ring-color": FAIL_RED,
                       "--tw-ring-offset-color": t.shellBg,
                     }}

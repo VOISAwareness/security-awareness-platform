@@ -263,7 +263,7 @@
 
 /* Pending — Light Green */
 .training-status-badge.pending {
-  background-color: #29ec71;
+  background-color: #8ED973;
   color: #FFFFFF;
 }
 
@@ -276,13 +276,13 @@
 /* Evaluated — Green */
 .training-status-badge.evaluated,
 .training-status-badge.evaluted {
-  background-color: #16A34A;
+  background-color: #8ED973;
   color: #FFFFFF;
 }
 
 /* Failed — Red */
 .training-status-badge.failed {
-  background-color: #e60000;
+  background-color: #F43F5E;
   color: #FFFFFF;
 }
 
@@ -294,7 +294,7 @@
 
 /* Dark theme — Failed */
 .dark .training-status-badge.failed {
-  background-color: #451F25;
+  background-color: #F43F5E;
   color: #FFFFFF;
 }
 

@@ -429,12 +429,12 @@ const Button = ({
     className={[
       "inline-flex w-[150px] h-[28px] items-center justify-center gap-2 rounded-3xl px-3 py-1 text-xs font-bold font-voda transition-colors",
 
-      "focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2",
+      "focus:outline-none focus:ring-2 focus:ring-[#F43F5E] focus:ring-offset-2",
 
       "disabled:cursor-not-allowed disabled:opacity-40",
 
       primary
-        ? "bg-[#E60000] text-white hover:bg-[#C90000]"
+        ? "bg-[#F43F5E] text-white hover:brightness-95"
         : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-[#41444F] dark:bg-[#252830] dark:text-slate-100 dark:hover:bg-[#30343D]",
 
       className,
