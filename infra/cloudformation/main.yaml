@@ -1,0 +1,231 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  VShield: the whole application in one root stack of five nested ones, in
+  dependency order: data -> edge -> functions -> routes -> monitoring.
+  The CloudFormation form of infra/terraform for a new account, V3 only
+  (docs/cloudformation-migration-plan.md). Deploy with ./deploy.sh, which
+  builds the function packages, packages this template and deploys it.
+  Names have no prefix ("scenarios", "reference-api"): the account holds only
+  this platform. The one exception is the bucket, whose name must be unique
+  across AWS: awareness-assets-<account id>.
+
+Parameters:
+  CorsAllowedOrigins:
+    Type: CommaDelimitedList
+    Description: The app's origins (the API's CORS and the bucket's uploads)
+  TableDeletionProtection:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+  TableBackups:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+  AlarmEmail:
+    Type: String
+    Default: ""
+  AllowRequestIdentity:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+  SendRatePerSecond:
+    Type: String
+    Default: "0.5"
+  SendWorkers:
+    Type: Number
+    Default: 2
+  SendChunkSize:
+    Type: String
+    Default: "50"
+  EmailSenderFrom:
+    Type: String
+  EmailSenderSmokeRecipient:
+    Type: String
+  AnnouncementSendingEnabled:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+  AnnouncementSenderEmail:
+    Type: String
+    Default: ""
+  AnnouncementTestRecipient:
+    Type: String
+    Default: ""
+  AnnouncementAllowedDomains:
+    Type: String
+    Default: ""
+  AnnouncementMaxPerSecond:
+    Type: String
+    Default: "1"
+  InsightsBuilderMemoryMb:
+    Type: Number
+    Default: 1536
+  InsightsFullRebuildSchedule:
+    Type: String
+    Default: rate(3 hours)
+  InsightsCampaignsRefreshSchedule:
+    Type: String
+    Default: rate(15 minutes)
+  InsightsStaleAfterSeconds:
+    Type: Number
+    Default: 25200
+  ReportPullEnabled:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+  ReportPullSchedule:
+    Type: String
+    Default: rate(3 hours)
+  SharePointTenantId:
+    Type: String
+    Default: PLACEHOLDER
+  SharePointClientId:
+    Type: String
+    Default: PLACEHOLDER
+  SharePointSiteId:
+    Type: String
+    Default: PLACEHOLDER
+  SharePointListId:
+    Type: String
+    Default: PLACEHOLDER
+  SharePointMessageIdField:
+    Type: String
+    Default: PLACEHOLDER
+  KeepWarmEnabled:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+  ReferenceApiProvisionedConcurrency:
+    Type: Number
+    Default: 0
+  CampaignsApiProvisionedConcurrency:
+    Type: Number
+    Default: 0
+  InsightsApiProvisionedConcurrency:
+    Type: Number
+    Default: 0
+  AlarmApi5xxPer5Min:
+    Type: Number
+    Default: 5
+  AlarmApiP95LatencyMs:
+    Type: Number
+    Default: 1000
+  AlarmLambdaErrorsPer5Min:
+    Type: Number
+    Default: 5
+  AlarmLambdaConcurrency:
+    Type: Number
+    Default: 8
+
+Resources:
+  Data:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Retain # the tables and the bucket stay whatever happens to the root
+    UpdateReplacePolicy: Retain
+    Properties:
+      TemplateURL: templates/data.yaml
+      Parameters:
+        AssetsBucketName: !Sub awareness-assets-${AWS::AccountId}
+        CorsAllowedOrigins: !Join [",", !Ref CorsAllowedOrigins]
+        TableDeletionProtection: !Ref TableDeletionProtection
+        TableBackups: !Ref TableBackups
+        AlarmEmail: !Ref AlarmEmail
+
+  Edge:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: templates/edge.yaml
+      Parameters:
+        AssetsBucketName: !GetAtt Data.Outputs.AssetsBucketName
+        AssetsBucketRegionalDomainName: !GetAtt Data.Outputs.AssetsBucketRegionalDomainName
+        CorsAllowedOrigins: !Join [",", !Ref CorsAllowedOrigins]
+
+  Functions:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: templates/functions.yaml
+      Parameters:
+        AssetsBucketName: !GetAtt Data.Outputs.AssetsBucketName
+        HttpApiEndpoint: !GetAtt Edge.Outputs.HttpApiEndpoint
+        CdnDomainName: !GetAtt Edge.Outputs.CdnDomainName
+        SendChunksQueueArn: !GetAtt Data.Outputs.SendChunksQueueArn
+        SendChunksQueueUrl: !GetAtt Data.Outputs.SendChunksQueueUrl
+        TrackingFollowupsQueueArn: !GetAtt Data.Outputs.TrackingFollowupsQueueArn
+        TrackingFollowupsQueueUrl: !GetAtt Data.Outputs.TrackingFollowupsQueueUrl
+        CampaignOutcomeStreamArn: !GetAtt Data.Outputs.CampaignOutcomeStreamArn
+        EventsStreamArn: !GetAtt Data.Outputs.EventsStreamArn
+        AlarmsTopicArn: !GetAtt Data.Outputs.AlarmsTopicArn
+        AnnouncementFeedbackTopicArn: !GetAtt Data.Outputs.AnnouncementFeedbackTopicArn
+        AnnouncementsConfigurationSetName: !GetAtt Data.Outputs.AnnouncementsConfigurationSetName
+        AllowRequestIdentity: !Ref AllowRequestIdentity
+        SendRatePerSecond: !Ref SendRatePerSecond
+        SendWorkers: !Ref SendWorkers
+        SendChunkSize: !Ref SendChunkSize
+        EmailSenderFrom: !Ref EmailSenderFrom
+        EmailSenderSmokeRecipient: !Ref EmailSenderSmokeRecipient
+        AnnouncementSendingEnabled: !Ref AnnouncementSendingEnabled
+        AnnouncementSenderEmail: !Ref AnnouncementSenderEmail
+        AnnouncementTestRecipient: !Ref AnnouncementTestRecipient
+        AnnouncementAllowedDomains: !Ref AnnouncementAllowedDomains
+        AnnouncementMaxPerSecond: !Ref AnnouncementMaxPerSecond
+        InsightsBuilderMemoryMb: !Ref InsightsBuilderMemoryMb
+        InsightsFullRebuildSchedule: !Ref InsightsFullRebuildSchedule
+        InsightsCampaignsRefreshSchedule: !Ref InsightsCampaignsRefreshSchedule
+        ReportPullEnabled: !Ref ReportPullEnabled
+        ReportPullSchedule: !Ref ReportPullSchedule
+        SharePointTenantId: !Ref SharePointTenantId
+        SharePointClientId: !Ref SharePointClientId
+        SharePointSiteId: !Ref SharePointSiteId
+        SharePointListId: !Ref SharePointListId
+        SharePointMessageIdField: !Ref SharePointMessageIdField
+        KeepWarmEnabled: !Ref KeepWarmEnabled
+        ReferenceApiProvisionedConcurrency: !Ref ReferenceApiProvisionedConcurrency
+        CampaignsApiProvisionedConcurrency: !Ref CampaignsApiProvisionedConcurrency
+        InsightsApiProvisionedConcurrency: !Ref InsightsApiProvisionedConcurrency
+
+  Routes:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: templates/routes.yaml
+      Parameters:
+        HttpApiId: !GetAtt Edge.Outputs.HttpApiId
+        HttpApiExecutionArn: !GetAtt Edge.Outputs.HttpApiExecutionArn
+        ReferenceApiAliasArn: !GetAtt Functions.Outputs.ReferenceApiAliasArn
+        CampaignsApiAliasArn: !GetAtt Functions.Outputs.CampaignsApiAliasArn
+        InsightsApiAliasArn: !GetAtt Functions.Outputs.InsightsApiAliasArn
+        ApprovalAliasArn: !GetAtt Functions.Outputs.ApprovalAliasArn
+        EmailSenderAliasArn: !GetAtt Functions.Outputs.EmailSenderAliasArn
+        TrackingAliasArn: !GetAtt Functions.Outputs.TrackingAliasArn
+        ReportEventAliasArn: !GetAtt Functions.Outputs.ReportEventAliasArn
+
+  Monitoring:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: templates/monitoring.yaml
+      Parameters:
+        HttpApiId: !GetAtt Edge.Outputs.HttpApiId
+        AlarmsTopicArn: !GetAtt Data.Outputs.AlarmsTopicArn
+        SendChunksDlqName: !GetAtt Data.Outputs.SendChunksDlqName
+        TrackingFollowupsDlqName: !GetAtt Data.Outputs.TrackingFollowupsDlqName
+        InsightsSummariseFunctionName: !GetAtt Functions.Outputs.InsightsSummariseFunctionName
+        InsightsStaleAfterSeconds: !Ref InsightsStaleAfterSeconds
+        AlarmApi5xxPer5Min: !Ref AlarmApi5xxPer5Min
+        AlarmApiP95LatencyMs: !Ref AlarmApiP95LatencyMs
+        AlarmLambdaErrorsPer5Min: !Ref AlarmLambdaErrorsPer5Min
+        AlarmLambdaConcurrency: !Ref AlarmLambdaConcurrency
+
+Outputs:
+  ApiEndpoint:
+    Description: The HTTP API itself
+    Value: !GetAtt Edge.Outputs.HttpApiEndpoint
+  ApiCdnBaseUrl:
+    Description: The API through CloudFront (the app's VITE_API_BASE_URL)
+    Value: !GetAtt Edge.Outputs.ApiCdnBaseUrl
+  CdnDomainName:
+    Description: CloudFront's host for /scorm/*, /media/* and /covers/*
+    Value: !GetAtt Edge.Outputs.CdnDomainName
+  AlarmsTopicArn:
+    Description: Subscribe more addresses or a chat integration to it
+    Value: !GetAtt Data.Outputs.AlarmsTopicArn
+  AssetsBucketName:
+    Value: !GetAtt Data.Outputs.AssetsBucketName

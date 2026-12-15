@@ -195,7 +195,10 @@ today's names, which would first have to be deleted.
   the start (make the `-v3-` part of the name a setting, empty there).
 
 Then, once every row above is ✅ and today's tables are retired (rehearsal
-runbook, phase 5), the infrastructure sanity check:
+runbook, phase 5), the infrastructure sanity check. The full plan (archive
+to S3 first, the code that still reads today's tables, retirement, the
+checks) is in `docs/sanity-check-and-cleanup.md`; the Vodafone account is
+built with CloudFormation, `docs/cloudformation-migration-plan.md`:
 
 - [ ] Every Lambda's environment names only V3 tables (or a table V3 keeps).
 - [ ] No IAM policy grants a retired table.

@@ -1,0 +1,5 @@
+# cfn-lint -t main.yaml ci.yaml templates/*.yaml
+# W3002: main.yaml's nested TemplateURLs are local paths on purpose:
+# `aws cloudformation package` (deploy.sh) uploads them.
+ignore_checks:
+  - W3002

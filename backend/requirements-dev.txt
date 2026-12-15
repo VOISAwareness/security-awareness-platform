@@ -6,3 +6,7 @@ moto[dynamodb,s3,ses]==5.0.16
 # Only for backend/seed-data/seed_cover_catalogue.py reading an .xlsx
 # metadata sheet; a CSV sheet needs nothing.
 openpyxl==3.1.5
+# infra/cloudformation: the templates are read as YAML and linted
+# (backend/tests/test_cloudformation.py)
+PyYAML==6.0.4
+cfn-lint==1.63.0

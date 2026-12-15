@@ -1,0 +1,324 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  VShield monitoring: the alarms (to the alarm topic) and the overview
+  dashboard. Converted from infra/terraform (monitoring.tf, send_queue.tf,
+  tracking_queue.tf, insights_builder.tf, insights_summaries.tf). The table
+  alarms watch the V3 tables that took today's busiest ones' place:
+  campaign-outcome (recipients) and events.
+
+Parameters:
+  HttpApiId:
+    Type: String
+  AlarmsTopicArn:
+    Type: String
+  SendChunksDlqName:
+    Type: String
+  TrackingFollowupsDlqName:
+    Type: String
+  InsightsSummariseFunctionName:
+    Type: String
+  AlarmApi5xxPer5Min:
+    Type: Number
+    Default: 5
+  AlarmApiP95LatencyMs:
+    Type: Number
+    Default: 1000
+  AlarmLambdaErrorsPer5Min:
+    Type: Number
+    Default: 5
+  AlarmLambdaConcurrency:
+    Type: Number
+    Default: 8
+  AlarmSesBounceRate:
+    Type: Number
+    Default: 0.05
+  AlarmSesComplaintRate:
+    Type: Number
+    Default: 0.001
+  InsightsStaleAfterSeconds:
+    Type: Number
+    Default: 25200
+    Description: No snapshot for this long raises the stale alarm (7 hours = two missed 3-hourly rebuilds); at most 86400
+
+Resources:
+  Api5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: api-5xx
+      AlarmDescription: The API answered with server errors (5xx). Check the Lambda errors and logs on the dashboard.
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref HttpApiId
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref AlarmApi5xxPer5Min
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  ApiLatencyP95Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: api-latency-p95
+      AlarmDescription: 95% of API requests are slower than the threshold for 15 minutes.
+      Namespace: AWS/ApiGateway
+      MetricName: Latency
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref HttpApiId
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: !Ref AlarmApiP95LatencyMs
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  LambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: lambda-errors
+      AlarmDescription: Lambda functions failed. The dashboard shows which function.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref AlarmLambdaErrorsPer5Min
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  LambdaThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: lambda-throttles
+      AlarmDescription: Requests were turned away because the account's Lambda concurrency limit was reached.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  LambdaConcurrencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: lambda-concurrency
+      AlarmDescription: Concurrent Lambda executions are near the account limit; throttling is next.
+      Namespace: AWS/Lambda
+      MetricName: ConcurrentExecutions
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: !Ref AlarmLambdaConcurrency
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  CampaignOutcomeWriteThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: campaign-outcome-write-throttles
+      AlarmDescription: Writes to the campaign-outcome table were throttled (a hot key or a burst beyond on-demand capacity).
+      Namespace: AWS/DynamoDB
+      MetricName: WriteThrottleEvents
+      Dimensions:
+        - Name: TableName
+          Value: campaign-outcome
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  EventsWriteThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: events-write-throttles
+      AlarmDescription: Writes to the events table were throttled (a hot key or a burst beyond on-demand capacity).
+      Namespace: AWS/DynamoDB
+      MetricName: WriteThrottleEvents
+      Dimensions:
+        - Name: TableName
+          Value: events
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  SesBounceRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ses-bounce-rate
+      AlarmDescription: SES bounce rate is high - SES reviews an account at 5% and may pause sending at 10%.
+      Namespace: AWS/SES
+      MetricName: Reputation.BounceRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: !Ref AlarmSesBounceRate
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  SesComplaintRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ses-complaint-rate
+      AlarmDescription: SES complaint rate is high - SES reviews an account at 0.1%.
+      Namespace: AWS/SES
+      MetricName: Reputation.ComplaintRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: !Ref AlarmSesComplaintRate
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  SendChunksDeadAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: send-chunks-dead
+      AlarmDescription: Campaign chunks that failed ten times are waiting on the dead-letter queue; their campaign stays SENDING. Fix the cause, then redrive them.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !Ref SendChunksDlqName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  TrackingFollowupsDeadAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: tracking-followups-dead
+      AlarmDescription: Button presses whose writes failed five times are waiting on the dead-letter queue. Fix the cause, then redrive them.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !Ref TrackingFollowupsDlqName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  InsightsSnapshotStaleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: insights-snapshot-stale
+      AlarmDescription: No Insights snapshot saved for the stale period - Insights, the Leaderboard and the Big Picture show old figures. Check the insights-builder's logs and its schedule.
+      Namespace: VShield
+      MetricName: InsightsSnapshotSaved
+      Dimensions:
+        - Name: Project
+          Value: awareness # METRICS_PROJECT in functions.yaml
+      Statistic: Sum
+      Period: !Ref InsightsStaleAfterSeconds
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  InsightsSummariseBehindAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: insights-summarise-behind
+      AlarmDescription: insights-summarise is more than 15 minutes behind the campaign-outcome table. Insights' campaign numbers lag until it catches up.
+      Namespace: AWS/Lambda
+      MetricName: IteratorAge
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref InsightsSummariseFunctionName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 900000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmsTopicArn]
+      OKActions: [!Ref AlarmsTopicArn]
+
+  OverviewDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: overview
+      DashboardBody: !Sub |
+        {"widgets": [
+          {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2,
+           "properties": {"markdown": "## Awareness: is the app up and fast?\nAPI requests and errors, latency, Lambda health and DynamoDB throttles. Alarms: see CloudWatch > Alarms."}},
+          {"type": "metric", "x": 0, "y": 2, "width": 12, "height": 6,
+           "properties": {"title": "API requests and errors (per 5 min)", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+             "metrics": [["AWS/ApiGateway", "Count", "ApiId", "${HttpApiId}", {"label": "Requests"}],
+                         ["AWS/ApiGateway", "4xx", "ApiId", "${HttpApiId}", {"label": "4xx"}],
+                         ["AWS/ApiGateway", "5xx", "ApiId", "${HttpApiId}", {"label": "5xx"}]]}},
+          {"type": "metric", "x": 12, "y": 2, "width": 12, "height": 6,
+           "properties": {"title": "API latency (ms)", "region": "${AWS::Region}", "period": 300,
+             "metrics": [["AWS/ApiGateway", "Latency", "ApiId", "${HttpApiId}", {"stat": "p50", "label": "p50"}],
+                         ["AWS/ApiGateway", "Latency", "ApiId", "${HttpApiId}", {"stat": "p95", "label": "p95"}],
+                         ["AWS/ApiGateway", "Latency", "ApiId", "${HttpApiId}", {"stat": "p99", "label": "p99"}]],
+             "annotations": {"horizontal": [{"label": "p95 alarm", "value": ${AlarmApiP95LatencyMs}}]}}},
+          {"type": "metric", "x": 0, "y": 8, "width": 8, "height": 6,
+           "properties": {"title": "Lambda errors by function", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+             "metrics": [["AWS/Lambda", "Errors", "FunctionName", "reference-api"],
+                         ["AWS/Lambda", "Errors", "FunctionName", "campaigns-api"],
+                         ["AWS/Lambda", "Errors", "FunctionName", "insights-api"],
+                         ["AWS/Lambda", "Errors", "FunctionName", "tracking"],
+                         ["AWS/Lambda", "Errors", "FunctionName", "email-sender"]]}},
+          {"type": "metric", "x": 8, "y": 8, "width": 8, "height": 6,
+           "properties": {"title": "Lambda p95 duration by function (ms)", "region": "${AWS::Region}", "stat": "p95", "period": 300,
+             "metrics": [["AWS/Lambda", "Duration", "FunctionName", "reference-api"],
+                         ["AWS/Lambda", "Duration", "FunctionName", "campaigns-api"],
+                         ["AWS/Lambda", "Duration", "FunctionName", "insights-api"],
+                         ["AWS/Lambda", "Duration", "FunctionName", "tracking"],
+                         ["AWS/Lambda", "Duration", "FunctionName", "email-sender"]]}},
+          {"type": "metric", "x": 16, "y": 8, "width": 8, "height": 6,
+           "properties": {"title": "Lambda concurrency and throttles (all functions)", "region": "${AWS::Region}", "period": 60,
+             "metrics": [["AWS/Lambda", "ConcurrentExecutions", {"stat": "Maximum", "label": "Concurrent executions"}],
+                         ["AWS/Lambda", "Throttles", {"stat": "Sum", "label": "Throttles"}]],
+             "annotations": {"horizontal": [{"label": "Concurrency alarm", "value": ${AlarmLambdaConcurrency}}]}}},
+          {"type": "metric", "x": 0, "y": 14, "width": 12, "height": 6,
+           "properties": {"title": "DynamoDB write throttles", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+             "metrics": [["AWS/DynamoDB", "WriteThrottleEvents", "TableName", "campaign-outcome"],
+                         ["AWS/DynamoDB", "WriteThrottleEvents", "TableName", "events"],
+                         ["AWS/DynamoDB", "WriteThrottleEvents", "TableName", "points-ledger"]]}},
+          {"type": "metric", "x": 12, "y": 14, "width": 12, "height": 6,
+           "properties": {"title": "DynamoDB consumed write units", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+             "metrics": [["AWS/DynamoDB", "ConsumedWriteCapacityUnits", "TableName", "campaign-outcome"],
+                         ["AWS/DynamoDB", "ConsumedWriteCapacityUnits", "TableName", "events"],
+                         ["AWS/DynamoDB", "ConsumedWriteCapacityUnits", "TableName", "points-ledger"]]}}
+        ]}

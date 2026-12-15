@@ -107,6 +107,9 @@ s3 = boto3.client("s3")
 # (insights_builder.tf) fires when none comes for a while.
 cloudwatch = boto3.client("cloudwatch")
 SAVED_METRIC = {"Namespace": "VShield", "MetricName": "InsightsSnapshotSaved"}
+# The alarm's Project dimension: the table prefix in the sandbox (Terraform's
+# alarm uses name_prefix), METRICS_PROJECT where tables have no prefix.
+METRICS_PROJECT = os.environ.get("METRICS_PROJECT") or TABLE_PREFIX
 
 # What a summary keeps of a recipient row: exactly the fields outcome() and
 # the campaign refresh read, so a build from summaries is the same build.
@@ -1927,7 +1930,7 @@ def report_saved():
     point at worst raises the alarm early, which the next save clears."""
     try:
         cloudwatch.put_metric_data(Namespace=SAVED_METRIC["Namespace"], MetricData=[{
-            "MetricName": SAVED_METRIC["MetricName"], "Dimensions": [{"Name": "Project", "Value": TABLE_PREFIX}],
+            "MetricName": SAVED_METRIC["MetricName"], "Dimensions": [{"Name": "Project", "Value": METRICS_PROJECT}],
             "Value": 1, "Unit": "Count"}])
     except (ClientError, BotoCoreError) as e:
         code = e.response.get("Error", {}).get("Code") if isinstance(e, ClientError) else type(e).__name__

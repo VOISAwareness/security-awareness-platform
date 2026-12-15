@@ -1,0 +1,357 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::LanguageExtensions
+Description: >-
+  VShield routes: each API route, the integration it calls (a function's
+  "live" alias) and the permission that lets the API call it. Converted from
+  infra/terraform (reference_api.tf, campaigns_api.tf, insights_api.tf,
+  api_original_routes.tf, approval_routes.tf, send_routes.tf,
+  tracking_*_route.tf, lambda_aliases.tf). Every route key is today's,
+  character for character (backend/tests/test_cloudformation.py checks).
+
+Parameters:
+  HttpApiId:
+    Type: String
+  HttpApiExecutionArn:
+    Type: String
+  ReferenceApiAliasArn:
+    Type: String
+  CampaignsApiAliasArn:
+    Type: String
+  InsightsApiAliasArn:
+    Type: String
+  ApprovalAliasArn:
+    Type: String
+  EmailSenderAliasArn:
+    Type: String
+  TrackingAliasArn:
+    Type: String
+  ReportEventAliasArn:
+    Type: String
+
+Resources:
+  # --- integrations: each calls a function's live alias ------------------------------
+  ReferenceApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApiId
+      Description: reference-api (live)
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref ReferenceApiAliasArn
+      PayloadFormatVersion: "2.0"
+
+  CampaignsApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApiId
+      Description: campaigns-api (live)
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref CampaignsApiAliasArn
+      PayloadFormatVersion: "2.0"
+
+  InsightsApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApiId
+      Description: insights-api (live)
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref InsightsApiAliasArn
+      PayloadFormatVersion: "2.0"
+
+  ApprovalIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApiId
+      Description: approval (live)
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref ApprovalAliasArn
+      PayloadFormatVersion: "2.0"
+
+  EmailSenderIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApiId
+      Description: email-sender (live)
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref EmailSenderAliasArn
+      PayloadFormatVersion: "2.0"
+
+  TrackingIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApiId
+      Description: tracking (live)
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref TrackingAliasArn
+      PayloadFormatVersion: "2.0"
+
+  ReportEventIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApiId
+      Description: report-event (live)
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref ReportEventAliasArn
+      PayloadFormatVersion: "2.0"
+
+  # --- invoke permissions, as narrow as Terraform's ----------------------------------
+  ReferenceApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ReferenceApiAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/*  # every route
+
+  CampaignsApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref CampaignsApiAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/*  # every route
+
+  InsightsApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref InsightsApiAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/*  # every route
+
+  ApprovalPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApprovalAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/*  # every route
+
+  EmailSenderPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref EmailSenderAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/*  # every route
+
+  TrackingLurePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref TrackingAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/GET/track/*  # the lure link
+
+  TrackingButtonsPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref TrackingAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/POST/track/*  # open and compromise
+
+  TrackingAckPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref TrackingAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/GET/ack/*  # an announcement's link
+
+  TrackingAckPressPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref TrackingAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/POST/ack/*  # its button
+
+  ReportEventPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ReportEventAliasArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub ${HttpApiExecutionArn}/*/POST/report/*  # the report button
+
+  # --- routes ----------------------------------------------------------------------------
+  Fn::ForEach::ReferenceRoutes:
+    - Route
+    -
+      - "GET /sender-identities"
+      - "GET /sender-identities/{id}"
+      - "POST /sender-identities"
+      - "PUT /sender-identities/{id}"
+      - "DELETE /sender-identities/{id}"
+      - "POST /sender-identities/{id}/verify"
+      - "GET /users"
+      - "POST /users/lookup"
+      - "GET /users/{id}"
+      - "GET /scenarios"
+      - "GET /scenarios/{id}"
+      - "POST /scenarios"
+      - "PUT /scenarios/{id}"
+      - "DELETE /scenarios/{id}"
+      - "POST /scenarios/{id}/publish"
+      - "POST /scenarios/cover-upload"
+      - "GET /landing-pages"
+      - "GET /landing-pages/{id}"
+      - "POST /landing-pages"
+      - "PUT /landing-pages/{id}"
+      - "DELETE /landing-pages/{id}"
+      - "POST /landing-pages/{id}/publish"
+      - "POST /landing-pages/{id}/preview-upload"
+      - "GET /user-lists"
+      - "GET /user-lists/{id}/members"
+      - "GET /user-lists/{id}"
+      - "POST /user-lists/bulk-upload"
+      - "POST /user-lists/{id}/ingest"
+      - "PUT /user-lists/{id}"
+      - "DELETE /user-lists/{id}"
+      - "GET /gamification-rules"
+      - "PUT /gamification-rules/{id}"
+      - "GET /training/paths"
+      - "GET /training/videos"
+      - "GET /training/quizzes"
+      - "GET /training/certificates"
+      - "PUT /training/paths/{id}"
+      - "DELETE /training/paths/{id}"
+      - "PUT /training/videos/{id}"
+      - "DELETE /training/videos/{id}"
+      - "PUT /training/quizzes/{id}"
+      - "DELETE /training/quizzes/{id}"
+      - "PUT /training/certificates/{id}"
+      - "DELETE /training/certificates/{id}"
+      - "POST /training/media/upload"
+      - "POST /media/images/upload"
+      - "GET /my-training"
+      - "POST /my-training/enrol"
+      - "POST /my-training/progress"
+      - "POST /my-training/check"
+      - "POST /my-training/quiz"
+      - "POST /my-training/package"
+      - "GET /training/assignments"
+      - "GET /training/report"
+      - "GET /announcements"
+      - "POST /announcements"
+      - "PUT /announcements/{id}"
+      - "DELETE /announcements/{id}"
+      - "POST /announcements/{id}/decision"
+      - "POST /announcements/{id}/cancel"
+      - "GET /announcements/{id}/outcome"
+      - "GET /training/packages"
+      - "POST /training/packages/upload"
+      - "POST /training/packages"
+      - "DELETE /training/packages/{id}"
+      - "POST /training/packages/{id}/extract"
+      - "GET /campaigns-catalog"
+      - "GET /scenario-drafts"
+      - "GET /scenario-drafts/{id}"
+      - "PUT /scenario-drafts/{id}"
+      - "DELETE /scenario-drafts/{id}"
+      - "GET /landing-page-drafts"
+      - "GET /landing-page-drafts/{id}"
+      - "PUT /landing-page-drafts/{id}"
+      - "DELETE /landing-page-drafts/{id}"
+      - "GET /standing"
+      - "GET /levels"
+      - "GET /leaderboard"
+      - "GET /insights-targets"
+      - "PUT /insights-targets"
+      - "GET /cover-images"
+      - "GET /notifications"
+      - "POST /notifications/read"
+    - Ref&{Route}:
+        Type: AWS::ApiGatewayV2::Route
+        Properties:
+          ApiId: !Ref HttpApiId
+          RouteKey: !Ref Route
+          Target: !Sub integrations/${ReferenceApiIntegration}
+
+  Fn::ForEach::CampaignRoutes:
+    - Route
+    -
+      - "GET /campaigns"
+      - "POST /campaigns"
+      - "PUT /campaigns/{campaignId}"
+      - "DELETE /campaigns/{campaignId}"
+      - "GET /campaigns/{campaignId}/results"
+      - "GET /campaigns/tallies"
+      - "POST /campaigns/{campaignId}/cancel"
+      - "POST /campaigns/{campaignId}/reinvoke"
+      - "POST /campaigns/{campaignId}/hold"
+      - "POST /campaigns/{campaignId}/resume"
+      - "GET /campaigns/{campaignId}"
+    - Camp&{Route}:
+        Type: AWS::ApiGatewayV2::Route
+        Properties:
+          ApiId: !Ref HttpApiId
+          RouteKey: !Ref Route
+          Target: !Sub integrations/${CampaignsApiIntegration}
+
+  Fn::ForEach::InsightsRoutes:
+    - Route
+    -
+      - "GET /insights"
+      - "GET /insights/people"
+      - "GET /insights/campaigns"
+      - "GET /insights/picture"
+      - "GET /insights/picture/people"
+      - "GET /insights/board"
+    - Ins&{Route}:
+        Type: AWS::ApiGatewayV2::Route
+        Properties:
+          ApiId: !Ref HttpApiId
+          RouteKey: !Ref Route
+          Target: !Sub integrations/${InsightsApiIntegration}
+
+  Fn::ForEach::ApprovalRoutes:
+    - Route
+    -
+      - "POST /campaigns/{campaignId}/submit"
+      - "POST /campaigns/{campaignId}/approve"
+      - "POST /campaigns/{campaignId}/reject"
+      - "POST /campaigns/{campaignId}/withdraw"
+    - Appr&{Route}:
+        Type: AWS::ApiGatewayV2::Route
+        Properties:
+          ApiId: !Ref HttpApiId
+          RouteKey: !Ref Route
+          Target: !Sub integrations/${ApprovalIntegration}
+
+  Fn::ForEach::SendRoutes:
+    - Route
+    -
+      - "POST /campaigns/{campaignId}/send"
+    - Send&{Route}:
+        Type: AWS::ApiGatewayV2::Route
+        Properties:
+          ApiId: !Ref HttpApiId
+          RouteKey: !Ref Route
+          Target: !Sub integrations/${EmailSenderIntegration}
+
+  Fn::ForEach::TrackingRoutes:
+    - Route
+    -
+      - "GET /track/{trackingToken}"
+      - "POST /track/{trackingToken}/compromise"
+      - "POST /track/{trackingToken}/open"
+      - "GET /ack/{trackingToken}"
+      - "POST /ack/{trackingToken}"
+    - Trk&{Route}:
+        Type: AWS::ApiGatewayV2::Route
+        Properties:
+          ApiId: !Ref HttpApiId
+          RouteKey: !Ref Route
+          Target: !Sub integrations/${TrackingIntegration}
+
+  Fn::ForEach::ReportRoutes:
+    - Route
+    -
+      - "POST /report/{trackingToken}"
+    - Rep&{Route}:
+        Type: AWS::ApiGatewayV2::Route
+        Properties:
+          ApiId: !Ref HttpApiId
+          RouteKey: !Ref Route
+          Target: !Sub integrations/${ReportEventIntegration}

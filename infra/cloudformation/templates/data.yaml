@@ -1,0 +1,1056 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  VShield data: the assets bucket, the 27 V3 tables under their final names,
+  the queues and the topics. Nothing in here is ever deleted by CloudFormation
+  (DeletionPolicy Retain), the CloudFormation form of Terraform's
+  "data can only be destroyed by a person". Converted from infra/terraform
+  (s3.tf, s3_cors.tf, v3_tables.tf, send_queue.tf, tracking_queue.tf,
+  monitoring.tf, announcement_feedback.tf).
+
+Parameters:
+  AssetsBucketName:
+    Type: String
+    Description: The private assets bucket (global name; add an account suffix if taken)
+  CorsAllowedOrigins:
+    Type: CommaDelimitedList
+    Description: Browser origins allowed to call the API and to upload to the bucket
+  TableDeletionProtection:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+  TableBackups:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+    Description: Point-in-time recovery on every table (any second of the last 35 days)
+  AlarmEmail:
+    Type: String
+    Default: ""
+    Description: A team mailbox for the alarms (it must confirm the subscription); blank for none
+
+Conditions:
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+
+Resources:
+  # --- the assets bucket (s3.tf, s3_cors.tf) -----------------------------------------
+  AssetsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref AssetsBucketName
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [PUT, POST, GET]
+            AllowedOrigins: !Ref CorsAllowedOrigins
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [ETag]
+            MaxAge: 300
+
+  # --- the 27 V3 tables (v3_tables.tf), under their final names, no prefix ("scenarios") --
+  ScenariosTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: scenarios
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: scenarioId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+        - AttributeName: draftOwner
+          AttributeType: S
+      KeySchema:
+        - AttributeName: scenarioId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-modifiedAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: draftOwner-modifiedAt-index
+          KeySchema:
+            - AttributeName: draftOwner
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  LandingPageCatalogueTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: landing-page-catalogue
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: landingPageId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+        - AttributeName: draftOwner
+          AttributeType: S
+      KeySchema:
+        - AttributeName: landingPageId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-modifiedAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: draftOwner-modifiedAt-index
+          KeySchema:
+            - AttributeName: draftOwner
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  AnnouncementTemplatesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: announcement-templates
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: templateId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+        - AttributeName: draftOwner
+          AttributeType: S
+      KeySchema:
+        - AttributeName: templateId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-modifiedAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: draftOwner-modifiedAt-index
+          KeySchema:
+            - AttributeName: draftOwner
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  TrainingPathsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: training-paths
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: trainingPathId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: trainingPathId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-modifiedAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  TrainingVideosTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: training-videos
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: trainingVideoId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: trainingVideoId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-modifiedAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  TrainingPackagesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: training-packages
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: packageId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: packageId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-modifiedAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  TrainingQuizzesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: training-quizzes
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: trainingQuizId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: trainingQuizId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-modifiedAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  TrainingCertificatesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: training-certificates
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: trainingCertificateId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: trainingCertificateId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-modifiedAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  TrainingAssignmentsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: training-assignments
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: userEmail
+          AttributeType: S
+        - AttributeName: assignmentId
+          AttributeType: S
+        - AttributeName: sourceId
+          AttributeType: S
+        - AttributeName: trainingPathId
+          AttributeType: S
+        - AttributeName: assignedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userEmail
+          KeyType: HASH
+        - AttributeName: assignmentId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: source-index
+          KeySchema:
+            - AttributeName: sourceId
+              KeyType: HASH
+            - AttributeName: userEmail
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: path-assignedAt-index
+          KeySchema:
+            - AttributeName: trainingPathId
+              KeyType: HASH
+            - AttributeName: assignedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  CampaignsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: campaigns
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: campaignId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: startAt
+          AttributeType: S
+        - AttributeName: draftOwner
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: campaignId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-startAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: startAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: draftOwner-modifiedAt-index
+          KeySchema:
+            - AttributeName: draftOwner
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: status-createdAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  AnnouncementRolloutTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: announcement-rollout
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: rolloutId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: startAt
+          AttributeType: S
+        - AttributeName: draftOwner
+          AttributeType: S
+        - AttributeName: modifiedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: rolloutId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-startAt-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: startAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: draftOwner-modifiedAt-index
+          KeySchema:
+            - AttributeName: draftOwner
+              KeyType: HASH
+            - AttributeName: modifiedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  CampaignOutcomeTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: campaign-outcome
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: campaignId
+          AttributeType: S
+        - AttributeName: recipientEmail
+          AttributeType: S
+        - AttributeName: trackingToken
+          AttributeType: S
+        - AttributeName: sentAt
+          AttributeType: S
+        - AttributeName: sesMessageId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: campaignId
+          KeyType: HASH
+        - AttributeName: recipientEmail
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: trackingToken-index
+          KeySchema:
+            - AttributeName: trackingToken
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: recipientEmail-sentAt-index
+          KeySchema:
+            - AttributeName: recipientEmail
+              KeyType: HASH
+            - AttributeName: sentAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: sesMessageId-index
+          KeySchema:
+            - AttributeName: sesMessageId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  AnnouncementOutcomeTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: announcement-outcome
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: rolloutId
+          AttributeType: S
+        - AttributeName: recipientEmail
+          AttributeType: S
+        - AttributeName: trackingToken
+          AttributeType: S
+        - AttributeName: sentAt
+          AttributeType: S
+        - AttributeName: sesMessageId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: rolloutId
+          KeyType: HASH
+        - AttributeName: recipientEmail
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: trackingToken-index
+          KeySchema:
+            - AttributeName: trackingToken
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: recipientEmail-sentAt-index
+          KeySchema:
+            - AttributeName: recipientEmail
+              KeyType: HASH
+            - AttributeName: sentAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: sesMessageId-index
+          KeySchema:
+            - AttributeName: sesMessageId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  EventsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: events
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: campaignId
+          AttributeType: S
+        - AttributeName: eventId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: campaignId
+          KeyType: HASH
+        - AttributeName: eventId
+          KeyType: RANGE
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  MasterUserDatabaseTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: master-user-database
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: userEmail
+          AttributeType: S
+        - AttributeName: department
+          AttributeType: S
+        - AttributeName: directory
+          AttributeType: S
+        - AttributeName: nameKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userEmail
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: department-index
+          KeySchema:
+            - AttributeName: department
+              KeyType: HASH
+            - AttributeName: userEmail
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: directory-index
+          KeySchema:
+            - AttributeName: directory
+              KeyType: HASH
+            - AttributeName: nameKey
+              KeyType: RANGE
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes:
+              - userName
+              - department
+              - country
+              - role
+              - active
+              - hookRate
+              - reportRate
+              - searchText
+              - legacyUserId
+
+  UserlistsDataTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: userlists-data
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: userListId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userListId
+          KeyType: HASH
+
+  UserlistsRecipientWiseTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: userlists-recipient-wise
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: userListId
+          AttributeType: S
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userListId
+          KeyType: HASH
+        - AttributeName: email
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: email-index
+          KeySchema:
+            - AttributeName: email
+              KeyType: HASH
+            - AttributeName: userListId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  SenderIdentitiesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: sender-identities
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: senderIdentityId
+          AttributeType: S
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: senderIdentityId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: email-index
+          KeySchema:
+            - AttributeName: email
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  GamificationRulesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: gamification-rules
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: scopeId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: scopeId
+          KeyType: HASH
+
+  PointsLedgerTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: points-ledger
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: userEmail
+          AttributeType: S
+        - AttributeName: entryId
+          AttributeType: S
+        - AttributeName: sourceId
+          AttributeType: S
+        - AttributeName: board
+          AttributeType: S
+        - AttributeName: points
+          AttributeType: N
+      KeySchema:
+        - AttributeName: userEmail
+          KeyType: HASH
+        - AttributeName: entryId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: source-index
+          KeySchema:
+            - AttributeName: sourceId
+              KeyType: HASH
+            - AttributeName: userEmail
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: board-points-index
+          KeySchema:
+            - AttributeName: board
+              KeyType: HASH
+            - AttributeName: points
+              KeyType: RANGE
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes:
+              - updatedAt
+
+  SettingsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: settings
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: settingId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: settingId
+          KeyType: HASH
+
+  NotificationReadsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: notification-reads
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: owner
+          AttributeType: S
+      KeySchema:
+        - AttributeName: owner
+          KeyType: HASH
+
+  InsightsSummariesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: insights-summaries
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: k
+          AttributeType: S
+      KeySchema:
+        - AttributeName: k
+          KeyType: HASH
+
+  StatsDailyTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: stats-daily
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: scope
+          AttributeType: S
+        - AttributeName: day
+          AttributeType: S
+      KeySchema:
+        - AttributeName: scope
+          KeyType: HASH
+        - AttributeName: day
+          KeyType: RANGE
+
+  PeopleSnapshotsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: people-snapshots
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: snapshotDay
+          AttributeType: S
+        - AttributeName: owner
+          AttributeType: S
+      KeySchema:
+        - AttributeName: snapshotDay
+          KeyType: HASH
+        - AttributeName: owner
+          KeyType: RANGE
+
+  ScenarioDraftsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: scenario-drafts
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        ReadCapacityUnits: 5
+        WriteCapacityUnits: 5
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: owner
+          AttributeType: S
+        - AttributeName: draftId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: owner
+          KeyType: HASH
+        - AttributeName: draftId
+          KeyType: RANGE
+
+  AuditLogTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: audit-log
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !Ref TableDeletionProtection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !Ref TableBackups
+      AttributeDefinitions:
+        - AttributeName: day
+          AttributeType: S
+        - AttributeName: entryId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: day
+          KeyType: HASH
+        - AttributeName: entryId
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  # --- queues (send_queue.tf, tracking_queue.tf) -------------------------------------
+  SendChunksDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: send-chunks-dlq
+      MessageRetentionPeriod: 1209600 # 14 days to find the cause and redrive
+      SqsManagedSseEnabled: true
+
+  SendChunksQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: send-chunks
+      VisibilityTimeout: 1800 # 6x send-worker's timeout, as AWS advises for a Lambda trigger
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt SendChunksDlq.Arn
+        maxReceiveCount: 10
+
+  TrackingFollowupsDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: tracking-followups-dlq
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  TrackingFollowupsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: tracking-followups
+      VisibilityTimeout: 60 # 6x tracking-worker's timeout
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt TrackingFollowupsDlq.Arn
+        maxReceiveCount: 5
+
+  # --- the alarm topic (monitoring.tf) -------------------------------------------------
+  AlarmsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: alarms
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmsTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  # --- announcement email feedback: SES -> SNS (announcement_feedback.tf) -----------
+  AnnouncementsConfigurationSet:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: announcements
+
+  AnnouncementFeedbackTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: announcement-feedback
+
+  AnnouncementFeedbackTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref AnnouncementFeedbackTopic]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SesPublishesFeedback
+            Effect: Allow
+            Principal: { Service: ses.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref AnnouncementFeedbackTopic
+            Condition:
+              StringEquals:
+                "AWS:SourceAccount": !Ref AWS::AccountId
+                "AWS:SourceArn": !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${AnnouncementsConfigurationSet}
+
+  AnnouncementFeedbackDestination:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    DependsOn: AnnouncementFeedbackTopicPolicy
+    Properties:
+      ConfigurationSetName: !Ref AnnouncementsConfigurationSet
+      EventDestination:
+        Name: announcement-feedback
+        Enabled: true
+        MatchingEventTypes: [delivery, bounce, complaint]
+        SnsDestination:
+          TopicARN: !Ref AnnouncementFeedbackTopic
+
+Outputs:
+  AssetsBucketName:
+    Value: !Ref AssetsBucket
+  AssetsBucketArn:
+    Value: !GetAtt AssetsBucket.Arn
+  AssetsBucketRegionalDomainName:
+    Value: !GetAtt AssetsBucket.RegionalDomainName
+  CampaignOutcomeStreamArn:
+    Description: points-engine's and insights-summarise's triggers read the V3 streams (M36)
+    Value: !GetAtt CampaignOutcomeTable.StreamArn
+  AnnouncementOutcomeStreamArn:
+    Value: !GetAtt AnnouncementOutcomeTable.StreamArn
+  EventsStreamArn:
+    Value: !GetAtt EventsTable.StreamArn
+  SendChunksQueueArn:
+    Value: !GetAtt SendChunksQueue.Arn
+  SendChunksQueueUrl:
+    Value: !Ref SendChunksQueue
+  SendChunksDlqName:
+    Value: !GetAtt SendChunksDlq.QueueName
+  TrackingFollowupsQueueArn:
+    Value: !GetAtt TrackingFollowupsQueue.Arn
+  TrackingFollowupsQueueUrl:
+    Value: !Ref TrackingFollowupsQueue
+  TrackingFollowupsDlqName:
+    Value: !GetAtt TrackingFollowupsDlq.QueueName
+  AlarmsTopicArn:
+    Value: !Ref AlarmsTopic
+  AnnouncementFeedbackTopicArn:
+    Value: !Ref AnnouncementFeedbackTopic
+  AnnouncementsConfigurationSetName:
+    Value: !Ref AnnouncementsConfigurationSet
