@@ -320,7 +320,7 @@ def named(template, rtype, prop):
 def execution_role_scope(sid):
     ci = load(CFN / "ci.yaml")["Resources"]["CloudFormationExecutionRole"]["Properties"]
     statements = ci["Policies"][0]["PolicyDocument"]["Statement"]
-    (statement,) = [st for st in statements if st["Sid"] == sid]
+    (statement,) = (st for st in statements if st["Sid"] == sid)
     found = statement["Resource"]
     found = found if isinstance(found, list) else [found]
     return [r["Sub"] if isinstance(r, dict) else r for r in found]
