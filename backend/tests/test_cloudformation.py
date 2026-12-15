@@ -54,6 +54,16 @@ def resources(name):
     return load(TEMPLATES[name])["Resources"]
 
 
+def execution_statements():
+    """Every statement the execution role gets: from the managed policies it
+    lists (one role policy may not exceed 10,240 characters, a managed policy
+    6,144, so the role carries several)."""
+    ci = load(CFN / "ci.yaml")["Resources"]
+    refs = [m["Ref"] for m in ci["CloudFormationExecutionRole"]["Properties"]["ManagedPolicyArns"]]
+    assert len(refs) >= 2 and "Policies" not in ci["CloudFormationExecutionRole"]["Properties"]
+    return [st for ref in refs for st in ci[ref]["Properties"]["PolicyDocument"]["Statement"]]
+
+
 def build_module():
     spec = importlib.util.spec_from_file_location("build_functions", CFN / "build_functions.py")
     module = importlib.util.module_from_spec(spec)
@@ -104,8 +114,7 @@ def test_data_is_never_deleted_by_cloudformation():
             assert res["Properties"]["DeletionProtectionEnabled"] == {"Ref": "TableDeletionProtection"}, lid
     main = load(CFN / "main.yaml")["Resources"]
     assert main["Data"]["DeletionPolicy"] == "Retain"
-    ci = load(CFN / "ci.yaml")["Resources"]["CloudFormationExecutionRole"]["Properties"]["Policies"][0]
-    deny = [s for s in ci["PolicyDocument"]["Statement"] if s["Effect"] == "Deny"]
+    deny = [s for s in execution_statements() if s["Effect"] == "Deny"]
     assert deny and set(deny[0]["Action"]) == {"dynamodb:DeleteTable", "s3:DeleteBucket"}
 
 
@@ -114,8 +123,7 @@ def test_the_execution_role_can_tag_and_can_remove_what_the_stack_makes():
     stacks need cloudformation:TagResource, and a tagged distribution is
     created with CreateDistribution + TagResource. The role must also be able
     to delete the distribution when the stack goes (it is not data)."""
-    ci = load(CFN / "ci.yaml")["Resources"]["CloudFormationExecutionRole"]["Properties"]["Policies"][0]
-    allowed = {a for s in ci["PolicyDocument"]["Statement"] if s["Effect"] == "Allow"
+    allowed = {a for s in execution_statements() if s["Effect"] == "Allow"
                for a in (s["Action"] if isinstance(s["Action"], list) else [s["Action"]])}
     assert "--tags" in (CFN / "deploy.sh").read_text()
     needed = {"cloudfront:CreateDistribution", "cloudfront:TagResource", "cloudfront:DeleteDistribution",
@@ -318,9 +326,7 @@ def named(template, rtype, prop):
 
 
 def execution_role_scope(sid):
-    ci = load(CFN / "ci.yaml")["Resources"]["CloudFormationExecutionRole"]["Properties"]
-    statements = ci["Policies"][0]["PolicyDocument"]["Statement"]
-    (statement,) = (st for st in statements if st["Sid"] == sid)
+    (statement,) = (st for st in execution_statements() if st["Sid"] == sid)
     found = statement["Resource"]
     found = found if isinstance(found, list) else [found]
     return [r["Sub"] if isinstance(r, dict) else r for r in found]
@@ -378,6 +384,41 @@ def test_the_snapshot_alarm_listens_to_the_project_the_insights_lambdas_report()
     (dimension,) = alarm["Dimensions"]
     for function in ("insights-api", "insights-builder"):
         assert function_settings()[function][2]["METRICS_PROJECT"] == dimension["Value"] == "awareness"
+
+
+def test_the_iam_policies_fit_the_limits_iam_enforces():
+    """Resolved the way IAM counts them (no whitespace): a managed policy may
+    hold 6,144 characters, the role's own policies 10,240 in all. The first
+    deploy failed on one 12,973-character role policy."""
+    import json
+    sub = {"AWS::Partition": "aws", "AWS::Region": "eu-central-1", "AWS::AccountId": "123456789012"}
+
+    def resolve(x):
+        if isinstance(x, dict) and len(x) == 1:
+            (tag, value), = x.items()
+            if tag == "Sub":
+                return re.sub(r"\$\{([^}]+)\}", lambda m: sub.get(m.group(1), "X" * 40),
+                              value if isinstance(value, str) else value[0])
+            if tag in ("GetAtt", "Ref"):
+                return "X" * 60
+        if isinstance(x, dict):
+            return {k: resolve(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [resolve(v) for v in x]
+        return x
+
+    def size(doc):
+        return len(re.sub(r"\s", "", json.dumps(resolve(doc))))
+
+    for name, res in load(CFN / "ci.yaml")["Resources"].items():
+        if res["Type"] == "AWS::IAM::ManagedPolicy":
+            assert size(res["Properties"]["PolicyDocument"]) <= 6144, name
+        if res["Type"] == "AWS::IAM::Role":
+            inline = sum(size(p["PolicyDocument"]) for p in res["Properties"].get("Policies", []))
+            assert inline <= 10240, name
+    for res in functions_yaml().values():  # each Lambda role, too
+        if res["Type"] == "AWS::IAM::Role":
+            assert sum(size(p["PolicyDocument"]) for p in res["Properties"].get("Policies", [])) <= 10240
 
 
 # --- the root stack ------------------------------------------------------------------
