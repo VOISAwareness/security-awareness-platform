@@ -124,8 +124,9 @@ verification, CloudFront propagation, and the end-to-end run in §7.
 |---|---|---|
 | G1 | **V3-only code** (`docs/sanity-check-and-cleanup.md` §3.2: L1–L4 fixed and the V3-only test passing). Otherwise a Lambda falls back to a `retired` table name and that path fails | Code PRs |
 | G2 | **Tracking's announcement roll-out grant.** It has `UpdateItem` only in Terraform; check in the rehearsal that it never needs `GetItem` | Code review / rehearsal |
-| G3 | **Parameters filled:** `EmailSenderFrom` and `EmailSenderSmokeRecipient` (the two `CHANGE-ME`s in `parameters/vodafone.json`, passed on the command line). `deploy.sh` refuses while one is left | Team |
-| G4 | **SES:** the sender identity verified in the account (and the account's SES sandbox status known); the smoke recipient verified while in the SES sandbox | Account admin |
+| G3 | **Parameters filled:** `EmailSenderFrom`, `EmailSenderSmokeRecipient` and `AnnouncementSenderEmail` (the `CHANGE-ME`s in `parameters/vodafone.json`, passed on the command line). `deploy.sh` refuses while one is left | Team |
+| G4 | **SES in Frankfurt:** production access (out of the SES sandbox) holds per region, so check it in `eu-central-1` (SES console, Account dashboard), and note the maximum send rate: `SendRatePerSecond` (7) must not exceed it. The sending addresses' domain is verified as an SES identity in this account and region (its DKIM records go into that domain's DNS). Delivery into Outlook (allowlisting) is set up by Vodafone's mail team | Account admin, mail team |
+| G8 | **Lambda concurrency quota in Frankfurt:** a new account can start far below the usual 1,000. The parameters reserve 7 provisioned instances and alarm at 800; check Service Quotas, AWS Lambda, Concurrent executions, and request 1,000 if it is lower | Account admin |
 | G5 | **SSM parameter** for the report-pull secret created by hand (`ReportPullSecretParameter`, a `/`-path) if report pull will be on | Account admin |
 | G6 | **CI stack** deployed once by someone with IAM rights (§6 step 1), and the deployer given the two permissions in §6 step 1 | Team lead (IAM) |
 | G7 | **Region:** Frankfurt, `eu-central-1` (employee data stays in the EU). Sign in there before deploying; the templates are region-neutral and CloudFront uses its default `*.cloudfront.net` certificate | Team |
@@ -168,8 +169,9 @@ repository root:
 
    ```
    infra/cloudformation/deploy.sh vodafone \
-     EmailSenderFrom=<verified sender> \
-     EmailSenderSmokeRecipient=<verified test inbox> \
+     EmailSenderFrom=<sender address> \
+     EmailSenderSmokeRecipient=<team inbox> \
+     AnnouncementSenderEmail=<sender address> \
      AlarmEmail=<team inbox>
    ```
 
@@ -234,8 +236,8 @@ Email only to verified identities while SES is in its sandbox.
   stack.
 - **Entra ID.** The authorizer is designed-for but not built; it will be a JWT
   authorizer on the HTTP API in `edge.yaml`, attached in `routes.yaml`.
-- **Announcement sending** stays off (`AnnouncementSendingEnabled=false`)
-  until SES production access.
+- **Announcement sending** is on in `vodafone.json` (SES there is out of its
+  sandbox).
 - **Report pull** stays off (`ReportPullEnabled=false`) until its secret and
   mailbox exist.
 - **Retiring the sandbox.** After the development account is checked, the

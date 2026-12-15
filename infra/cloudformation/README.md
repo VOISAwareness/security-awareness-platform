@@ -39,8 +39,8 @@ aws cloudformation deploy --template-file infra/cloudformation/ci.yaml \
 
 # the "plan": builds, packages and creates a change set; changes nothing
 infra/cloudformation/deploy.sh vodafone \
-  EmailSenderFrom=<verified sender> EmailSenderSmokeRecipient=<verified inbox> \
-  AlarmEmail=<team inbox>
+  EmailSenderFrom=<sender> EmailSenderSmokeRecipient=<team inbox> \
+  AnnouncementSenderEmail=<sender> AlarmEmail=<team inbox>
 
 # review the change set in the console, then apply
 infra/cloudformation/deploy.sh vodafone --execute EmailSenderFrom=... ...
