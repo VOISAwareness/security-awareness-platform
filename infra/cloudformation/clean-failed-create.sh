@@ -41,9 +41,25 @@ bucket="awareness-assets-$account"
 echo "Account $account, region $AWS_REGION. $([ "$delete" = true ] && echo DELETING || echo 'Dry run (--delete to act)')."
 did() { if [ "$delete" = true ]; then echo "  delete: $*"; else echo "  would delete: $*"; fi; }
 
+# lookup <aws args>: prints the output; returns 3 when the thing does not
+# exist; on any other error (AccessDenied above all) says so and returns 2, so
+# the caller stops. A lookup that cannot be made is never read as "not there".
+errfile="$(mktemp)"
+trap 'rm -f "$errfile"' EXIT
+lookup() {
+  if aws "$@" 2>"$errfile"; then return 0; fi
+  if grep -qE "ResourceNotFoundException|NotFoundException|does not exist|\(404\)|Not Found" "$errfile"; then
+    return 3
+  fi
+  { echo; echo "STOP: cannot check (aws $*):"; cat "$errfile"
+    echo "Whoever runs this needs read and delete rights on the project's tables, the bucket and the stacks."; } >&2
+  return 2
+}
+
 # 1. The root stack: only a failed first create (ROLLBACK_COMPLETE) is removed.
-status="$(aws cloudformation describe-stacks --stack-name "$stack" \
-  --query 'Stacks[0].StackStatus' --output text 2>/dev/null || echo GONE)"
+status="$(lookup cloudformation describe-stacks --stack-name "$stack" \
+  --query 'Stacks[0].StackStatus' --output text)" && rc=0 || rc=$?
+case $rc in 0) ;; 3) status=GONE ;; *) exit 1 ;; esac
 case "$status" in
   GONE) echo "Stack $stack: none." ;;
   ROLLBACK_COMPLETE)
@@ -57,8 +73,9 @@ esac
 
 # 2. Nested stacks kept when the root rolled back (Data is Retain).
 pattern="^$stack-($(IFS='|'; echo "${nested[*]}"))-"
-for s in $(aws cloudformation list-stacks --query 'StackSummaries[?StackStatus!=`DELETE_COMPLETE`].StackName' \
-             --output text | tr '\t' '\n' | grep -E "$pattern" || true); do
+listed="$(lookup cloudformation list-stacks \
+  --query 'StackSummaries[?StackStatus!=`DELETE_COMPLETE`].StackName' --output text)" || exit 1
+for s in $(tr '\t' '\n' <<<"$listed" | grep -E "$pattern" || true); do
   did "stack $s (left over; its tables and bucket are kept and handled below)"
   if [ "$delete" = true ]; then
     { aws cloudformation delete-stack --stack-name "$s" &&
@@ -74,8 +91,8 @@ ours() { # $1 = tags as "Key=Value" lines
 # 3. Tables: empty and ours only. Deletion protection is switched off first.
 kept=0
 for t in "${tables[@]}"; do
-  arn="$(aws dynamodb describe-table --table-name "$t" --query Table.TableArn --output text 2>/dev/null || true)"
-  [ -n "$arn" ] || continue
+  arn="$(lookup dynamodb describe-table --table-name "$t" --query Table.TableArn --output text)" && rc=0 || rc=$?
+  case $rc in 0) ;; 3) continue ;; *) exit 1 ;; esac
   tags="$(aws dynamodb list-tags-of-resource --resource-arn "$arn" \
     --query 'Tags[].[Key,Value]' --output text | tr '\t' '=')"
   count="$(aws dynamodb scan --table-name "$t" --limit 1 --select COUNT --query Count --output text)"
@@ -89,7 +106,9 @@ for t in "${tables[@]}"; do
 done
 
 # 4. The assets bucket: empty (no versions either) and ours only.
-if aws s3api head-bucket --bucket "$bucket" 2>/dev/null; then
+lookup s3api head-bucket --bucket "$bucket" >/dev/null && rc=0 || rc=$?
+case $rc in 0|3) ;; *) exit 1 ;; esac
+if [ "$rc" = 0 ]; then
   tags="$(aws s3api get-bucket-tagging --bucket "$bucket" --query 'TagSet[].[Key,Value]' \
     --output text 2>/dev/null | tr '\t' '=' || true)"
   objects="$(aws s3api list-object-versions --bucket "$bucket" --max-items 1 \
@@ -103,7 +122,9 @@ if aws s3api head-bucket --bucket "$bucket" 2>/dev/null; then
 fi
 
 # 5. The SES configuration set (not data; normally removed by the rollback).
-if aws sesv2 get-configuration-set --configuration-set-name "$config_set" >/dev/null 2>&1; then
+lookup sesv2 get-configuration-set --configuration-set-name "$config_set" >/dev/null && rc=0 || rc=$?
+case $rc in 0|3) ;; *) exit 1 ;; esac
+if [ "$rc" = 0 ]; then
   did "SES configuration set $config_set"
   if [ "$delete" = true ]; then aws sesv2 delete-configuration-set --configuration-set-name "$config_set"; fi
 fi
