@@ -343,6 +343,16 @@ Resources:
               Resource:
                 - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/awareness*
                 - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/*
+            # A nested stack is created with the same service role, so the
+            # role must be allowed to hand itself to CloudFormation (the name
+            # is spelled out: !GetAtt on the role itself would be circular).
+            - Sid: PassSelfToNestedStacks
+              Effect: Allow
+              Action: iam:PassRole
+              Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cloudformation-execution
+              Condition:
+                StringEquals:
+                  "iam:PassedToService": cloudformation.amazonaws.com
             # Data can only be destroyed by a person, whatever a template or a
             # change set says (Terraform's NeverDeleteData).
 

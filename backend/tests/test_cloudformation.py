@@ -131,6 +131,18 @@ def test_the_execution_role_can_tag_and_can_remove_what_the_stack_makes():
     assert needed <= allowed, sorted(needed - allowed)
 
 
+def test_the_execution_role_can_pass_itself_to_nested_stacks_and_only_to_cloudformation():
+    """The root stack creates each nested stack with the same service role, so
+    the role needs iam:PassRole on itself (first deploy failed without it)."""
+    ci = load(CFN / "ci.yaml")["Resources"]
+    role_name = ci["CloudFormationExecutionRole"]["Properties"]["RoleName"]
+    passes = [s for s in execution_statements()
+              if s["Effect"] == "Allow" and s["Action"] == "iam:PassRole"
+              and s["Resource"]["Sub"].endswith(f":role/{role_name}")]
+    assert len(passes) == 1, passes
+    assert passes[0]["Condition"] == {"StringEquals": {"iam:PassedToService": "cloudformation.amazonaws.com"}}
+
+
 # --- routes ---------------------------------------------------------------------------
 
 def tf_route_list(file, local):
