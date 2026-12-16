@@ -1,0 +1,103 @@
+name: Deploy to AWS (CloudFormation)
+
+# Builds the Lambda packages and deploys the application (infra/cloudformation,
+# stack "awareness") with the same script a person would run, deploy.sh:
+#   Actions -> Deploy to AWS (CloudFormation) -> Run workflow (branch: main)
+#     change-set - build, package and list what WOULD change; changes nothing
+#     execute    - apply it
+# Plan first, then apply: run change-set, read the list (nothing may be removed
+# or replaced among the tables and the bucket), then run execute. The role it
+# runs as (GitHubActionsCloudFormationRole, from the awareness-ci stack, ci.yaml)
+# can only start CloudFormation as cloudformation-execution, which can never
+# delete a table or the bucket.
+#
+# Repository variables (Settings -> Secrets and variables -> Actions -> Variables):
+#   AWS_DEPLOY_ROLE_ARN        the awareness-ci stack's GitHubDeployRoleArn
+#   EMAIL_SENDER_FROM          the address campaign mail is sent from
+#   EMAIL_SMOKE_RECIPIENT      a team inbox for the sender's smoke test
+#   ANNOUNCEMENT_SENDER_EMAIL  the address announcements are sent from
+#   ALARM_EMAIL                (optional) the inbox that gets alarm mail
+#   AWS_REGION                 (optional) eu-central-1 when unset
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'change-set = list what would change (changes nothing); execute = apply it'
+        type: choice
+        options:
+          - change-set
+          - execute
+        default: change-set
+
+permissions:
+  id-token: write
+  contents: read
+
+# One deploy at a time, and a running one is never cancelled half way.
+concurrency:
+  group: deploy-cloudformation
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only where the role is configured: the sandbox repository has no such variable.
+    if: vars.AWS_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION_NAME: ${{ vars.AWS_REGION || 'eu-central-1' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the variables are set
+        env:
+          EMAIL_SENDER_FROM: ${{ vars.EMAIL_SENDER_FROM }}
+          EMAIL_SMOKE_RECIPIENT: ${{ vars.EMAIL_SMOKE_RECIPIENT }}
+          ANNOUNCEMENT_SENDER_EMAIL: ${{ vars.ANNOUNCEMENT_SENDER_EMAIL }}
+        run: |
+          missing=""
+          [ -n "$EMAIL_SENDER_FROM" ] || missing="$missing EMAIL_SENDER_FROM"
+          [ -n "$EMAIL_SMOKE_RECIPIENT" ] || missing="$missing EMAIL_SMOKE_RECIPIENT"
+          [ -n "$ANNOUNCEMENT_SENDER_EMAIL" ] || missing="$missing ANNOUNCEMENT_SENDER_EMAIL"
+          if [ -n "$missing" ]; then
+            echo "::error::Set these repository variables:$missing"
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Sign in to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION_NAME }}
+
+      - name: Build, package and ${{ inputs.mode }}
+        env:
+          MODE: ${{ inputs.mode }}
+          EMAIL_SENDER_FROM: ${{ vars.EMAIL_SENDER_FROM }}
+          EMAIL_SMOKE_RECIPIENT: ${{ vars.EMAIL_SMOKE_RECIPIENT }}
+          ANNOUNCEMENT_SENDER_EMAIL: ${{ vars.ANNOUNCEMENT_SENDER_EMAIL }}
+          ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
+        run: |
+          args=(vodafone
+            "EmailSenderFrom=$EMAIL_SENDER_FROM"
+            "EmailSenderSmokeRecipient=$EMAIL_SMOKE_RECIPIENT"
+            "AnnouncementSenderEmail=$ANNOUNCEMENT_SENDER_EMAIL"
+            "AlarmEmail=$ALARM_EMAIL")
+          if [ "$MODE" = "execute" ]; then
+            args+=(--execute)
+          fi
+          infra/cloudformation/deploy.sh "${args[@]}"
+
+      - name: What the change set would do
+        if: inputs.mode == 'change-set'
+        run: |
+          name=$(aws cloudformation list-change-sets --stack-name awareness \
+            --query 'sort_by(Summaries,&CreationTime)[-1].ChangeSetName' --output text)
+          echo "Change set: $name"
+          aws cloudformation describe-change-set --stack-name awareness --change-set-name "$name" \
+            --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+          echo "Nothing may be Removed or Replaced among tables and the bucket. Run again with execute to apply."

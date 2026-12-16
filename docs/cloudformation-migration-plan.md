@@ -122,7 +122,7 @@ verification, CloudFront propagation, and the end-to-end run in §7.
 
 | # | Gate | Who |
 |---|---|---|
-| G1 | **V3-only code** (`docs/sanity-check-and-cleanup.md` §3.2: L1–L4 fixed and the V3-only test passing). Otherwise a Lambda falls back to a `retired` table name and that path fails | Code PRs |
+| G1 | **V3-only code:** done for this account with `LEGACY_TABLES=off` (set in `templates/functions.yaml`; `docs/sanity-check-and-cleanup.md` §2, L1–L4, `tests/test_legacy_tables_off.py`). The sandbox keeps its fallbacks until its own clean-up | Done |
 | G2 | **Tracking's announcement roll-out grant.** It has `UpdateItem` only in Terraform; check in the rehearsal that it never needs `GetItem` | Code review / rehearsal |
 | G3 | **Parameters filled:** `EmailSenderFrom`, `EmailSenderSmokeRecipient` and `AnnouncementSenderEmail` (the `CHANGE-ME`s in `parameters/vodafone.json`, passed on the command line). `deploy.sh` refuses while one is left | Team |
 | G4 | **SES in Frankfurt:** production access (out of the SES sandbox) holds per region, so check it in `eu-central-1` (SES console, Account dashboard), and note the maximum send rate: `SendRatePerSecond` (7) must not exceed it. The sending addresses' domain is verified as an SES identity in this account and region (its DKIM records go into that domain's DNS). Delivery into Outlook (allowlisting) is set up by Vodafone's mail team | Account admin, mail team |
@@ -189,6 +189,16 @@ repository root:
    "Replace" a table or the bucket**.
 
 3. **Apply:** the same command with `--execute`.
+
+   **From GitHub instead of a terminal:** Actions → **Deploy to AWS
+   (CloudFormation)** → Run workflow on `main` with `change-set`, read the list
+   it prints (nothing may be Removed or Replaced among the tables and the
+   bucket), then run it again with `execute`. It signs in with OIDC as
+   `GitHubActionsCloudFormationRole` and runs the same `deploy.sh`. It needs the
+   repository variables `AWS_DEPLOY_ROLE_ARN`, `EMAIL_SENDER_FROM`,
+   `EMAIL_SMOKE_RECIPIENT`, `ANNOUNCEMENT_SENDER_EMAIL` and optionally
+   `ALARM_EMAIL`. The sandbox's `deploy-lambda.yml` runs only in the sandbox's
+   repository.
 
 4. **Outputs:** the root stack's outputs give `ApiEndpoint` (the HTTP API
    itself), `ApiCdnBaseUrl` (the API through CloudFront) and `CdnDomainName`.

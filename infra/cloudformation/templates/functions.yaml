@@ -161,7 +161,9 @@ Globals:
         CAMPAIGNS_MODEL: v3
         SETTINGS_MODEL: v3
         CONTENT_BUCKET: !Ref AssetsBucketName
-        # Today's tables are gone: their names lead nowhere.
+        # Today's tables are gone: their names lead nowhere, and the code that
+        # only exists to read them is skipped (shared/v3_outcomes.legacy_tables).
+        LEGACY_TABLES: "off"
         TABLE_PREFIX: retired
         # the Project dimension of the Insights snapshot alarm (monitoring.yaml)
         METRICS_PROJECT: awareness

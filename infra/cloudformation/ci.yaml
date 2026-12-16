@@ -381,8 +381,9 @@ Resources:
               - Sid: Stacks
                 Effect: Allow
                 Action: [cloudformation:CreateChangeSet, cloudformation:DescribeChangeSet, cloudformation:ExecuteChangeSet,
-                         cloudformation:DeleteChangeSet, cloudformation:DescribeStacks, cloudformation:DescribeStackEvents,
-                         cloudformation:GetTemplate, cloudformation:GetTemplateSummary, cloudformation:ListStackResources]
+                         cloudformation:DeleteChangeSet, cloudformation:ListChangeSets, cloudformation:DescribeStacks,
+                         cloudformation:DescribeStackEvents, cloudformation:GetTemplate, cloudformation:GetTemplateSummary,
+                         cloudformation:ListStackResources, cloudformation:TagResource, cloudformation:UntagResource]
                 Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/awareness*
               - Sid: Transforms
                 Effect: Allow

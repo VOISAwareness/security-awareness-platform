@@ -103,12 +103,16 @@ def campaign_row(campaign_id):
 def campaign_result(campaign_id, recipient_id, email):
     """The person's result row. In V3 it is keyed by email, which the event
     carries (M35). An event without one was written before the switch (today's
-    stream draining): its row is still in today's table, by recipientId."""
-    if campaigns_v3() and email:
+    stream draining): its row is still in today's table, by recipientId. An
+    account without today's tables (LEGACY_TABLES=off) has no such events."""
+    if campaigns_v3():
         _, vo = v3_campaigns()
-        row = vo.V3Outcomes(dynamodb).get_item(Key=vo.key(campaign_id, email)).get("Item")
-        # the same person the event names, as today's lookup by recipientId would
-        return row if row and str(row.get("recipientId") or "") == str(recipient_id) else None
+        if email:
+            row = vo.V3Outcomes(dynamodb).get_item(Key=vo.key(campaign_id, email)).get("Item")
+            # the same person the event names, as today's lookup by recipientId would
+            return row if row and str(row.get("recipientId") or "") == str(recipient_id) else None
+        if not vo.legacy_tables():
+            return None
     return (
         dynamodb.Table(table_name("recipients"))
         .get_item(Key={"campaignId": campaign_id, "recipientId": recipient_id})

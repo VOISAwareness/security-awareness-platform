@@ -4770,6 +4770,8 @@ def handle(event, context):
 
         if route in LIST_ROUTES:
             name = LIST_ROUTES[route]
+            if name == "campaigns-catalog" and os.environ.get("LEGACY_TABLES", "").strip().lower() == "off":
+                return ok([], count=0)  # dropped in V3 (D6): no table, and no screen reads it
             if name in TRAINING_KEYS:
                 items = training_store().all(name)
             elif name in LIST_KEYS:

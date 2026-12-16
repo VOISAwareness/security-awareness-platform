@@ -21,6 +21,9 @@ concurrency:
 
 jobs:
   deploy:
+    # The sandbox's deploy. Vodafone's account is deployed by
+    # deploy-cloudformation.yml, so this must not run on a push to its repository.
+    if: github.repository == 'VOISAwareness/security-awareness-platform'
     runs-on: ubuntu-latest
 
     steps:
