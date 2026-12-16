@@ -127,7 +127,8 @@ def test_the_execution_role_can_tag_and_can_remove_what_the_stack_makes():
                for a in (s["Action"] if isinstance(s["Action"], list) else [s["Action"]])}
     assert "--tags" in (CFN / "deploy.sh").read_text()
     needed = {"cloudfront:CreateDistribution", "cloudfront:TagResource", "cloudfront:DeleteDistribution",
-              "cloudformation:TagResource", "cloudformation:UntagResource"}
+              "cloudformation:TagResource", "cloudformation:UntagResource",
+              "ses:CreateConfigurationSet", "ses:TagResource", "ses:UntagResource"}
     assert needed <= allowed, sorted(needed - allowed)
 
 
