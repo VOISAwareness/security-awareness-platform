@@ -272,11 +272,12 @@ TAGGED = "Project\tsecurity-awareness-platform\nEnv\tvodafone\n"
 WRITES = re.compile(r"^(cloudformation delete-stack|dynamodb (update|delete)-table|s3api delete-bucket|sesv2 delete)")
 
 
-def cleanup(tmp_path, *args, stack=GONE):
+def cleanup(tmp_path, *args, stack=GONE, first=()):
     """campaigns: ours and empty; events: ours, with items; settings: empty but
     not tagged as ours; the other 24 tables do not exist."""
     arn = "arn:aws:dynamodb:eu-central-1:111122223333:table/"
     answers = [
+        *first,
         ["sts get-caller-identity", "111122223333\n", 0, ""],
         ["cloudformation describe-stacks", *stack],
         ["cloudformation (delete-stack|wait)", "", 0, ""],
@@ -333,3 +334,24 @@ def test_the_cleanup_removes_a_rolled_back_root_stack_first(tmp_path):
     assert result.returncode == 0, result.stderr
     first = calls.index("cloudformation delete-stack --stack-name awareness")
     assert first < min(i for i, c in enumerate(calls) if "list-stacks" in c)
+
+
+def test_the_cleanup_stops_when_it_cannot_look_a_table_up(tmp_path):
+    """An administrator without DynamoDB rights got "Done." with the 27 tables
+    still there: a denied lookup was read as "no such table"."""
+    denied = ["describe-table", "", 254,
+              "An error occurred (AccessDeniedException) when calling the DescribeTable operation: "
+              "User is not authorized to perform: dynamodb:DescribeTable"]
+    result, calls = cleanup(tmp_path, "--delete", first=[denied])
+    assert result.returncode == 1
+    assert "STOP: cannot check" in result.stderr and "AccessDeniedException" in result.stderr
+    assert "Done." not in result.stdout
+    assert not [c for c in calls if c.startswith(("dynamodb update-table", "dynamodb delete-table", "s3api delete"))]
+
+
+@pytest.mark.parametrize("call", ["cloudformation describe-stacks", "cloudformation list-stacks",
+                                  "s3api head-bucket", "sesv2 get-configuration-set"])
+def test_the_cleanup_stops_on_any_lookup_it_may_not_make(tmp_path, call):
+    denied = [call, "", 254, "An error occurred (AccessDenied) when calling the X operation: denied"]
+    result, _ = cleanup(tmp_path, first=[denied])
+    assert result.returncode == 1 and "STOP: cannot check" in result.stderr
