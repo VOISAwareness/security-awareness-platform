@@ -83,7 +83,7 @@ export default function PackageCourse({ allocation, onResult }) {
       </div>
       <p
         role="status"
-        className={`text-[11px] font-bold ${saveState === "error" ? "text-red-500" : "text-slate-500"}`}
+        className={`text-[11px] font-bold ${saveState === "error" ? "text-[#F43F5E]" : "text-slate-500"}`}
       >
         {SAVE_TEXT[saveState]}
       </p>

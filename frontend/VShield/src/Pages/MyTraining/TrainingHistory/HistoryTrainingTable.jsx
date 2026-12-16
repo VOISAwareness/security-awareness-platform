@@ -4,6 +4,9 @@ import "../TrainingTable.css";
 import { FilePlay, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatDate as formatAppDate } from '../../../shared/dateTime';
+import TrainingTypeCell from "../TrainingTypeCell";
+import { DEFAULT_SORT, sortOption } from "../trainingSort";
+import { trainingTypeOf } from "../trainingType";
 
 const ITEMS_PER_PAGE = 6;
 // The path's name from the training catalogue (services/myTraining.js).
@@ -30,15 +33,21 @@ const getTrainingStatusLabel = (status) => {
 
 export default function MyTrainingTableData({
     searchTerm = "",
+    sortBy = DEFAULT_SORT,
     onExportCSVReady,
     onCountChange,
 }) {
     // The signed-in person's trainings, from the backend (services/myTraining.js).
     const { trainings: myTrainings } = useMyTraining();
-    const [sortConfig, setSortConfig] = useState({
-        key: "assignedDate",
-        direction: "desc",
-    });
+    // Sorted by the Sort By choice; a click on a column header sorts by that
+    // column until the next choice is picked.
+    const [headerSort, setHeaderSort] = useState(null);
+    const [chosenSort, setChosenSort] = useState(sortBy);
+    if (chosenSort !== sortBy) {
+        setChosenSort(sortBy);
+        setHeaderSort(null);
+    }
+    const sortConfig = headerSort || sortOption("historical", sortBy);
     const VarTrainingTableScale = 0.95;
     const [currentPage, setCurrentPage] = useState(1);
 
@@ -89,6 +98,10 @@ export default function MyTrainingTableData({
                         training.TrainingStatus ??
                         training.status ??
                         "",
+                    // the points this training actually scored
+                    scoredPoints:
+                        (Number.parseFloat(training.trainingPoints) || 0) +
+                        (Number.parseFloat(training.evaluationPoints) || 0),
                 };
             })
             .filter((training) => {
@@ -155,6 +168,7 @@ export default function MyTrainingTableData({
                         "trainingPoints",
                         "evaluationPoints",
                         "trainingTotalPoints",
+                        "scoredPoints",
                         "attemptCount",
                         "dueInDays",
                     ].includes(key)
@@ -201,7 +215,7 @@ export default function MyTrainingTableData({
     // Reset pagination when the search changes.
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm]);
+    }, [searchTerm, sortBy]);
 
     // Keep the selected page valid if the result count decreases.
     useEffect(() => {
@@ -220,13 +234,16 @@ export default function MyTrainingTableData({
     }, [filteredTrainings, currentPage]);
 
     const handleSort = (key) => {
-        setSortConfig((previous) => ({
+        setHeaderSort((current) => {
+            const previous = current || sortConfig;
+            return {
             key,
             direction:
                 previous.key === key && previous.direction === "asc"
                     ? "desc"
                     : "asc",
-        }));
+            };
+        });
     };
 
     const getSortIcon = (key) => {
@@ -245,6 +262,7 @@ export default function MyTrainingTableData({
             "Due Date",
             "Due in Days",
             "Status",
+            "Training Type",
         ];
 
         const escapeCSV = (value) =>
@@ -254,9 +272,10 @@ export default function MyTrainingTableData({
             training.TrainingPathName,
             training.TrainingPathID,
             formatDate(training.assignedDate ?? training.AssignedDate),
-            formatDate(training.dueDate ?? training.DueDate),
-            training.dueInDays ?? training.DueInDays ?? "—",
+            training.noExpiry ? "No expiry" : formatDate(training.dueDate ?? training.DueDate),
+            training.noExpiry ? "No expiry" : training.dueInDays ?? training.DueInDays ?? "—",
             training.trainingStatus,
+            trainingTypeOf(training).label,
         ]);
 
         const csvContent = [headers, ...rows]
@@ -344,9 +363,9 @@ export default function MyTrainingTableData({
                                 <th>
                                     <button
                                         type="button"
-                                        onClick={() => handleSort("trainingTotalPoints")}
+                                        onClick={() => handleSort("scoredPoints")}
                                     >
-                                        Total Points {getSortIcon("trainingTotalPoints")}
+                                        Total Points {getSortIcon("scoredPoints")}
                                     </button>
                                 </th>
                                 
@@ -356,6 +375,15 @@ export default function MyTrainingTableData({
                                         onClick={() => handleSort("trainingStatus")}
                                     >
                                         Status {getSortIcon("trainingStatus")}
+                                    </button>
+                                </th>
+
+                                <th>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSort("trainingType")}
+                                    >
+                                        Training Type {getSortIcon("trainingType")}
                                     </button>
                                 </th>
                             
@@ -409,7 +437,7 @@ export default function MyTrainingTableData({
 
                                         <td>
                                             <strong>
-                                                {formatDate(training.dueDate ?? training.DueDate)}
+                                                {training.noExpiry ? "No expiry" : formatDate(training.dueDate ?? training.DueDate)}
                                             </strong>
                                         </td>
 
@@ -426,7 +454,7 @@ export default function MyTrainingTableData({
 
                                         <td>
                                             
-                                                    <strong>{training.trainingTotalPoints || 0}%</strong>
+                                                    <strong>+{training.scoredPoints}</strong>
                                                 
 
                                             
@@ -440,12 +468,16 @@ export default function MyTrainingTableData({
                                                 {getTrainingStatusLabel(training.trainingStatus)}
                                             </span>
                                         </td>
+
+                                        <td>
+                                            <TrainingTypeCell training={training} />
+                                        </td>
                                         
                                     </tr>
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan={5} className="training-empty-state">
+                                    <td colSpan={7} className="training-empty-state">
                                         No matching training assignments found.
                                     </td>
                                 </tr>

@@ -223,8 +223,8 @@ const DraggableIdBadge = ({
           </div>
 
           {/* Your rank plate: badge and level (the risk is on the Risk Score
-              row). Opens All badges. Same shape as the achievements row below,
-              so the two badges line up. */}
+              row), centred on the card like the rest of it. Opens All badges.
+              Same shape as the achievements row below. */}
           {level && (
             <button
               type="button"
@@ -232,10 +232,10 @@ const DraggableIdBadge = ({
               onClick={onOpenBadges}
               onPointerDownCapture={(e) => e.stopPropagation()} // a press here is a click, not a drag of the card
               aria-label={`${levelAltText(level)}. See all badges`}
-              className={`w-full min-h-[80px] flex items-center gap-3 p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
+              className={`w-full min-h-[80px] flex items-center justify-center gap-3 p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
                 isDark
-                  ? "border-white/10 bg-white/[0.04] hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
-                  : "border-white/70 bg-white/30 backdrop-blur-[1px] hover:bg-white/50 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
+                  ? "border-white/15 bg-transparent hover:bg-white/5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
+                  : "border-slate-300/80 bg-transparent hover:bg-white/30 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
               }`}
             >
               <span className="w-[64px] h-[64px] flex-shrink-0 flex items-center justify-center">
@@ -247,7 +247,7 @@ const DraggableIdBadge = ({
                   decorative
                 />
               </span>
-              <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+              <span className="min-w-0 max-w-[150px] flex flex-col gap-0.5">
                 <span className={`text-[8.5px] font-semibold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-500"}`}>
                   My badge
                 </span>
@@ -270,10 +270,10 @@ const DraggableIdBadge = ({
                 ? `My achievements. Latest: ${achievement.name}. See all achievements`
                 : "My achievements: none yet. See how to earn them"
             }
-            className={`group w-full min-h-[60px] flex items-center gap-3 mt-2 lg:mt-[calc(8px_+_var(--ms-extra,0)_*_22px)] p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
+            className={`group w-full min-h-[60px] flex items-center justify-center gap-3 mt-2 lg:mt-[calc(8px_+_var(--ms-extra,0)_*_22px)] p-2 pr-3 rounded-xl border text-left z-10 cursor-pointer transition-[box-shadow,transform] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
               isDark
-                ? "border-white/10 bg-white/[0.04] hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
-                : "border-white/70 bg-white/30 backdrop-blur-[1px] hover:bg-white/50 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
+                ? "border-white/15 bg-transparent hover:bg-white/5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
+                : "border-slate-300/80 bg-transparent hover:bg-white/30 hover:shadow-[0_8px_18px_rgba(15,23,42,0.10)]"
             }`}
           >
             <span className="relative w-[64px] h-[44px] flex-shrink-0 flex items-center justify-center">
@@ -291,7 +291,7 @@ const DraggableIdBadge = ({
                 {achievement ? achievement.how : "Report a simulated phishing email before ever clicking one to earn your first."}
               </span>
             </span>
-            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+            <span className="min-w-0 max-w-[150px] flex flex-col gap-0.5">
               <span className={`text-[8.5px] font-semibold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-500"}`}>
                 My achievements
               </span>
@@ -410,11 +410,29 @@ const ActivityGauge = ({ percentage, subLabel, color, isDark }) => {
 // =========================================================================
 // 🌟 3. HIGH-EFFICIENCY VERTICAL ACCORDION GALLERY
 // =========================================================================
+const HOVER_OPEN_DELAY_MS = 5000;
+
 const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
   const level = standing?.level;
-  const [active, setActive] = useState(0); // 0: Activities (Default), 1: Risk Score, 2: Points & Badges
+  const [active, setActive] = useState(0); // 0: Points & Badges (Default), 1: My Activities, 2: Risk Score
+  // For the first few seconds on the page a pointer passing over another
+  // section does not open it (a click still does), so a stray move on
+  // arrival does not swap away from Points & Badges.
+  const [hoverReady, setHoverReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setHoverReady(true), HOVER_OPEN_DELAY_MS);
+    return () => clearTimeout(t);
+  }, []);
 
   const sections = [
+    {
+      id: "badges",
+      title: "Points and Badges",
+      line1: "POINTS &",
+      line2: "BADGES",
+      color: "#69edd7",
+      subText: "Your rank and progress",
+    },
     {
       id: "activities",
       title: "My Activities",
@@ -431,14 +449,6 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
       color: "#F8B2C0",
       subText: "Security Posture",
     },
-    {
-      id: "badges",
-      title: "Points and Badges",
-      line1: "POINTS &",
-      line2: "BADGES",
-      color: "#69edd7",
-      subText: "Your rank and progress",
-    },
   ];
 
   // A fixed height on wide windows; narrower, the open section's cards stack
@@ -454,7 +464,9 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
           // animated, so a width change (the navigation bar opening) is not.
           <motion.div
             key={section.id}
-            onMouseEnter={() => setActive(index)}
+            data-ms-section={section.id}
+            data-active={isActive ? "true" : "false"}
+            onMouseEnter={() => hoverReady && setActive(index)}
             onClick={() => setActive(index)}
             className={`relative rounded-[8px] border transition-[flex-grow,background-color,border-color] duration-[450ms] ease-[cubic-bezier(0.25,1,0.5,1)] motion-reduce:transition-none overflow-hidden cursor-pointer ${
               isActive
@@ -481,23 +493,22 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                   transition={{ duration: 0.2 }}
                   className="w-full h-full flex items-center justify-between"
                 >
-                  {/* Left Pastel Solid Tag with 2-line Text */}
+                  {/* Left tag with 2-line text: black with white text (reversed in dark mode) */}
                   <div
-                    className="h-full px-4 flex flex-col justify-center items-start min-w-[130px] flex-shrink-0"
-                    style={{ backgroundColor: section.color }}
+                    className={`h-full px-4 flex flex-col justify-center items-start min-w-[130px] flex-shrink-0 ${isDark ? "bg-white text-black" : "bg-black text-white"}`}
                   >
-                    <span className="text-[11px] font-voda font-semibold uppercase leading-none text-black">
+                    <span className="text-[11px] font-voda font-semibold uppercase leading-none">
                       {section.line1}
                     </span>
-                    <span className="text-[11px] font-voda font-semibold uppercase leading-none text-black mt-0.5">
+                    <span className="text-[11px] font-voda font-semibold uppercase leading-none mt-0.5">
                       {section.line2}
                     </span>
                   </div>
 
                   {/* Dynamic Right Side for Unexpanded Strip */}
                   <div className="flex items-center gap-3 pr-4">
-                    {/* Section 1 (Risk Score): your level's risk category */}
-                    {index === 1 && level && (
+                    {/* Risk Score: your level's risk category */}
+                    {section.id === "risk" && level && (
                       <div className="flex items-center gap-2">
                         <span
                           className="w-2 h-2 rounded-full"
@@ -514,8 +525,8 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                       </div>
                     )}
 
-                    {/* Section 2 (Points & Badges): badge | My Points | My Rank */}
-                    {index === 2 && level && (
+                    {/* Points & Badges: badge | My Points | My Rank */}
+                    {section.id === "badges" && level && (
                       <div className="flex items-center gap-2.5">
                         <div className="flex items-center gap-1.5">
                           <LevelBadge
@@ -577,8 +588,7 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
 
                     {/* End Dot Indicator */}
                     <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: section.color }}
+                      className={`w-2 h-2 rounded-full ${isDark ? "bg-white" : "bg-black"}`}
                     />
                   </div>
                 </motion.div>
@@ -596,8 +606,7 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                   <div className="flex items-center justify-between pb-1.5 border-b border-black/5 dark:border-white/5 flex-shrink-0">
                     <div className="flex items-center gap-2">
                       <span
-                        className="w-1.5 h-4 rounded-full"
-                        style={{ backgroundColor: section.color }}
+                        className={`w-1.5 h-4 rounded-full ${isDark ? "bg-white" : "bg-black"}`}
                       />
                       <h3
                         className={`text-xs font-voda font-semibold tracking-tight uppercase ${isDark ? "text-white" : "text-slate-900"}`}
@@ -612,8 +621,8 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                     </span>
                   </div>
 
-                  {/* ── SECTION 0: MY ACTIVITIES (SEAMLESS CONNECTED L-SHAPED BENTO CONTAINERS) ── */}
-                  {index === 0 && (
+                  {/* ── MY ACTIVITIES (SEAMLESS CONNECTED L-SHAPED BENTO CONTAINERS) ── */}
+                  {section.id === "activities" && (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-stretch flex-1 min-h-0 pt-2 pb-0.5">
                       {/* ── CARD 1: PHISHING SIMULATIONS ── */}
                       <div className="flex flex-col h-full min-w-0 justify-between">
@@ -1113,8 +1122,8 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                     </div>
                   )}
 
-                  {/* SECTION 1: RISK SCORE (Placeholder) */}
-                  {index === 1 && (
+                  {/* RISK SCORE (Placeholder) */}
+                  {section.id === "risk" && (
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto">
                       <div
                         className="w-14 h-14 rounded-2xl flex items-center justify-center mb-3 shadow-inner"
@@ -1144,8 +1153,8 @@ const VerticalAccordionContainer = ({ isDark, standing, onOpenBadges }) => {
                     </div>
                   )}
 
-                  {/* SECTION 2: POINTS AND BADGES */}
-                  {index === 2 && standing && (
+                  {/* POINTS AND BADGES */}
+                  {section.id === "badges" && standing && (
                     <PointsAndBadges
                       standing={standing}
                       isDark={isDark}

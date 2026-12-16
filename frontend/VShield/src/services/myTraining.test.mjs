@@ -16,7 +16,7 @@ test('legacyAllocation: an assignment in the screens\' shape', () => {
   }, NOW);
   assert.deepEqual(row, {
     assignmentId: 'A#1', TrainingPathID: 'TP-1', TrainingPathName: 'Basics', userId: 'ana@x.example',
-    userEmailId: 'ana@x.example', assignedDate: '02-Nov-2026', dueDate: '16-Nov-2026', dueInDays: '6 days',
+    userEmailId: 'ana@x.example', assignedDate: '02-Nov-2026', dueDate: '16-Nov-2026', dueInDays: '6 days', noExpiry: false, trainingType: 'ALLOCATED',
     trainingStatus: 'ongoing', evalutionStatus: 'in_progress', currentScore: '60%', attemptCount: 1,
     trainingPoints: '0', evaluationPoints: '0', trainingTotalPoints: '60', TrainingVideoID: 'TV-2',
     TrainingQuizID: 'TQ-1', TrainingCertificateID: '', campaignId: 'CMP-1', campaignTitle: 'Payroll', source: 'ASSIGNED',
@@ -100,4 +100,23 @@ test('savePackageProgress keeps the server\'s row and result', async () => {
   assert.deepEqual(result, { passed: true, score: 100 });
   assert.equal(row.trainingStatus, 'evaluted');
   assert.equal(myTrainingLive.trainings[0].TrainingPathID, 'TP-Z');
+});
+
+test('legacyAllocation: a course started from My Space has no expiry and is a Course', () => {
+  const course = legacyAllocation({ source: 'VOLUNTARY', dueAt: '2026-11-20T00:00:00Z' }, NOW);
+  assert.equal(course.trainingType, 'COURSE');
+  assert.equal(course.noExpiry, true);
+  assert.equal(course.dueDate, '');
+  assert.equal(course.dueInDays, '');
+  const given = legacyAllocation({ source: 'ASSIGNED', dueAt: '2026-11-20T00:00:00Z' }, NOW);
+  assert.equal(given.trainingType, 'ALLOCATED');
+  assert.equal(given.noExpiry, false);
+  assert.notEqual(given.dueDate, '');
+});
+
+test('legacyAllocation: a course scores its completion points once passed', () => {
+  const open = legacyAllocation({ source: 'VOLUNTARY', status: 'IN_PROGRESS', coursePoints: 40 }, NOW);
+  assert.deepEqual([open.trainingPoints, open.evaluationPoints, open.trainingTotalPoints], ['0', '0', '40']);
+  const done = legacyAllocation({ source: 'VOLUNTARY', status: 'COMPLETED', quizPassed: true, coursePoints: 40 }, NOW);
+  assert.deepEqual([done.trainingPoints, done.evaluationPoints, done.trainingTotalPoints], ['40', '0', '40']);
 });

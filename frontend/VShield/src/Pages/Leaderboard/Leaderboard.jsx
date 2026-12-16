@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ClipboardCheck, Flag, GraduationCap, KeyRound, MailOpen, MousePointerClick, Users } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, Flag, GraduationCap, KeyRound, MailOpen, MousePointerClick, Users } from 'lucide-react';
 import { useUserType } from '../../UserTypeContext/UserTypeContext';
 import useIsWide from '../../GlobalComponents/useIsWide';
 import { useGamificationRules } from '../../services/useGamificationRules';
@@ -17,10 +17,10 @@ import { gradeName, levelAltText, progressFor, rangeText } from '../../services/
 
 // Clay-model corner artwork, reused from the existing asset set so the
 // leaderboard reads like the Campaigns / Requests & Approvals screens.
-import GlobalTrophy from '../../assets/LeaderboardAssets/GlobalTrophy.png';
-import CampaignMegaphone from '../../assets/LeaderboardAssets/CampaignMegaphone.png';
-import ReportsChart from '../../assets/LeaderboardAssets/ReportsChart.png';
-import { BigPictureSheet, BigPictureTeaser } from './BigPicture';
+import GlobalArt from '../../assets/clay/leaderboard/global-leaderboard.webp';
+import CampaignArt from '../../assets/clay/leaderboard/campaign-wise-leaderboard.webp';
+import BigPictureArt from '../../assets/clay/leaderboard/big-picture.webp';
+import { BigPictureSheet } from './BigPicture';
 import { CampaignList } from './CampaignList';
 import { PointsPlate } from './PointsPlate';
 import { ongoing, rulePoints, useCampaignsView } from '../../services/leaderboardData';
@@ -31,10 +31,14 @@ import { usePicture } from '../../services/bigPictureData';
 //
 
 const FONT_IMPORT = `
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&family=JetBrains+Mono:wght@500;600;700;800&display=swap');
-  .lb-exb  { font-family: 'Vodafone ExB', 'Vodafone', 'Montserrat', sans-serif; font-weight: 900; }
-  .lb-mono { font-family: 'JetBrains Mono', monospace; }
-  .lb-page { font-family: 'Segoe UI', Arial, sans-serif; --lb-cols: 82px 50px minmax(0, 1fr) 112px; }
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&display=swap');
+  /* Typography follows the rest of the app (Campaigns, Requests & Approvals, Home):
+     Outfit for titles and figures, Tailwind's system sans for everything else. */
+  .lb-page { font-family: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'; --lb-cols: 82px 50px minmax(0, 1fr) 112px; }
+  .lb-exb, .lb-title, .lb-page .vs-rank { font-family: 'Outfit', sans-serif; }
+  .lb-exb  { font-weight: 800; }
+  .lb-title { font-weight: 800; letter-spacing: -0.025em; }
+  .lb-mono { font-family: 'Outfit', sans-serif; font-variant-numeric: tabular-nums; }
   /* Phones and tablets: narrower rank and points columns, so the name keeps room */
   @media (max-width: 1023px) { .lb-page { --lb-cols: 52px 40px minmax(0, 1fr) 80px; } }
 
@@ -75,12 +79,6 @@ const FONT_IMPORT = `
   .lb-scroll::-webkit-scrollbar-thumb { background: rgba(120,130,145,0.35); border-radius: 999px; }
   .lb-pg:disabled { cursor: default; opacity: 0.4; }
 
-  /* Scope capsules: the card pops a little on hover; its clay art sits still
-     in the bottom-right corner, as on Campaigns and Requests & Approvals */
-  .lb-cap { transition: transform .2s cubic-bezier(.16,1,.3,1), box-shadow .2s ease; }
-  .lb-cap:hover { transform: scale(1.02); }
-  .lb-cap:active { transform: scale(.97); }
-  .lb-cap-only:hover, .lb-cap-only:active { transform: none; }
 
   /* The Big Picture: findings and rows light up, their arrow nudges, on hover */
   .bp-finding, .bp-row { transition: background .15s ease; }
@@ -102,8 +100,7 @@ const FONT_IMPORT = `
   @keyframes lb-shine { 0%, 62% { transform: translateX(-60px) skewX(-18deg); } 100% { transform: translateX(150px) skewX(-18deg); } }
   .lb-shine { animation: lb-shine 5.5s ease-in-out infinite; }
 
-  /* Your standing: the badge turns the card over to your rank, and back */
-  .lb-flip { transition: transform .55s cubic-bezier(.2,.75,.25,1); }
+  /* Your standing: the badge lifts on hover */
   .lb-hero-badge img { transition: transform .25s ease; }
   .lb-hero-badge:hover img { transform: translateY(-3px) scale(1.05); }
   .lb-hero-badge:hover > span { transform: scale(1.04); }
@@ -116,6 +113,9 @@ const FONT_IMPORT = `
 
   /* Points rules: drop the one-line descriptions when the rail runs short,
      and tighten the rows when it runs shorter still, so all six fit */
+  /* Wide screens: the whole page at 90% scale, like 90% browser zoom. A percentage
+     height still resolves against <main>, so the page keeps filling it exactly. */
+  .lb-zoom { zoom: 0.9; height: 100%; }
   .lb-rules { container-type: size; }
   /* Narrower windows: the card grows with its rules (size containment would give it no height) */
   @media (max-width: 1023px) { .lb-rules { container-type: normal; } }
@@ -126,7 +126,7 @@ const FONT_IMPORT = `
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .lb-cap, .lb-cap *, .lb-me, .lb-badge-btn img, .lb-row, .lb-flip, .lb-hero-badge img, .bp-finding, .bp-finding svg, .bp-row { animation: none !important; transition: none !important; }
+    .lb-me, .lb-badge-btn img, .lb-row, .lb-hero-badge img, .bp-finding, .bp-finding svg, .bp-row { animation: none !important; transition: none !important; }
     .lb-shine { animation: none !important; opacity: 0; }
   }
 `;
@@ -171,60 +171,48 @@ const PLACE = {
   first: {
     w: 'w-[196px]', box: 'h-[88px] w-[196px]',
     halo: 'h-[142px] w-[142px] -ml-[71px] -mt-[71px]', glow: 'h-[99.4px] w-[99.4px] -ml-[49.7px] -mt-[49.7px]',
-    ped: 'h-[52px]', num: 'text-[20px]', badge: 88, av: 60, metal: 'gold', delay: 0.26,
+    ped: 'h-[58px]', num: 'text-[26px]', badge: 88, av: 60, metal: 'gold', delay: 0.26,
   },
   second: {
     w: 'w-[176px]', box: 'h-[68px] w-[176px]',
     halo: 'h-[124px] w-[124px] -ml-[62px] -mt-[62px]', glow: 'h-[86.8px] w-[86.8px] -ml-[43.4px] -mt-[43.4px]',
-    ped: 'h-[38px]', num: 'text-[17px]', badge: 68, av: 50, metal: 'silver', delay: 0.08,
+    ped: 'h-[44px]', num: 'text-[21px]', badge: 68, av: 50, metal: 'silver', delay: 0.08,
   },
   third: {
     w: 'w-[176px]', box: 'h-[68px] w-[176px]',
     halo: 'h-[124px] w-[124px] -ml-[62px] -mt-[62px]', glow: 'h-[86.8px] w-[86.8px] -ml-[43.4px] -mt-[43.4px]',
-    ped: 'h-[28px]', num: 'text-[15px]', badge: 68, av: 50, metal: 'bronze', delay: 0.16,
+    ped: 'h-[34px]', num: 'text-[19px]', badge: 68, av: 50, metal: 'bronze', delay: 0.16,
   },
 };
-// Per metal: [pedestal fill, numeral colour] for light and dark, the sunburst
-// rays, and the glow behind the badge.
+// Per metal: the step's edge bar, its inner glow, the numeral's metal ink
+// (light / dark mode), the sunburst rays, and the glow behind the badge.
+// The steps themselves are the app's capsule colours: black, white in dark mode.
 const MASK = '[-webkit-mask-image:radial-gradient(circle,#000_28%,transparent_68%)] [mask-image:radial-gradient(circle,#000_28%,transparent_68%)]';
 const METAL = {
   gold: {
-    light: ['bg-[linear-gradient(180deg,#FBE08A_0%,#E9B949_45%,#C9922A_100%)]', 'text-[#6B4A00]'],
-    dark: ['bg-[linear-gradient(180deg,#7C5F18_0%,#4A370D_100%)]', 'text-[#F6D06B]'],
+    bar: 'bg-[linear-gradient(90deg,#C9922A,#FBE08A_50%,#C9922A)]',
+    shine: 'bg-[radial-gradient(70%_130%_at_50%_0%,rgba(232,179,11,0.38),transparent_72%)]',
+    ink: { light: 'bg-[linear-gradient(180deg,#FFF1B8,#E8B30B)]', dark: 'bg-[linear-gradient(180deg,#D9A21E,#8A6408)]' },
     ray: 'bg-[repeating-conic-gradient(rgba(214,160,30,0.30)_0deg_5deg,transparent_5deg_15deg)]',
     glow: 'bg-[radial-gradient(circle,rgba(255,204,84,0.55)_0%,transparent_70%)]',
   },
   silver: {
-    light: ['bg-[linear-gradient(180deg,#F3F5F8_0%,#D3D8E0_45%,#AEB6C2_100%)]', 'text-[#46505E]'],
-    dark: ['bg-[linear-gradient(180deg,#4A515C_0%,#2B3038_100%)]', 'text-[#D5DAE3]'],
+    bar: 'bg-[linear-gradient(90deg,#8A94A6,#F3F5F8_50%,#8A94A6)]',
+    shine: 'bg-[radial-gradient(70%_130%_at_50%_0%,rgba(205,212,224,0.30),transparent_72%)]',
+    ink: { light: 'bg-[linear-gradient(180deg,#FFFFFF,#AEB6C2)]', dark: 'bg-[linear-gradient(180deg,#8A94A6,#46505E)]' },
     ray: 'bg-[repeating-conic-gradient(rgba(140,150,165,0.26)_0deg_5deg,transparent_5deg_15deg)]',
     glow: 'bg-[radial-gradient(circle,rgba(205,212,224,0.62)_0%,transparent_70%)]',
   },
   bronze: {
-    light: ['bg-[linear-gradient(180deg,#F6CFA9_0%,#DE9A63_45%,#B9733E_100%)]', 'text-[#6A3A16]'],
-    dark: ['bg-[linear-gradient(180deg,#7A4A24_0%,#4A2C14_100%)]', 'text-[#F0B88A]'],
+    bar: 'bg-[linear-gradient(90deg,#B9733E,#F6CFA9_50%,#B9733E)]',
+    shine: 'bg-[radial-gradient(70%_130%_at_50%_0%,rgba(222,154,99,0.34),transparent_72%)]',
+    ink: { light: 'bg-[linear-gradient(180deg,#FBE1C8,#DE9A63)]', dark: 'bg-[linear-gradient(180deg,#C2772E,#6A3A16)]' },
     ray: 'bg-[repeating-conic-gradient(rgba(190,110,50,0.26)_0deg_5deg,transparent_5deg_15deg)]',
     glow: 'bg-[radial-gradient(circle,rgba(240,172,120,0.50)_0%,transparent_70%)]',
   },
 };
 const NUMERAL = { first: '1', second: '2', third: '3' };
-// Kept for BigPictureSheet (`shell`): the same pastel ink as the `.lb-pastel` class.
-const PASTEL_INK = { '--text': '#0F172A', '--muted': '#475569', '--chip': 'rgba(255,255,255,0.72)', '--t-green': '#15803D' };
 // DEPT_CODE lives in GlobalComponents/deptCodes.js, shared with Insights.
-
-// L-shape sheet, built like Requests & Approvals: the colour capsule is its own
-// rounded tile and the white sheet wraps round it with a small even gap.
-// These numbers are handed to BigPictureSheet (`shell`) and drive the fillet
-// SVG, so they stay as constants. The classes that match them are noted where
-// they appear: CAP_W 224, CAP_H 136, L_GAP 7, L_R 10.
-const HERO_H = 136;
-const CAP_W = 224;
-const CAP_H = HERO_H;
-const L_GAP = 7;
-const L_R = 10;
-const FILLET = L_R + L_GAP; // concave corner, concentric with the capsule's
-// STAGE_RAISE (34px): the podium rises this far into the arm, under the switch.
-// Used below as `-mt-[34px]`, `pt-[34px]` and (34 + 14 = 48) `pb-[48px]`.
 
 // Rows are a fixed height so the page size can be worked out from the space
 // the list actually has. ROW_H 48 = `h-[48px]`; ROW_GAP 6 = `gap-1.5`.
@@ -370,7 +358,6 @@ const BadgeButton = ({ level, size, who, onOpen, float = false, glow = false, he
 const Pedestal = ({ person: p, place, reduce, level, hidden, dept = false, isDark, onBadge }) => {
   const c = PLACE[place];
   const m = METAL[c.metal];
-  const [fill, ink] = m[isDark ? 'dark' : 'light'];
   const first = place === 'first';
   const crest = dept && !level; // a department: its crest stands where a badge would
   const flair = first && !reduce && Boolean(level || crest); // sparkles round the champion
@@ -422,11 +409,15 @@ const Pedestal = ({ person: p, place, reduce, level, hidden, dept = false, isDar
       <div className="mt-[5px] flex items-center">
         <PointsPlate pts={p.pts} hidden={hidden} big={first} />
       </div>
+      {/* the step: a black capsule (white in dark mode) edged and lit in its metal */}
       <div
-        className={`mt-2 flex w-full items-center justify-center rounded-t-[14px] ${c.ped} ${fill} ${isDark ? 'shadow-[inset_0_2px_0_rgba(255,255,255,0.12)]' : 'shadow-[inset_0_2px_0_rgba(255,255,255,0.7),inset_0_-10px_16px_rgba(0,0,0,0.08)]'}`}
+        data-lb-step={place}
+        className={`relative mt-2 flex w-full items-center justify-center overflow-hidden rounded-t-[10px] ${c.ped} ${isDark ? 'bg-[linear-gradient(180deg,#FFFFFF_0%,#E9EBEF_100%)]' : 'bg-[linear-gradient(180deg,#1E1F23_0%,#000_100%)]'}`}
       >
-        <span className={`vs-rank font-extrabold leading-none ${c.num} ${ink} ${isDark ? '[text-shadow:none]' : '[text-shadow:0_1px_0_rgba(255,255,255,0.6)]'}`}>
-          {NUMERAL[place]}
+        <span aria-hidden className={`absolute inset-0 ${m.shine}`} />
+        <span aria-hidden className={`absolute inset-x-0 top-0 h-[3px] ${m.bar}`} />
+        <span className={`lb-exb relative bg-clip-text font-black leading-none text-transparent ${c.num} ${m.ink[isDark ? 'dark' : 'light']}`}>
+          {NUMERAL[place]}<span className="ml-px align-top text-[0.5em]">{ordinalSuffix(Number(NUMERAL[place]))}</span>
         </span>
       </div>
     </motion.div>
@@ -553,108 +544,73 @@ const Pager = ({ page, pageCount, onPage }) => (
   </nav>
 );
 
-// Your standing, as a card with two sides, each laid out the same way: a line
-// on top, then a figure, your badge or medal in the middle, and a figure, then
-// a line below. The front is you; click the badge and the card turns over to
-// your rank. The medal turns it round again. No level or badge names on either
-// side. The front's points are your own total; the back's rank is on whichever
-// board is showing, global or a campaign's.
-const FACE = 'absolute inset-0 box-border flex flex-col items-stretch justify-between overflow-hidden rounded-[10px] border border-[color:var(--standing-edge)] px-4 pb-[11px] pt-[9px] [background:var(--cap-standing)] [box-shadow:var(--standing-shadow)] [backface-visibility:hidden] [-webkit-backface-visibility:hidden]';
-const LINE = 'overflow-hidden text-ellipsis whitespace-nowrap text-center leading-[1.2]';
-const MIDDLE = 'grid grid-cols-[1fr_auto_1fr] items-center gap-x-2.5';
-
-// A figure with its small note. `tone` is a full text-colour class.
-const fig = (value, unit, note, tone = 'text-[color:var(--text)]', align = 'left') => (
-  <div className={`min-w-0 ${align === 'right' ? 'text-right' : 'text-left'}`}>
-    <div className={`vs-rank whitespace-nowrap text-[17px] font-black leading-none ${tone}`}>
-      {value}{unit && <span className="ml-0.5 text-[9px] font-extrabold">{unit}</span>}
-    </div>
-    {note && <div className="mt-1 text-[8.5px] font-bold leading-[1.2] tracking-[0.04em] text-[color:var(--muted)]">{note}</div>}
-  </div>
-);
-
-const TONE_NUM = 'text-[color:var(--standing-num)]';
-const TONE_GREEN = 'text-[color:var(--t-green)]';
-const TONE_RED = 'text-[color:var(--t-red)]';
-const TONE_MUTED = 'text-[color:var(--muted)]';
-
-const StandingCard = ({ name, initials, dept, pts, level, rank, total, move, badgeGoal, rankGoal, isDark }) => {
-  const [flipped, setFlipped] = useState(false);
-  const turn = () => setFlipped((f) => !f);
+// Your standing, at the foot of the rail: a black card (white in dark mode),
+// like the chosen capsule above it. Your badge on the left; on the right, your
+// name, your points and rank, and how far you are from your next badge.
+// Click the badge to see it among all the badges.
+const StandingCard = ({ name, initials, dept, pts, level, rank, total, move, badgeGoal, rankGoal, isDark, onBadge }) => {
   const topPct = rank && total ? Math.max(1, Math.ceil((rank / total) * 100)) : null;
-  // the line under the medal: what moves you up next
-  const next = !rank ? 'Report a phishing email to get on the board'
-    : rank === 1 ? 'You lead the board. Keep it up to stay first'
-      : rankGoal ? `${rankGoal.pts.toLocaleString()} ${rankGoal.pts === 1 ? 'pt' : 'pts'} to overtake ${rankGoal.place}${ordinalSuffix(rankGoal.place)} place`
-        : 'Every report moves you up';
   const up = move > 0;
-  const suffix = rank ? ordinalSuffix(rank) : '';
+  const ink = isDark
+    ? { card: 'bg-white text-[#0F172A]', muted: 'text-slate-500', track: 'bg-slate-200', line: 'border-slate-200' }
+    : { card: 'bg-black text-white', muted: 'text-slate-400', track: 'bg-white/15', line: 'border-white/10' };
+  // the line under the bar: the next badge, or else the next place
+  const caption = badgeGoal
+    ? (badgeGoal.isTop ? 'Top badge reached' : `${badgeGoal.toNext.toLocaleString()} pts to your next badge`)
+    : !rank ? 'Report a phishing email to get on the board'
+      : rankGoal ? `${rankGoal.pts.toLocaleString()} pts to overtake ${rankGoal.place}${ordinalSuffix(rankGoal.place)}`
+        : 'Every report moves you up';
   return (
-    <div data-lb-standing={flipped ? 'rank' : 'badge'} className="mb-2.5 h-[136px] shrink-0 [perspective:1100px]">
-      <div className={`lb-flip relative h-full w-full [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
+    <div data-lb-standing className={`relative mt-auto flex h-[140px] shrink-0 flex-col gap-1 overflow-hidden rounded-[10px] py-3 pl-3.5 pr-4 shadow-md ${ink.card}`}>
+      {/* you: name and department, top left above your badge */}
+      <div className="min-w-0 max-w-full shrink-0">
+        <div className="overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] font-extrabold leading-tight">{name}</div>
+        {dept && <div className={`overflow-hidden text-ellipsis whitespace-nowrap text-[9.5px] font-semibold leading-tight ${ink.muted}`}>{dept}</div>}
+      </div>
 
-        {/* front: you and your badge */}
-        <div data-lb-face="badge" inert={flipped} className={FACE}>
-          <div className={`${LINE} text-[10px] font-bold text-[color:var(--standing-ink)]`}>
-            <span className="font-extrabold text-[color:var(--text)]">{name}</span>
-            {dept && <span className="font-semibold"> · {dept}</span>}
-          </div>
-          <div className={MIDDLE}>
-            {fig(pts, 'pts', 'Your points')}
-            {/* DATA-DRIVEN: the glow behind your badge uses the level's own colour (level.color),
-                which comes from the API, so it can't be a build-time class. */}
-            <button
-              type="button"
-              className={`lb-hero-badge relative m-0 grid h-[80px] w-[84px] cursor-pointer place-items-center rounded-full border-0 p-0 ${level ? '' : 'bg-transparent'}`}
-              onClick={turn}
-              aria-label={`Your badge${level ? `: ${levelAltText(level)}` : ''}. Show your rank`}
-              style={level ? { background: `radial-gradient(closest-side, ${level.color}${isDark ? '59' : '38'}, transparent 80%)` } : undefined}
-            >
-              {level
-                ? <LevelBadge level={level} size={78} tilt={false} glow={isDark ? 'dark' : true} decorative />
-                : <Avatar initials={initials} size={52} you />}
-            </button>
-            {badgeGoal && (badgeGoal.isTop
-              ? fig('Top', '', 'Badge reached', TONE_NUM, 'right')
-              : fig(badgeGoal.toNext.toLocaleString(), 'pts', 'To next badge', TONE_NUM, 'right'))}
-          </div>
-          {badgeGoal ? (
-            <div role="progressbar" aria-label={badgeGoal.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={badgeGoal.pct} className="h-1 overflow-hidden rounded-full bg-[color:var(--standing-track)]">
-              {/* DATA-DRIVEN: the bar's width is the live progress percentage. */}
-              <div className="h-full rounded-full bg-[linear-gradient(90deg,#E8B30B,#F6D06B)]" style={{ width: `${badgeGoal.pct}%` }} />
+      <div className="flex min-h-0 flex-1 items-center gap-3">
+        {/* DATA-DRIVEN: the glow behind your badge uses the level's own colour (level.color),
+            which comes from the API, so it can't be a build-time class. */}
+        <button
+          type="button"
+          className="lb-hero-badge relative -ml-1.5 m-0 grid h-[84px] w-[78px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0"
+          onClick={() => level && onBadge(level, null)}
+          aria-label={level ? `Your badge: ${levelAltText(level)}. See all badges` : 'Your badge'}
+          style={level ? { background: `radial-gradient(closest-side, ${level.color}${isDark ? '38' : '66'}, transparent 80%)` } : undefined}
+        >
+          {level
+            ? <LevelBadge level={level} size={78} tilt={false} glow={isDark ? true : 'dark'} decorative />
+            : <Avatar initials={initials} size={52} you />}
+        </button>
+
+        <div className="flex min-w-0 flex-1 flex-col items-end justify-center gap-3 self-stretch text-right">
+          <div className="flex items-end gap-4">
+            <div>
+              <div className="lb-exb whitespace-nowrap text-[19px] leading-none">{pts}<span className="ml-0.5 text-[10px]">pts</span></div>
+              <div className={`mt-1 text-[8.5px] font-bold uppercase tracking-[0.08em] ${ink.muted}`}>Your points</div>
             </div>
-          ) : <span />}
-        </div>
-
-        {/* back: your rank */}
-        <div data-lb-face="rank" inert={!flipped} className={`${FACE} [transform:rotateY(180deg)]`}>
-          <div className={`${LINE} text-[9px] font-extrabold uppercase tracking-[0.12em] text-[color:var(--standing-ink)]`}>Your rank</div>
-          <div className={MIDDLE}>
-            {move
-              ? fig(
-                <span className="inline-flex items-center gap-[3px]">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points={up ? '6 15 12 9 18 15' : '6 9 12 15 18 9'} /></svg>
-                  {Math.abs(move)}
-                </span>,
-                '', up ? 'Up this week' : 'Down this week', up ? TONE_GREEN : TONE_RED)
-              : fig('—', '', 'Same as last week', TONE_MUTED)}
-            <button
-              type="button"
-              className="lb-hero-badge m-0 grid h-[80px] w-[84px] cursor-pointer place-items-center border-0 bg-transparent p-0"
-              onClick={turn}
-              aria-label={rank ? `Rank ${rank}. Show your badge` : 'Show your badge'}
-            >
-              <span className="grid h-[76px] w-[76px] place-items-center rounded-full bg-[conic-gradient(from_210deg,#F6D06B,#E8B30B,#B8860B,#E8B30B,#F6D06B)] shadow-[0_5px_12px_rgba(184,134,11,0.28)]">
-                <span className="grid h-[63px] w-[63px] place-items-center rounded-full bg-[color:var(--standing-medal-in)] leading-none">
-                  <span className={`lb-exb whitespace-nowrap text-[color:var(--standing-num)] ${rank && rank > 99 ? 'text-[19px]' : 'text-[23px]'}`}>
-                    {rank || '—'}<span className="ml-px text-[10px]">{suffix}</span>
+            <div className={`border-l pl-4 ${ink.line}`}>
+              <div className="lb-exb inline-flex items-center gap-1 whitespace-nowrap text-[19px] leading-none">
+                {move ? (
+                  <span className={`inline-flex ${up ? 'text-[#22C55E]' : 'text-[#F87171]'}`} aria-label={`${up ? 'Up' : 'Down'} ${Math.abs(move)} this week`}>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points={up ? '6 15 12 9 18 15' : '6 9 12 15 18 9'} /></svg>
                   </span>
-                </span>
-              </span>
-            </button>
-            {fig(topPct ? `Top ${topPct}%` : '—', '', '', TONE_NUM, 'right')}
+                ) : null}
+                {rank ? <>{rank}<span className="text-[10px]">{ordinalSuffix(rank)}</span></> : '—'}
+              </div>
+              <div className={`mt-1 text-[8.5px] font-bold uppercase tracking-[0.08em] ${ink.muted}`}>{topPct ? `Top ${topPct}%` : 'Your rank'}</div>
+            </div>
           </div>
-          <div className={`${LINE} text-[10px] font-bold text-[color:var(--text)]`}>{next}</div>
+
+          <div className="w-full">
+            {badgeGoal && (
+              <div role="progressbar" aria-label={badgeGoal.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={badgeGoal.pct} className={`h-1 overflow-hidden rounded-full ${ink.track}`}>
+                {/* DATA-DRIVEN: the bar's width is the live progress percentage. */}
+                <div className="h-full rounded-full bg-[linear-gradient(90deg,#E8B30B,#F6D06B)]" style={{ width: `${badgeGoal.pct}%` }} />
+              </div>
+            )}
+            <div className={`mt-1 overflow-hidden text-ellipsis whitespace-nowrap text-[9px] font-semibold ${ink.muted}`}>{caption}</div>
+          </div>
         </div>
       </div>
     </div>
@@ -699,6 +655,21 @@ const Leaderboard = () => {
   const [page, setPage] = useState(0);
   const [stage, setStage] = useState('people'); // podium shows 'people' or 'depts'
   const [rowsPerPage, setRowsPerPage] = useState(7);
+  // Wide windows: hovering (or focusing) Campaign Wise Leaderboard or The Big
+  // Picture opens its list in a panel over the board: 'campaign' | 'reports' | null.
+  // `want` is what the pointer or focus is on now; the panel shown (`fly`)
+  // follows it at once when it opens and a moment later when it closes, so the
+  // gap between capsule and panel can be crossed. Leaving with the pointer
+  // doesn't close it while you type in its search box; picking closes it.
+  const [fly, setFly] = useState(null);
+  const [want, setWant] = useState(null);
+  const openFly = (id) => { setWant(id); setFly(id); };
+  const closeFly = (now = false) => { setWant(null); if (now) setFly(null); };
+  useEffect(() => {
+    if (want) return undefined;
+    const t = setTimeout(() => setFly(null), 220);
+    return () => clearTimeout(t);
+  }, [want]);
   // the global board, ranked on the server a page at a time (people; the
   // departments come whole)
   const globalBoard = useGlobalBoard(mine.email, user?.role, { page: view === 'global' && stage === 'people' ? page : 0, size: rowsPerPage });
@@ -708,13 +679,13 @@ const Leaderboard = () => {
   const pts = rulePoints(rules.points);
   const orgSource = { role: user?.role, campaign: '', days: pictureDays, pts };
   const campaignSource = { role: user?.role, campaign: pictureOf === 'org' ? '' : pictureOf, days: 30, pts }; // a campaign has no period
-  const orgPicture = usePicture(orgSource, canReports && view !== 'campaign').r;
+  const orgPicture = usePicture(orgSource, canReports).r;
   const campaignState = usePicture(campaignSource, canReports && view === 'reports' && pictureOf !== 'org');
   // My Campaigns: the campaigns, and the chosen one's board, a page at a time
   // (the page follows the people list; the departments come whole)
   const camp = useCampaignsView(user?.role, mine.email, {
     campaign: campaignId || '', page: stage === 'people' ? page : 0, size: rowsPerPage, pts: rulePoints(rules.points), dept: youDept,
-  }, canCampaigns && view === 'campaign').view;
+  }, canCampaigns && (view === 'campaign' || fly === 'campaign')).view;
   const listRef = useRef(null);
 
   // Fit the page size to the list's real height; re-run on any resize.
@@ -843,26 +814,109 @@ const Leaderboard = () => {
   const railCapsule = (id, label, sub, art) => {
     const selected = view === id;
     const Cap = canCampaigns ? 'button' : 'div';
-    const compact = canCampaigns;
+    const hasPanel = isWide && id !== 'global';
     const capProps = canCampaigns
-      ? { type: 'button', 'aria-pressed': selected, onClick: () => chooseView(id) }
+      ? {
+        type: 'button', 'aria-pressed': selected, onClick: () => chooseView(id),
+        ...(hasPanel ? { 'aria-expanded': fly === id, 'aria-controls': `lb-panel-${id}` } : {}),
+      }
       : {};
+    // The Campaigns screen's capsule, about 4% larger here (312px rail, 84px tall), 10px
+    // corners, black (white in dark mode) when chosen, its clay art in the corner.
     const capClass = [
-      'relative w-full shrink-0 overflow-hidden rounded-[10px] text-left text-[color:var(--text)]',
-      canCampaigns ? 'lb-cap cursor-pointer' : 'lb-cap lb-cap-only cursor-default',
-      compact ? 'mb-2 min-h-[70px] px-4 pb-[14px] pt-[13px]' : 'mb-2.5 min-h-[96px] px-4 pb-[18px] pt-4',
+      'relative w-full shrink-0 h-[84px] p-[15px] rounded-[10px] flex flex-col justify-between overflow-hidden border text-left transition-all',
+      canCampaigns ? 'cursor-pointer' : 'cursor-default',
       selected
-        ? `border border-transparent shadow-[0_8px_18px_rgba(15,23,42,0.10)] ${isDark ? 'bg-white' : 'bg-black'}`
-        : 'border border-[color:var(--hair)] bg-[color:var(--rail)] shadow-none',
+        ? (isDark ? 'bg-white text-black shadow-md border-transparent' : 'bg-black text-white shadow-md border-transparent')
+        : (isDark ? 'bg-[#1C1E24] text-white hover:bg-[#252830] border-white/10 shadow-xs' : 'bg-white text-slate-900 hover:bg-slate-50 border-black/10 shadow-xs'),
     ].join(' ');
+    const subClass = selected ? (isDark ? 'text-slate-700' : 'text-slate-300') : (isDark ? 'text-slate-400' : 'text-slate-500');
     return (
       <Cap {...capProps} className={capClass}>
-        <div className={`relative text-[14px] font-extrabold tracking-[-0.01em] ${selected ? (isDark ? 'text-[#0f172a]' : 'text-white') : 'text-[color:var(--text)]'}`}>{label}</div>
-        <div className={`relative mt-1 max-w-[170px] text-[9.5px] font-medium leading-[1.35] ${selected && isDark ? 'text-[#0f172a]' : 'text-[color:var(--muted)]'}`}>{sub}</div>
-        <img className={`lb-art pointer-events-none absolute -bottom-2 -right-2 select-none object-contain ${compact ? 'h-[50px] w-[50px]' : 'h-[56px] w-[56px]'}`} src={art} alt="" aria-hidden />
+        <div className="relative z-10 flex items-start justify-between">
+          <h3 className="lb-title m-0 text-[14.5px] leading-tight">{label}</h3>
+        </div>
+        <p className={`relative z-10 m-0 max-w-[156px] text-[9.5px] font-medium leading-tight ${subClass}`}>{sub}</p>
+        <div className="pointer-events-none absolute -bottom-1 -right-1 z-0 h-[59px] w-[59px] select-none">
+          <img className="h-full w-full object-contain" src={art} alt="" aria-hidden />
+        </div>
       </Cap>
     );
   };
+
+  // A capsule with, on wide windows, its hover panel. Global has no panel, and
+  // hovering it closes any that is open.
+  const railItem = (id, label, sub, art) => {
+    if (!isWide || id === 'global') {
+      return <div key={id} onMouseEnter={isWide ? () => closeFly(true) : undefined}>{railCapsule(id, label, sub, art)}</div>;
+    }
+    return (
+      <div
+        key={id}
+        onMouseEnter={() => openFly(id)}
+        onMouseLeave={(e) => { const a = document.activeElement; if (!(a?.tagName === 'INPUT' && e.currentTarget.contains(a))) closeFly(); }}
+        onFocus={() => openFly(id)}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) closeFly(true); }}
+        onKeyDown={(e) => { if (e.key === 'Escape') closeFly(true); }}
+      >
+        {railCapsule(id, label, sub, art)}
+        <AnimatePresence>
+          {fly === id && panel(id, label)}
+        </AnimatePresence>
+      </div>
+    );
+  };
+
+  // The list a panel holds: the campaigns to rank, or what The Big Picture can show.
+  const panelList = (id) => (id === 'campaign' ? (
+    <CampaignList
+      label={open.length ? `Ongoing campaigns · ${open.length}` : `Latest campaigns · ${railCampaigns.length}`}
+      campaigns={railCampaigns}
+      selected={view === 'campaign' ? campaign?.id : null}
+      onSelect={(cid) => { chooseView('campaign'); chooseCampaign(cid); closeFly(true); }}
+      meta={(c) => `${c.type} · ${c.total.toLocaleString()} recipients`}
+      isDark={isDark}
+      tone="camp"
+    />
+  ) : (
+    <CampaignList
+      label="The big picture of"
+      org={{ title: 'The organisation', sub: `Last ${pictureDays} days, everyone on the board`, listLabel: 'Or one campaign' }}
+      campaigns={allCampaigns}
+      selected={view === 'reports' ? pictureOf : null}
+      onSelect={(pid) => { chooseView('reports'); setPictureOf(pid); closeFly(true); }}
+      meta={(c) => `${c.type} · started ${c.startedText}`}
+      isDark={isDark}
+      tone="reports"
+    />
+  ));
+
+  // The hover panel: a tall card beside the rail, over the board, rail-high.
+  const panel = (id, label) => (
+    <motion.div
+      key={id}
+      id={`lb-panel-${id}`}
+      role="region"
+      aria-label={label}
+      data-lb-panel={id}
+      initial={reduce ? false : { opacity: 0, x: -8 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={reduce ? { opacity: 0 } : { opacity: 0, x: -8 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+      className="absolute bottom-0 left-[calc(100%+12px)] top-0 z-40 flex w-[320px] flex-col rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--base)] px-3 pb-1 pt-3.5 shadow-[0_18px_44px_rgba(15,23,42,0.18)]"
+    >
+      <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2 px-1">
+        <div className="min-w-0">
+          <div className="lb-title text-[14px] leading-tight text-[color:var(--text)]">{label}</div>
+          <div className="mt-0.5 text-[9.5px] font-semibold text-[color:var(--muted)]">
+            {id === 'campaign' ? 'Pick a campaign to see its ranking' : 'Pick the organisation or one campaign'}
+          </div>
+        </div>
+        <ChevronRight size={16} strokeWidth={2.4} aria-hidden className="shrink-0 text-[color:var(--muted)]" />
+      </div>
+      {panelList(id)}
+    </motion.div>
+  );
 
   return (
     <>
@@ -870,7 +924,7 @@ const Leaderboard = () => {
 
       {/* Wide: fills <main> exactly; nothing inside lets the page itself scroll. Narrower: the page scrolls. */}
       <div
-        className={`lb-page ${isDark ? 'lb-dark' : ''} relative -mt-4 flex w-full flex-col gap-3 text-[color:var(--text)] ${isWide ? 'h-full overflow-hidden p-[14px]' : 'h-auto overflow-visible p-[10px]'}`}
+        className={`lb-page ${isDark ? 'lb-dark' : ''} relative -mt-4 flex w-full flex-col gap-3 text-[color:var(--text)] ${isWide ? 'lb-zoom overflow-hidden p-[14px]' : 'h-auto overflow-visible p-[10px]'}`}
       >
 
         <AnimatePresence>
@@ -891,7 +945,7 @@ const Leaderboard = () => {
 
         {/* top black bar */}
         <div className={`flex h-[38px] shrink-0 items-center justify-between rounded-[10px] px-6 ${isDark ? 'bg-white text-black' : 'bg-black text-white'}`}>
-          <span className="text-[13.5px] font-bold uppercase tracking-[-0.025em]"><span>Leaderboard</span></span>
+          <span className="text-[14px] font-bold uppercase tracking-tight"><span>Leaderboard</span></span>
           <button
             type="button"
             data-lb-back
@@ -908,34 +962,42 @@ const Leaderboard = () => {
         {/* two-column workspace */}
         <div className={`flex min-h-0 flex-1 gap-3 ${isWide ? 'flex-row' : 'flex-col'}`}>
 
-          {/* LEFT RAIL */}
-          <div className={`flex min-h-0 shrink-0 flex-col ${isWide ? 'w-[300px]' : 'w-full'}`}>
+          {/* LEFT RAIL: the three views, then how to earn points (colleagues), then you at the foot */}
+          <div className={`relative flex min-h-0 shrink-0 flex-col gap-2.5 ${isWide ? 'w-[312px]' : 'w-full'}`}>
 
-            <StandingCard
-              name={youName}
-              initials={youInitials}
-              dept={youRow.dept}
-              pts={mine.level ? Number(mine.points).toLocaleString('en-US') : youRow.pts}
-              level={mine.level}
-              rank={scope.youRank}
-              total={scope.board.total}
-              move={youRow.move}
-              badgeGoal={badgeGoal}
-              rankGoal={rankGoal}
-              isDark={isDark}
-            />
+            {railItem('global', 'Global Leaderboard', 'Everyone, every campaign, all time', GlobalArt)}
+            {canCampaigns && railItem('campaign', 'Campaign Wise Leaderboard', 'Live ranking inside each campaign', CampaignArt)}
+            {canReports && railItem('reports', 'The Big Picture', 'What the board is telling us', BigPictureArt)}
 
-            {railCapsule('global', 'Global Leaderboard', 'Everyone, every campaign, all time', GlobalTrophy)}
-            {canCampaigns && railCapsule('campaign', 'My Campaigns', 'Live ranking inside each campaign', CampaignMegaphone)}
-            {canReports && railCapsule('reports', 'The Big Picture', 'What the board is telling us', ReportsChart)}
-
-            {/* staff, Global view: the last 30 days in four lines, opening The Big Picture */}
-            {view === 'global' && orgPicture && <BigPictureTeaser r={orgPicture} isDark={isDark} onOpen={() => { chooseView('reports'); setPictureOf('org'); }} />}
+            {/* narrower windows (no hover): the chosen view's list, under the capsules */}
+            {!isWide && view === 'campaign' && (
+              <CampaignList
+                label={open.length ? `Ongoing campaigns · ${open.length}` : `Latest campaigns · ${railCampaigns.length}`}
+                campaigns={railCampaigns}
+                selected={campaign?.id}
+                onSelect={chooseCampaign}
+                meta={(c) => `${c.type} · ${c.total.toLocaleString()} recipients`}
+                isDark={isDark}
+                tone="camp"
+              />
+            )}
+            {!isWide && view === 'reports' && (
+              <CampaignList
+                label="The big picture of"
+                org={{ title: 'The organisation', sub: `Last ${pictureDays} days, everyone on the board`, listLabel: 'Or one campaign' }}
+                campaigns={allCampaigns}
+                selected={pictureOf}
+                onSelect={setPictureOf}
+                meta={(c) => `${c.type} · started ${c.startedText}`}
+                isDark={isDark}
+                tone="reports"
+              />
+            )}
 
             {/* colleagues, Global view: how points are earned, read live from the Gamification Engine */}
-            {view === 'global' && !canReports && (
+            {!canReports && (isWide || view === 'global') && (
               <div className={`lb-rules flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--rail)] px-4 py-[14px] ${isWide ? 'flex-1' : 'flex-none'}`}>
-                <span className="shrink-0 text-[13px] font-extrabold text-[color:var(--text)]">How to earn points</span>
+                <span className="lb-title shrink-0 text-[14px] text-[color:var(--text)]">How to earn points</span>
                 <div className="mb-1.5 mt-0.5 shrink-0 text-[9.5px] font-semibold text-[color:var(--muted)]">
                   {rules.error ? 'Live rules unavailable right now' : 'Live from the Gamification Engine'}
                 </div>
@@ -963,30 +1025,21 @@ const Leaderboard = () => {
               </div>
             )}
 
-            {/* the only scrolling regions on the page: the campaign lists */}
-            {view === 'campaign' && (
-              <CampaignList
-                label={open.length ? `Ongoing campaigns · ${open.length}` : `Latest campaigns · ${railCampaigns.length}`}
-                campaigns={railCampaigns}
-                selected={campaign?.id}
-                onSelect={chooseCampaign}
-                meta={(c) => `${c.type} · ${c.total.toLocaleString()} recipients`}
-                isDark={isDark}
-                tint={{ fill: 'var(--cap-camp)', edge: '#818CF8', glow: 'rgba(129,140,248,0.18)' }}
-              />
-            )}
-            {view === 'reports' && (
-              <CampaignList
-                label="The big picture of"
-                org={{ title: 'The organisation', sub: `Last ${pictureDays} days, everyone on the board`, listLabel: 'Or one campaign' }}
-                campaigns={allCampaigns}
-                selected={pictureOf}
-                onSelect={setPictureOf}
-                meta={(c) => `${c.type} · started ${c.startedText}`}
-                isDark={isDark}
-                tint={{ fill: 'var(--cap-reports)', edge: isDark ? '#5EEAD4' : '#14B8A6', glow: 'rgba(20,184,166,0.18)' }}
-              />
-            )}
+
+            <StandingCard
+              name={youName}
+              initials={youInitials}
+              dept={youRow.dept}
+              pts={mine.level ? Number(mine.points).toLocaleString('en-US') : youRow.pts}
+              level={mine.level}
+              rank={view === 'reports' ? mine.rank : scope.youRank}
+              total={view === 'reports' ? mine.total : scope.board.total}
+              move={youRow.move}
+              badgeGoal={badgeGoal}
+              rankGoal={rankGoal}
+              isDark={isDark}
+              onBadge={openBadge}
+            />
           </div>
 
           {view === 'reports' && orgPicture && (
@@ -996,64 +1049,50 @@ const Leaderboard = () => {
               campaign={pictureCampaign && campaignPicture ? pictureCampaign : null}
               isDark={isDark}
               canSeePeople={canSeePeople}
-              shell={{ CAP_W, CAP_H, L_GAP, L_R, FILLET, PASTEL_INK }}
               onDays={setPictureDays}
               opening={opening?.people ? { tab: 'people', people: opening.people } : null}
             />
           )}
 
-          {/* RIGHT SHEET — standalone colour capsule; the white sheet wraps round it in an L */}
+          {/* RIGHT SHEET: one card. Its header says what is ranked (and, for a
+              campaign, whether it is live) with the head count, and holds the
+              people / departments switch; then the podium, the list and the footer. */}
           {view !== 'reports' && (
-          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--base)]">
 
-            {/* capsule: its own tile, set apart from the sheet by L_GAP (narrower: a full-width tile above it).
-                Wide size is CAP_W 224 × CAP_H 136. In dark mode it keeps its pastel (`lb-pastel`). */}
-            <div
-              className={`z-[2] flex flex-col justify-center gap-1.5 overflow-hidden rounded-[10px] px-4 ${isDark ? 'lb-pastel' : ''} ${isWide ? 'absolute left-0 top-0 h-[136px] w-[224px]' : 'relative mb-[7px] min-h-[96px] w-full'} ${view === 'global' ? 'bg-[color:var(--cap-global)]' : 'bg-[color:var(--cap-camp)]'}`}
-            >
-              {scope.live && (
-                <div className="flex items-center gap-1.5">
-                  <span className="h-[7px] w-[7px] rounded-full bg-[#16A34A]" />
-                  <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-[color:var(--t-green)]">Live now</span>
+              <div data-lb-head className={`flex shrink-0 items-start justify-between gap-4 ${sideX} ${isWide ? 'pb-1 pt-4' : 'flex-wrap pb-2 pt-3'}`}>
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span aria-hidden className={`h-[16px] w-[3px] shrink-0 rounded-sm ${view === 'global' ? 'bg-[#16A34A]' : 'bg-[#6366F1]'}`} />
+                    <h2 className="lb-title m-0 overflow-hidden text-ellipsis whitespace-nowrap text-[16px] leading-tight text-[color:var(--text)]">{scope.title}</h2>
+                    {scope.live && (
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[color:var(--c-mint)] px-2 py-0.5">
+                        <span className="h-[6px] w-[6px] rounded-full bg-[#16A34A]" />
+                        <span className="text-[8.5px] font-extrabold uppercase tracking-[0.12em] text-[color:var(--t-green)]">Live now</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-[11px] text-[10px] font-semibold text-[color:var(--muted)]">
+                    {scope.sub && <span>{scope.sub}</span>}
+                    {scope.sub && <span aria-hidden>·</span>}
+                    <span className="inline-flex items-center gap-1">
+                      <Users size={12} strokeWidth={2.4} aria-hidden />
+                      <span className="lb-mono font-extrabold text-[color:var(--text)]">{scope.counter}</span>
+                      {scope.counterLabel}
+                    </span>
+                  </div>
                 </div>
-              )}
-              <div className={`font-extrabold leading-[1.16] tracking-[-0.01em] text-[color:var(--text)] ${view === 'global' ? 'text-[14px]' : 'text-[13px]'}`}>{scope.title}</div>
-              <div className="max-w-[196px] text-[9.5px] font-semibold leading-[1.35] text-[color:var(--muted)]">{scope.sub}</div>
-              <span className="mt-0.5 inline-flex items-center gap-1.5 self-start rounded-full bg-[color:var(--chip)] px-2.5 py-1 text-[10px] font-bold text-[color:var(--muted)]">
-                <Users size={13} strokeWidth={2.4} />
-                <span className="lb-mono font-extrabold text-[color:var(--text)]">{scope.counter}</span>
-                {scope.counterLabel}
-              </span>
-            </div>
-
-            {/* concave fillet joining the arm to the base, following the capsule's corner.
-                top = CAP_H − L_R = 126px, left = CAP_W − L_R = 214px */}
-            <svg aria-hidden width={FILLET} height={FILLET} viewBox={`0 0 ${FILLET} ${FILLET}`} className={`absolute left-[214px] top-[126px] z-[1] ${isWide ? 'block' : 'hidden'}`}>
-              <path d={`M 0 ${FILLET} A ${FILLET} ${FILLET} 0 0 0 ${FILLET} 0 V ${FILLET} H 0 Z`} fill="var(--base)" />
-            </svg>
-
-            {/* top-right arm of the L: the podium switch, on the sheet's centre line.
-                Wide: starts CAP_W + L_GAP = 231px in, and is CAP_H + L_GAP = 143px tall. */}
-            <div
-              className={`flex shrink-0 items-start justify-center rounded-t-[10px] border-r border-t border-[color:var(--hair)] bg-[color:var(--base)] ${isWide ? 'ml-[231px] h-[143px] px-6 pb-0 pt-[18px]' : 'px-[10px] pb-[48px] pt-[14px]'}`}
-            >
-              {/* the arm starts 231px in, so pull back by half that (115.5px) to centre on the whole sheet */}
-              <div className={isWide ? 'translate-x-[-115.5px] translate-y-[-5px]' : ''}>
                 <StageSwitch
                   value={podium.id}
                   onChange={(id) => { setStage(id); setPage(0); }}
                   canDepts={Boolean(insights.deptPodium)}
                 />
               </div>
-            </div>
-
-            {/* lower base of the L: podium, ranked list, footer */}
-            <div className="flex min-h-0 flex-1 flex-col rounded-[10px_0_10px_10px] border-x border-b border-[color:var(--hair)] bg-[color:var(--base)]">
 
               {/* podium, centred on the sheet and lit from below: top people, or top departments via the switch */}
               <div
                 data-podium
-                className={`-mt-[34px] shrink-0 pb-[10px] bg-[radial-gradient(34%_92%_at_50%_100%,rgba(232,179,11,0.12),transparent_72%)] ${sideX} ${isWide ? '[zoom:1]' : '[zoom:0.64]'}`}
+                className={`shrink-0 pb-[10px] bg-[radial-gradient(34%_92%_at_50%_100%,rgba(232,179,11,0.12),transparent_72%)] ${sideX} ${isWide ? '[zoom:1]' : '[zoom:0.64]'}`}
               >
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
@@ -1065,9 +1104,9 @@ const Leaderboard = () => {
                     className={`flex items-end justify-center ${isWide ? 'gap-[22px]' : 'gap-2'}`}
                   >
                     {!podium.board.first && (
-                      // nobody to rank yet: hold the podium's place so the
-                      // column header below stays clear of the capsule
-                      <div role="status" className="flex h-[150px] flex-col items-center justify-center gap-1 pt-[34px] text-center">
+                      // nobody to rank yet: hold the podium's place
+                      // so the list keeps its height
+                      <div role="status" className="flex h-[150px] flex-col items-center justify-center gap-1 text-center">
                         <span className="text-[12.5px] font-extrabold text-[color:var(--text)]">Nobody to rank yet</span>
                         <span className="max-w-[260px] text-[10px] font-semibold leading-[1.4] text-[color:var(--muted)]">
                           {view === 'global' ? 'People appear here once they earn points.' : 'Recipients appear here once the campaign\'s emails are delivered.'}
@@ -1153,7 +1192,6 @@ const Leaderboard = () => {
                 </div>
               </div>
 
-            </div>
           </div>
           )}
         </div>

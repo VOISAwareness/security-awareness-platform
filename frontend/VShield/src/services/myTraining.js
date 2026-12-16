@@ -48,6 +48,10 @@ export function legacyAllocation(a, now = Date.now()) {
   const watched = new Set(a?.videosWatched || []);
   const due = new Date(a?.dueAt || '').getTime();
   const passed = a?.status === 'COMPLETED' && Boolean(a.quizPassed);
+  // A course the person started themselves (My Space) has no deadline: the
+  // server still stamps one, but it is not shown or counted down.
+  const course = a?.source === 'VOLUNTARY';
+  const coursePts = Math.max(0, Math.min(100, Number(a?.coursePoints) || 0));
   return {
     assignmentId: a.assignmentId,
     TrainingPathID: a.TrainingPathID,
@@ -55,14 +59,20 @@ export function legacyAllocation(a, now = Date.now()) {
     userId: a.owner,
     userEmailId: a.owner,
     assignedDate: dayText(a.assignedAt),
-    dueDate: dayText(a.dueAt),
-    dueInDays: Number.isNaN(due) ? '' : `${Math.max(0, Math.ceil((due - now) / DAY))} days`,
+    dueDate: course ? '' : dayText(a.dueAt),
+    dueInDays: course || Number.isNaN(due) ? '' : `${Math.max(0, Math.ceil((due - now) / DAY))} days`,
+    noExpiry: course,
+    // Allocated Training (a campaign or announcement gave it: mandatory) or
+    // Course (picked up from My Space: not mandatory).
+    trainingType: course ? 'COURSE' : 'ALLOCATED',
     ...legacyStatus(a),
     currentScore: `${Number(a.quizScore) || 0}%`,
     attemptCount: Number(a.attemptCount) || 0,
-    trainingPoints: String(a.status === 'COMPLETED' ? TRAINED_POINTS : 0),
-    evaluationPoints: String(passed ? EVALUATED_POINTS : 0),
-    trainingTotalPoints: String(TRAINED_POINTS + EVALUATED_POINTS),
+    // A course scores its own completion points once passed; allocated
+    // training scores Trained and Evaluated.
+    trainingPoints: String(course ? (passed ? coursePts : 0) : a.status === 'COMPLETED' ? TRAINED_POINTS : 0),
+    evaluationPoints: String(course || !passed ? 0 : EVALUATED_POINTS),
+    trainingTotalPoints: String(course ? coursePts : TRAINED_POINTS + EVALUATED_POINTS),
     // The next video to watch, or the first once all are watched.
     TrainingVideoID: videos.find((v) => !watched.has(v)) || videos[0] || '',
     TrainingQuizID: a.TrainingQuizID || '',

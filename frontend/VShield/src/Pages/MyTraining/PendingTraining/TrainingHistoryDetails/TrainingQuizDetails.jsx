@@ -42,7 +42,7 @@ const REMOVE_DUPLICATE_QUESTIONS = false;
 
 const GREEN = "#0D9B77";
 
-const RED = "#E11D48";
+const RED = "#F43F5E";
 
 const AMBER = "#E6A700";
 
@@ -429,12 +429,12 @@ const Button = ({
     className={[
       "inline-flex w-[150px] h-[28px] items-center justify-center gap-2 rounded-3xl px-3 py-1 text-xs font-bold font-voda transition-colors",
 
-      "focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2",
+      "focus:outline-none focus:ring-2 focus:ring-[#F43F5E] focus:ring-offset-2",
 
       "disabled:cursor-not-allowed disabled:opacity-40",
 
       primary
-        ? "bg-[#E60000] text-white hover:bg-[#C90000]"
+        ? "bg-[#F43F5E] text-white hover:brightness-95"
         : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-[#41444F] dark:bg-[#252830] dark:text-slate-100 dark:hover:bg-[#30343D]",
 
       className,
@@ -704,7 +704,7 @@ function QuizSession({
               </div>
 
               <h2 className="mb-2 text-xs font-bold leading-snug sm:text-sm">
-                <span style={{ color: "#E60000" }}>
+                <span style={{ color: "#F43F5E" }}>
                   Question {String(currentIndex + 1).padStart(2, "0")}:
                 </span>{" "}
                 {currentQuestion.question}
@@ -804,7 +804,7 @@ function QuizSession({
                 {!currentSubmitted ? (
                   <>
                     {checkError && (
-                      <span role="alert" className="text-xs font-bold text-[#B91C1C]">
+                      <span role="alert" className="text-xs font-bold text-[#F43F5E]">
                         {checkError}
                       </span>
                     )}
@@ -1031,7 +1031,7 @@ export default function TrainingQuizDetails({
         }}
         role="alert"
       >
-        <ClipboardList size={38} color="#E60000" />
+        <ClipboardList size={38} color="#F43F5E" />
 
         <h2 className="text-xl font-bold font-voda">{quizSetup.error.title}</h2>
 

@@ -7,9 +7,10 @@
  * only the one the screen needs (a leaderboard row takes a few KB, the big
  * profile badge the sharp large copy).
  *
- * Made from the clay renders in "Point system and badges": cut out of the
- * deck, upscaled 4x with Real-ESRGAN, background and baked shadow removed.
- * When the original renders arrive, replace the files under the same names.
+ * Cut from the transparent clay renders in design/badge-renders/ (three per
+ * render, prompts in assets/BadgeImagePrompt.txt): stray specks dropped, all
+ * badges scaled by one shared factor so their shields match, then exported as
+ * WebP. To update one, replace its four files under the same names.
  */
 const files = import.meta.glob('../assets/badges/*.webp', { eager: true, import: 'default' });
 

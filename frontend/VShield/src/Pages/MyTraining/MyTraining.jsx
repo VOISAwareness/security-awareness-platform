@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import {
+  ChevronDown,
   Search
 } from 'lucide-react';
+import { DEFAULT_SORT, SORT_OPTIONS } from './trainingSort';
 import { useUserType } from '../../UserTypeContext/UserTypeContext';
 import useIsWide from '../../GlobalComponents/useIsWide';
 
@@ -104,6 +106,11 @@ const MyTraining = ({ isDark: propIsDark }) => {
 
   // Search
   const [searchTerm, setSearchTerm] = useState('');
+  // Sort By (the Campaigns gallery's dropdown); each table has its own choices.
+  const [sortBy, setSortBy] = useState(DEFAULT_SORT);
+  const [showSortDropdown, setShowSortDropdown] = useState(false);
+  const sortOptions = SORT_OPTIONS[activeTab] || SORT_OPTIONS.pending;
+  const sortLabel = sortOptions.some((o) => o.label === sortBy) ? sortBy : DEFAULT_SORT;
   const lCardBg = getLCardBg(isDark);
 
   const activeTabConfig = TAB_CONFIG[activeTab];
@@ -245,30 +252,58 @@ const MyTraining = ({ isDark: propIsDark }) => {
                 </span>
               </div>
 
-              {/* Right Side: Search Input & Sort Dropdown */}
-
-              {/* Search Box + Export CSV Button */}
-              <div className="flex items-center gap-2 w-full lg:w-auto">
-                {/* Search Box */}
-                <div className="relative flex-1 min-w-0">
+              {/* Right Side: Search Input & Sort Dropdown (the Campaigns gallery's) */}
+              <div className="flex flex-col gap-2 max-w-[340px] w-full">
+                <div className="relative flex items-center">
                   <input
                     type="text"
-                    placeholder="Search by Training Name"
+                    placeholder="Search by Training Name or Training ID"
+                    aria-label="Search trainings"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full lg:w-[300px] h-8 pl-3 pr-8 rounded-lg
-  bg-[#EEF2F6] dark:bg-[#12141A]
-  font-medium text-slate-800 dark:text-slate-200
-  text-[11px] placeholder-slate-400
-  outline-none border border-black/10 dark:border-white/10"
+                    className="w-full h-7 pl-3 pr-8 rounded-lg bg-[#EEF2F6] dark:bg-[#12141A] font-bold text-slate-800 dark:text-slate-200 text-[9px] placeholder-slate-400 outline-none border border-black/5 dark:border-white/5"
                   />
-
-                  <Search className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 pointer-events-none" />
                 </div>
 
+                <div className="relative w-40">
+                  <button
+                    type="button"
+                    data-training-sort
+                    aria-haspopup="listbox"
+                    aria-expanded={showSortDropdown}
+                    onClick={() => setShowSortDropdown(!showSortDropdown)}
+                    className="w-full h-6 px-2.5 rounded-lg bg-[#EEF2F6] dark:bg-[#12141A] text-slate-700 dark:text-slate-300 text-[8px] font-bold flex items-center justify-between border border-black/5 dark:border-white/5 cursor-pointer shadow-2xs"
+                  >
+                    <span className="truncate">Sort By: {sortLabel}</span>
+                    <ChevronDown className="w-3 h-3 text-slate-500 shrink-0 ml-1" />
+                  </button>
 
+                  {showSortDropdown && (
+                    <div role="listbox" className="absolute top-7 left-0 w-44 bg-white dark:bg-[#161820] rounded-md shadow-2xl border border-black/10 dark:border-white/10 py-1 z-[100] flex flex-col">
+                      {sortOptions.map(({ label }) => (
+                        <button
+                          key={label}
+                          type="button"
+                          role="option"
+                          aria-selected={sortLabel === label}
+                          onClick={() => {
+                            setSortBy(label);
+                            setShowSortDropdown(false);
+                          }}
+                          className={`px-3 py-1 text-left text-[9px] font-bold cursor-pointer transition-colors ${
+                            sortLabel === label
+                              ? "bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-300"
+                              : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-
             </div>
 
             {/* 🌟 2. CONTINUOUS LOWER L-BASE: MY TRAINING FEED */}
@@ -292,12 +327,14 @@ const MyTraining = ({ isDark: propIsDark }) => {
                 // Pending tab: display the existing table
                 <PendingTrainingTableData
                   searchTerm={searchTerm}
+                  sortBy={sortLabel}
                   onCountChange={setTrainingCount}
                 />
               ) : activeTab === "historical" ? (
                 // History tab: display only the title header
                 
                   <HistoryTrainingTableData searchTerm={searchTerm}
+                  sortBy={sortLabel}
                   onCountChange={setTrainingCount} />
                 
               ) : null}

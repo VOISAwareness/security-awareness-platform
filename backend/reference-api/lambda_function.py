@@ -3038,6 +3038,7 @@ def enrich_assignments(rows):
             "TrainingQuizID": ((path.get("TrainingQuizAttached") or [None])[0]),
             "TrainingCertificateID": ((path.get("TrainingCertificateAttached") or [None])[0]),
             "campaignTitle": titles.get(cid, "") if cid else "",
+            "coursePoints": course_points(path),
             **package_fields(path, packages),
         })
     return out
@@ -3115,6 +3116,82 @@ def record_training_event(row, event_type, at):
     except ClientError as e:
         if not conditional_failed(e):
             raise
+
+
+# --- a course's completion points ---------------------------------------------------
+# A course (a path in All courses) carries CompletionPoints, 0..100, set in the
+# course wizard's last step. Finishing one you started yourself (VOLUNTARY) and
+# passing it adds those points to your ledger, once per course: the entry
+# E#COURSE#<path>#Course is written only if it is not there yet, together with
+# the TOTAL, in one transaction, as points-engine writes campaign points.
+# Campaign-assigned training keeps scoring through TRAINED / EVALUATED events.
+
+COURSE_POINTS_FIELD = "CompletionPoints"
+COURSE_POINTS_MAX = 100
+COURSE_RULE = "Course"
+POINTS_BOARD = "GLOBAL"
+
+
+def course_points(path):
+    """A course's completion points, 0..100 (0 when unset or not a number)."""
+    try:
+        points = int(decimal.Decimal(str((path or {}).get(COURSE_POINTS_FIELD))))
+    except (ArithmeticError, ValueError):
+        return 0
+    return max(0, min(COURSE_POINTS_MAX, points))
+
+
+def course_points_writes(email, delta, path, row, at):
+    """The ledger transaction: the course's entry (only if new) and the total."""
+    pid = row["TrainingPathID"]
+    entry = {
+        "owner": email,
+        "entryId": f"E#COURSE#{pid}#{COURSE_RULE}",
+        "rule": COURSE_RULE,
+        "delta": delta,
+        "campaignId": f"COURSE#{pid}",
+        "campaignName": str(path.get("TrainingPathName") or "")[:200],
+        "TrainingPathID": pid,
+        "sourceEventId": row.get("assignmentId", ""),
+        "at": at,
+        "createdAt": at,
+    }
+    total = "ADD points :d, entries :one SET updatedAt = :at, board = :board"
+    values = {":d": delta, ":one": 1, ":at": at, ":board": POINTS_BOARD}
+    if progress_v3():
+        vp, data = v3_progress()
+        name = data.table_name("points-ledger")
+        item, key = {**vp.to_v3("points-ledger", entry), "version": 1}, vp.key("points-ledger", email, "TOTAL")
+        total = "ADD points :d, entries :one, version :one SET updatedAt = :at, board = :board"
+    else:
+        name, item, key = table("points-ledger").name, entry, {"owner": email, "entryId": "TOTAL"}
+    return [
+        {"Put": {"TableName": name, "Item": item, "ConditionExpression": "attribute_not_exists(entryId)"}},
+        {"Update": {"TableName": name, "Key": key, "UpdateExpression": total, "ExpressionAttributeValues": values}},
+    ]
+
+
+def award_course_points(row, path, at, context=None):
+    """Add a passed course's points to its owner's ledger, once. Returns the
+    points added (0 when it is not a course, is worth nothing, or was counted)."""
+    if row.get("source") != "VOLUNTARY" or row.get("status") != "COMPLETED" or not row.get("quizPassed"):
+        return 0
+    delta = course_points(path)
+    email = str(row.get("owner") or "").strip().lower()
+    if not delta or not email:
+        return 0
+    try:
+        dynamodb.meta.client.transact_write_items(TransactItems=course_points_writes(email, delta, path, row, at))
+    except ClientError as e:
+        reasons = e.response.get("CancellationReasons") or []
+        if e.response.get("Error", {}).get("Code") == "TransactionCanceledException" and reasons and (
+            reasons[0].get("Code") == "ConditionalCheckFailed"
+        ):
+            return 0  # this course's points were already counted
+        raise
+    _board_cache.update(at=0.0, totals=None)
+    log(context, "course points recorded", path=row["TrainingPathID"], delta=delta)
+    return delta
 
 
 # --- the Training report, worked out here ----------------------------------------
@@ -3281,11 +3358,11 @@ def my_training(route, event, context):
         if current and not (current.get("status") == "COMPLETED" and current.get("quizPassed")):
             return ok(enrich_assignments([current])[0])
         dept, country = person_of(viewer)
-        due = datetime.now(UTC).timestamp() + DUE_DAYS * 86400
+        # A course the person starts themselves has no due date (no dueAt):
+        # nothing counts it down or calls it overdue.
         row = {
             "owner": viewer, "assignmentId": f"A#{now}#{path_id}", "TrainingPathID": path_id,
             "source": "VOLUNTARY", "department": dept, "country": country, "assignedAt": now,
-            "dueAt": datetime.fromtimestamp(due, UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "status": "ASSIGNED", "videosWatched": [], "attemptCount": 0,
         }
         tbl.put_item(Item=row, ConditionExpression="attribute_not_exists(assignmentId)")
@@ -3360,6 +3437,7 @@ def my_training(route, event, context):
         if result is True and not was_passed:
             record_training_event(updated, "TRAINED", now)
             record_training_event(updated, "EVALUATED", now)
+            award_course_points(updated, path, now, context)
             log(context, "package passed", path=path_id, score=fields["score"])
         return ok(enrich_assignments([updated])[0], result={
             "passed": result, "score": fields["score"], "alreadyPassed": was_passed,
@@ -3439,6 +3517,7 @@ def my_training(route, event, context):
     if passed:
         record_training_event(updated, "TRAINED", now)
         record_training_event(updated, "EVALUATED", now)
+        award_course_points(updated, path, now, context)
     log(context, "quiz scored", path=path_id, score=score, passed=passed)
     return ok(enrich_assignments([updated])[0], result={
         "score": score, "correct": correct, "total": total, "passMark": pass_mark, "passed": passed,
@@ -4191,7 +4270,8 @@ def training_notes(assignments, path_names, now):
         name = path_names.get(pid) or pid or "Training"
         ref = a.get("assignmentId") or pid
         done = a.get("status") == "COMPLETED"
-        due = instant(a.get("dueAt"))
+        # a course the person started has no due date (older rows carry one)
+        due = instant(a.get("dueAt")) if a.get("source") != "VOLUNTARY" else None
         if a.get("source") == "ASSIGNED":
             days = int((due - now) // 86400) if due else None
             out.append(note("training.assigned", ref, a.get("assignedAt"), f"New training: {name}",

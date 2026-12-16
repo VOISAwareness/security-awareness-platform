@@ -4,6 +4,8 @@ import "../TrainingTable.css";
 import { FilePlay, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatDate as formatAppDate } from '../../../shared/dateTime';
+import TrainingTypeCell from "../TrainingTypeCell";
+import { DEFAULT_SORT, sortOption } from "../trainingSort";
 
 const ITEMS_PER_PAGE = 6;
 // The path's name from the training catalogue (services/myTraining.js).
@@ -30,14 +32,20 @@ const getTrainingStatusLabel = (status) => {
 
 export default function MyTrainingTableData({
   searchTerm = "",
+  sortBy = DEFAULT_SORT,
   onCountChange,
 }) {
   // The signed-in person's trainings, from the backend (services/myTraining.js).
   const { trainings: myTrainings } = useMyTraining();
-  const [sortConfig, setSortConfig] = useState({
-    key: "assignedDate",
-    direction: "desc",
-  });
+  // Sorted by the Sort By choice; a click on a column header sorts by that
+  // column until the next choice is picked.
+  const [headerSort, setHeaderSort] = useState(null);
+  const [chosenSort, setChosenSort] = useState(sortBy);
+  if (chosenSort !== sortBy) {
+    setChosenSort(sortBy);
+    setHeaderSort(null);
+  }
+  const sortConfig = headerSort || sortOption("pending", sortBy);
   const VarTrainingTableScale = 0.95;
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -111,7 +119,12 @@ export default function MyTrainingTableData({
         let first = a[key] ?? "";
         let second = b[key] ?? "";
 
-        if (key === "assignedDate" || key === "dueDate") {
+        if (key === "dueDate") {
+          // no due date (a course) sorts after every dated training
+          const none = sortConfig.direction === "asc" ? Infinity : -Infinity;
+          first = first ? new Date(first).getTime() : none;
+          second = second ? new Date(second).getTime() : none;
+        } else if (key === "assignedDate") {
           first = first ? new Date(first).getTime() : 0;
           second = second ? new Date(second).getTime() : 0;
         } else if (key === "dueInDays") {
@@ -149,7 +162,7 @@ export default function MyTrainingTableData({
   // Reset pagination when the search changes.
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm]);
+  }, [searchTerm, sortBy]);
 
   // Keep the selected page valid if the result count decreases.
   useEffect(() => {
@@ -163,11 +176,14 @@ export default function MyTrainingTableData({
   }, [filteredTrainings, currentPage]);
 
   const handleSort = (key) => {
-    setSortConfig((previous) => ({
+    setHeaderSort((current) => {
+      const previous = current || sortConfig;
+      return {
       key,
       direction:
         previous.key === key && previous.direction === "asc" ? "desc" : "asc",
-    }));
+      };
+    });
   };
 
   const getSortIcon = (key) => {
@@ -228,7 +244,12 @@ export default function MyTrainingTableData({
                     Status {getSortIcon("trainingStatus")}
                   </button>
                 </th>
-                <th></th>
+
+                <th>
+                  <button type="button" onClick={() => handleSort("trainingType")}>
+                    Training Type {getSortIcon("trainingType")}
+                  </button>
+                </th>
               </tr>
             </thead>
 
@@ -270,13 +291,13 @@ export default function MyTrainingTableData({
 
                     <td>
                       <strong>
-                        {formatDate(training.dueDate ?? training.DueDate)}
+                        {training.noExpiry ? "No expiry" : formatDate(training.dueDate ?? training.DueDate)}
                       </strong>
                     </td>
 
                     <td>
                       <strong>
-                        {training.dueInDays ?? training.DueInDays ?? "—"}
+                        {training.noExpiry ? "No expiry" : training.dueInDays ?? training.DueInDays ?? "—"}
                       </strong>
                     </td>
 
@@ -306,11 +327,15 @@ export default function MyTrainingTableData({
                         {getTrainingStatusLabel(training.trainingStatus)}
                       </Link>
                     </td>
+
+                    <td>
+                      <TrainingTypeCell training={training} />
+                    </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} className="training-empty-state">
+                  <td colSpan={6} className="training-empty-state">
                     No matching training assignments found.
                   </td>
                 </tr>

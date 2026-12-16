@@ -30,6 +30,10 @@ import { coverImageUrl, useCovers } from "../../../../services/coverCatalogue";
 import { catalogueCoverName } from "../../../../services/scenarioMapper";
 
 import Overlay from '../../../../GlobalComponents/Overlay';
+import { COURSE_POINTS_FIELD, COURSE_POINTS_MAX, coursePoints } from "../../../../services/myCourses";
+
+// What a new course gives when finished, until the author changes it.
+const DEFAULT_COURSE_POINTS = 50;
 export const CreateNewTrainingPath = ({
   videos,
   quizzes,
@@ -53,6 +57,9 @@ export const CreateNewTrainingPath = ({
   const [pathName, setPathName] = useState(editingPath ? editingPath.TrainingPathName : "");
   const [description, setDescription] = useState(editingPath ? editingPath.Description : "");
   const isAlwaysAvailable = editingPath ? !!editingPath.isAlwaysAvailable : !!defaultAlwaysAvailable;
+  // A course's completion points (0 to +100), set in the last step; shown on
+  // its card in My Space.
+  const [points, setPoints] = useState(() => coursePoints(editingPath) ?? DEFAULT_COURSE_POINTS);
 
   // Selection state
   const [pathType, setPathType] = useState(
@@ -161,6 +168,7 @@ export const CreateNewTrainingPath = ({
       isAlwaysAvailable,
       isZipPath: pathType === "zip" ? true : undefined,
       attachedZipID: pathType === "zip" ? selectedPackage : undefined,
+      [COURSE_POINTS_FIELD]: isAlwaysAvailable ? points : undefined,
       status: status
     };
 
@@ -832,6 +840,57 @@ export const CreateNewTrainingPath = ({
                   </div>
                 </div>
               </div>
+
+              {/* Completion points: what finishing the course gives (courses only) */}
+              {isAlwaysAvailable && (
+                <div
+                  data-course-points-step
+                  className={`p-5 rounded-2xl border flex flex-col gap-3 ${
+                    isDark ? "border-white/10 bg-[#15161A]" : "border-slate-200 bg-[#F8FAFC]"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="text-left">
+                      <label htmlFor="course-points" className="text-[12.5px] font-bold text-slate-900 dark:text-white leading-none block">
+                        Completion points
+                      </label>
+                      <p className="text-[11px] mt-1 mb-0 text-slate-600 dark:text-slate-400">
+                        Points a learner earns for finishing this course, shown on its card in My Space.
+                      </p>
+                    </div>
+                    <span className="font-voda text-[20px] leading-none text-[#16A34A] flex-shrink-0" aria-hidden>
+                      +{points}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-[10px] font-bold text-slate-500">0</span>
+                    <input
+                      id="course-points"
+                      type="range"
+                      min={0}
+                      max={COURSE_POINTS_MAX}
+                      step={5}
+                      value={points}
+                      onChange={(e) => setPoints(Number(e.target.value))}
+                      aria-valuetext={`+${points} points`}
+                      className="flex-1 accent-[#16A34A] cursor-pointer"
+                    />
+                    <span className="text-[10px] font-bold text-slate-500">+{COURSE_POINTS_MAX}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={COURSE_POINTS_MAX}
+                      value={points}
+                      aria-label="Completion points"
+                      onChange={(e) => {
+                        const n = Math.round(Number(e.target.value));
+                        setPoints(Number.isFinite(n) ? Math.min(COURSE_POINTS_MAX, Math.max(0, n)) : 0);
+                      }}
+                      className={`w-16 h-7 px-2 rounded-xl text-xs font-bold text-center focus:outline-none focus:border-[#E60000] focus:ring-1 focus:ring-[#E60000] border ${bgInput}`}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

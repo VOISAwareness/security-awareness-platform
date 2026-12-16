@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Leaderboard from "./Leaderboard";
 
 const navigate = vi.fn();
+// which areas the viewer may see; a test can widen it
+const mockAccess = vi.hoisted(() => ({ fn: () => false }));
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => navigate,
@@ -27,7 +29,7 @@ vi.mock("../../UserTypeContext/UserTypeContext", () => ({
       Department: "Engineering",
       role: "User",
     },
-    hasAccess: () => false,
+    hasAccess: (area) => mockAccess.fn(area),
   }),
 }));
 
@@ -136,28 +138,28 @@ vi.mock("./PointsPlate", () => ({
 
 vi.mock("./BigPicture", () => ({
   BigPictureSheet: () => null,
-  BigPictureTeaser: () => null,
 }));
 
 vi.mock("./CampaignList", () => ({
   CampaignList: () => null,
 }));
 
-vi.mock("../../assets/LeaderboardAssets/GlobalTrophy.png", () => ({
+vi.mock("../../assets/clay/leaderboard/global-leaderboard.webp", () => ({
   default: "global.png",
 }));
 
-vi.mock("../../assets/LeaderboardAssets/CampaignMegaphone.png", () => ({
+vi.mock("../../assets/clay/leaderboard/campaign-wise-leaderboard.webp", () => ({
   default: "campaign.png",
 }));
 
-vi.mock("../../assets/LeaderboardAssets/ReportsChart.png", () => ({
+vi.mock("../../assets/clay/leaderboard/big-picture.webp", () => ({
   default: "reports.png",
 }));
 
 describe("Leaderboard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAccess.fn = () => false;
   });
 
   it("renders leaderboard", () => {
@@ -184,5 +186,27 @@ describe("Leaderboard", () => {
     );
 
     expect(navigate).toHaveBeenCalledWith("/my-space");
+  });
+
+  it("opens a campaign's panel from its capsule, and Global has none", () => {
+    mockAccess.fn = () => true;
+    render(<Leaderboard />);
+
+    const campaigns = screen.getByRole("button", { name: /campaign wise leaderboard/i });
+    expect(campaigns).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.focus(campaigns);
+
+    expect(campaigns).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "Campaign Wise Leaderboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /global leaderboard/i })).not.toHaveAttribute("aria-expanded");
+  });
+
+  it("shows your standing with your name at the foot of the rail", () => {
+    const { container } = render(<Leaderboard />);
+    const standing = container.querySelector("[data-lb-standing]");
+
+    expect(standing).toBeInTheDocument();
+    expect(standing).toHaveTextContent("Your points");
   });
 });

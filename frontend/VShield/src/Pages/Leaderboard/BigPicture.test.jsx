@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom";
 
-import { BigPictureSheet, BigPictureTeaser, ExportMenu } from "./BigPicture";
+import { BigPictureSheet, ExportMenu } from "./BigPicture";
 
 /* -------------------- SERVICE MOCKS -------------------- */
 
@@ -214,22 +214,6 @@ describe("BigPicture components", () => {
     );
 
     expect(run).toHaveBeenCalledTimes(1);
-  });
-
-  test("opens big picture from teaser", () => {
-    const onOpen = vi.fn();
-
-    render(<BigPictureTeaser r={report} onOpen={onOpen} />);
-
-    expect(screen.getByText(/the last 30 days/i)).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /open the big picture/i,
-      }),
-    );
-
-    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   test("switches between report tabs", () => {

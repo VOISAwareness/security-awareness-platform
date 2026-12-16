@@ -1,0 +1,300 @@
+--------------------Prompts to regenerate the Level badges (v10: clay, layered jewel-tone colour)----------------------------------------
+
+Base: the clay badge design from v8 (shield with thick rim, white embossed symbol, companion object, accent dashes,
+nameplate, gold stars, laurels growing and turning gold by level, rim white / silver / gold by grade).
+New: premium colour layering, learnt from top-tier game rank emblems: each shield is built in clay layers
+(a deeper back plate peeking out behind, a face shaded from deep edges to a bright centre, a soft inner glow),
+so it reads rich and premium while staying soft clay, not metal.
+The nameplate now shows only the name (no "LEVEL n").
+Paste one whole prompt block (between the ==== lines) as it is. Settings are at the end of the file.
+
+Reference images:
+- Prompt 1: attach frontend/VShield/design/badge-renders/style-reference.png (the clay material and look only).
+  Do not attach the game screenshot itself: its metal, logos and Roman numerals would be copied.
+- Prompts 2-8: attach nothing. Send them in the SAME chat as Prompt 1, one after another: each one tells
+  Nano Banana to match the Level 1 badges it already made there. If you regenerate Prompt 1, keep only the
+  version you like as the last one before moving on. A new chat would lose that, so stay in one chat.
+
+Upload: save each generation as-is (all 3 badges in one PNG, left to right as listed) to
+  frontend/VShield/design/badge-renders/<file name below>
+The sheets are then cut apart and published as src/assets/badges/<id>-128/256/512/1024.webp (no code changes).
+
+==================== Prompt 1 of 8 : Level 1 "New Joiner" ====================
+Upload as: L1-new-joiner.png   (left to right: L1G1, L1G2, L1G3)
+
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in the style of the attached reference image (take only its material, colours and look from it, not its tilt or its shadow): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+
+The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
+1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
+   - a back plate in the deepest shade, slightly larger and offset, peeking out behind the shield so the badge has a layered edge;
+   - a front face sculpted into soft, gently faceted clay planes radiating from the centre, shading from the deep tone at the edges through the mid tone to the bright tone at the centre, with a soft glow tone lighting the middle from within, like light inside a jewel;
+   - a thick rounded rim whose finish shows the grade (white, silver or gold, given below);
+   - one clean white symbol deeply embossed in the centre, over the brightest part of the face.
+2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, facing straight to the front.
+3. Three or four short rounded accent dashes bursting from the upper right of the shield.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in one centred line of clean bold rounded sans-serif capitals in the level's dark colour: the badge's name. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
+
+All three badges are Level 1, New Joiner, and are identical except for their rim and stars:
+- Shield colour layers (soft grey): back plate and edges deep #4A4D55, mid tone #8E9197, bright tone #C3C6CC, inner glow #F1F3F6. Embossed white symbol: a keyhole.
+- Companion object: an employee access ID card in sky blue #6FA8DC with a small white chip and a navy #2C4A7E lanyard clip.
+- Accent dashes: sky blue #6FA8DC and light grey #C3C6CC.
+- Nameplate name, in #2C4A7E: "NEW JOINER".
+- Laurel branches: none at this first level; the shield stands on its own.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
+
+GUARDRAILS (must follow):
+- No tilt, only straight angled badges: every badge and every part of it faces the viewer straight on, upright, not rotated, not tilted, no three-quarter or perspective angle.
+- No shadows: no drop shadows, no cast shadows, no ground shadows, no contact shadows under or behind the badges.
+- Transparent background must: the background is fully transparent (alpha), not white, not grey, not a checkerboard pattern drawn in.
+
+The background is fully transparent with nothing else in the image: the only words anywhere are the name on each nameplate, and the badges are made of objects and symbols only, without any people, faces or characters.
+
+==================== Prompt 2 of 8 : Level 2 "Aware User" ====================
+Upload as: L2-aware-user.png   (left to right: L2G1, L2G2, L2G3)
+
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+
+The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
+1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
+   - a back plate in the deepest shade, slightly larger and offset, peeking out behind the shield so the badge has a layered edge;
+   - a front face sculpted into soft, gently faceted clay planes radiating from the centre, shading from the deep tone at the edges through the mid tone to the bright tone at the centre, with a soft glow tone lighting the middle from within, like light inside a jewel;
+   - a thick rounded rim whose finish shows the grade (white, silver or gold, given below);
+   - one clean white symbol deeply embossed in the centre, over the brightest part of the face.
+2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, facing straight to the front.
+3. Three or four short rounded accent dashes bursting from the upper right of the shield.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in one centred line of clean bold rounded sans-serif capitals in the level's dark colour: the badge's name. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
+
+All three badges are Level 2, Aware User, and are identical except for their rim and stars:
+- Shield colour layers (royal blue): back plate and edges deep #1E3466, mid tone #3D63A1, bright tone #6F98DD, inner glow #CFE0FF. Embossed white symbol: an eye.
+- Companion object: a white email envelope with a yellow #F5C443 magnifying glass resting over it, inspecting it.
+- Accent dashes: yellow #F5C443 and light blue #8FB0E6.
+- Nameplate name, in #2C4A7E: "AWARE USER".
+- Laurel branches: one small, short laurel sprig on each side at the very bottom of the shield, in fresh green #6FBF73, just peeking out from behind it.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
+
+GUARDRAILS (must follow):
+- No tilt, only straight angled badges: every badge and every part of it faces the viewer straight on, upright, not rotated, not tilted, no three-quarter or perspective angle.
+- No shadows: no drop shadows, no cast shadows, no ground shadows, no contact shadows under or behind the badges.
+- Transparent background must: the background is fully transparent (alpha), not white, not grey, not a checkerboard pattern drawn in.
+
+The background is fully transparent with nothing else in the image: the only words anywhere are the name on each nameplate, and the badges are made of objects and symbols only, without any people, faces or characters.
+
+==================== Prompt 3 of 8 : Level 3 "Safe Handler" ====================
+Upload as: L3-safe-handler.png   (left to right: L3G1, L3G2, L3G3)
+
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+
+The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
+1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
+   - a back plate in the deepest shade, slightly larger and offset, peeking out behind the shield so the badge has a layered edge;
+   - a front face sculpted into soft, gently faceted clay planes radiating from the centre, shading from the deep tone at the edges through the mid tone to the bright tone at the centre, with a soft glow tone lighting the middle from within, like light inside a jewel;
+   - a thick rounded rim whose finish shows the grade (white, silver or gold, given below);
+   - one clean white symbol deeply embossed in the centre, over the brightest part of the face.
+2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, facing straight to the front.
+3. Three or four short rounded accent dashes bursting from the upper right of the shield.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in one centred line of clean bold rounded sans-serif capitals in the level's dark colour: the badge's name. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
+
+All three badges are Level 3, Safe Handler, and are identical except for their rim and stars:
+- Shield colour layers (deep green): back plate and edges deep #2B3A12, mid tone #4E6726, bright tone #85A84A, inner glow #DDF0BF. Embossed white symbol: a check mark.
+- Companion object: a sealed white email envelope closed by a small green #3FA34D padlock on its flap.
+- Accent dashes: green #3FA34D and light green #A9C97A.
+- Nameplate name, in #3A4F1C: "SAFE HANDLER".
+- Laurel branches: a laurel branch on each side, curving up from the bottom to about halfway up the shield, in fresh green #6FBF73.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
+
+GUARDRAILS (must follow):
+- No tilt, only straight angled badges: every badge and every part of it faces the viewer straight on, upright, not rotated, not tilted, no three-quarter or perspective angle.
+- No shadows: no drop shadows, no cast shadows, no ground shadows, no contact shadows under or behind the badges.
+- Transparent background must: the background is fully transparent (alpha), not white, not grey, not a checkerboard pattern drawn in.
+
+The background is fully transparent with nothing else in the image: the only words anywhere are the name on each nameplate, and the badges are made of objects and symbols only, without any people, faces or characters.
+
+==================== Prompt 4 of 8 : Level 4 "Phish Catcher" ====================
+Upload as: L4-phish-catcher.png   (left to right: L4G1, L4G2, L4G3)
+
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+
+The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
+1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
+   - a back plate in the deepest shade, slightly larger and offset, peeking out behind the shield so the badge has a layered edge;
+   - a front face sculpted into soft, gently faceted clay planes radiating from the centre, shading from the deep tone at the edges through the mid tone to the bright tone at the centre, with a soft glow tone lighting the middle from within, like light inside a jewel;
+   - a thick rounded rim whose finish shows the grade (white, silver or gold, given below);
+   - one clean white symbol deeply embossed in the centre, over the brightest part of the face.
+2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, facing straight to the front.
+3. Three or four short rounded accent dashes bursting from the upper right of the shield.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in one centred line of clean bold rounded sans-serif capitals in the level's dark colour: the badge's name. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
+
+All three badges are Level 4, Phish Catcher, and are identical except for their rim and stars:
+- Shield colour layers (deep teal): back plate and edges deep #123F40, mid tone #296B6C, bright tone #4FA3A3, inner glow #C7F0EE. Embossed white symbol: a fishing hook.
+- Companion object: a coral-red #F2765E email envelope with a small orange #F28C38 report flag planted in it.
+- Accent dashes: coral #F2765E and aqua #7FC9C7.
+- Nameplate name, in #1E5152: "PHISH CATCHER".
+- Laurel branches: a laurel branch on each side, curving up to about two thirds of the shield's height, in green #6FBF73 with its outer leaves turning gold #F5C443.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
+
+GUARDRAILS (must follow):
+- No tilt, only straight angled badges: every badge and every part of it faces the viewer straight on, upright, not rotated, not tilted, no three-quarter or perspective angle.
+- No shadows: no drop shadows, no cast shadows, no ground shadows, no contact shadows under or behind the badges.
+- Transparent background must: the background is fully transparent (alpha), not white, not grey, not a checkerboard pattern drawn in.
+
+The background is fully transparent with nothing else in the image: the only words anywhere are the name on each nameplate, and the badges are made of objects and symbols only, without any people, faces or characters.
+
+==================== Prompt 5 of 8 : Level 5 "Security Champion" ====================
+Upload as: L5-security-champion.png   (left to right: L5G1, L5G2, L5G3)
+
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+
+The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
+1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
+   - a back plate in the deepest shade, slightly larger and offset, peeking out behind the shield so the badge has a layered edge;
+   - a front face sculpted into soft, gently faceted clay planes radiating from the centre, shading from the deep tone at the edges through the mid tone to the bright tone at the centre, with a soft glow tone lighting the middle from within, like light inside a jewel;
+   - a thick rounded rim whose finish shows the grade (white, silver or gold, given below);
+   - one clean white symbol deeply embossed in the centre, over the brightest part of the face.
+2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, facing straight to the front.
+3. Three or four short rounded accent dashes bursting from the upper right of the shield.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in one centred line of clean bold rounded sans-serif capitals in the level's dark colour: the badge's name. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
+
+All three badges are Level 5, Security Champion, and are identical except for their rim and stars:
+- Shield colour layers (honey gold): back plate and edges deep #5E4410, mid tone #8D681D, bright tone #D4A63C, inner glow #FFF0C2. Embossed white symbol: a star.
+- Companion object: a red #E60000 megaphone with a white mouthpiece, pointing up and outward.
+- Accent dashes: red #E60000 and warm gold #E8C46A.
+- The Grade 3 gold rim and the gold laurels are a brighter, lighter gold than this shield, so they stand out against it.
+- Nameplate name, in #7A5A12: "SECURITY CHAMPION".
+- Laurel branches: a fuller laurel branch on each side, curving up to the top of the shield, mostly gold #F5C443 with a few green #6FBF73 leaves near the base.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
+
+GUARDRAILS (must follow):
+- No tilt, only straight angled badges: every badge and every part of it faces the viewer straight on, upright, not rotated, not tilted, no three-quarter or perspective angle.
+- No shadows: no drop shadows, no cast shadows, no ground shadows, no contact shadows under or behind the badges.
+- Transparent background must: the background is fully transparent (alpha), not white, not grey, not a checkerboard pattern drawn in.
+
+The background is fully transparent with nothing else in the image: the only words anywhere are the name on each nameplate, and the badges are made of objects and symbols only, without any people, faces or characters.
+
+==================== Prompt 6 of 8 : Level 6 "Security Defender" ====================
+Upload as: L6-security-defender.png   (left to right: L6G1, L6G2, L6G3)
+
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+
+The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
+1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
+   - a back plate in the deepest shade, slightly larger and offset, peeking out behind the shield so the badge has a layered edge;
+   - a front face sculpted into soft, gently faceted clay planes radiating from the centre, shading from the deep tone at the edges through the mid tone to the bright tone at the centre, with a soft glow tone lighting the middle from within, like light inside a jewel;
+   - a thick rounded rim whose finish shows the grade (white, silver or gold, given below);
+   - one clean white symbol deeply embossed in the centre, over the brightest part of the face.
+2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, facing straight to the front.
+3. Three or four short rounded accent dashes bursting from the upper right of the shield.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in one centred line of clean bold rounded sans-serif capitals in the level's dark colour: the badge's name. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
+
+All three badges are Level 6, Security Defender, and are identical except for their rim and stars:
+- Shield colour layers (royal purple): back plate and edges deep #2A1C42, mid tone #503B6E, bright tone #8B6CC7, inner glow #E6DAFF. Embossed white symbol: a padlock.
+- Companion object: a firewall: a short wall of rounded bricks in warm orange #F28C38 with a small blue #6FA8DC shield emblem on its face.
+- Accent dashes: orange #F28C38 and lavender #B9A2E0.
+- Nameplate name, in #3E2D57: "SECURITY DEFENDER".
+- Laurel branches: a full, rich laurel branch on each side with a double row of leaves, curving up past the top of the shield, all in gold #F5C443.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
+
+GUARDRAILS (must follow):
+- No tilt, only straight angled badges: every badge and every part of it faces the viewer straight on, upright, not rotated, not tilted, no three-quarter or perspective angle.
+- No shadows: no drop shadows, no cast shadows, no ground shadows, no contact shadows under or behind the badges.
+- Transparent background must: the background is fully transparent (alpha), not white, not grey, not a checkerboard pattern drawn in.
+
+The background is fully transparent with nothing else in the image: the only words anywhere are the name on each nameplate, and the badges are made of objects and symbols only, without any people, faces or characters.
+
+==================== Prompt 7 of 8 : Level 7 "Cyber Guardian" ====================
+Upload as: L7-cyber-guardian.png   (left to right: L7G1, L7G2, L7G3)
+
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+
+The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
+1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
+   - a back plate in the deepest shade, slightly larger and offset, peeking out behind the shield so the badge has a layered edge;
+   - a front face sculpted into soft, gently faceted clay planes radiating from the centre, shading from the deep tone at the edges through the mid tone to the bright tone at the centre, with a soft glow tone lighting the middle from within, like light inside a jewel;
+   - a thick rounded rim whose finish shows the grade (white, silver or gold, given below);
+   - one clean white symbol deeply embossed in the centre, over the brightest part of the face.
+2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, facing straight to the front.
+3. Three or four short rounded accent dashes bursting from the upper right of the shield.
+4. A rounded white nameplate, shaped like a wide pill and made of soft white material, sitting across the bottom tip of the shield. On it, in one centred line of clean bold rounded sans-serif capitals in the level's dark colour: the badge's name. The text is crisp, evenly spaced and spelled exactly as given.
+5. Small chunky gold stars (#F5C443) sit along the top of the rim and also show the grade.
+6. Laurel branches behind the shield, as given for the level; they grow and turn gold as the levels go up.
+
+All three badges are Level 7, Cyber Guardian, and are identical except for their rim and stars:
+- Shield colour layers (rich royal ruby red, vivid and luxurious, never dark maroon or brown): back plate and edges deep ruby #9E0F24, mid tone vivid crimson #D3132F, bright tone glowing scarlet #FF3D55, inner glow warm pink-white #FFD0D7. The red is saturated and jewel-bright like a polished ruby lit from within.
+- Embossed white symbol: a bold upright sword, point up, with a small gold #F5C443 gem on its hilt.
+- Companion object: a royal crown in rich gold #F5C443 with soft rounded points, a white band and small ruby #D3132F gems set along it, sitting upright in front of the lower right of the shield.
+- Larger than life (this level only): a pair of grand spread wings in soft white clay with gold #F5C443 tips rises behind the shield, one on each side, and a soft halo of gold light rays fans out behind the top of the shield. They frame the badge without hiding the stars, laurels or nameplate, and stay perfectly symmetrical and straight on.
+- Accent dashes: gold #F5C443 and bright ruby #FF5A6E.
+- Nameplate name, in #9E0F24: "CYBER GUARDIAN".
+- Laurel branches: a grand, full gold #F5C443 laurel wreath with a double row of leaves on each side, curving up and almost meeting above the stars, framing the whole shield; the most decorated of all levels.
+- Left badge (Grade 1): plain soft white #FFFFFF rim, 1 gold star.
+- Middle badge (Grade 2): brushed satin silver #C9CED6 rim with soft cool highlights, 2 gold stars.
+- Right badge (Grade 3): rich satin gold #F5C443 rim with warm highlights, 3 gold stars, the middle one slightly larger.
+
+GUARDRAILS (must follow):
+- No tilt, only straight angled badges: every badge and every part of it faces the viewer straight on, upright, not rotated, not tilted, no three-quarter or perspective angle.
+- No shadows: no drop shadows, no cast shadows, no ground shadows, no contact shadows under or behind the badges.
+- Transparent background must: the background is fully transparent (alpha), not white, not grey, not a checkerboard pattern drawn in.
+
+The background is fully transparent with nothing else in the image: the only words anywhere are the name on each nameplate, and the badges are made of objects and symbols only, without any people, faces or characters.
+
+==================== Prompt 8 of 8 : Below zero ====================
+Upload as: L0-LN1-LN2-below-zero.png   (left to right: L0, LN1, LN2)
+
+Create one image showing three premium 3D cybersecurity rank badges with rich, layered jewel-tone colour side by side on a fully transparent background, in exactly the same style as the Level 1 badges you created earlier in this chat (same shield shape, clay material, colour layering, nameplate shape and lettering; only the colours, objects, laurels and names below change): smooth soft-touch clay material with a subtle satin sheen, soft rounded bevels and bright even studio lighting. The look is clean, mature, enterprise-grade security iconography, minimal with a few bold elements.
+
+The three badges are the same size, evenly spaced with clear empty space between them, all seen perfectly straight on from the front, upright and level, with their bottoms on one line. Each badge is built like this:
+1. A bold upright security shield made of layered clay in the level colour, built in depth like a premium game rank emblem:
+   - a back plate in the deepest shade, slightly larger and offset, peeking out behind the shield so the badge has a layered edge;
+   - a front face sculpted into soft, gently faceted clay planes radiating from the centre, shading from the deep tone at the edges through the mid tone to the bright tone at the centre, with a soft glow tone lighting the middle from within, like light inside a jewel;
+   - a thick rounded white rim;
+   - one clean white symbol deeply embossed in the centre, over the brightest part of the face.
+2. One companion object in a contrasting colour, overlapping the lower right of the shield in front of it, facing straight to the front.
+3. Three or four short rounded accent dashes bursting from the upper right of the shield.
+4. A rounded white nameplate, shaped like a wide pill and made of the same soft white material as the rim, sitting across the bottom tip of the shield. On it, in one centred line of clean bold rounded sans-serif capitals in the level's dark colour: the badge's name. The text is crisp, evenly spaced and spelled exactly as given.
+5. These are warning levels, so there are no stars; each badge looks a little more serious than the one before.
+
+The three badges are different levels:
+- Left badge, Level 0: amber shield in clay layers: back plate deep #6B4A12, mid #AA771F, bright #E0A93C at the centre, only a faint warm glow #FFE7B0, embossed white exclamation mark. Companion object: a closed training book in purple #7A5BA8 with a small white graduation cap on its cover and a red #E60000 bookmark. Accent dashes: yellow #F5C443 and purple #7A5BA8. Nameplate name, in #6B4A12: "AWARENESS NEEDED".
+- Middle badge, Level -1: burnt orange shield in clay layers: back plate deep #5A2208, mid #AA4916, bright #E07A3E at the centre, duller than Level 0 and with no glow, embossed white open (unlocked) padlock. Companion object: a white email envelope with a dark grey #3A3A3A fishing hook caught in its flap. Accent dashes: red #E60000 and orange #F59A64. Nameplate name, in #7A3410: "VULNERABLE USER".
+- Right badge, Level -2: deep red shield in clay layers: back plate near-black #3D0E13, mid #721C24, bright #A83440 at the centre, the dullest of the three with no glow, and a thin dark crack across it, embossed white warning triangle. Companion object: a dark graphite #2F3338 laptop with a glowing red #E60000 alert screen. Accent dashes: red #E60000 and graphite #2F3338. Nameplate name, in #5A1016: "CRITICAL RISK".
+
+GUARDRAILS (must follow):
+- No tilt, only straight angled badges: every badge and every part of it faces the viewer straight on, upright, not rotated, not tilted, no three-quarter or perspective angle.
+- No shadows: no drop shadows, no cast shadows, no ground shadows, no contact shadows under or behind the badges.
+- Transparent background must: the background is fully transparent (alpha), not white, not grey, not a checkerboard pattern drawn in.
+
+The background is fully transparent with nothing else in the image: the only words anywhere are the name on each nameplate, and the badges are made of objects and symbols only, without any people, faces or characters.
+
+-------Settings: latest Nano Banana------
+Model: Nano Banana (latest)
+Thinking Level: High
+Media Resolution: High
+Aspect ratio: 16:9
+Output resolution: 4K
+Task: Generate and edit
+Output format: Png
+Background: Transparent (must)
+Reference image: style-reference.png for Prompt 1; your approved Prompt 1 result for Prompts 2-8

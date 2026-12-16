@@ -371,3 +371,68 @@ def test_report_is_for_the_roles_that_manage_training(mod, monkeypatch):
         assert "dev.rao" not in res["body"]  # nobody's record leaves with the refusal
     assert call(size="2")["statusCode"] == 403  # no role at all
     assert mod.lambda_handler({"routeKey": "GET /training/report"}, SimpleNamespace(aws_request_id="t"))["statusCode"] == 403
+
+
+# --- a course's completion points (CompletionPoints) and no due date ---------------
+
+def ledger(db, name):
+    return make(db, name, [("owner", "HASH"), ("entryId", "RANGE")])
+
+
+def test_a_course_started_yourself_has_no_due_date(mod, env):
+    status, body = call(mod, "POST /my-training/enrol", {"viewer": ANA, "TrainingPathID": "TP-1"})
+    assert status == 201 and "dueAt" not in body["data"]
+    assert "dueAt" not in env.assignments.get_item(Key={"owner": ANA, "assignmentId": body["data"]["assignmentId"]})["Item"]
+
+
+def test_passing_a_course_adds_its_points_once(mod, env):
+    led = ledger(mod.dynamodb, f"{mod.TABLE_PREFIX}-points-ledger")
+    env.paths.update_item(Key={"TrainingPathID": "TP-1"}, UpdateExpression="SET CompletionPoints = :p",
+                          ExpressionAttributeValues={":p": 40})
+    call(mod, "POST /my-training/enrol", {"viewer": ANA, "TrainingPathID": "TP-1"})
+    assert call(mod, "GET /my-training", query={"viewer": ANA})[1]["data"][0]["coursePoints"] == 40
+    watch_all(mod)
+    take_quiz(mod, 3)  # a fail scores nothing
+    assert "Item" not in led.get_item(Key={"owner": ANA, "entryId": "TOTAL"})
+    take_quiz(mod, 5)
+    take_quiz(mod, 5)  # passing again does not count twice
+    entry = led.get_item(Key={"owner": ANA, "entryId": "E#COURSE#TP-1#Course"})["Item"]
+    assert (entry["rule"], entry["delta"], entry["campaignName"]) == ("Course", 40, "Basics")
+    total = led.get_item(Key={"owner": ANA, "entryId": "TOTAL"})["Item"]
+    assert (total["points"], total["entries"], total["board"]) == (40, 1, "GLOBAL")
+
+
+def test_course_points_only_for_a_course_you_started(mod, env):
+    led = ledger(mod.dynamodb, f"{mod.TABLE_PREFIX}-points-ledger")
+    path = {"TrainingPathID": "TP-1", "TrainingPathName": "Basics", "CompletionPoints": 50}
+    row = {"owner": ANA, "TrainingPathID": "TP-1", "status": "COMPLETED", "quizPassed": True, "assignmentId": "A#1"}
+    # campaign-assigned training scores through its TRAINED / EVALUATED events
+    assert mod.award_course_points({**row, "source": "ASSIGNED"}, path, "2026-12-15T00:00:00Z") == 0
+    assert mod.award_course_points({**row, "source": "VOLUNTARY", "quizPassed": False}, path, "2026-12-15T00:00:00Z") == 0
+    assert mod.award_course_points({**row, "source": "VOLUNTARY"}, {**path, "CompletionPoints": 0}, "2026-12-15T00:00:00Z") == 0
+    assert "Item" not in led.get_item(Key={"owner": ANA, "entryId": "TOTAL"})
+
+
+def test_course_points_are_kept_to_0_to_100(mod):
+    assert [mod.course_points({"CompletionPoints": v}) for v in (30, "70", 250, -5, "x", None)] == [30, 70, 100, 0, 0, 0]
+    assert mod.course_points({}) == 0 and mod.course_points(None) == 0
+
+
+def test_course_points_on_the_v3_ledger(mod, env, monkeypatch):
+    monkeypatch.setenv("PROGRESS_MODEL", "v3")
+    monkeypatch.setenv("V3_TABLE_PREFIX", "t-v3")
+    led = mod.dynamodb.create_table(
+        TableName="t-v3-points-ledger",
+        KeySchema=[{"AttributeName": "userEmail", "KeyType": "HASH"}, {"AttributeName": "entryId", "KeyType": "RANGE"}],
+        AttributeDefinitions=[{"AttributeName": a, "AttributeType": "S"} for a in ("userEmail", "entryId")],
+        BillingMode="PAY_PER_REQUEST",
+    )
+    row = {"owner": ANA, "TrainingPathID": "TP-1", "status": "COMPLETED", "quizPassed": True,
+           "assignmentId": "A#1", "source": "VOLUNTARY"}
+    path = {"TrainingPathName": "Basics", "CompletionPoints": 25}
+    assert mod.award_course_points(row, path, "2026-12-15T00:00:00Z") == 25
+    assert mod.award_course_points(row, path, "2026-12-15T00:00:00Z") == 0
+    entry = led.get_item(Key={"userEmail": ANA, "entryId": "E#COURSE#TP-1#Course"})["Item"]
+    assert entry["delta"] == 25 and entry["version"] == 1 and "owner" not in entry
+    total = led.get_item(Key={"userEmail": ANA, "entryId": "TOTAL"})["Item"]
+    assert (total["points"], total["entries"], total["version"]) == (25, 1, 1)

@@ -111,4 +111,11 @@ describe("MyTrainingTableData", () => {
 
     expect(links[0]).toHaveTextContent("Phishing Training");
   });
+
+  test("Total Points shows the points scored, and Most Points sorts by them", () => {
+    const { container } = renderTable({ sortBy: "Most Points" });
+    const totals = [...container.querySelectorAll("tbody tr")].map((r) => r.children[4].textContent);
+    expect(totals).toEqual(["+40", "+30"]);
+    expect(container.textContent).not.toMatch(/\d%/);
+  });
 });

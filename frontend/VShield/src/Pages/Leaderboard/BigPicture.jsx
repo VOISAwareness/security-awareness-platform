@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Building2, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, FileSpreadsheet, FileText, LayoutGrid, Minus, Users } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Building2, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, FileSpreadsheet, FileText, LayoutGrid, Minus, Users } from 'lucide-react';
 
 import { breakdown, count, findings, share, story } from '../../services/bigPictureFindings';
 import { departmentsBook, findingBook, peopleBook, reportBook } from '../../services/bigPictureExport';
@@ -63,10 +63,10 @@ function ProgressStrip({ r, campaign, ink, isDark }) {
     { id: 'lost', label: 'Hook Points', value: `−${whole(p.lost)}`, sub: 'pts each', Icon: ArrowDownRight, color: ink.bad, hint: 'Points lost per person to clicks and details given away' },
   ];
   return (
-    <div data-bp-progress={p.word} className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))] items-center rounded-[14px] bg-[color:var(--plate)]">
+    <div data-bp-progress={p.word} className="grid min-h-0 flex-1 [zoom:1.1] grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))] items-center rounded-[14px] bg-[color:var(--plate)]">
       <div className="flex min-w-0 items-center gap-3 py-0 pl-3 pr-4">
-        <span aria-hidden className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tile}`}>
-          <img src={VERDICT_ART[p.word]} alt="" width={26} height={26} />
+        <span aria-hidden className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] ${tile}`}>
+          <img src={VERDICT_ART[p.word]} alt="" width={22} height={22} />
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-[10px] gap-y-1">
           <span className="vs-rank whitespace-nowrap text-[20px] font-medium leading-[1.05] tracking-[-0.02em] text-[color:var(--text)]">{word}</span>
@@ -258,9 +258,8 @@ export function ExportMenu({ items, picked = 0 }) {
  * Departments) and the Export menu in its corner, and under them a strip
  * saying whether people are improving; below, the story in three parts.
  */
-export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, shell, onDays, opening = null }) {
+export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, onDays, opening = null }) {
   const ink = isDark ? REPORT_INK.dark : REPORT_INK.light;
-  const { FILLET } = shell; // the other shell sizes are classes below (see the notes at the top)
   const scopeKey = campaign ? campaign.id : 'org';
   const fresh = () => ({
     scope: scopeKey,
@@ -375,24 +374,18 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
 
   return (
     <div data-lb-reports={campaign ? 'campaign' : 'org'} className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${tokens}`}>
-      {/* the colour tile: CAP_W 224 × CAP_H 136; in dark mode it keeps its pastel (`lb-pastel`) */}
-      <div className={`absolute left-0 top-0 z-[2] flex h-[136px] w-[224px] flex-col justify-center gap-1.5 overflow-hidden rounded-[10px] bg-[color:var(--cap-reports)] px-4 py-0 ${isDark ? 'lb-pastel' : ''}`}>
-        <div className={`${EYEBROW} flex items-center gap-1.5 !text-[color:var(--t-reports)]`}>
-          {campaign ? <span className="h-[7px] w-[7px] rounded-full bg-[#16A34A]" /> : <Building2 size={12} strokeWidth={2.6} aria-hidden />}
-          The big picture
-        </div>
-        <div className="text-[13.5px] font-extrabold leading-[1.16] tracking-[-0.01em] text-[color:var(--text)]">{campaign ? campaign.name : 'The organisation'}</div>
-        <div className="max-w-[196px] text-[9.5px] font-semibold leading-[1.35] text-[color:var(--muted)]">{campaign ? `Started ${campaign.started}` : `Last ${days} days`}</div>
-      </div>
-      {/* the concave fillet: top = CAP_H − L_R = 126px, left = CAP_W − L_R = 214px */}
-      <svg aria-hidden width={FILLET} height={FILLET} viewBox={`0 0 ${FILLET} ${FILLET}`} className="absolute left-[214px] top-[126px] z-[1] block">
-        <path d={`M 0 ${FILLET} A ${FILLET} ${FILLET} 0 0 0 ${FILLET} 0 V ${FILLET} H 0 Z`} fill="var(--base)" />
-      </svg>
-
-      {/* the arm: a title and, in the corner, the tabs and Export; under them, are people improving.
-          Starts CAP_W + L_GAP = 231px in, CAP_H + L_GAP = 143px tall; bottom padding L_GAP + 3 = 10px */}
-      <div data-bp-standing className="ml-[231px] box-border flex h-[143px] shrink-0 flex-col gap-[10px] rounded-t-[10px] border-r border-t border-[color:var(--hair)] bg-[color:var(--base)] pb-[10px] pl-[22px] pr-4 pt-3">
-        <div className="flex h-[30px] shrink-0 items-center gap-3">
+      {/* the header: what the picture is of, the pulse with its period, and in
+          the corner the tabs and Export; under them, are people improving */}
+      <div data-bp-standing className="box-border flex shrink-0 flex-col gap-[10px] rounded-t-[10px] border-x border-t border-[color:var(--hair)] bg-[color:var(--base)] pb-[10px] pl-[22px] pr-4 pt-4">
+        <div className="flex min-h-[38px] shrink-0 items-center gap-4">
+          <div className="min-w-0 shrink">
+            <div className={`${EYEBROW} flex items-center gap-1.5 !text-[color:var(--bp-ink)]`}>
+              {campaign ? <span className="h-[7px] w-[7px] rounded-full bg-[#16A34A]" /> : <Building2 size={12} strokeWidth={2.6} aria-hidden />}
+              The big picture
+            </div>
+            <h2 className="lb-title m-0 mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap text-[16px] leading-tight text-[color:var(--text)]">{campaign ? campaign.name : 'The organisation'}</h2>
+          </div>
+          <span aria-hidden className="h-8 w-px shrink-0 bg-[color:var(--hair)]" />
           <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-extrabold text-[color:var(--text)]">
             <span aria-hidden className="h-[14px] w-[3px] shrink-0 rounded-sm bg-[color:var(--bp-accent)]" />
             {campaign ? 'Campaign Pulse' : 'Security Pulse'}
@@ -405,7 +398,7 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
       </div>
 
       {/* the base: the story in three parts, or a full list */}
-      <div data-bp-body className="flex min-h-0 flex-1 flex-col gap-[18px] rounded-[10px_0_10px_10px] border-x border-b border-[color:var(--hair)] bg-[color:var(--base)] pb-[18px] pl-[22px] pr-4 pt-[14px]">
+      <div data-bp-body className="flex min-h-0 flex-1 flex-col gap-[18px] rounded-b-[10px] border-x border-b border-[color:var(--hair)] bg-[color:var(--base)] pb-[18px] pl-[22px] pr-4 pt-[14px]">
         {tab === 'overview' && opened && (
           <FindingDetail
             key={`${scopeKey}-${opened.id}`}
@@ -421,7 +414,7 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
           />
         )}
         {tab === 'overview' && !opened && (
-          <div data-bp-story className="grid min-h-0 flex-1 grid-cols-3 gap-[14px]">
+          <div data-bp-story className="grid min-h-0 flex-1 grid-cols-3 gap-[14px] [zoom:0.94]">
             {CHAPTERS.map((c) => <Chapter key={c.id} c={c} items={parts[c.id]} when={when} isDark={isDark} onOpen={openFinding} />)}
           </div>
         )}
@@ -453,31 +446,6 @@ export function BigPictureSheet({ r, source, campaign, isDark, canSeePeople, she
           />
         )}
       </div>
-    </div>
-  );
-}
-
-/** Staff see this where colleagues see How to earn points: the story's opening line from each part. */
-export function BigPictureTeaser({ r, onOpen }) {
-  const parts = story(r);
-  const top = CHAPTERS.map((c) => parts[c.id][0]).filter(Boolean);
-  return (
-    <div data-bp-teaser className="flex min-h-0 flex-1 flex-col rounded-2xl border border-[color:var(--hair)] bg-[color:var(--rail)] px-4 py-[14px]">
-      <span className="text-[13px] font-extrabold text-[color:var(--text)]">The big picture</span>
-      <span className={`${SMALL} mt-0.5`}>The last {r.basis.days} days on the board</span>
-      <div className="mt-1.5 flex max-h-[250px] min-h-0 flex-1 flex-col justify-around">
-        {top.map((f) => (
-          <div key={f.id} className="flex items-center gap-[10px] border-t border-[color:var(--hair)] py-2">
-            <img src={TONE_ART[f.tone]} alt="" width={24} height={24} className="shrink-0" />
-            <span className="min-w-0 text-[10.5px] font-semibold leading-[1.4] text-[color:var(--text)]">
-              <strong className="vs-rank text-[12.5px] font-black">{f.value}{f.unit ? ` ${f.unit}` : ''}</strong> {f.headline}
-            </span>
-          </div>
-        ))}
-      </div>
-      <button type="button" data-bp-open onClick={onOpen} className="mt-[10px] inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 self-stretch rounded-[10px] border border-[color:var(--hair)] bg-[color:var(--track)] text-[10.5px] font-extrabold text-[color:var(--text)]">
-        Open the big picture <ArrowRight size={13} strokeWidth={2.6} aria-hidden />
-      </button>
     </div>
   );
 }

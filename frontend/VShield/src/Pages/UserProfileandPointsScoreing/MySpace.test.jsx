@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom";
 
@@ -214,5 +214,26 @@ describe("MySpace", () => {
     render(<MySpace />);
     await new Promise((r) => requestAnimationFrame(r));
     expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  test("for the first 5 seconds a hover does not open a section, a click does", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<MySpace />);
+      const section = (id) => container.querySelector(`[data-ms-section="${id}"]`);
+      expect(section("badges")).toHaveAttribute("data-active", "true");
+
+      fireEvent.mouseEnter(section("activities"));
+      expect(section("activities")).toHaveAttribute("data-active", "false");
+
+      fireEvent.click(section("risk"));
+      expect(section("risk")).toHaveAttribute("data-active", "true");
+
+      act(() => vi.advanceTimersByTime(5000));
+      fireEvent.mouseEnter(section("activities"));
+      expect(section("activities")).toHaveAttribute("data-active", "true");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

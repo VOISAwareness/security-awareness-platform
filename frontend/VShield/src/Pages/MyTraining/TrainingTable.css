@@ -263,7 +263,7 @@
 
 /* Pending — Light Green */
 .training-status-badge.pending {
-  background-color: #29ec71;
+  background-color: #8ED973;
   color: #FFFFFF;
 }
 
@@ -276,13 +276,13 @@
 /* Evaluated — Green */
 .training-status-badge.evaluated,
 .training-status-badge.evaluted {
-  background-color: #16A34A;
+  background-color: #8ED973;
   color: #FFFFFF;
 }
 
 /* Failed — Red */
 .training-status-badge.failed {
-  background-color: #e60000;
+  background-color: #F43F5E;
   color: #FFFFFF;
 }
 
@@ -294,7 +294,7 @@
 
 /* Dark theme — Failed */
 .dark .training-status-badge.failed {
-  background-color: #451F25;
+  background-color: #F43F5E;
   color: #FFFFFF;
 }
 
@@ -405,9 +405,9 @@
 
 /* Active page */
 .pagination-page.active {
-  background: #e60000;
+  background: #F43F5E;
   color: #ffffff;
-  border-color: #e60000;
+  border-color: #F43F5E;
 }
 
 /* Disabled arrows */
@@ -433,14 +433,14 @@
 
 .dark .pagination-page:hover:not(:disabled),
 .dark .pagination-arrow:hover:not(:disabled) {
-  border-color: #e60000;
-  color: #ff5555;
+  border-color: #F43F5E;
+  color: #F43F5E;
 }
 
 .dark .pagination-page.active {
-  background: #e60000;
+  background: #F43F5E;
   color: #ffffff;
-  border-color: #e60000;
+  border-color: #F43F5E;
 }
 
 .dark .pagination-arrow:disabled {
@@ -497,8 +497,8 @@
 }
 
 .pagination-page.active {
-  background: #e60000;
-  border-color: #e60000;
+  background: #F43F5E;
+  border-color: #F43F5E;
   color: #fff;
 }
 
@@ -546,26 +546,21 @@
   width: 100%;
 }
 
-/* Left-align all table headers */
+/* Centre every header and every cell under it */
 .training-table thead th {
-  text-align: left !important;
+  text-align: center !important;
 }
 
-/* Left-align all table row cells */
 .training-table tbody td {
-  text-align: left !important;
+  text-align: center !important;
 }
 
-/* Keep header button text left-aligned when sorting is enabled */
+/* Header buttons: label and sort arrow centred, kept on one line */
 .training-table thead th button {
-  justify-content: flex-start !important;
-  text-align: left !important;
+  justify-content: center !important;
+  text-align: center !important;
   width: 100%;
-}
-
-/* Keep cell content left-aligned */
-.training-table tbody td>* {
-  text-align: left;
+  white-space: nowrap !important;
 }
 
 .proficiency-container {
@@ -619,8 +614,8 @@
   margin-left: 8px;
   padding: 1px 8px;
   border-radius: 999px;
-  background: #fee2e2;
-  color: #b91c1c;
+  background: rgba(244, 63, 94, 0.12);
+  color: #F43F5E;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -629,6 +624,102 @@
 }
 
 .dark .training-mandatory-tag {
-  background: rgba(230, 0, 0, 0.18);
-  color: #fca5a5;
+  background: rgba(244, 63, 94, 0.18);
+  color: #F43F5E;
+}
+
+/* Training Type column: the type, then a small pill */
+.training-type-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.training-type-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.6;
+}
+
+.training-type-pill.allocated {
+  background: rgba(244, 63, 94, 0.12);
+  color: #F43F5E;
+}
+
+.training-type-pill.course {
+  background: #e2f6da;
+  color: #3f8f22;
+}
+
+.dark .training-type-pill.allocated {
+  background: rgba(244, 63, 94, 0.18);
+  color: #F43F5E;
+}
+
+.dark .training-type-pill.course {
+  background: rgba(142, 217, 115, 0.16);
+  color: #8ed973;
+}
+
+/* =========================================
+   Both tables: every column centred under its header, and the table fits
+   its panel (no sideways scroll): cells may wrap instead of stretching it.
+========================================= */
+
+.training-table {
+  width: 100%;
+  table-layout: auto;
+}
+
+.training-table thead.training-table-header th,
+.training-table thead.training-table-header th button,
+.dark .training-table thead.training-table-header th button {
+  text-align: center;
+}
+
+.training-table thead.training-table-header th button {
+  padding: 12px 8px;
+}
+
+.training-table tbody td {
+  padding: 10px 8px;
+  text-align: center;
+  white-space: normal;
+}
+
+/* the name cell: icon and text as one block of the same width in every
+   row, centred under its header, so the icons line up */
+.training-table tbody td .training-name-cell {
+  width: min(100%, 250px);
+  margin: 0 auto;
+  justify-content: flex-start;
+  text-align: left;
+  min-width: 0;
+}
+
+.training-table tbody td .training-name-cell > div {
+  min-width: 0;
+  text-align: left;
+}
+
+.training-table tbody td .training-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* keep pills and dates on one line */
+.training-table .training-status-badge,
+.training-table .training-type-pill {
+  white-space: nowrap;
+}
+
+.training-table .training-type-cell {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 3px;
 }
