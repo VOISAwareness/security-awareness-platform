@@ -564,43 +564,39 @@ describe("AnnouncementsDetailsAndSettings", () => {
   });
 
   test("saves current values and navigates back when the bottom Back button is clicked", () => {
-    const { container } = renderPage();
+  const { container } = renderPage();
 
-    fillRequiredForm(container);
+  fillRequiredForm(container);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^back$/i,
-      }),
-    );
-
-    const storedDraft = JSON.parse(localStorage.getItem(STORAGE_KEY));
-
-    expect(storedDraft).toMatchObject({
-      announcementCampaignTitle: "Security Awareness Campaign",
-
-      announcementCampaignDescription: "Announcement for all employees.",
-
-      announcementStartTime: "2026-11-27T10:00",
-    });
-
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements");
+  const backButtons = screen.getAllByRole("button", {
+    name: /^back$/i,
   });
 
-  test("navigates to announcements when Back button is clicked", () => {
+  fireEvent.click(backButtons[backButtons.length - 1]);
+
+  const storedDraft = JSON.parse(localStorage.getItem(STORAGE_KEY));
+
+  expect(storedDraft).toMatchObject({
+    announcementCampaignTitle: "Security Awareness Campaign",
+    announcementCampaignDescription: "Announcement for all employees.",
+    announcementStartTime: "2026-11-27T10:00",
+  });
+
+  expect(mockNavigate).toHaveBeenCalledWith("/announcements");
+});
+
+test("navigates to announcements when Back button is clicked", () => {
   renderPage();
 
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: /^back$/i,
-    })
-  );
+  const backButtons = screen.getAllByRole("button", {
+    name: /^back$/i,
+  });
+
+  fireEvent.click(backButtons[0]);
 
   expect(mockNavigate).toHaveBeenCalledTimes(1);
 
-  expect(mockNavigate).toHaveBeenCalledWith(
-    "/announcements"
-  );
+  expect(mockNavigate).toHaveBeenCalledWith("/announcements");
 });
 
   test("shows the points the email's On-Click sets, read-only", () => {

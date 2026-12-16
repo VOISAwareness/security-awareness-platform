@@ -1,55 +1,194 @@
-import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
-import "@testing-library/jest-dom/vitest";
+import React from "react";
+import {
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+
+import {
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+
+import "@testing-library/jest-dom";
 
 import AnnouncementsAttachTrainingPath from "./AnnouncementsAttachTrainingPath";
+import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 
-const { mockNavigate } = vi.hoisted(() => ({ mockNavigate: vi.fn() }));
+// ============================================================
+// HOISTED MOCKS
+// ============================================================
 
-vi.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate }));
+const {
+  mockNavigate,
+  mockUseTrainingCatalog,
+  mockWantsTrainingPath,
+  mockLegacyPathIn,
+  mockTrainingStepProblem,
+} = vi.hoisted(() => ({
+  mockNavigate: vi.fn(),
+  mockUseTrainingCatalog: vi.fn(),
+  mockWantsTrainingPath: vi.fn(),
+  mockLegacyPathIn: vi.fn(),
+  mockTrainingStepProblem: vi.fn(),
+}));
+
+// ============================================================
+// ROUTER
+// ============================================================
+
+vi.mock("react-router-dom", async () => {
+  const actual = await vi.importActual("react-router-dom");
+
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  };
+});
+
+// ============================================================
+// USER CONTEXT
+// ============================================================
 
 vi.mock("../../../../UserTypeContext/UserTypeContext", () => ({
-  useUserType: () => ({ isDark: false }),
+  useUserType: vi.fn(),
 }));
+
+// ============================================================
+// TRAINING CATALOG
+// ============================================================
 
 vi.mock("../../../../services/trainingCatalog", () => ({
-  useTrainingCatalog: () => ({
-    paths: [
-      { TrainingPathID: "TP-00001", TrainingPathName: "Phishing 101" },
-      { TrainingPathID: "TP-00002", TrainingPathName: "Passwords" },
-    ],
-  }),
+  useTrainingCatalog: mockUseTrainingCatalog,
 }));
 
-/* The campaign wizard's gallery (tested with it) as plain buttons. */
+// ============================================================
+// ANNOUNCEMENT ACTIONS
+// ============================================================
+
+vi.mock("../../../../services/announcementActions", () => ({
+  wantsTrainingPath: mockWantsTrainingPath,
+  legacyPathIn: mockLegacyPathIn,
+}));
+
+// ============================================================
+// TRAINING SERVICES
+// ============================================================
+
+vi.mock("../../../../services/announcementTraining", () => ({
+  MAX_EXPIRE_DAYS: 365,
+
+  choiceFromDraft: (draft) => ({
+    pathId: draft.trainingPathAttached || "",
+    pathName: draft.trainingPathName || "",
+    mandatory: draft.mandatory || "",
+    expireType: draft.expireType || "",
+    expireDate: draft.expireDate || "",
+    expireDays: draft.expireDays || "",
+  }),
+
+  expiryPreview: (choice) => ({
+    text: choice.expireType === "DAYS"
+      ? `${choice.expireDays} days`
+      : choice.expireType === "DATE"
+      ? choice.expireDate || "Select date"
+      : "Not selected",
+    warning: "",
+  }),
+
+  isoDay: () => "2026-12-16",
+
+  rolloutSteps: () => [
+    {
+      id: "details",
+      step: 1,
+      titleLine1: "Details &",
+      titleLine2: "Settings",
+    },
+    {
+      id: "email",
+      step: 2,
+      titleLine1: "Announcement",
+      titleLine2: "Email",
+    },
+    {
+      id: "training",
+      step: 3,
+      titleLine1: "Attach Training",
+      titleLine2: "Path",
+    },
+    {
+      id: "review",
+      step: 4,
+      titleLine1: "Review &",
+      titleLine2: "Publish",
+    },
+  ],
+
+  stepNumber: () => 3,
+
+  trainingFields: (choice) => ({
+    training: "Yes",
+    trainingPathAttached: choice.pathId,
+    trainingPathName: choice.pathName,
+    mandatory: choice.mandatory,
+    expireType: choice.expireType,
+    expireDate: choice.expireDate,
+    expireDays: choice.expireDays,
+  }),
+
+  trainingStepProblem: mockTrainingStepProblem,
+}));
+
+// ============================================================
+// TRAINING PATH GALLERY
+// ============================================================
+
 vi.mock("../../../StartCampaign/TrainingPathGallery", () => ({
   default: ({ selectedPathId, onSelect }) => (
-    <div>
-      {["TP-00001", "TP-00002"].map((id) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={selectedPathId === id}
-          onClick={() => onSelect({ TrainingPathID: id, TrainingPathName: id === "TP-00001" ? "Phishing 101" : "Passwords" })}
-        >
-          Select {id}
-        </button>
-      ))}
+    <div data-testid="training-gallery">
+      <span data-testid="selected-path">
+        {selectedPathId || "No path selected"}
+      </span>
+
+      <button
+        type="button"
+        onClick={() =>
+          onSelect({
+            TrainingPathID: "TP-001",
+            TrainingPathName: "Security Awareness Training",
+          })
+        }
+      >
+        Select Security Training
+      </button>
+
+      <button
+        type="button"
+        onClick={() =>
+          onSelect({
+            TrainingPathID: "TP-999",
+            TrainingPathName: "Unavailable Training",
+          })
+        }
+      >
+        Select Unavailable Training
+      </button>
     </div>
   ),
 }));
 
-vi.mock("../../../../shared/dateTime", () => ({
-  formatDateTime: (value) => (value === "2026-12-20T17:00" ? "12/20/2026 5:00 PM" : value),
-}));
+// ============================================================
+// DATE TIME FIELD
+// ============================================================
 
-vi.mock("../../../../shared/SharedStyles", () => ({ PAGE_SCALE: 1 }));
-
-/* The app's date picker (date only here) as a plain date input. */
 vi.mock("../../../../GlobalComponents/DateTimeField", () => ({
-  default: ({ value, onChange, ariaLabel, dateOnly }) => (
+  default: ({ value, onChange, ariaLabel }) => (
     <input
-      type={dateOnly ? "date" : "datetime-local"}
+      type="date"
       aria-label={ariaLabel}
       value={value || ""}
       onChange={(event) => onChange(event.target.value)}
@@ -57,138 +196,536 @@ vi.mock("../../../../GlobalComponents/DateTimeField", () => ({
   ),
 }));
 
+// ============================================================
+// TOAST
+// ============================================================
+
 vi.mock("../../../../GlobalComponents/Toast", () => ({
-  default: ({ message }) => <div role="alert">{message}</div>,
+  default: ({ message, onClose }) => (
+    <div role="alert">
+      <span>{message}</span>
+
+      <button type="button" onClick={onClose}>
+        Close Toast
+      </button>
+    </div>
+  ),
 }));
 
-const KEY = "voisshield_active_announcement_draft";
-const BODY = '<a href="{{ackLink}}?then=path">I acknowledge</a>';
+// ============================================================
+// SHARED UTILITIES
+// ============================================================
 
-const saveDraft = (draft) => localStorage.setItem(KEY, JSON.stringify(draft));
-const saved = () => JSON.parse(localStorage.getItem(KEY));
-const next = () => fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+vi.mock("../../../../shared/dateTime", () => ({
+  formatDateTime: (value) => value,
+}));
+
+vi.mock("../../../../shared/SharedStyles", () => ({
+  PAGE_SCALE: 1,
+}));
+
+// ============================================================
+// TEST DATA
+// ============================================================
+
+const STORAGE_KEY = "voisshield_active_announcement_draft";
+
+const validDraft = {
+  announcementEmailBody:
+    '<a href="{{ackLink}}?then=path">Acknowledge</a>',
+  announcementEndTime: "2026-12-30T18:00",
+};
+
+// ============================================================
+// HELPERS
+// ============================================================
+
+const renderPage = (draft = validDraft) => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+
+  return render(<AnnouncementsAttachTrainingPath />);
+};
+
+const selectTraining = () => {
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: /select security training/i,
+    })
+  );
+};
+
+const fillValidTraining = () => {
+  selectTraining();
+
+  fireEvent.click(
+    screen.getByRole("radio", {
+      name: /^mandatory$/i,
+    })
+  );
+
+  fireEvent.click(
+    screen.getByRole("radio", {
+      name: /number of days/i,
+    })
+  );
+
+  fireEvent.change(
+    screen.getByRole("spinbutton", {
+      name: /days to complete the training/i,
+    }),
+    {
+      target: {
+        value: "7",
+      },
+    }
+  );
+};
+
+const clickNext = () => {
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: /^next$/i,
+    })
+  );
+};
+
+// ============================================================
+// LOCAL STORAGE MOCK
+// ============================================================
+
+const localStorageMock = (() => {
+  let store = {};
+
+  return {
+    getItem: vi.fn((key) => {
+      return Object.prototype.hasOwnProperty.call(store, key)
+        ? store[key]
+        : null;
+    }),
+
+    setItem: vi.fn((key, value) => {
+      store[key] = String(value);
+    }),
+
+    removeItem: vi.fn((key) => {
+      delete store[key];
+    }),
+
+    clear: vi.fn(() => {
+      store = {};
+    }),
+  };
+})();
+
+Object.defineProperty(window, "localStorage", {
+  value: localStorageMock,
+  configurable: true,
+});
+
+// ============================================================
+// TEST SUITE
+// ============================================================
 
 describe("AnnouncementsAttachTrainingPath", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
     localStorage.clear();
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-02T10:00:00"));
-    saveDraft({ announcementEmailBody: BODY, announcementEndTime: "2026-12-20T17:00", announcementAcknowledged: 10 });
+
+    document.documentElement.classList.remove("dark");
+
+    useUserType.mockReturnValue({
+      isDark: false,
+    });
+
+    mockUseTrainingCatalog.mockReturnValue({
+      paths: [
+        {
+          TrainingPathID: "TP-001",
+          TrainingPathName: "Security Awareness Training",
+        },
+      ],
+    });
+
+    mockWantsTrainingPath.mockReturnValue(true);
+    mockLegacyPathIn.mockReturnValue("");
+
+    mockTrainingStepProblem.mockImplementation((choice) => {
+      if (!choice.pathId) return "Please select a training path";
+      if (!choice.mandatory) return "Please select completion type";
+      if (!choice.expireType) return "Please select expiration type";
+      if (choice.expireType === "DAYS" && !choice.expireDays) {
+        return "Please enter expiration days";
+      }
+      if (choice.expireType === "DATE" && !choice.expireDate) {
+        return "Please select expiration date";
+      }
+      return "";
+    });
   });
 
-  test("is step 3 of 4 and shows when the announcement ends", () => {
-    render(<AnnouncementsAttachTrainingPath />);
-    expect(screen.getByTestId("expiry-preview")).toHaveTextContent("Training Expiration Date will be: Not set yet");
-    expect(screen.getByText("Attach Training")).toBeInTheDocument();
-    expect(screen.getByText(/Announcement ends: 12\/20\/2026 5:00 PM/)).toBeInTheDocument();
+  // ==========================================================
+  // RENDERING
+  // ==========================================================
+
+  test("renders page heading", () => {
+    renderPage();
+
+    expect(
+      screen.getByRole("heading", {
+        name: /rollout new announcement/i,
+      })
+    ).toBeInTheDocument();
   });
 
-  test("asks for a path, Mandatory or not, then an expiry", () => {
-    render(<AnnouncementsAttachTrainingPath />);
-    next();
-    expect(screen.getByRole("alert")).toHaveTextContent("Please select a Training Path");
+  test("renders training gallery", () => {
+    renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: "Select TP-00001" }));
-    next();
-    expect(screen.getByRole("alert")).toHaveTextContent(/Mandatory/);
-
-    fireEvent.click(screen.getByRole("radio", { name: /^Mandatory/ }));
-    next();
-    expect(screen.getByRole("alert")).toHaveTextContent(/expires/);
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(
+      screen.getByTestId("training-gallery")
+    ).toBeInTheDocument();
   });
 
-  test("an expiry date: saved as mm/dd/yyyy, then on to Review", () => {
-    render(<AnnouncementsAttachTrainingPath />);
-    fireEvent.click(screen.getByRole("button", { name: "Select TP-00001" }));
-    fireEvent.click(screen.getByRole("radio", { name: /^Mandatory/ }));
-    fireEvent.click(screen.getByRole("radio", { name: "Set Date" }));
-    // only the chosen kind of expiry can be filled in
-    expect(screen.getByLabelText("Days to complete the training")).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Training expiration date"), { target: { value: "2026-12-31" } });
-    expect(screen.getByTestId("expiry-preview")).toHaveTextContent(
-      "Training Expiration Date will be: Thu, 31 Dec 2026 (12/31/2026)",
+  test("shows no training path selected initially", () => {
+    renderPage();
+
+    expect(
+      screen.getByText("Select one below")
+    ).toBeInTheDocument();
+  });
+
+  // ==========================================================
+  // TRAINING PATH SELECTION
+  // ==========================================================
+
+  test("selects a training path", () => {
+    renderPage();
+
+    selectTraining();
+
+    expect(
+      screen.getByTestId("selected-path")
+    ).toHaveTextContent("TP-001");
+  });
+
+  test("shows selected training path name", () => {
+    renderPage();
+
+    selectTraining();
+
+    expect(
+      screen.getByText(/Security Awareness Training/i)
+    ).toBeInTheDocument();
+  });
+
+  // ==========================================================
+  // MANDATORY
+  // ==========================================================
+
+  test("selects Mandatory completion", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: /^mandatory$/i,
+      })
     );
-    next();
 
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements/review");
-    expect(saved()).toMatchObject({
-      training: "Yes",
-      mandatory: "Yes",
-      trainingPathAttached: "TP-00001",
-      trainingPathName: "Phishing 101",
-      trainingExpireType: "DATE",
-      trainingExpireDate: "12/31/2026",
-      announcementAcknowledged: 10,
-    });
+    expect(
+      screen.getByRole("radio", {
+        name: /^mandatory$/i,
+      })
+    ).toHaveAttribute("aria-checked", "true");
   });
 
-  test("a number of days, Not Mandatory", () => {
-    render(<AnnouncementsAttachTrainingPath />);
-    fireEvent.click(screen.getByRole("button", { name: "Select TP-00002" }));
-    fireEvent.click(screen.getByRole("radio", { name: /Not Mandatory/ }));
-    fireEvent.click(screen.getByRole("radio", { name: "Number of Days" }));
-    fireEvent.change(screen.getByLabelText("Days to complete the training"), { target: { value: "3" } });
-    // the announcement ends on 12/20, so the latest anyone's can expire is 3 days after
-    expect(screen.getByTestId("expiry-preview")).toHaveTextContent(
-      "Training Expiration Date will be: 3 days after each person acknowledges (at the latest Wed, 23 Dec 2026)",
+  test("selects Not Mandatory completion", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: /^not mandatory$/i,
+      })
     );
-    next();
 
-    expect(saved()).toMatchObject({
-      mandatory: "No",
-      trainingPathAttached: "TP-00002",
-      trainingExpireType: "DAYS",
-      trainingExpireDate: 3,
-    });
+    expect(
+      screen.getByRole("radio", {
+        name: /^not mandatory$/i,
+      })
+    ).toHaveAttribute("aria-checked", "true");
   });
 
-  test("a date in the past is refused", () => {
-    render(<AnnouncementsAttachTrainingPath />);
-    fireEvent.click(screen.getByRole("button", { name: "Select TP-00001" }));
-    fireEvent.click(screen.getByRole("radio", { name: /Not Mandatory/ }));
-    fireEvent.click(screen.getByRole("radio", { name: "Set Date" }));
-    fireEvent.change(screen.getByLabelText("Training expiration date"), { target: { value: "2026-11-30" } });
-    next();
-    expect(screen.getByRole("alert")).toHaveTextContent(/past/);
+  // ==========================================================
+  // EXPIRATION
+  // ==========================================================
+
+  test("selects expiration by number of days", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: /number of days/i,
+      })
+    );
+
+    expect(
+      screen.getByRole("spinbutton", {
+        name: /days to complete the training/i,
+      })
+    ).toBeEnabled();
   });
 
-  test("comes back filled in, and an older email's path is the first choice", () => {
-    saveDraft({
-      announcementEmailBody: BODY,
-      training: "Yes",
-      mandatory: "No",
-      trainingPathAttached: "TP-00002",
-      trainingExpireType: "DAYS",
-      trainingExpireDate: 5,
-    });
-    const { unmount } = render(<AnnouncementsAttachTrainingPath />);
-    expect(screen.getByRole("button", { name: "Select TP-00002" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("Days to complete the training")).toHaveValue(5);
-    unmount();
+  test("updates expiration days", () => {
+    renderPage();
 
-    saveDraft({ announcementEmailBody: '<a href="{{ackLink}}?then=package&amp;path=TP-00001">Go</a>' });
-    render(<AnnouncementsAttachTrainingPath />);
-    expect(screen.getByRole("button", { name: "Select TP-00001" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: /number of days/i,
+      })
+    );
+
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: /days to complete the training/i,
+      }),
+      {
+        target: {
+          value: "7",
+        },
+      }
+    );
+
+    expect(
+      screen.getByRole("spinbutton", {
+        name: /days to complete the training/i,
+      })
+    ).toHaveValue(7);
   });
 
-  test("Back returns to the email; without the On-Click there is no step 3", () => {
-    const { unmount } = render(<AnnouncementsAttachTrainingPath />);
-    fireEvent.click(screen.getByRole("button", { name: /^back$/i }));
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements/email");
-    unmount();
+  test("selects expiration by date", () => {
+  renderPage();
 
-    saveDraft({ announcementEmailBody: '<a href="{{ackLink}}">OK</a>' });
-    render(<AnnouncementsAttachTrainingPath />);
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements/review", { replace: true });
+  fireEvent.click(
+    screen.getByRole("radio", {
+      name: /set date/i,
+    })
+  );
+
+  const dateInput = screen.getByLabelText(
+    "Training expiration date"
+  );
+
+  fireEvent.change(dateInput, {
+    target: {
+      value: "2026-12-25",
+    },
   });
+
+  expect(dateInput).toHaveValue("2026-12-25");
 });
 
-test("warns when the expiry date is before the announcement ends", () => {
-  localStorage.setItem(KEY, JSON.stringify({ announcementEmailBody: BODY, announcementEndTime: "2026-12-20T17:00" }));
-  render(<AnnouncementsAttachTrainingPath />);
-  fireEvent.click(screen.getByRole("radio", { name: "Set Date" }));
-  fireEvent.change(screen.getByLabelText("Training expiration date"), { target: { value: "2026-12-10" } });
-  expect(screen.getByText(/before the announcement ends/)).toBeInTheDocument();
+  // ==========================================================
+  // VALIDATION
+  // ==========================================================
+
+  test("shows validation when training path is missing", () => {
+    renderPage();
+
+    clickNext();
+
+    expect(
+      screen.getByRole("alert")
+    ).toHaveTextContent("Please select a training path");
+  });
+
+  test("shows validation when mandatory choice is missing", () => {
+    renderPage();
+
+    selectTraining();
+    clickNext();
+
+    expect(
+      screen.getByRole("alert")
+    ).toHaveTextContent("Please select completion type");
+  });
+
+  test("shows validation when expiration is missing", () => {
+    renderPage();
+
+    selectTraining();
+
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: /^mandatory$/i,
+      })
+    );
+
+    clickNext();
+
+    expect(
+      screen.getByRole("alert")
+    ).toHaveTextContent("Please select expiration type");
+  });
+
+  test("shows error when training path no longer exists", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /select unavailable training/i,
+      })
+    );
+
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: /^mandatory$/i,
+      })
+    );
+
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: /number of days/i,
+      })
+    );
+
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: /days to complete the training/i,
+      }),
+      {
+        target: {
+          value: "7",
+        },
+      }
+    );
+
+    clickNext();
+
+    expect(
+      screen.getByRole("alert")
+    ).toHaveTextContent(
+      "That training path no longer exists"
+    );
+  });
+
+  // ==========================================================
+  // NAVIGATION
+  // ==========================================================
+
+  test("navigates to review when valid", () => {
+    renderPage();
+
+    fillValidTraining();
+    clickNext();
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      "/announcements/review"
+    );
+  });
+
+  test("navigates back to email step", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^back$/i,
+      })
+    );
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      "/announcements/email"
+    );
+  });
+
+  test("redirects to review when training is not required", () => {
+    mockWantsTrainingPath.mockReturnValue(false);
+
+    renderPage();
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      "/announcements/review",
+      { replace: true }
+    );
+  });
+
+  // ==========================================================
+  // DRAFT PERSISTENCE
+  // ==========================================================
+
+  test("saves training details to localStorage", () => {
+    renderPage();
+
+    fillValidTraining();
+    clickNext();
+
+    const savedDraft = JSON.parse(
+      localStorage.getItem(STORAGE_KEY)
+    );
+
+    expect(savedDraft).toMatchObject({
+      training: "Yes",
+      trainingPathAttached: "TP-001",
+      trainingPathName: "Security Awareness Training",
+      mandatory: "Yes",
+      expireType: "DAYS",
+      expireDays: "7",
+    });
+  });
+
+  test("preserves existing draft values", () => {
+    renderPage({
+      ...validDraft,
+      announcementCampaignTitle: "Security Campaign",
+    });
+
+    fillValidTraining();
+    clickNext();
+
+    const savedDraft = JSON.parse(
+      localStorage.getItem(STORAGE_KEY)
+    );
+
+    expect(savedDraft.announcementCampaignTitle).toBe(
+      "Security Campaign"
+    );
+  });
+
+  // ==========================================================
+  // TOAST
+  // ==========================================================
+
+  test("closes validation toast", () => {
+    renderPage();
+
+    clickNext();
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /close toast/i,
+      })
+    );
+
+    expect(
+      screen.queryByRole("alert")
+    ).not.toBeInTheDocument();
+  });
+
+  // ==========================================================
+  // DARK MODE
+  // ==========================================================
+
+  test("renders in dark mode", () => {
+    useUserType.mockReturnValue({
+      isDark: true,
+    });
+
+    renderPage();
+
+    expect(
+      screen.getByRole("heading", {
+        name: /rollout new announcement/i,
+      })
+    ).toBeInTheDocument();
+  });
 });

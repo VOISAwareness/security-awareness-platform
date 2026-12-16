@@ -134,7 +134,7 @@ const FX_PARAMETERS = SUBJECT_FX;
 // MAIN COMPONENT
 // ============================================================
 
-const AnnouncementsCampaignEmail = () => {
+const AnnouncementTemplateEmail = () => {
   useAnnouncementData();
 
   const navigate = useNavigate();
@@ -3422,4 +3422,4 @@ const AnnouncementsCampaignEmail = () => {
   );
 };
 
-export default AnnouncementsCampaignEmail;
+export default AnnouncementTemplateEmail;

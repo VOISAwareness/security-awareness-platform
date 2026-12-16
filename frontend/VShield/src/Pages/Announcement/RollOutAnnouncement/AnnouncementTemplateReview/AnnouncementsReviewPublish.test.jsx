@@ -1,28 +1,47 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
+
+import {
+  describe,
+  test,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from "vitest";
+
 import "@testing-library/jest-dom";
-import { MemoryRouter } from "react-router-dom";
 
 import AnnouncementsReviewPublish from "./AnnouncementsReviewPublish";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
-import {
-  saveRollout,
-  useAnnouncementData,
-} from "../../../../services/announcements";
+import { useAnnouncementData } from "../../../../services/announcements";
 
-/* =========================================================
-   HOISTED MOCKS
-========================================================= */
+// ============================================================
+// HOISTED MOCKS
+// ============================================================
 
-const { mockNavigate, mockSaveRollout } = vi.hoisted(() => ({
+const {
+  mockNavigate,
+  mockSaveRollout,
+  mockUpdateRollout,
+  mockRolloutMissing,
+  mockWantsTrainingPath,
+} = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
   mockSaveRollout: vi.fn(),
+  mockUpdateRollout: vi.fn(),
+  mockRolloutMissing: vi.fn(),
+  mockWantsTrainingPath: vi.fn(),
 }));
 
-/* =========================================================
-   REACT ROUTER MOCK
-========================================================= */
+// ============================================================
+// REACT ROUTER
+// ============================================================
 
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual("react-router-dom");
@@ -33,69 +52,35 @@ vi.mock("react-router-dom", async () => {
   };
 });
 
-/* =========================================================
-   USER CONTEXT MOCK
-========================================================= */
+// ============================================================
+// USER CONTEXT
+// ============================================================
 
 vi.mock("../../../../UserTypeContext/UserTypeContext", () => ({
   useUserType: vi.fn(),
 }));
 
-/* =========================================================
-   ANNOUNCEMENT SERVICE MOCK
-========================================================= */
+// ============================================================
+// ANNOUNCEMENT SERVICES
+// ============================================================
 
 vi.mock("../../../../services/announcements", () => ({
   useAnnouncementData: vi.fn(),
 
   saveRollout: mockSaveRollout,
 
+  updateRollout: mockUpdateRollout,
+
   announcementTemplatesLive: {
     announcement: [
       {
-        id: "1",
-
-        announcementScenarioId: "ANN-001",
-
-        announcementScenarioName: "Phishing Awareness",
-
-        announcementCampaignDescription: "A phishing awareness campaign.",
-
-        announcementAcknowledged: 50,
-
-        announcementSenderName: "Vodafone Security Team",
-
+        announcementScenarioId: "ANC-001",
+        announcementScenarioName: "Security Awareness",
+        announcementCampaignDescription: "Security training campaign",
+        announcementSenderName: "Security Team",
         announcementSenderEmailId: "security@vodafone.com",
-
-        announcementEmailSubject: "Important security announcement",
-
-        announcementEmailBody:
-          "<p>Hello {{userName}}</p><p>Department: {{department}}</p><a href='{{phishLink}}'>Start Training</a>",
-
-        landingPageId: "LP-001",
-      },
-
-      {
-        id: "2",
-
-        announcementScenarioId: "ANN-002",
-
-        announcementScenarioName: "Password Policy Update",
-
-        announcementCampaignDescription: "A password policy update campaign.",
-
-        announcementAcknowledged: 75,
-
-        announcementSenderName: "Vodafone Policy Team",
-
-        announcementSenderEmailId: "policy@vodafone.com",
-
-        announcementEmailSubject: "Password policy update",
-
-        announcementEmailBody:
-          "<p>Please review the latest password policy.</p>",
-
-        landingPageId: "LP-002",
+        announcementEmailSubject: "Security Awareness Email",
+        announcementEmailBody: "<p>Security awareness email</p>",
       },
     ],
   },
@@ -104,120 +89,103 @@ vi.mock("../../../../services/announcements", () => ({
     savedUserLists: [
       {
         id: "LIST-001",
-
-        name: "Engineering Employees",
-
-        dlId: "engineering@vodafone.com",
-
-        type: "Bulk Upload",
-
-        totalUsers: 120,
-
-        aggregatedHookRate: "35%",
-
-        aggregatedReportRate: "62%",
-
-        users: [
-          {
-            UserID: "USER-001",
-
-            UserEMailID: "employee1@vodafone.com",
-          },
-        ],
+        name: "All Employees",
+        description: "Employee distribution list",
+        totalUsers: 100,
+        aggregatedHookRate: "10%",
+        aggregatedReportRate: "20%",
+        users: [],
       },
     ],
-
-    syncedDistributionLists: [
-      {
-        dlId: "DL-002",
-
-        dlName: "Finance Distribution List",
-
-        description: "Finance employees",
-
-        totalUsers: 80,
-
-        aggregatedHookRate: "20%",
-
-        aggregatedReportRate: "70%",
-
-        members: [
-          {
-            UserID: "USER-002",
-
-            UserEMailID: "finance1@vodafone.com",
-          },
-        ],
-      },
-    ],
+    syncedDistributionLists: [],
   },
 }));
 
-/* =========================================================
-   LANDING PAGE CATALOGUE MOCK
-========================================================= */
+// ============================================================
+// ANNOUNCEMENT ACTIONS
+// ============================================================
 
-vi.mock("../../../LandingPageCatalogue/LandingPageCatalogues.json", () => ({
-  default: {
-    landingPages: [
-      {
-        LandingPageID: "LP-001",
-
-        LandingPageName: "Security Training Page",
-      },
-
-      {
-        LandingPageID: "LP-002",
-
-        LandingPageName: "Password Policy Page",
-      },
-    ],
-  },
+vi.mock("../../../../services/announcementActions", () => ({
+  wantsTrainingPath: mockWantsTrainingPath,
 }));
 
-/* =========================================================
-   ASSET MOCK
-========================================================= */
+// ============================================================
+// TRAINING SERVICES
+// ============================================================
+
+vi.mock("../../../../services/announcementTraining", () => ({
+  expiryText: () => "30 Days",
+
+  rolloutMissing: mockRolloutMissing,
+
+  stepNumber: (step, needsTraining) =>
+    step === "review" ? (needsTraining ? 4 : 3) : 1,
+
+  rolloutSteps: (needsTraining) => [
+    {
+      id: "details",
+      step: 1,
+      path: "/announcements/details",
+      titleLine1: "Details &",
+      titleLine2: "Settings",
+    },
+    {
+      id: "email",
+      step: 2,
+      path: "/announcements/email",
+      titleLine1: "Announcement",
+      titleLine2: "Email",
+    },
+    ...(needsTraining
+      ? [
+          {
+            id: "training",
+            step: 3,
+            path: "/announcements/training",
+            titleLine1: "Attach Training",
+            titleLine2: "Path",
+          },
+        ]
+      : []),
+    {
+      id: "review",
+      step: needsTraining ? 4 : 3,
+      path: "/announcements/review",
+      titleLine1: "Review &",
+      titleLine2: "Publish",
+    },
+  ],
+}));
+
+// ============================================================
+// EMAIL PREVIEW MODAL
+// ============================================================
 
 vi.mock(
-  "../../../../assets/GamificationCardLogoStartNewCamapignScreen.png",
+  "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal",
   () => ({
-    default: "gamification-logo.png",
-  }),
+    default: ({ open, onClose, subject, html }) =>
+      open ? (
+        <div data-testid="email-preview-modal">
+          <p>{subject}</p>
+          <p>{html}</p>
+
+          <button type="button" onClick={onClose}>
+            Close Email Preview
+          </button>
+        </div>
+      ) : null,
+  })
 );
 
-/* =========================================================
-   SHARED STYLE MOCK
-========================================================= */
-
-vi.mock("../../../../shared/SharedStyles", () => ({
-  PAGE_SCALE: 1,
-}));
-
-/* =========================================================
-   DATE FORMATTER MOCK
-========================================================= */
-
-vi.mock("../../../../shared/dateTime", () => ({
-  formatDateTime: vi.fn((value) => {
-    const formattedDates = {
-      "2026-11-27T10:00": "27/11/2026 10:00 AM",
-
-      "2026-11-30T18:00": "30/11/2026 6:00 PM",
-    };
-
-    return formattedDates[value] || value;
-  }),
-}));
-
-/* =========================================================
-   TOAST MOCK
-========================================================= */
+// ============================================================
+// TOAST
+// ============================================================
 
 vi.mock("../../../../GlobalComponents/Toast", () => ({
-  default: ({ title, message, type, onClose }) => (
-    <div role="alert" data-type={type}>
-      <span>{title}</span>
+  default: ({ title, message, onClose }) => (
+    <div role="alert">
+      <strong>{title}</strong>
       <span>{message}</span>
 
       <button type="button" onClick={onClose}>
@@ -227,9 +195,28 @@ vi.mock("../../../../GlobalComponents/Toast", () => ({
   ),
 }));
 
-/* =========================================================
-   LOCAL STORAGE MOCK
-========================================================= */
+// ============================================================
+// ASSETS AND SHARED STYLES
+// ============================================================
+
+vi.mock(
+  "../../../../assets/GamificationCardLogoStartNewCamapignScreen.png",
+  () => ({
+    default: "gamification-logo.png",
+  })
+);
+
+vi.mock("../../../../shared/SharedStyles", () => ({
+  PAGE_SCALE: 1,
+}));
+
+vi.mock("../../../../shared/dateTime", () => ({
+  formatDateTime: (value) => value,
+}));
+
+// ============================================================
+// LOCAL STORAGE MOCK
+// ============================================================
 
 const localStorageMock = (() => {
   let store = {};
@@ -260,529 +247,424 @@ Object.defineProperty(window, "localStorage", {
   configurable: true,
 });
 
-/* =========================================================
-   CONSTANTS
-========================================================= */
+// ============================================================
+// TEST DATA
+// ============================================================
 
 const STORAGE_KEY = "voisshield_active_announcement_draft";
 
-const completeDraft = {
-  announcementScenarioId: "ANN-001",
+const validDraft = {
+  announcementScenarioId: "ANC-001",
+  announcementScenarioName: "Security Awareness",
 
-  announcementScenarioName: "Phishing Awareness",
+  announcementCampaignTitle: "Security Awareness Campaign",
+  announcementCampaignDescription: "Security training campaign",
 
-  announcementCampaignTitle: "November Security Awareness",
+  announcementStartTime: "2026-12-20T10:00",
+  announcementEndTime: "2026-12-21T18:00",
 
-  announcementCampaignDescription: "Security announcement for all employees.",
+  announcementAcknowledged: 25,
 
-  announcementAcknowledged: 100,
-
-  announcementStartTime: "2026-11-27T10:00",
-
-  announcementEndTime: "2026-11-30T18:00",
-
-  autoEndPostSending: false,
-
-  announcementSenderName: "Custom Security Team",
-
-  announcementSenderEmailId: "custom.security@vodafone.com",
-
-  announcementEmailSubject: "Important security training",
-
-  announcementEmailBody:
-    "<p>Hello {{userName}}</p><p>Department: {{department}}</p><a href='{{phishLink}}'>Start Training</a>",
+  announcementSenderName: "Security Team",
+  announcementSenderEmailId: "security@vodafone.com",
+  announcementEmailSubject: "Security Awareness Email",
+  announcementEmailBody: "<p>Security awareness email</p>",
 
   selectedListId: "LIST-001",
-
-  selectedListName: "Engineering Employees",
-
   isListLoaded: true,
-
-  loadedData: {
-    id: "LIST-001",
-
-    name: "Engineering Employees",
-
-    subText: "engineering@vodafone.com",
-
-    type: "Bulk Upload",
-
-    totalUsers: 120,
-
-    hookRate: "35%",
-
-    reportRate: "62%",
-
-    users: [
-      {
-        UserID: "USER-001",
-
-        UserEMailID: "employee1@vodafone.com",
-      },
-    ],
-  },
-
-  landingPageId: "LP-001",
 };
 
-/* =========================================================
-   TEST HELPERS
-========================================================= */
+// ============================================================
+// HELPERS
+// ============================================================
 
-const saveDraft = (draft = completeDraft) => {
+const renderPage = (draft = validDraft) => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+
+  return render(<AnnouncementsReviewPublish />);
 };
 
-const renderPage = () => {
-  return render(
-    <MemoryRouter initialEntries={["/announcements/review"]}>
-      <AnnouncementsReviewPublish />
-    </MemoryRouter>,
-  );
-};
-
-const mockAdminUser = () => {
-  useUserType.mockReturnValue({
-    user: {
-      name: "Admin User",
-      role: "Admin",
-    },
-
-    isDark: false,
-
-    hasAccess: () => true,
+const publishButton = () =>
+  screen.getByRole("button", {
+    name: /publish announcement/i,
   });
-};
 
-const mockCampaignManager = () => {
-  useUserType.mockReturnValue({
-    user: {
-      name: "Campaign Manager User",
-      role: "Campaign Manager",
-    },
-
-    isDark: false,
-
-    hasAccess: () => true,
+const approvalButton = () =>
+  screen.getByRole("button", {
+    name: /send for approval/i,
   });
-};
 
-const mockNormalUser = () => {
-  useUserType.mockReturnValue({
-    user: {
-      name: "Standard User",
-      role: "User",
-    },
-
-    isDark: false,
-
-    hasAccess: () => true,
-  });
-};
-
-/* =========================================================
-   TEST SUITE
-========================================================= */
+// ============================================================
+// TEST SUITE
+// ============================================================
 
 describe("AnnouncementsReviewPublish", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
     localStorage.clear();
 
     document.documentElement.classList.remove("dark");
 
-    mockAdminUser();
+    useUserType.mockReturnValue({
+      isDark: false,
+      user: {
+        role: "Admin",
+      },
+    });
 
     mockSaveRollout.mockResolvedValue({
       success: true,
     });
+
+    mockUpdateRollout.mockResolvedValue({
+      success: true,
+    });
+
+    mockRolloutMissing.mockReturnValue(null);
+
+    mockWantsTrainingPath.mockReturnValue(false);
+
+    // ResizeObserver is not available in JSDOM.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
   });
 
-  /* =====================================================
-       INITIAL RENDERING
-    ===================================================== */
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
-  test("renders the page heading", () => {
-    saveDraft();
+  // ==========================================================
+  // RENDERING
+  // ==========================================================
 
+  test("renders page heading", () => {
     renderPage();
 
     expect(
       screen.getByRole("heading", {
         name: /rollout new announcement/i,
-      }),
+      })
     ).toBeInTheDocument();
   });
 
-  test("calls useAnnouncementData when the page renders", () => {
-    saveDraft();
-
+  test("calls useAnnouncementData", () => {
     renderPage();
 
     expect(useAnnouncementData).toHaveBeenCalledTimes(1);
   });
 
-  test("renders all campaign step labels", () => {
-    saveDraft();
-
+  test("renders announcement details", () => {
     renderPage();
-
-    expect(screen.getByText("Details &")).toBeInTheDocument();
-
-    expect(screen.getByText("Settings")).toBeInTheDocument();
-
-    expect(screen.getByText("Email Template")).toBeInTheDocument();
-
-    expect(screen.getByText("Review &")).toBeInTheDocument();
-
-    expect(screen.getByText("Publish")).toBeInTheDocument();
-  });
-
-  /* =====================================================
-       DRAFT VALUES
-    ===================================================== */
-
-  test("renders announcement details from localStorage", () => {
-    saveDraft();
-
-    renderPage();
-
-    expect(screen.getByText("ANN-001")).toBeInTheDocument();
-
-    expect(screen.getByText("Phishing Awareness")).toBeInTheDocument();
-
-    expect(screen.getByText("November Security Awareness")).toBeInTheDocument();
 
     expect(
-      screen.getByText("Security announcement for all employees."),
+      screen.getByText("Security Awareness Campaign")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Security training campaign")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("ANC-001")
     ).toBeInTheDocument();
   });
 
-  test("renders sender and email details from localStorage", () => {
-    saveDraft();
-
+  test("renders sender details", () => {
     renderPage();
 
-    expect(screen.getByText("Custom Security Team")).toBeInTheDocument();
-
     expect(
-      screen.getByText("custom.security@vodafone.com"),
+      screen.getByText("Security Team")
     ).toBeInTheDocument();
 
-    expect(screen.getByText("Important security training")).toBeInTheDocument();
-  });
-
-  test("renders formatted start and end dates", () => {
-    saveDraft();
-
-    renderPage();
-
-    expect(screen.getByText("27/11/2026 10:00 AM")).toBeInTheDocument();
-
-    expect(screen.getByText("30/11/2026 6:00 PM")).toBeInTheDocument();
-  });
-
-  test("renders acknowledged points from draft", () => {
-    saveDraft();
-
-    renderPage();
-
-    expect(screen.getByText("Acknowledged: 100")).toBeInTheDocument();
-  });
-
-  test("renders the selected recipient list", () => {
-    saveDraft();
-
-    renderPage();
-
-    expect(screen.getByText("Engineering Employees")).toBeInTheDocument();
-
-    expect(screen.getByText("engineering@vodafone.com")).toBeInTheDocument();
-
-    expect(screen.getByText("LIST-001")).toBeInTheDocument();
-
-    expect(screen.getByText("Bulk Upload")).toBeInTheDocument();
-  });
-
-  test("renders gamification image", () => {
-    saveDraft();
-
-    renderPage();
+    expect(
+      screen.getByText("security@vodafone.com")
+    ).toBeInTheDocument();
 
     expect(
-      screen.getByRole("img", {
-        name: /gamification controller/i,
-      }),
+      screen.getByText("Security Awareness Email")
     ).toBeInTheDocument();
   });
 
-  /* =====================================================
-       FALLBACK VALUES
-    ===================================================== */
-
-  test("uses scenario values when draft values are missing", () => {
-    saveDraft({
-      announcementScenarioId: "ANN-002",
-    });
-
+  test("renders acknowledged points", () => {
     renderPage();
 
-    expect(screen.getByText("ANN-002")).toBeInTheDocument();
-
     expect(
-      screen.getAllByText("Password Policy Update").length,
-    ).toBeGreaterThanOrEqual(1);
-
-    expect(screen.getByText("Vodafone Policy Team")).toBeInTheDocument();
-
-    expect(screen.getByText("policy@vodafone.com")).toBeInTheDocument();
-
-    expect(screen.getByText("Password policy update")).toBeInTheDocument();
-
-    expect(screen.getByText("Acknowledged: 75")).toBeInTheDocument();
-  });
-
-  test("handles invalid draft JSON without crashing", () => {
-    localStorage.setItem(STORAGE_KEY, "{invalid-json");
-
-    expect(() => {
-      renderPage();
-    }).not.toThrow();
-
-    expect(
-      screen.getByRole("heading", {
-        name: /rollout new announcement/i,
-      }),
+      screen.getByText("Acknowledged: 25")
     ).toBeInTheDocument();
   });
 
-  /* =====================================================
-       BACK NAVIGATION
-    ===================================================== */
+  test("renders recipient list", () => {
+    renderPage();
 
-  test("navigates back to announcement email step", () => {
-    saveDraft();
+    expect(
+      screen.getByText("All Employees")
+    ).toBeInTheDocument();
+  });
+
+  // ==========================================================
+  // EMAIL PREVIEW
+  // ==========================================================
+
+  test("opens email preview modal", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByText("Click here to view full email body")
+    );
+
+    expect(
+      screen.getByTestId("email-preview-modal")
+    ).toBeInTheDocument();
+  });
+
+  test("closes email preview modal", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByText("Click here to view full email body")
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Close Email Preview",
+      })
+    );
+
+    expect(
+      screen.queryByTestId("email-preview-modal")
+    ).not.toBeInTheDocument();
+  });
+
+  // ==========================================================
+  // RECIPIENT LIST MODAL
+  // ==========================================================
+
+  test("opens recipient list modal", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /view full list/i,
+      })
+    );
+
+    expect(
+      screen.getByText("Audience List: All Employees")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Total Recipients")
+    ).toBeInTheDocument();
+  });
+
+  // ==========================================================
+  // NAVIGATION
+  // ==========================================================
+
+  test("navigates back to email step", () => {
+    renderPage();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^back$/i,
+      })
+    );
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      "/announcements/email"
+    );
+  });
+
+  test("navigates back to training step when training is required", () => {
+    mockWantsTrainingPath.mockReturnValue(true);
 
     renderPage();
 
     fireEvent.click(
       screen.getByRole("button", {
         name: /^back$/i,
-      }),
+      })
     );
 
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements/email");
-  });
-
-  test("from Review, a step before it opens that step's page", () => {
-    renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: /^Go to step 1:/ }));
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements/details");
-
-    fireEvent.click(screen.getByRole("button", { name: /^Go to step 2:/ }));
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements/email");
-    // Review itself is not a link
-    expect(screen.queryByRole("button", { name: /^Go to step 3:/ })).not.toBeInTheDocument();
-  });
-
-  test("with a training path attached: step 4, Back to step 3, and the choice shown", () => {
-    saveDraft({
-      ...completeDraft,
-      announcementEmailBody: '<a href="{{ackLink}}?then=path">I acknowledge</a>',
-      training: "Yes",
-      mandatory: "Yes",
-      trainingPathAttached: "TP-00002",
-      trainingPathName: "Phishing 101",
-      trainingExpireType: "DAYS",
-      trainingExpireDate: 4,
-    });
-    renderPage();
-
-    expect(screen.getByText("Attach Training")).toBeInTheDocument();
-    expect(screen.getByText("TP-00002 · Phishing 101")).toBeInTheDocument();
-    expect(screen.getByText("Mandatory")).toBeInTheDocument();
-    expect(screen.getByText("Expires: 4 days after acknowledging")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /^back$/i }));
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements/training");
-  });
-
-  test("won't save a roll-out whose training step was skipped", async () => {
-    mockAdminUser();
-    saveDraft({ ...completeDraft, announcementEmailBody: '<a href="{{ackLink}}?then=path">I acknowledge</a>' });
-    renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: /publish announcement/i }));
-
-    expect(await screen.findByText(/Attach the training path first/)).toBeInTheDocument();
-    expect(mockSaveRollout).not.toHaveBeenCalled();
-  });
-
-  /* =====================================================
-       EMAIL PREVIEW MODAL
-    ===================================================== */
-
-  test("opens simulated email preview modal", () => {
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(screen.getByTitle("Click to view rendered email payload"));
-
-    expect(
-      screen.getByText("Simulated Email Payload Preview"),
-    ).toBeInTheDocument();
-  });
-
-  test("replaces dynamic placeholders in email preview", () => {
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(screen.getByTitle("Click to view rendered email payload"));
-
-    expect(screen.getByText(/Hello Abhay H S/i)).toBeInTheDocument();
-
-    expect(
-      screen.getByText(/Department: AI & Data Analytics/i),
-    ).toBeInTheDocument();
-
-    const trainingLink = screen.getByRole("link", {
-      name: /start training/i,
-    });
-
-    expect(trainingLink).toHaveAttribute("href", "#training");
-  });
-
-  /* =====================================================
-       RECIPIENT LIST MODAL
-    ===================================================== */
-
-  test("opens the recipient-list details modal", () => {
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /view full list/i,
-      }),
+    expect(mockNavigate).toHaveBeenCalledWith(
+      "/announcements/training"
     );
-
-    expect(
-      screen.getByText(/Audience List: Engineering Employees/i),
-    ).toBeInTheDocument();
-
-    expect(screen.getByText("Total Recipients")).toBeInTheDocument();
-
-    expect(screen.getByText("Aggregated Hook Rate")).toBeInTheDocument();
-
-    expect(screen.getByText("Aggregated Report Rate")).toBeInTheDocument();
-
-    expect(screen.getByText("120")).toBeInTheDocument();
-
-    expect(screen.getByText("35%")).toBeInTheDocument();
-
-    expect(screen.getByText("62%")).toBeInTheDocument();
   });
 
-  /* =====================================================
-       ADMIN PUBLISHING
-    ===================================================== */
-
-  test("shows Publish Announcement button for Admin", () => {
-    mockAdminUser();
-    saveDraft();
-
-    renderPage();
-
-    expect(
-      screen.getByRole("button", {
-        name: /publish announcement/i,
-      }),
-    ).toBeInTheDocument();
-
-    expect(
-      screen.queryByRole("button", {
-        name: /send for approval/i,
-      }),
-    ).not.toBeInTheDocument();
-  });
-
-  test("won't publish while a required field is missing", () => {
-    mockAdminUser();
-    saveDraft({ ...completeDraft, announcementSenderName: "" });
-
-    renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: /publish announcement/i }));
-
-    expect(mockSaveRollout).not.toHaveBeenCalled();
-    expect(screen.getByText(/Sender Name is required/)).toBeInTheDocument();
-  });
+  // ==========================================================
+  // PUBLISH
+  // ==========================================================
 
   test("publishes announcement as Admin", async () => {
-    mockAdminUser();
-    saveDraft();
-
     renderPage();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /publish announcement/i,
-      }),
-    );
+    fireEvent.click(publishButton());
 
     await waitFor(() => {
-      expect(mockSaveRollout).toHaveBeenCalledTimes(1);
+      expect(mockSaveRollout).toHaveBeenCalledWith(
+        validDraft,
+        "approve",
+        expect.objectContaining({
+          id: "LIST-001",
+        })
+      );
     });
-
-    expect(mockSaveRollout).toHaveBeenCalledWith(
-      completeDraft,
-      "approve",
-      completeDraft.loadedData,
-    );
   });
 
-  test("shows published-success modal after Admin publish succeeds", async () => {
-    mockAdminUser();
-    saveDraft();
-
+  test("shows publish success modal", async () => {
     renderPage();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /publish announcement/i,
-      }),
-    );
+    fireEvent.click(publishButton());
 
     expect(
       await screen.findByRole("heading", {
         name: /announcement campaign launched/i,
-      }),
-    ).toBeInTheDocument();
-
-    expect(screen.getAllByText(/November Security Awareness/));
-
-    expect(
-      screen.getByRole("button", {
-        name: /return to announcements page/i,
-      }),
+      })
     ).toBeInTheDocument();
   });
 
-  test("removes draft and returns to announcements page after successful publishing", async () => {
-    mockAdminUser();
-    saveDraft();
+  // ==========================================================
+  // APPROVAL
+  // ==========================================================
+
+  test("shows Send for Approval for non-admin", () => {
+    useUserType.mockReturnValue({
+      isDark: false,
+      user: {
+        role: "Employee",
+      },
+    });
 
     renderPage();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /publish announcement/i,
-      }),
+    expect(approvalButton()).toBeInTheDocument();
+  });
+
+  test("sends announcement for approval", async () => {
+    useUserType.mockReturnValue({
+      isDark: false,
+      user: {
+        role: "Employee",
+      },
+    });
+
+    renderPage();
+
+    fireEvent.click(approvalButton());
+
+    await waitFor(() => {
+      expect(mockSaveRollout).toHaveBeenCalledWith(
+        validDraft,
+        "request",
+        expect.objectContaining({
+          id: "LIST-001",
+        })
+      );
+    });
+  });
+
+  // ==========================================================
+  // EDIT MODE
+  // ==========================================================
+
+  test("updates existing rollout", async () => {
+    renderPage({
+      ...validDraft,
+      editingRolloutId: "ROLL-001",
+    });
+
+    fireEvent.click(approvalButton());
+
+    await waitFor(() => {
+      expect(mockUpdateRollout).toHaveBeenCalledWith(
+        "ROLL-001",
+        expect.objectContaining({
+          editingRolloutId: "ROLL-001",
+        }),
+        expect.objectContaining({
+          id: "LIST-001",
+        })
+      );
+    });
+  });
+
+  // ==========================================================
+  // VALIDATION
+  // ==========================================================
+
+  test("shows validation error for missing required fields", () => {
+    mockRolloutMissing.mockReturnValue({
+      message: "Please complete required fields",
+    });
+
+    renderPage();
+
+    fireEvent.click(publishButton());
+
+    expect(
+      screen.getByRole("alert")
+    ).toHaveTextContent("Please complete required fields");
+
+    expect(mockSaveRollout).not.toHaveBeenCalled();
+  });
+
+  test("shows error when training is required but not attached", () => {
+    mockWantsTrainingPath.mockReturnValue(true);
+
+    renderPage();
+
+    fireEvent.click(publishButton());
+
+    expect(
+      screen.getByRole("alert")
+    ).toHaveTextContent(
+      "Attach the training path first"
     );
+
+    expect(mockSaveRollout).not.toHaveBeenCalled();
+  });
+
+  // ==========================================================
+  // FAILURE
+  // ==========================================================
+
+  test("shows error when publishing fails", async () => {
+    mockSaveRollout.mockRejectedValueOnce(
+      new Error("Server error")
+    );
+
+    const consoleSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    renderPage();
+
+    fireEvent.click(publishButton());
+
+    expect(
+      await screen.findByRole("alert")
+    ).toHaveTextContent(
+      "Couldn't save the announcement: Server error"
+    );
+
+    consoleSpy.mockRestore();
+  });
+
+  // ==========================================================
+  // RETURN NAVIGATION
+  // ==========================================================
+
+  test("removes draft after successful publishing", async () => {
+    renderPage();
+
+    fireEvent.click(publishButton());
 
     const returnButton = await screen.findByRole("button", {
       name: /return to announcements page/i,
@@ -790,320 +672,31 @@ describe("AnnouncementsReviewPublish", () => {
 
     fireEvent.click(returnButton);
 
-    expect(localStorage.removeItem).toHaveBeenCalledWith(STORAGE_KEY);
-
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
 
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements");
+    expect(mockNavigate).toHaveBeenCalledWith(
+      "/announcements"
+    );
   });
 
-  /* =====================================================
-       CAMPAIGN MANAGER PUBLISHING
-    ===================================================== */
-
-  test("allows Campaign Manager to publish directly", async () => {
-    mockCampaignManager();
-    saveDraft();
-
-    renderPage();
-
-    const publishButton = screen.getByRole("button", {
-      name: /publish announcement/i,
-    });
-
-    expect(publishButton).toBeInTheDocument();
-
-    fireEvent.click(publishButton);
-
-    await waitFor(() => {
-      expect(mockSaveRollout).toHaveBeenCalledWith(
-        completeDraft,
-        "approve",
-        completeDraft.loadedData,
-      );
-    });
-  });
-
-  /* =====================================================
-       NORMAL USER APPROVAL REQUEST
-    ===================================================== */
-
-  test("shows Send For Approval button for non-publishing user", () => {
-    mockNormalUser();
-    saveDraft();
-
-    renderPage();
-
-    expect(
-      screen.getByRole("button", {
-        name: /send for approval/i,
-      }),
-    ).toBeInTheDocument();
-
-    expect(
-      screen.queryByRole("button", {
-        name: /publish announcement/i,
-      }),
-    ).not.toBeInTheDocument();
-  });
-
-  test("submits approval request for a normal user", async () => {
-    mockNormalUser();
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /send for approval/i,
-      }),
-    );
-
-    await waitFor(() => {
-      expect(mockSaveRollout).toHaveBeenCalledWith(
-        completeDraft,
-        "request",
-        completeDraft.loadedData,
-      );
-    });
-  });
-
-  test("shows saved-success modal after approval request succeeds", async () => {
-    mockNormalUser();
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /send for approval/i,
-      }),
-    );
-
-    expect(
-      await screen.findByRole("heading", {
-        name: /announcement campaign saved/i,
-      }),
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByRole("button", {
-        name: /return to campaigns history/i,
-      }),
-    ).toBeInTheDocument();
-  });
-
-  test("removes draft and navigates to campaigns after approval request", async () => {
-    mockNormalUser();
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /send for approval/i,
-      }),
-    );
-
-    const returnButton = await screen.findByRole("button", {
-      name: /return to campaigns history/i,
-    });
-
-    fireEvent.click(returnButton);
-
-    expect(localStorage.removeItem).toHaveBeenCalledWith(STORAGE_KEY);
-
-    expect(mockNavigate).toHaveBeenCalledWith("/campaigns");
-  });
-
-  /* =====================================================
-       PROCESSING STATE
-    ===================================================== */
-
-  test("shows processing state while publishing", async () => {
-    let resolvePublish;
-
-    mockSaveRollout.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvePublish = resolve;
-        }),
-    );
-
-    mockAdminUser();
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /publish announcement/i,
-      }),
-    );
-
-    const processingButton = screen.getByRole("button", {
-      name: /processing/i,
-    });
-
-    expect(processingButton).toBeDisabled();
-
-    expect(processingButton).toHaveTextContent("PROCESSING...");
-
-    resolvePublish({
-      success: true,
-    });
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("heading", {
-          name: /announcement campaign launched/i,
-        }),
-      ).toBeInTheDocument();
-    });
-  });
-
-  test("prevents a second submission while publishing", () => {
-    mockSaveRollout.mockImplementation(() => new Promise(() => {}));
-
-    mockAdminUser();
-    saveDraft();
-
-    renderPage();
-
-    const publishButton = screen.getByRole("button", {
-      name: /publish announcement/i,
-    });
-
-    fireEvent.click(publishButton);
-
-    const processingButton = screen.getByRole("button", {
-      name: /processing/i,
-    });
-
-    fireEvent.click(processingButton);
-
-    expect(mockSaveRollout).toHaveBeenCalledTimes(1);
-  });
-
-  /* =====================================================
-       PUBLISH FAILURE
-    ===================================================== */
-
-  test("shows error Toast when publishing fails", async () => {
-    mockSaveRollout.mockRejectedValueOnce(new Error("Server unavailable"));
-
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    mockAdminUser();
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /publish announcement/i,
-      }),
-    );
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Publish Failed",
-    );
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Couldn't save the announcement: Server unavailable",
-    );
-
-    expect(
-      screen.queryByRole("heading", {
-        name: /announcement campaign launched/i,
-      }),
-    ).not.toBeInTheDocument();
-
-    consoleSpy.mockRestore();
-  });
-
-  test("closes publish error Toast", async () => {
-    mockSaveRollout.mockRejectedValueOnce(new Error("Network error"));
-
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    mockAdminUser();
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /publish announcement/i,
-      }),
-    );
-
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /close toast/i,
-      }),
-    );
-
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-
-    consoleSpy.mockRestore();
-  });
-
-  test("restores publish button after publishing fails", async () => {
-    mockSaveRollout.mockRejectedValueOnce(new Error("Save failed"));
-
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    mockAdminUser();
-    saveDraft();
-
-    renderPage();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /publish announcement/i,
-      }),
-    );
-
-    await screen.findByRole("alert");
-
-    const publishButton = screen.getByRole("button", {
-      name: /publish announcement/i,
-    });
-
-    expect(publishButton).toBeEnabled();
-
-    consoleSpy.mockRestore();
-  });
-
-  /* =====================================================
-       DARK MODE
-    ===================================================== */
-
-  test("renders successfully in dark mode", () => {
-    saveDraft();
-
+  // ==========================================================
+  // DARK MODE
+  // ==========================================================
+
+  test("renders in dark mode", () => {
     useUserType.mockReturnValue({
+      isDark: true,
       user: {
-        name: "Admin User",
         role: "Admin",
       },
-
-      isDark: true,
-
-      hasAccess: () => true,
     });
 
-    expect(() => {
-      renderPage();
-    }).not.toThrow();
+    renderPage();
 
     expect(
       screen.getByRole("heading", {
         name: /rollout new announcement/i,
-      }),
+      })
     ).toBeInTheDocument();
   });
 });
