@@ -12,7 +12,10 @@ import {
 const AnnouncamentScenariosJsonData = announcementTemplatesLive;
 import gamificationCardLogo from "../../../../assets/GamificationCardLogoStartNewCamapignScreen.png";
 import { PAGE_SCALE } from "../../../../shared/SharedStyles";
-import { rolloutAckPoints, wantsTrainingPath } from "../../../../services/announcementActions";
+import {
+  rolloutAckPoints,
+  wantsTrainingPath,
+} from "../../../../services/announcementActions";
 import { rolloutSteps } from "../../../../services/announcementTraining";
 import DateTimeField from "../../../../GlobalComponents/DateTimeField";
 import { isAfter } from "../../../../services/calendarDates";
@@ -118,11 +121,12 @@ const AnnouncementsDetailsAndSettings = () => {
     draft.announcementScenarioId === "start-fresh" ||
     draft.announcementScenarioName === "Start Fresh" ||
     Boolean(draft.isStartFresh);
-  const chosenTemplate = (AnnouncamentScenariosJsonData?.announcement || []).find(
-    (s) => s.announcementScenarioId === draft.announcementScenarioId,
-  );
+  const chosenTemplate = (
+    AnnouncamentScenariosJsonData?.announcement || []
+  ).find((s) => s.announcementScenarioId === draft.announcementScenarioId);
   const emailBody =
-    draft.announcementEmailBody ?? (isStartFresh ? "" : chosenTemplate?.announcementEmailBody || "");
+    draft.announcementEmailBody ??
+    (isStartFresh ? "" : chosenTemplate?.announcementEmailBody || "");
   const acknowledgedPoints = rolloutAckPoints(
     emailBody,
     draft.announcementAcknowledged ?? chosenTemplate?.announcementAcknowledged,
@@ -244,6 +248,31 @@ const AnnouncementsDetailsAndSettings = () => {
 
   const stepsList = rolloutSteps(wantsTrainingPath(emailBody));
 
+  // ============================================================
+  // STEPPER NAVIGATION
+  // ============================================================
+
+  const handleStepClick = (step) => {
+    const isReview = CURRENT_STEP_NUMBER === stepsList.length;
+
+    const isCompleted = step.step < CURRENT_STEP_NUMBER;
+
+    if (!isReview || !isCompleted) {
+      return;
+    }
+
+    const stepRoutes = {
+      1: "/announcements/details",
+      2: "/announcements/email",
+    };
+
+    const targetRoute = stepRoutes[step.step];
+
+    if (targetRoute) {
+      navigate(targetRoute);
+    }
+  };
+
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: VODAFONE_FONT_STYLE }} />
@@ -267,14 +296,16 @@ const AnnouncementsDetailsAndSettings = () => {
             <h1 className="text-[13.5px] font-bold tracking-tight uppercase flex items-center justify-between w-full">
               <span>ROLLOUT NEW ANNOUNCEMENT</span>
               <button
-                  type="button"
-                  onClick={() => navigate("/announcements")}
-                  className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${
-                    isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
-                  } cursor-pointer transition-all scale-100 active:scale-98`}
-                >
-                  Back to Announcement
-                </button>
+                type="button"
+                onClick={() => navigate("/announcements")}
+                className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${
+                  isDark
+                    ? "bg-black/80 text-white border border-white/10"
+                    : "bg-white/90 text-black"
+                } cursor-pointer transition-all scale-100 active:scale-98`}
+              >
+                Back
+              </button>
             </h1>
           </div>
           <div className="text-[13px] font-voda font-bold text-white/85 dark:text-black/85"></div>
@@ -290,9 +321,12 @@ const AnnouncementsDetailsAndSettings = () => {
               : "bg-white border-slate-200"
           }`}
         >
-          {/* ── DOCKED CONTINUOUS STEPPER STRIP ── */}
+          {/* ============================================================
+    DOCKED CONTINUOUS STEPPER STRIP
+============================================================ */}
+
           <div
-            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default ${
+            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none ${
               isDark
                 ? "border-white/10 bg-[#12141A]"
                 : "border-slate-200/90 bg-white"
@@ -300,19 +334,43 @@ const AnnouncementsDetailsAndSettings = () => {
           >
             {stepsList.map((step) => {
               const isCompleted = step.step < CURRENT_STEP_NUMBER;
+
               const isCurrent = step.step === CURRENT_STEP_NUMBER;
+
+              const isReview = CURRENT_STEP_NUMBER === stepsList.length;
+
+              const canGoBack = isReview && isCompleted;
+
               const isFilled = step.step <= CURRENT_STEP_NUMBER;
 
               return (
-                <div
+                <button
                   key={step.id}
+                  type="button"
+                  disabled={!canGoBack}
+                  aria-label={
+                    canGoBack
+                      ? `Go to step ${step.step}: ${step.titleLine1} ${step.titleLine2}`
+                      : undefined
+                  }
+                  title={
+                    canGoBack
+                      ? `Go back to ${step.titleLine1} ${step.titleLine2}`
+                      : undefined
+                  }
+                  onClick={() => handleStepClick(step)}
                   className={`flex-1 flex items-center justify-center gap-2.5 px-4 h-full transition-colors duration-200 select-none ${
+                    canGoBack
+                      ? "cursor-pointer hover:opacity-80"
+                      : "cursor-default"
+                  } ${
                     isFilled
                       ? "bg-black dark:bg-white text-white dark:text-black"
                       : "bg-transparent"
                   }`}
                 >
-                  {/* Step Icon */}
+                  {/* STEP ICON */}
+
                   {isCompleted ? (
                     <div className="w-6 h-6 rounded-full bg-[#8ED973] dark:bg-[#74D054] text-white flex items-center justify-center flex-shrink-0 shadow-2xs">
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -331,7 +389,8 @@ const AnnouncementsDetailsAndSettings = () => {
                     </div>
                   )}
 
-                  {/* Step Label */}
+                  {/* STEP LABEL */}
+
                   <div
                     className={`flex flex-col text-left leading-tight text-[11.5px] font-bold ${
                       isCompleted
@@ -346,7 +405,7 @@ const AnnouncementsDetailsAndSettings = () => {
                     <span>{step.titleLine1}</span>
                     <span>{step.titleLine2}</span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -466,7 +525,9 @@ const AnnouncementsDetailsAndSettings = () => {
                         checked={isAnnouncementTestCampaign}
                         onChange={(e) => {
                           setIsAnnouncementTestCampaign(e.target.checked);
-                          persistChanges({ isAnnouncementTestCampaign: e.target.checked });
+                          persistChanges({
+                            isAnnouncementTestCampaign: e.target.checked,
+                          });
                         }}
                         className="w-3.5 h-3.5 rounded border-slate-400 accent-[#E60000] cursor-pointer"
                       />
@@ -637,8 +698,9 @@ const AnnouncementsDetailsAndSettings = () => {
                       />
                     </div>
                     <p className="text-[9.5px] font-semibold text-slate-500 dark:text-slate-400 leading-snug">
-                      Acknowledgements count until the End Time. After it, anyone who hasn&apos;t
-                      acknowledged is marked No, and the button no longer records anything.
+                      Acknowledgements count until the End Time. After it,
+                      anyone who hasn&apos;t acknowledged is marked No, and the
+                      button no longer records anything.
                     </p>
                   </div>
 

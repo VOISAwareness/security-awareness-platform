@@ -154,18 +154,38 @@ const LShapeCard = ({
 // Matches the field design used in ReviewAndPublishCampaign
 // ============================================================
 const ScenarioSummaryField = ({ label, value, isDark, className = "" }) => {
+  const displayValue = value || "NA";
   return (
-    <div className={`flex flex-col gap-1 ${className}`}>
-      <label className="text-[11.5px] font-bold text-slate-700 dark:text-slate-300">
+    <div className={`flex flex-col gap-1 ${className} min-w-0`}>
+      <label
+        className="text-[11.5px] font-bold text-slate-700 dark:text-slate-300 truncate"
+        title={displayValue}
+      >
         {label}
       </label>
-
-      <div
-        className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${
-          isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
-        }`}
-      >
-        {value || "NA"}
+      <div className="relative group w-full">
+        <div
+          className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${
+            isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
+          }`}
+        >
+          {/* Inner span handles the '...' truncation */}
+          <span className="truncate w-full">{displayValue}</span>
+        </div>
+        {/* Custom Hover Tooltip (only shows if there is an actual value) */}
+        {value && (
+          <div className="absolute top-full right-0 pt-1.5 hidden group-hover:block z-50 w-full min-w-[220px] max-w-sm">
+            <div
+              className={`max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border min-h-0 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md ${
+                isDark
+                  ? "bg-[#1E2028] text-white border-slate-700"
+                  : "bg-black text-white border-slate-700"
+              }`}
+            >
+              {displayValue}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -174,7 +194,10 @@ const ScenarioSummaryField = ({ label, value, isDark, className = "" }) => {
 // ============================================================
 // REVIEW PUBLISH DASHBOARD
 // ============================================================
-const AnnouncementReviewPublishDashboard = ({ formData }) => {
+const AnnouncementReviewPublishDashboard = ({
+  formData,
+  nextTemplateId = "",
+}) => {
   const { isDark } = useUserType?.() || {
     isDark: false,
   };
@@ -278,7 +301,7 @@ const AnnouncementReviewPublishDashboard = ({ formData }) => {
                   isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
                 }`}
               >
-                {formData.announcementScenarioId || "NA"}
+                {formData.announcementScenarioId || nextTemplateId || "NA"}
               </div>
             </div>
           }
@@ -354,19 +377,63 @@ const AnnouncementReviewPublishDashboard = ({ formData }) => {
               <span className="text-[9.5px] font-bold text-slate-600 dark:text-slate-400">
                 Sender Name
               </span>
-              <div
-                className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium truncate ${
-                  isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
-                }`}
-              >
-                {formData.announcementSenderName || "NA"}
+
+              {/* =================================================
+    SENDER NAME
+================================================= */}
+              <div className="relative group w-full min-w-0 z-30">
+                {/* Sender Name Field */}
+                <div
+                  className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium ${
+                    isDark
+                      ? "bg-[#15161A] text-white"
+                      : "bg-white text-slate-900"
+                  }`}
+                >
+                  <span className="truncate w-full">
+                    {formData.announcementSenderName || "NA"}
+                  </span>
+                </div>
+
+                {/* Sender Name Tooltip */}
+                {/* Email Subject Tooltip */}
+                {formData.announcementSenderName && (
+                  <div
+                    className="
+      absolute
+      top-full
+      right-0
+      pt-1.5
+      hidden
+      group-hover:block
+      w-full
+      min-w-[220px]
+      max-w-sm
+      overflow-visible
+    "
+                  >
+                    <div
+                      className={`h-auto max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border
+        [&::-webkit-scrollbar]:w-1.5
+        [&::-webkit-scrollbar-thumb]:bg-slate-300
+        [&::-webkit-scrollbar-thumb]:rounded-md
+        ${
+          isDark
+            ? "bg-[#1E2028] text-white border-slate-700"
+            : "bg-black text-white border-slate-700"
+        }`}
+                    >
+                      {formData.announcementSenderName}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           }
         >
           <div
             style={{ backgroundColor: lCardBg }}
-            className="w-full flex-1 rounded-tl-xl rounded-b-lg flex flex-col justify-between gap-2.5 z-10"
+            className="w-full flex-1 rounded-tl-xl rounded-b-lg flex flex-col justify-between gap-2.5"
           >
             {/* =================================================
       SENDER EMAIL ID
@@ -386,19 +453,59 @@ const AnnouncementReviewPublishDashboard = ({ formData }) => {
             </div>
 
             {/* =================================================
-      EMAIL SUBJECT
-  ================================================= */}
+    EMAIL SUBJECT
+================================================= */}
             <div className="flex flex-col gap-0.5">
               <label className="text-[12px] font-bold text-slate-900 dark:text-white">
                 Email Subject
               </label>
 
-              <div
-                className={`w-full min-h-[34px] px-3 py-1.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium leading-snug ${
-                  isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
-                }`}
-              >
-                {formData.announcementEmailSubject || "NA"}
+              <div className="relative group w-full min-w-0">
+                {/* Email Subject Field */}
+                <div
+                  className={`w-full min-h-[34px] px-3 py-1.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium leading-snug ${
+                    isDark
+                      ? "bg-[#15161A] text-white"
+                      : "bg-white text-slate-900"
+                  }`}
+                >
+                  <span className="truncate w-full">
+                    {formData.announcementEmailSubject || "NA"}
+                  </span>
+                </div>
+
+                {/* Email Subject Tooltip */}
+                {formData.announcementEmailSubject && (
+                  <div
+                    className="
+          absolute
+          top-full
+          right-0
+          pt-1.5
+          hidden
+          group-hover:block
+          z-50
+          w-full
+          min-w-[220px]
+          max-w-sm
+        "
+                  >
+                    <div
+                      className={`max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border min-h-0 content-start
+            [&::-webkit-scrollbar]:w-1.5
+            [&::-webkit-scrollbar-thumb]:bg-slate-300
+            dark:[&::-webkit-scrollbar-thumb]:bg-white/10
+            [&::-webkit-scrollbar-thumb]:rounded-md
+            ${
+              isDark
+                ? "bg-[#1E2028] text-white border-slate-700"
+                : "bg-black text-white border-slate-700"
+            }`}
+                    >
+                      {formData.announcementEmailSubject}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

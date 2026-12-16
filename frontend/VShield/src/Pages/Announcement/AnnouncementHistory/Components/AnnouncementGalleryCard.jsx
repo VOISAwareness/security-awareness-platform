@@ -147,7 +147,11 @@ const AnnouncementGalleryCard = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
         <div className="lg:col-span-7 flex flex-col text-left">
           <h4 className="text-[13px] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-tight">
-            {camp.AnnouncementTitle}
+            <strong title={camp.AnnouncementTitle}>
+                     {camp.AnnouncementTitle?.length > 30
+                        ? `${camp.AnnouncementTitle.slice(0, 30).trimEnd()}...`
+                        : camp.AnnouncementTitle}
+                    </strong>
           </h4>
           {tab === "cancelled" ? (
             <p className="text-[10px] font-medium text-slate-700 dark:text-slate-300 leading-snug mt-1 max-w-xl line-clamp-2">
@@ -165,7 +169,12 @@ const AnnouncementGalleryCard = ({
                 <strong className="font-bold text-slate-900 dark:text-white">
                   Description:{" "}
                 </strong>
-                {camp.AnnouncementDescription}
+                
+                <span title={camp.AnnouncementDescription}>
+                  {camp.AnnouncementDescription?.length > 100
+                        ? `${camp.AnnouncementDescription.slice(0, 100).trimEnd()}...`
+                        : camp.AnnouncementDescription}
+                  </span>
               </p>
             )
           )}

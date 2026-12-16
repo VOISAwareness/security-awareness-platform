@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { parseDate, norm } from "./announcementHelpers";
 import { formatShortDate as shortDateUK } from '../../../../shared/dateTime';
+import EmailBodyPreviewModal from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal";
 
 export const VarOverallCornerRoundednessAdjuster = 0.6;
 export const VarGallaryCardLenghtAdjuster = 1.0;
@@ -490,79 +491,18 @@ const RequestedQueueGallery = ({
         )}
 
         {previewEmailHtml && (
-          <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-            <div
-              style={{
-                backgroundColor: getCardBgColor(detailModalIndex, isDark),
-              }}
-              className="w-full max-w-2xl overflow-hidden shadow-2xl border border-black/10 dark:border-white/20 flex flex-col transition-colors"
-            >
-              {/* Modal Window Header */}
-              <div className="px-5 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
-                <span className="text-xs font-voda font-bold text-slate-900 dark:text-white uppercase tracking-wide">
-                  Simulated Email Payload Preview
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPreviewEmailHtml(null)}
-                  className="p-1 rounded text-slate-400 hover:text-black dark:hover:text-white cursor-pointer transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Email Envelope Header Bar */}
-              {detailModalItem && (
-                <div className="px-5 py-2.5 border-b border-slate-200 dark:border-white/5 flex flex-col gap-1 text-[11px] text-slate-600 dark:text-slate-300">
-                  <div>
-                    <strong className="text-slate-900 dark:text-white">
-                      Subject:{" "}
-                    </strong>
-                    <span className=" dark:text-slate-300">
-                      {detailModalItem.AnnouncementEmailSubject ||
-                        "Gateway TLS Certificate Refresh"}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-4">
-                    <div>
-                      <strong className="text-slate-900 dark:text-white">
-                        From:{" "}
-                      </strong>
-                      <span>
-                        {detailModalItem.AnnouncementSenderName || "Not set"}
-                      </span>
-                      <span className="text-slate-400 font-mono text-[10px] ml-1">
-                        {"<"}
-                        {detailModalItem.AnnouncementSenderEmailID || "Not set"}
-                        {">"}
-                      </span>
-                    </div>
-                    <div>
-                      <strong className="text-slate-900 dark:text-white">
-                        To:{" "}
-                      </strong>
-                      <span>Null</span>
-                      <span className="text-slate-400 font-mono text-[10px] ml-1">
-                        {" "}
-                        {"<>"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Rendered Email Body with Preserved Headings & Button Styles */}
-              <div className="p-5 overflow-y-auto max-h-[60vh] bg-slate-100/70 dark:bg-black/50">
-                <div className="bg-white text-slate-900 p-6 rounded-xl shadow-xs border border-slate-200/80 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-bold [&_h3]:mb-2 [&_p]:mb-2.5 [&_p]:leading-relaxed [&_a]:text-[#E60000] [&_a]:underline [&_a]:font-semibold [&_ul]:list-disc [&_ul]:ml-4 [&_ol]:list-decimal [&_ol]:ml-4">
-                  <div
-                    dangerouslySetInnerHTML={{
-                      __html: formatEmailPayload(previewEmailHtml),
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
+          <EmailBodyPreviewModal
+                open={Boolean(previewEmailHtml)}
+                variant="client"
+                html={previewEmailHtml || ""}
+                title="Email Body Preview"
+                isDark={isDark}
+                subject={detailModalItem.AnnouncementEmailSubject || ""}
+                senderName={detailModalItem.AnnouncementSenderName || ""}
+                senderEmail={detailModalItem.AnnouncementSenderEmailID || ""}
+                initialView="pane"
+                onClose={() => setPreviewEmailHtml(null)}
+              />
         )}
       </div>
     </>

@@ -668,7 +668,7 @@ const AnnouncementEmailDetailsTab = ({
             rounded-b-xl
             p-4
             sm:p-5
-            z-10
+            z-0
           "
         >
           <div

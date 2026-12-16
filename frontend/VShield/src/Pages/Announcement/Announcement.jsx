@@ -24,7 +24,7 @@ import { currentActor } from "../../services/identity";
 import DraftDialog from "../../GlobalComponents/DraftDialog";
 import { Toast } from "../../GlobalComponents/Toast";
 import { coverImageUrl, useCovers } from "../../services/coverCatalogue";
-import Overlay from '../../GlobalComponents/Overlay';
+import Overlay from "../../GlobalComponents/Overlay";
 import FittedPageFrame from "../Scenarios/CreateNewScenario/EmailDetailsTab/FittedPageFrame";
 import ScenarioCardBody from "../../GlobalComponents/ScenarioCardBody";
 import { PAGE_SCALE } from "../../shared/SharedStyles";
@@ -35,7 +35,7 @@ import {
 } from "../../GlobalComponents/GalleryToolbar";
 import { sortByCreated, toggleOption } from "../../shared/gallery";
 import startFreshImage from "../../assets/ChooseAScenarioStartFresh.png";
-
+import EmailBodyPreviewModal from "../../Pages/Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal";
 // The roll-out steps read this id as "no template" (as Start Campaign does).
 const START_FRESH_ID = "start-fresh";
 // Templates and user lists from the backend (services/announcements.js),
@@ -91,7 +91,11 @@ const targetAudiences = namesOf(TARGET_AUDIENCES);
 // Search by ID first, as on the Scenarios gallery.
 const SEARCH_MODES = [
   { id: "id", label: "Search by ID", placeholder: "Type a template ID" },
-  { id: "title", label: "Search by Title", placeholder: "Type a template title" },
+  {
+    id: "title",
+    label: "Search by Title",
+    placeholder: "Type a template title",
+  },
 ];
 
 // The narrowest a card may be: the same as the Scenarios gallery, so the
@@ -378,22 +382,38 @@ const Announcement = () => {
   const handleDelete = (scenario) => setDeleting(scenario);
   const confirmDelete = () => {
     const target = deleting;
-    const id = target.announcementId || target.announcementScenarioId || target.id;
+    const id =
+      target.announcementId || target.announcementScenarioId || target.id;
     const name = target.announcementScenarioName || id;
     setDeleting(null);
     api.announcements
       .remove(id, currentActor(), userContext.user?.role)
       .then(() => {
         const live = AnnouncamentScenariosJsonData.announcement;
-        const at = live.findIndex((a) => (a.announcementId || a.announcementScenarioId || a.id) === id);
+        const at = live.findIndex(
+          (a) => (a.announcementId || a.announcementScenarioId || a.id) === id,
+        );
         if (at >= 0) live.splice(at, 1);
         setRemoved((n) => n + 1);
-        if (detailModalItem && (detailModalItem.announcementId || detailModalItem.announcementScenarioId) === id) setDetailModalItem(null);
-        setToast({ type: "success", title: "Announcement deleted", message: `"${name}" was deleted.` });
+        if (
+          detailModalItem &&
+          (detailModalItem.announcementId ||
+            detailModalItem.announcementScenarioId) === id
+        )
+          setDetailModalItem(null);
+        setToast({
+          type: "success",
+          title: "Announcement deleted",
+          message: `"${name}" was deleted.`,
+        });
       })
       .catch((err) => {
         console.error("Failed to delete announcement", err);
-        setToast({ type: "error", title: "Couldn't delete the announcement", message: err?.message || "Please try again." });
+        setToast({
+          type: "error",
+          title: "Couldn't delete the announcement",
+          message: err?.message || "Please try again.",
+        });
       });
   };
 
@@ -560,147 +580,157 @@ const Announcement = () => {
             <div className="flex-1 min-w-0 flex flex-col">
               <main className="relative flex-1 rounded-[8px] overflow-hidden flex flex-col">
                 <div
-                    style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${ANNOUNCEMENT_CARD_MIN_WIDTH}px, 1fr))` }}
-                    className="flex-1 min-h-0 overflow-y-auto pr-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md">
-                    {/* START FRESH CARD: first in the gallery, as on Start
+                  style={{
+                    gridTemplateColumns: `repeat(auto-fill, minmax(${ANNOUNCEMENT_CARD_MIN_WIDTH}px, 1fr))`,
+                  }}
+                  className="flex-1 min-h-0 overflow-y-auto pr-3 grid gap-4 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md"
+                >
+                  {/* START FRESH CARD: first in the gallery, as on Start
                         Campaign step 1; search and filters leave it in place. */}
-                    <div
-                      onClick={handleStartFresh}
-                      className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col justify-between overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${
-                        isDark
-                          ? "bg-white text-black border-slate-200"
-                          : "bg-black text-white border-black/20"
-                      }`}
-                    >
-                      {/* Top Bar: "No Template Needed" Badge with Green Dot */}
-                      <div className="flex items-center justify-between mb-1.5 z-10">
-                        <div
-                          className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[9px] font-bold shadow-2xs ${
-                            isDark ? "bg-black/95 text-white/90" : "bg-white/95 text-black/90"
-                          }`}
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] inline-block flex-shrink-0" />
-                          <span>No Template Needed</span>
-                        </div>
-                      </div>
-
-                      {/* Title & Description */}
-                      <div className="flex flex-col gap-1.5 text-left z-10 max-w-[70%]">
-                        <h3 className="text-[15px] font-black leading-tight tracking-tight">
-                          Start Complete
-                          <br />
-                          Fresh
-                        </h3>
-
-                        <p
-                          className={`text-[9.5px] font-medium line-clamp-8 leading-relaxed ${
-                            isDark ? "text-black/80" : "text-white/80"
-                          }`}
-                        >
-                          <strong className={isDark ? "text-black" : "text-white"}>
-                            Description:{" "}
-                          </strong>
-                          Start with a completely blank announcement without a predefined template. Write your own sender details, subject and message, then choose who receives it and whether a training path is attached.
-                        </p>
-                      </div>
-
-                      {/* Bottom Left "Let's Go ->" Button */}
-                      <div className="pt-2 z-10 flex items-center">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleStartFresh();
-                          }}
-                          className={`px-3.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${
-                            isDark
-                              ? "bg-black/95 hover:bg-black/90 text-white border-black/20"
-                              : "bg-white/95 hover:bg-white/90 text-black border-white/20"
-                          }`}
-                        >
-                          <span>Let's Go</span>
-                          <ArrowRight className="w-3 h-3 stroke-[2.5]" />
-                        </button>
-                      </div>
-
-                      {/* 3D Asset: attached to the walls, cropped ~5% bottom and right */}
-                      <div className="absolute -right-[5%] -bottom-[5%] w-[115px] h-[115px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
-                        <img
-                          src={startFreshImage}
-                          alt="Start Fresh"
-                          className="w-full h-full object-contain filter drop-shadow-md"
-                          loading="eager"
-                        />
+                  <div
+                    onClick={handleStartFresh}
+                    className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col justify-between overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${
+                      isDark
+                        ? "bg-white text-black border-slate-200"
+                        : "bg-black text-white border-black/20"
+                    }`}
+                  >
+                    {/* Top Bar: "No Template Needed" Badge with Green Dot */}
+                    <div className="flex items-center justify-between mb-1.5 z-10">
+                      <div
+                        className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[9px] font-bold shadow-2xs ${
+                          isDark
+                            ? "bg-black/95 text-white/90"
+                            : "bg-white/95 text-black/90"
+                        }`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] inline-block flex-shrink-0" />
+                        <span>No Template Needed</span>
                       </div>
                     </div>
 
-                    {filteredAnnouncements.length === 0 && (
-                      <div
-                        className={`h-[270px] flex items-center justify-center font-bold text-sm ${
-                          isDark ? "text-white" : "text-[#0B1121]"
+                    {/* Title & Description */}
+                    <div className="flex flex-col gap-1.5 text-left z-10 max-w-[70%]">
+                      <h3 className="text-[15px] font-black leading-tight tracking-tight">
+                        Start Complete
+                        <br />
+                        Fresh
+                      </h3>
+
+                      <p
+                        className={`text-[9.5px] font-medium line-clamp-8 leading-relaxed ${
+                          isDark ? "text-black/80" : "text-white/80"
                         }`}
                       >
-                        No announcements found.
-                      </div>
-                    )}
+                        <strong
+                          className={isDark ? "text-black" : "text-white"}
+                        >
+                          Description:{" "}
+                        </strong>
+                        Start with a completely blank announcement without a
+                        predefined template. Write your own sender details,
+                        subject and message, then choose who receives it and
+                        whether a training path is attached.
+                      </p>
+                    </div>
 
-                    {filteredAnnouncements.map((scenario, cardIndex) => {
-                      const dotColor =
-                        INTENSITY_COLORS[scenario.intensityColor] ||
-                        INTENSITY_COLORS.yellow;
+                    {/* Bottom Left "Let's Go ->" Button */}
+                    <div className="pt-2 z-10 flex items-center">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleStartFresh();
+                        }}
+                        className={`px-3.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${
+                          isDark
+                            ? "bg-black/95 hover:bg-black/90 text-white border-black/20"
+                            : "bg-white/95 hover:bg-white/90 text-black border-white/20"
+                        }`}
+                      >
+                        <span>Let's Go</span>
+                        <ArrowRight className="w-3 h-3 stroke-[2.5]" />
+                      </button>
+                    </div>
 
-                      // Six background colors, rotating by visible card position.
-                      const cardBackgroundTheme =
-                        CARD_BACKGROUND_THEMES[
-                          cardIndex % CARD_BACKGROUND_THEMES.length
-                        ];
+                    {/* 3D Asset: attached to the walls, cropped ~5% bottom and right */}
+                    <div className="absolute -right-[5%] -bottom-[5%] w-[115px] h-[115px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
+                      <img
+                        src={startFreshImage}
+                        alt="Start Fresh"
+                        className="w-full h-full object-contain filter drop-shadow-md"
+                        loading="eager"
+                      />
+                    </div>
+                  </div>
 
-                      const isOddCard = cardIndex % 2 === 0;
+                  {filteredAnnouncements.length === 0 && (
+                    <div
+                      className={`h-[270px] flex items-center justify-center font-bold text-sm ${
+                        isDark ? "text-white" : "text-[#0B1121]"
+                      }`}
+                    >
+                      No announcements found.
+                    </div>
+                  )}
 
-                      // Button colors follow the alternating card background.
-                      const cardButtonTheme = isOddCard
-                        ? {
-                            // Muted red cards
-                            lightBg: "#A83D43",
-                            lightHover: "#8F3036",
-                            lightText: "#7E292F",
-                            lightBorder: "#A83D43",
+                  {filteredAnnouncements.map((scenario, cardIndex) => {
+                    const dotColor =
+                      INTENSITY_COLORS[scenario.intensityColor] ||
+                      INTENSITY_COLORS.yellow;
 
-                            darkBg: "#C65A60",
-                            darkHover: "#D66B70",
-                            darkText: "#F2B7BA",
-                            darkBorder: "#C65A60",
-                          }
-                        : {
-                            // Cool grey cards
-                            lightBg: "#414854",
-                            lightHover: "#303640",
-                            lightText: "#30343B",
-                            lightBorder: "#414854",
+                    // Six background colors, rotating by visible card position.
+                    const cardBackgroundTheme =
+                      CARD_BACKGROUND_THEMES[
+                        cardIndex % CARD_BACKGROUND_THEMES.length
+                      ];
 
-                            darkBg: "#596273",
-                            darkHover: "#687488",
-                            darkText: "#D6DAE1",
-                            darkBorder: "#788396",
-                          };
+                    const isOddCard = cardIndex % 2 === 0;
 
-                      const resolvedImageSrc = getScenarioImage(
-                        scenario.announcementCoverImageID,
-                      );
+                    // Button colors follow the alternating card background.
+                    const cardButtonTheme = isOddCard
+                      ? {
+                          // Muted red cards
+                          lightBg: "#A83D43",
+                          lightHover: "#8F3036",
+                          lightText: "#7E292F",
+                          lightBorder: "#A83D43",
 
-                      return (
-                        <div
-                          key={scenario._key}
-                          style={{
-                            backgroundColor: isDark
-                              ? cardBackgroundTheme.bgDark
-                              : cardBackgroundTheme.bgLight,
+                          darkBg: "#C65A60",
+                          darkHover: "#D66B70",
+                          darkText: "#F2B7BA",
+                          darkBorder: "#C65A60",
+                        }
+                      : {
+                          // Cool grey cards
+                          lightBg: "#414854",
+                          lightHover: "#303640",
+                          lightText: "#30343B",
+                          lightBorder: "#414854",
 
-                            borderColor: isDark
-                              ? cardBackgroundTheme.borderDark
-                              : cardBackgroundTheme.borderLight,
-                          }}
-                          className="
+                          darkBg: "#596273",
+                          darkHover: "#687488",
+                          darkText: "#D6DAE1",
+                          darkBorder: "#788396",
+                        };
+
+                    const resolvedImageSrc = getScenarioImage(
+                      scenario.announcementCoverImageID,
+                    );
+
+                    return (
+                      <div
+                        key={scenario._key}
+                        style={{
+                          backgroundColor: isDark
+                            ? cardBackgroundTheme.bgDark
+                            : cardBackgroundTheme.bgLight,
+
+                          borderColor: isDark
+                            ? cardBackgroundTheme.borderDark
+                            : cardBackgroundTheme.borderLight,
+                        }}
+                        className="
       relative
       rounded-3xl
       border
@@ -713,80 +743,80 @@ const Announcement = () => {
       shadow-2xs
       p-4
     "
-                        >
-                          {/* ================================================= */}
-                          {/* TOP ROW — ID LEFT + CLONE RIGHT */}
-                          {/* ================================================= */}
-                          <div className="flex items-center justify-between mb-1.5 z-10">
-                            {/* Scenario ID */}
-                            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold bg-white/80 dark:bg-black/50 shadow-2xs text-slate-900 dark:text-white">
-                              <span
-                                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                                style={{ backgroundColor: dotColor }}
-                              />
-                              <span>{scenario.announcementScenarioId}</span>
-                            </div>
-
-                            <div className="flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-slate-300">
-                              <span>
-                                Created on: {scenario.announcementCreatedOn}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDetailModalItem(scenario);
-                                  setDetailModalCardTheme(cardBackgroundTheme);
-                                }}
-                                className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
-                                title="View Full Scenario Details"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5 stroke-[2.2]" />
-                              </button>
-                            </div>
+                      >
+                        {/* ================================================= */}
+                        {/* TOP ROW — ID LEFT + CLONE RIGHT */}
+                        {/* ================================================= */}
+                        <div className="flex items-center justify-between mb-1.5 z-10">
+                          {/* Scenario ID */}
+                          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold bg-white/80 dark:bg-black/50 shadow-2xs text-slate-900 dark:text-white">
+                            <span
+                              className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                              style={{ backgroundColor: dotColor }}
+                            />
+                            <span>{scenario.announcementScenarioId}</span>
                           </div>
 
-                          {/* ================================================= */}
-                          {/* CONTENT */}
-                          {/* ================================================= */}
-                          <ScenarioCardBody
-                            name={scenario.announcementScenarioName}
-                            description={scenario.announcementDescription}
-                            type={scenario.announcementCampaignType}
-                          />
-
-                          {/* ================================================= */}
-                          {/* IMAGE — BOTTOM RIGHT */}
-                          {/* ================================================= */}
-                          {resolvedImageSrc && (
-                            <div className="absolute -right-[10%] -bottom-[10%] w-[135px] h-[135px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
-                              <img
-                                src={resolvedImageSrc}
-                                alt={scenario.announcementScenarioName}
-                                className="w-full h-full object-contain object-bottom-right"
-                                loading="eager"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = "none";
-                                }}
-                              />
-                            </div>
-                          )}
-
-                          {/* ================================================= */}
-                          {/* BOTTOM ACTIONS — EDIT + DELETE */}
-                          {/* ================================================= */}
-                          <div className="absolute left-4 bottom-4 flex items-center gap-1.5 z-20">
-                            {/* Edit */}
-                            {/* Edit */}
+                          <div className="flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                            <span>
+                              Created on: {scenario.announcementCreatedOn}
+                            </span>
                             <button
                               type="button"
-                              aria-label={`Edit ${scenario.announcementScenarioName || "announcement"}`}
-                              title="Edit"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleEdit(scenario);
+                                setDetailModalItem(scenario);
+                                setDetailModalCardTheme(cardBackgroundTheme);
                               }}
-                              className={`
+                              className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
+                              title="View Full Scenario Details"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 stroke-[2.2]" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* ================================================= */}
+                        {/* CONTENT */}
+                        {/* ================================================= */}
+                        <ScenarioCardBody
+                          name={scenario.announcementScenarioName}
+                          description={scenario.announcementDescription}
+                          type={scenario.announcementCampaignType}
+                        />
+
+                        {/* ================================================= */}
+                        {/* IMAGE — BOTTOM RIGHT */}
+                        {/* ================================================= */}
+                        {resolvedImageSrc && (
+                          <div className="absolute -right-[10%] -bottom-[10%] w-[135px] h-[135px] pointer-events-none select-none flex items-center justify-center overflow-hidden">
+                            <img
+                              src={resolvedImageSrc}
+                              alt={scenario.announcementScenarioName}
+                              className="w-full h-full object-contain object-bottom-right"
+                              loading="eager"
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                              }}
+                            />
+                          </div>
+                        )}
+
+                        {/* ================================================= */}
+                        {/* BOTTOM ACTIONS — EDIT + DELETE */}
+                        {/* ================================================= */}
+                        <div className="absolute left-4 bottom-4 flex items-center gap-1.5 z-20">
+                          {/* Edit */}
+                          {/* Edit */}
+                          <button
+                            type="button"
+                            aria-label={`Edit ${scenario.announcementScenarioName || "announcement"}`}
+                            title="Edit"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleEdit(scenario);
+                            }}
+                            className={`
     h-[26px]
     px-2
     rounded-xl
@@ -801,28 +831,28 @@ const Announcement = () => {
     cursor-pointer
     ${isDark ? "bg-white/5 hover:bg-white/10" : "bg-white/60 hover:bg-white/90"}
   `}
-                              style={{
-                                color: isDark
-                                  ? cardButtonTheme.darkText
-                                  : cardButtonTheme.lightText,
-                                borderColor: isDark
-                                  ? cardButtonTheme.darkBorder
-                                  : cardButtonTheme.lightBorder,
-                              }}
-                            >
-                              <Pencil className="w-3 h-3" />
-                            </button>
+                            style={{
+                              color: isDark
+                                ? cardButtonTheme.darkText
+                                : cardButtonTheme.lightText,
+                              borderColor: isDark
+                                ? cardButtonTheme.darkBorder
+                                : cardButtonTheme.lightBorder,
+                            }}
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
 
-                            {/* Delete */}
-                            <button
-                              type="button"
-                              aria-label={`Delete ${scenario.announcementScenarioName || "announcement"}`}
-                              title="Delete"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDelete(scenario);
-                              }}
-                              className="
+                          {/* Delete */}
+                          <button
+                            type="button"
+                            aria-label={`Delete ${scenario.announcementScenarioName || "announcement"}`}
+                            title="Delete"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(scenario);
+                            }}
+                            className="
           h-[26px]
           px-2
           rounded-xl
@@ -838,16 +868,16 @@ const Announcement = () => {
           transition-colors
           cursor-pointer
         "
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleUseScenario(scenario);
-                              }}
-                              className={`
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleUseScenario(scenario);
+                            }}
+                            className={`
     h-[26px]
     px-1
     rounded-xl
@@ -864,31 +894,37 @@ const Announcement = () => {
     active:scale-95
     z-10
   `}
-                              style={{
-                                backgroundColor: isDark
-                                  ? cardButtonTheme.darkBg
-                                  : cardButtonTheme.lightBg,
-                                borderColor: isDark
-                                  ? cardButtonTheme.darkBorder
-                                  : cardButtonTheme.lightBorder,
-                                color: "#FFFFFF",
-                              }}
-                            >
-                              <span>Use This</span>
-                              <ArrowRight className="w-3 h-4 stroke-[2.5]" />
-                            </button>
-                          </div>
+                            style={{
+                              backgroundColor: isDark
+                                ? cardButtonTheme.darkBg
+                                : cardButtonTheme.lightBg,
+                              borderColor: isDark
+                                ? cardButtonTheme.darkBorder
+                                : cardButtonTheme.lightBorder,
+                              color: "#FFFFFF",
+                            }}
+                          >
+                            <span>Use This</span>
+                            <ArrowRight className="w-3 h-4 stroke-[2.5]" />
+                          </button>
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </main>
             </div>
             {/* ========================================================================= */}
             {/* ── 🌟 FULL SCENARIO SPECIFICATIONS MODAL                                 */}
             {/* ========================================================================= */}
             {detailModalItem && (
-              <Overlay onClose={() => { setDetailModalItem(null); setPreviewEmailHtml(null); }} className="bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <Overlay
+                onClose={() => {
+                  setDetailModalItem(null);
+                  setPreviewEmailHtml(null);
+                }}
+                className="bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+              >
                 {(() => {
                   const difficultyTheme =
                     DIFFICULTY_THEMES[detailModalItem.announcementDifficulty] ||
@@ -1036,29 +1072,18 @@ const Announcement = () => {
             {/* ── 🌟 SIMULATED EMAIL BODY PREVIEW POPUP MODAL                            */}
             {/* ========================================================================= */}
             {previewEmailHtml && (
-              <Overlay onClose={() => setPreviewEmailHtml(null)} className="bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-                <div className="w-full max-w-2xl bg-white dark:bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl border border-white/20 flex flex-col">
-                  <div className="px-5 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between bg-slate-100 dark:bg-[#121418]">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white uppercase">
-                      Simulated Email Payload Preview
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewEmailHtml(null)}
-                      className="p-1 rounded text-slate-400 hover:text-black dark:hover:text-white cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="p-4 bg-black/5 dark:bg-black/40">
-                    {/* the email in a sealed frame: its own styles can't reach the
-                        app, nothing in it runs, and sample values fill the fx */}
-                    <div className="h-[60vh] rounded-xl overflow-hidden border border-slate-200 bg-white shadow-xs">
-                      <FittedPageFrame html={String(previewEmailHtml || "")} title="Email preview" background="#ffffff" />
-                    </div>
-                  </div>
-                </div>
-              </Overlay>
+              <EmailBodyPreviewModal
+                open={Boolean(previewEmailHtml)}
+                variant="client"
+                html={previewEmailHtml || ""}
+                title="Email Body Preview"
+                isDark={isDark}
+                subject={detailModalItem?.announcementEmailSubject || ""}
+                senderName={detailModalItem?.announcementSenderName || ""}
+                senderEmail={detailModalItem?.announcementSenderEmailId || ""}
+                initialView="pane"
+                onClose={() => setPreviewEmailHtml(null)}
+              />
             )}
           </div>
         </div>
@@ -1079,17 +1104,24 @@ const Announcement = () => {
                   <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
                   {deleting.announcementScenarioId || deleting.announcementId}
                 </span>
-                <span className="min-w-0 truncate text-[13px] font-bold font-voda leading-snug" title={deleting.announcementScenarioName}>
+                <span
+                  className="min-w-0 truncate text-[13px] font-bold font-voda leading-snug"
+                  title={deleting.announcementScenarioName}
+                >
                   {deleting.announcementScenarioName}
                 </span>
               </div>
               <div className="w-full grid grid-cols-2 pt-2 mt-0.5 border-t border-black/5 dark:border-white/10 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 <span className="flex items-center justify-center gap-1.5 border-r border-black/5 dark:border-white/10 min-w-0">
                   <Megaphone className="w-3.5 h-3.5 flex-shrink-0 text-[#E60000]" />
-                  <span className="truncate">{deleting.announcementCampaignType || "Announcement"}</span>
+                  <span className="truncate">
+                    {deleting.announcementCampaignType || "Announcement"}
+                  </span>
                 </span>
                 <span className="flex items-center justify-center min-w-0">
-                  <span className="truncate">{deleting.announcementTargetAudience || "All users"}</span>
+                  <span className="truncate">
+                    {deleting.announcementTargetAudience || "All users"}
+                  </span>
                 </span>
               </div>
             </div>
@@ -1102,7 +1134,13 @@ const Announcement = () => {
       />
 
       {toast && (
-        <Toast message={toast.message} type={toast.type} title={toast.title} duration={3500} onClose={() => setToast(null)} />
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          title={toast.title}
+          duration={3500}
+          onClose={() => setToast(null)}
+        />
       )}
     </>
   );
