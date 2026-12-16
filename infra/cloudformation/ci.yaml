@@ -214,7 +214,9 @@ Resources:
               Effect: Allow
               Action: [ses:CreateConfigurationSet, ses:DeleteConfigurationSet, ses:DescribeConfigurationSet,
                        ses:CreateConfigurationSetEventDestination, ses:UpdateConfigurationSetEventDestination,
-                       ses:DeleteConfigurationSetEventDestination]
+                       ses:DeleteConfigurationSetEventDestination, ses:GetConfigurationSet,
+                       ses:GetConfigurationSetEventDestinations, ses:TagResource, ses:UntagResource,
+                       ses:ListTagsForResource]
               Resource: "*"
 
   ExecutionPolicyFunctions:
