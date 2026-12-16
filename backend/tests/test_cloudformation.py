@@ -496,7 +496,9 @@ def test_the_deploy_role_can_do_what_deploy_sh_does():
     allowed = {a for st in ci for a in (st["Action"] if isinstance(st["Action"], list) else [st["Action"]])}
     needed = {"cloudformation:CreateChangeSet", "cloudformation:DescribeChangeSet", "cloudformation:ExecuteChangeSet",
               "cloudformation:ListChangeSets", "cloudformation:DescribeStacks", "cloudformation:TagResource",
-              "s3:PutObject", "s3:GetObject", "iam:PassRole"}  # --tags needs TagResource; the workflow lists change sets
+              "s3:PutObject", "s3:GetObject", "iam:PassRole",  # --tags needs TagResource; the workflow lists change sets
+              # preflight.py, read only
+              "cloudformation:ListStacks", "dynamodb:ListTables", "lambda:GetAccountSettings", "s3:ListBucket"}
     assert needed <= allowed, sorted(needed - allowed)
 
 

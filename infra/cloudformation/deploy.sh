@@ -52,6 +52,10 @@ ci_output() {
 artifacts="$(ci_output ArtifactsBucketName)"
 role="$(ci_output CloudFormationExecutionRoleArn)"
 
+# Stop early what is bound to fail (left-overs of a failed first create, too
+# little Lambda concurrency): preflight.py says what to do.
+python3 "$here/preflight.py" "$stack" "${params[@]}"
+
 python3 "$here/build_functions.py"
 aws cloudformation package \
   --template-file "$here/main.yaml" \

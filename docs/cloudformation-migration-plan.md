@@ -110,6 +110,18 @@ and `deploy-lambda.yml` zip today (a test checks the lists match).
   - the parameter files keep `AllowRequestIdentity` false and contain no
     email addresses;
   - cfn-lint itself, when installed.
+- **`backend/tests/test_cloudformation_deploy_safety.py`**, written after the
+  first deploys failed one permission at a time (`iam:PassRole` on itself,
+  `ses:TagResource`):
+  - the execution role holds every permission CloudFormation's resource
+    handlers list for each resource type the templates create (from the
+    schemas cfn-lint ships; SAM's function expanded), except a short,
+    explained list for features the templates do not use (KMS keys, VPCs,
+    container images, CodeDeploy, replicas, ...) and the deliberate deny on
+    deleting tables and buckets;
+  - `preflight.py` and `clean-failed-create.sh` behave as described in §6,
+    against a fake AWS CLI;
+  - both buckets refuse plain HTTP.
 - **Breaking the templates on purpose** (a route removed or changed, an index
   renamed, a table's `DeletionPolicy` removed, a package file missing, an old
   table name added, CloudFront code changed, a nested parameter missing):
@@ -130,6 +142,7 @@ verification, CloudFront propagation, and the end-to-end run in §7.
 | G8 | **Lambda concurrency quota in Frankfurt:** a new account can start far below the usual 1,000. The parameters reserve 7 provisioned instances and alarm at 800; check Service Quotas, AWS Lambda, Concurrent executions, and request 1,000 if it is lower | Account admin |
 | G5 | **SSM parameter** for the report-pull secret created by hand (`ReportPullSecretParameter`, a `/`-path) if report pull will be on | Account admin |
 | G6 | **CI stack** deployed once by someone with IAM rights (§6 step 1), and the deployer given the two permissions in §6 step 1 | Team lead (IAM) |
+| G10 | **What else Vodafone's guardrails demand.** Ask the admin team for the service control policies and tag policies on this account. The ones that would stop a deploy: a required permissions boundary on new IAM roles (the 17 function roles have none), required tags beyond `Project`, `ManagedBy`, `Env`, or a deny on a service the stack uses (SES, SQS, SNS, EventBridge, CloudFront, API Gateway). Also check that CloudFront is open in the account: a new account can need AWS Support to enable it before the first distribution | Account admin |
 | G7 | **Region:** Frankfurt, `eu-central-1` (employee data stays in the EU). Sign in there before deploying; the templates are region-neutral and CloudFront uses its default `*.cloudfront.net` certificate | Team |
 
 ## 6. Deploy steps
@@ -207,6 +220,42 @@ repository root:
    on the new CloudFront domain, and `VITE_CONTENT_MODEL=v3`.
 
 5. **Data** (§7), then the **sanity check** (§8).
+
+### When a deploy fails
+
+1. Open the failed nested stack (`awareness-Data-…`, `awareness-Functions-…`)
+   and its **Events** tab. The root stack only says which nested stack failed.
+   The red message at the top gives the reason.
+2. A missing permission is fixed in `ci.yaml`, and then an administrator
+   updates `awareness-ci`:
+
+   ```
+   aws cloudformation update-stack --stack-name awareness-ci \
+     --template-body file://ci.yaml --capabilities CAPABILITY_NAMED_IAM \
+     --parameters ParameterKey=GitHubRepository,UsePreviousValue=true \
+       ParameterKey=GitHubOwnerId,UsePreviousValue=true \
+       ParameterKey=GitHubRepositoryId,UsePreviousValue=true \
+       ParameterKey=CreateGitHubOidcProvider,UsePreviousValue=true
+   ```
+
+   `UsePreviousValue` keeps `CreateGitHubOidcProvider` as it was. Changing it
+   to `false` would delete GitHub's sign-in.
+3. **A failed first create leaves things behind.** The tables, the bucket and
+   the Data stack are `Retain`, so they stay, empty, under the same fixed
+   names, and the next create fails with "already exists". An administrator
+   uploads `infra/cloudformation/clean-failed-create.sh` to CloudShell in the
+   account and region and runs `bash clean-failed-create.sh` (a dry run that
+   lists what it would delete), then `bash clean-failed-create.sh --delete`. It
+   deletes the `ROLLBACK_COMPLETE` root stack and the left-over nested stacks.
+   It deletes a table or the bucket only when it is empty and tagged
+   `Project=security-awareness-platform`; anything else is kept and listed. It
+   refuses to run while a working `awareness` stack exists.
+4. Run the workflow again: `change-set`, then `execute`. `deploy.sh` first
+   runs `preflight.py`, which stops in seconds, with what to do, when:
+   - the stack is `ROLLBACK_COMPLETE` or in progress;
+   - a first create would meet left-overs;
+   - the account's Lambda concurrency cannot hold the provisioned
+     concurrency (G8).
 
 **Later changes** follow the same two steps: change set, review, `--execute`.
 Changing a table's key (or its name) replaces the table in CloudFormation,

@@ -194,6 +194,16 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}
+              - !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/*
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
           - Sid: CloudFrontReadsTrainingContent
             Effect: Allow
             Principal: { Service: cloudfront.amazonaws.com }
