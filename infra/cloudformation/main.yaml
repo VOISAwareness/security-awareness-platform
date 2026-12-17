@@ -28,6 +28,18 @@ Parameters:
     Type: String
     AllowedValues: ["true", "false"]
     Default: "false"
+    Description: >-
+      true: until Entra ID, the API takes the user picked on the app's sign-in
+      screen at its word. Only behind the shared password (SiteGateHash; Rules).
+  SiteGateHash:
+    Type: String
+    NoEcho: true
+    Default: ""
+    AllowedPattern: "^([0-9a-f]{64})?$"
+    Description: >-
+      The shared password in front of the app and /api until Entra ID: sha256 hex
+      of "Basic " + base64(user:password). The deploy workflow works it out from
+      the SITE_USER and SITE_PASSWORD secrets. Empty: no password.
   SendRatePerSecond:
     Type: String
     Default: "0.5"
@@ -117,6 +129,15 @@ Parameters:
     Type: Number
     Default: 8
 
+Rules:
+  # Who the user is comes from the request itself only behind the password: never
+  # on an address anyone can open.
+  RequestIdentityOnlyBehindThePassword:
+    RuleCondition: !Equals [!Ref AllowRequestIdentity, "true"]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref SiteGateHash, ""]]
+        AssertDescription: AllowRequestIdentity=true needs the shared password (SiteGateHash)
+
 Resources:
   Data:
     Type: AWS::CloudFormation::Stack
@@ -139,6 +160,7 @@ Resources:
         AssetsBucketName: !GetAtt Data.Outputs.AssetsBucketName
         AssetsBucketRegionalDomainName: !GetAtt Data.Outputs.AssetsBucketRegionalDomainName
         CorsAllowedOrigins: !Join [",", !Ref CorsAllowedOrigins]
+        SiteGateHash: !Ref SiteGateHash
 
   Functions:
     Type: AWS::CloudFormation::Stack

@@ -83,14 +83,16 @@ and `deploy-lambda.yml` zip today (a test checks the lists match).
 - No old stream triggers, no `campaigns_v3_streams` switch (always on).
 - The five Lambdas Terraform imported from the original POC
   (`legacy_lambdas.tf`) are ordinary SAM functions with their own roles.
-- `AllowRequestIdentity` is `false` in `vodafone.json` (the `X-User-Email`
-  header is only for the sandbox until Entra ID).
+- Until Entra ID, the app is behind one shared password, and behind it the
+  sign-in screen's user picker works as in the sandbox (`AllowRequestIdentity`
+  `true` in `vodafone.json`, which `main.yaml`'s `Rules` allow only with the
+  password set; see "The shared password" below).
 
 ## 4. What was checked (no AWS account used)
 
 - **cfn-lint** passes on every template (`main.yaml` with W3002, the local
   `TemplateURL` warning that `aws cloudformation package` resolves).
-- **`backend/tests/test_cloudformation.py`, 58 tests**, run in CI with the
+- **`backend/tests/test_cloudformation.py`**, run in CI with the
   rest of the backend tests:
   - each table's keys and indexes match `v3_tables.tf` (via
     `test_v3_tables.py`'s specs);
@@ -107,8 +109,10 @@ and `deploy-lambda.yml` zip today (a test checks the lists match).
   - no function environment or IAM statement names an old table, except the
     `retired` names;
   - every nested stack gets every parameter it requires;
-  - the parameter files keep `AllowRequestIdentity` false and contain no
-    email addresses;
+  - the parameter files turn on `AllowRequestIdentity` only with the shared
+    password, keep its hash out of git, and contain no email addresses;
+  - the password's CloudFront functions, run under node: asked for, wrong,
+    right, the tracking paths left open;
   - cfn-lint itself, when installed.
 - **`backend/tests/test_cloudformation_deploy_safety.py`**, written after the
   first deploys failed one permission at a time (`iam:PassRole` on itself,
@@ -282,9 +286,33 @@ The built frontend is served by the same CloudFront distribution, at its root
 - The deploy role may write only the bucket's `app/` folder and invalidate the
   distribution (`ci.yaml`: `PublishTheApp`, `ListTheApp`, `RefreshTheApp`), so
   `awareness-ci` is updated once before the first publish.
-- Until Entra ID sign-in is in place the app loads, but every request that needs
-  to know who is calling answers "Sign in to continue" (`AllowRequestIdentity`
-  stays `false` in production; the sandbox's user picker is never on here).
+
+### The shared password (until Entra ID)
+
+The app has no real sign-in yet: its sign-in screen picks a person from the
+directory, and the API takes that choice at its word. On an open address that
+would let anyone act as anyone, so until Entra ID the whole address is behind
+one shared username and password:
+
+- The browser asks for it once (HTTP Basic) and sends it with every request
+  to that address, the app's `/api` calls included. `app-path` checks it for
+  the app; `api-path-gated` checks it for `/api/*`, then rewrites the path as
+  Terraform's `api-path` does, and does not pass the password on to the API.
+- Left open on purpose: `/api/track/*`, `/api/ack/*`, `/api/report/*` (what
+  emails and reports reach without the app), a browser's `OPTIONS` preflight,
+  and `/scorm/*`, `/media/*`, `/covers/*` (training content and pictures).
+- The password lives only in the repository secrets `SITE_USER` and
+  `SITE_PASSWORD` (at least 16 characters). The deploy workflow passes only
+  its sha256 (`SiteGateHash`, `NoEcho`) to CloudFormation; it is never in git
+  or in the app's code. Changing it: change the secret, run `execute`.
+- `AllowRequestIdentity=true` (the picker) is refused by `main.yaml`'s `Rules`
+  unless `SiteGateHash` is set.
+- Not covered: the API's own address (`ApiEndpoint`, execute-api), which the
+  links in emails use today. It answers as before. Closing it, with a
+  company IP allow-list on CloudFront, is the next step ("Option A"); Entra ID
+  then replaces the password and the picker.
+- The picker lists people from `GET /users`, so it shows no one until the
+  directory is loaded (section 7).
 
 ## 7. Moving the data
 

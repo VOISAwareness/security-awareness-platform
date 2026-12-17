@@ -16,6 +16,7 @@ The templates are read as YAML (CI has no AWS). cfn-lint runs when installed.
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -522,11 +523,99 @@ def test_cloudfront_serves_the_app_at_the_root_and_the_rest_as_before():
         assert by_path[path]["FunctionAssociations"][0]["FunctionARN"] == {"GetAtt": "ScormPathFunction.FunctionARN"}
         assert by_path[path]["TargetOriginId"] == "training-content"
     assert by_path["/api/*"]["TargetOriginId"] == "http-api"
+    assert by_path["/api/*"]["FunctionAssociations"][0]["FunctionARN"] == {
+        "If": ["SiteGated", {"GetAtt": "ApiGatedPathFunction.FunctionARN"}, {"GetAtt": "ApiPathFunction.FunctionARN"}]}
     reads = [st["Resource"]["Sub"] for st in edge["AssetsBucketPolicy"]["Properties"]["PolicyDocument"]["Statement"]
              if st.get("Action") == "s3:GetObject"]
     assert any(r.endswith("/app/*") for r in reads)
-    code = edge["AppPathFunction"]["Properties"]["FunctionCode"]
+    code = edge["AppPathFunction"]["Properties"]["FunctionCode"]["Sub"]
     assert "'/app/index.html'" in code and "'/app' + uri" in code and "404" in code
+
+
+# --- the shared password (until Entra ID) ---------------------------------------------
+
+def _gate_hash(user, password):
+    import base64
+    import hashlib
+    header = "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+    return hashlib.sha256(header.encode()).hexdigest(), header
+
+
+def _run_function(lid, gate, request):
+    """Runs a CloudFront function's code under node, its ${SiteGateHash} filled in."""
+    import json
+    code = resources("edge")[lid]["Properties"]["FunctionCode"]["Sub"].replace("${SiteGateHash}", gate)
+    assert "${" not in code
+    script = code + "\nconsole.log(JSON.stringify(handler(" + json.dumps({"request": request}) + ")));"
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=True)
+    return json.loads(out.stdout)
+
+
+def _request(uri, header=None, method="GET"):
+    headers = {"host": {"value": "example.cloudfront.net"}}
+    if header is not None:
+        headers["authorization"] = {"value": header}
+    return {"method": method, "uri": uri, "headers": headers, "querystring": {}, "cookies": {}}
+
+
+def test_the_password_is_only_a_hash_and_request_identity_needs_it():
+    main = load(CFN / "main.yaml")
+    for template in (main, load(TEMPLATES["edge"])):
+        param = template["Parameters"]["SiteGateHash"]
+        assert param["NoEcho"] is True and param["Default"] == "" and param["AllowedPattern"] == "^([0-9a-f]{64})?$"
+    rule = main["Rules"]["RequestIdentityOnlyBehindThePassword"]
+    assert rule["RuleCondition"] == {"Equals": [{"Ref": "AllowRequestIdentity"}, "true"]}
+    assert rule["Assertions"][0]["Assert"] == {"Not": [{"Equals": [{"Ref": "SiteGateHash"}, ""]}]}
+    assert main["Resources"]["Edge"]["Properties"]["Parameters"]["SiteGateHash"] == {"Ref": "SiteGateHash"}
+    assert resources("edge")["ApiGatedPathFunction"]["Condition"] == "SiteGated"
+
+
+def test_the_gated_api_function_rewrites_as_terraform_does():
+    rewrite = (TF / "functions" / "api_path.js").read_text()
+    line = next(x.strip() for x in rewrite.splitlines() if "request.uri =" in x)
+    assert line in resources("edge")["ApiGatedPathFunction"]["Properties"]["FunctionCode"]["Sub"]
+
+
+def test_the_deploy_workflow_passes_only_the_hash_of_the_secrets():
+    text = (WORKFLOWS / "deploy-cloudformation.yml").read_text()
+    header = text.split("\non:")[0]
+    for secret in set(re.findall(r"secrets\.([A-Z_]+)", text)):
+        assert secret in header, secret
+    assert {"SITE_USER", "SITE_PASSWORD"} <= set(re.findall(r"secrets\.([A-Z_]+)", text))
+    run = workflow("deploy-cloudformation.yml")["jobs"]["deploy"]["steps"]
+    deploy = next(st for st in run if st.get("name") == "Build, package and ${{ inputs.mode }}")["run"]
+    assert "sha256sum" in deploy and "::add-mask::$gate" in deploy and '"SiteGateHash=$gate"' in deploy
+    assert "SITE_PASSWORD=" not in deploy and "SiteGateHash=$SITE" not in deploy  # never the password itself
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_app_asks_for_the_password_and_then_serves_as_before():
+    gate, header = _gate_hash("awareness", "a-long-test-password")
+    asked = _run_function("AppPathFunction", gate, _request("/campaigns"))
+    assert asked["statusCode"] == 401 and asked["headers"]["www-authenticate"]["value"].startswith("Basic ")
+    wrong = _run_function("AppPathFunction", gate, _request("/", _gate_hash("awareness", "wrong")[1]))
+    assert wrong["statusCode"] == 401
+    page = _run_function("AppPathFunction", gate, _request("/campaigns/CMP-00001", header))
+    assert page["uri"] == "/app/index.html"
+    asset = _run_function("AppPathFunction", gate, _request("/assets/index-abc.js", header))
+    assert asset["uri"] == "/app/assets/index-abc.js"
+    assert _run_function("AppPathFunction", gate, _request("/%2e%2e/x.js", header))["statusCode"] == 404
+    # no password set: no gate, as before
+    assert _run_function("AppPathFunction", "", _request("/assets/a.js"))["uri"] == "/app/assets/a.js"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_api_asks_for_the_password_except_what_emails_reach():
+    gate, header = _gate_hash("awareness", "a-long-test-password")
+    assert _run_function("ApiGatedPathFunction", gate, _request("/api/campaigns"))["statusCode"] == 401
+    passed = _run_function("ApiGatedPathFunction", gate, _request("/api/campaigns", header))
+    assert passed["uri"] == "/campaigns" and "authorization" not in passed["headers"]  # not passed on
+    for uri in ("/api/track/open", "/api/ack/abc", "/api/report/x"):
+        assert _run_function("ApiGatedPathFunction", gate, _request(uri))["uri"] == uri[4:]
+    assert _run_function("ApiGatedPathFunction", gate, _request("/api/tracker"))["statusCode"] == 401
+    assert _run_function("ApiGatedPathFunction", gate, _request("/api/users", method="OPTIONS"))["uri"] == "/users"
+    bearer = _run_function("ApiGatedPathFunction", gate, _request("/api/track/x", "Bearer abc"))
+    assert bearer["headers"]["authorization"]["value"] == "Bearer abc"  # a sign-in token is passed on
 
 
 def test_the_deploy_workflow_builds_the_app_for_this_address_and_publishes_it():
@@ -585,7 +674,10 @@ def test_the_parameter_files_name_only_the_root_s_parameters():
     for path in (CFN / "parameters").glob("*.json"):
         values = {k: v for k, v in json.loads(path.read_text()).items() if not k.startswith("_")}
         assert set(values) <= set(params), (path.name, set(values) - set(params))
-        assert values["AllowRequestIdentity"] == "false", path.name  # Entra ID sign-in there, never the picker
+        # the user picked on the sign-in screen only behind the shared password (main.yaml's Rules),
+        # and the password's hash is never in git
+        if values["AllowRequestIdentity"] == "true":
+            assert values.get("SiteGateHash") == "CHANGE-ME", path.name
         assert "@" not in json.dumps(values), path.name  # no addresses in git
 
 

@@ -1,10 +1,11 @@
 {
-  "_comment": "Vodafone's account: the platform's one and final production environment (SES out of its sandbox, real users), so names have no prefix and the bucket is awareness-assets-<account id> (main.yaml). Values from infra/terraform/environments/prod.tfvars. Never put addresses or secrets here: pass EmailSenderFrom, EmailSenderSmokeRecipient, AnnouncementSenderEmail and AlarmEmail as Key=Value to deploy.sh (or as GitHub variables to the deploy workflow). SendRatePerSecond must stay at or below the account's SES maximum send rate in this region (SES console, Account dashboard). CorsAllowedOrigins: the app's address (CloudFront, AppUrl) first, then the local dev servers.",
+  "_comment": "Vodafone's account: the platform's one and final production environment (SES out of its sandbox, real users), so names have no prefix and the bucket is awareness-assets-<account id> (main.yaml). Values from infra/terraform/environments/prod.tfvars. Never put addresses or secrets here: pass EmailSenderFrom, EmailSenderSmokeRecipient, AnnouncementSenderEmail and AlarmEmail as Key=Value to deploy.sh (or as GitHub variables to the deploy workflow). SendRatePerSecond must stay at or below the account's SES maximum send rate in this region (SES console, Account dashboard). CorsAllowedOrigins: the app's address (CloudFront, AppUrl) first, then the local dev servers. Until Entra ID the app is behind one shared password and the API takes the user picked on the sign-in screen (AllowRequestIdentity=true, which main.yaml allows only with the password): SiteGateHash is never in git, the workflow works it out from the SITE_USER and SITE_PASSWORD secrets (by hand: SiteGateHash=$(printf 'Basic %s' \"$(printf '%s:%s' USER PASSWORD | base64 -w0)\" | sha256sum | cut -d' ' -f1)).",
   "CorsAllowedOrigins": "https://d3tjp5edpo50pn.cloudfront.net,http://localhost:5173,http://localhost:5174",
   "TableDeletionProtection": "true",
   "TableBackups": "true",
   "AlarmEmail": "",
-  "AllowRequestIdentity": "false",
+  "AllowRequestIdentity": "true",
+  "SiteGateHash": "CHANGE-ME",
   "SendRatePerSecond": "7",
   "SendWorkers": "2",
   "SendChunkSize": "50",
