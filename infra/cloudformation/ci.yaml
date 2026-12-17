@@ -326,6 +326,12 @@ Resources:
 
   ExecutionPolicyEdge:
     Type: AWS::IAM::ManagedPolicy
+    Metadata:
+      cfn-lint:
+        config:
+          # cfn-lint's list of IAM actions predates apigateway:TagResource /
+          # UntagResource; API Gateway asks for them (see the Api statement).
+          ignore_checks: [W3037]
     Properties:
       ManagedPolicyName: cloudformation-execution-edge
       Description: API, CloudFront, alarms and the nested stacks
@@ -334,8 +340,11 @@ Resources:
         Statement:
             - Sid: Api
               Effect: Allow
-              # tags (the stage's included) are POST/DELETE on /tags/*: API Gateway has no TagResource action
-              Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE]
+              # Tags are POST/DELETE on /tags/*, and tagging a resource as it is created (the
+              # stage, with deploy.sh's tags) also needs apigateway:TagResource: the first
+              # deploy failed on HttpApiStage without it.
+              Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE,
+                       apigateway:TagResource, apigateway:UntagResource]
               Resource:
                 - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis
                 - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*
