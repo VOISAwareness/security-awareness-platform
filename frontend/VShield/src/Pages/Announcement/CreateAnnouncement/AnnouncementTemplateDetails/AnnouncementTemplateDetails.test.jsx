@@ -1042,28 +1042,28 @@ describe("AnnouncementTemplateDetails", () => {
   });
 
   test("navigates to announcements from header button", () => {
-    renderPage();
+  renderPage();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /back to announcement/i,
-      }),
-    );
-
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements");
+  const backButtons = screen.getAllByRole("button", {
+    name: /^back$/i,
   });
+
+  fireEvent.click(backButtons[0]);
+
+  expect(mockNavigate).toHaveBeenCalledWith("/announcements");
+});
 
   test("navigates to announcements when bottom Back is clicked on first step", () => {
-    renderPage();
+  renderPage();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^back$/i,
-      }),
-    );
-
-    expect(mockNavigate).toHaveBeenCalledWith("/announcements");
+  const backButtons = screen.getAllByRole("button", {
+    name: /^back$/i,
   });
+
+  fireEvent.click(backButtons[1]);
+
+  expect(mockNavigate).toHaveBeenCalledWith("/announcements");
+});
 
   test("renders successfully in dark mode", () => {
     useUserType.mockReturnValue({

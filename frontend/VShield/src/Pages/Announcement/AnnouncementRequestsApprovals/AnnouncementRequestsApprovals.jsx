@@ -282,7 +282,7 @@ const AnnouncementRequestsApprovals = ({ isDark: propIsDark, onEdit }) => {
                     isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
                   } cursor-pointer transition-all scale-100 active:scale-98`}
                 >
-                Back to Announcement
+                Back
               </button>
             </h1>
           </div>

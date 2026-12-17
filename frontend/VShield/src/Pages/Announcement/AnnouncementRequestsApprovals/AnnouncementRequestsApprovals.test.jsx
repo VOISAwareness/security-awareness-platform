@@ -609,7 +609,7 @@ describe("AnnouncementRequestsApprovals", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /back to announcement/i,
+        name: /back/i,
       }),
     );
 

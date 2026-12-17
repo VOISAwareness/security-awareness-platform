@@ -19,6 +19,7 @@ import ViewAnalyticsModal from "./Components/ViewAnalyticsModal";
 
 //Constant Tab Code
 import { TAB_CONFIG } from "./Components/AnnouncementHostoryTabConstant";
+import EmailBodyPreviewModal from "../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal";
 
 // =========================================================================
 // 🎛️ ADJUSTER CONSTANTS
@@ -284,7 +285,7 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
                     isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
                   } cursor-pointer transition-all scale-100 active:scale-98`}
                 >
-                  Back to Announcement
+                  Back
                 </button>
             </h1>
           </div>
@@ -672,41 +673,20 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
         {/* ── 🌟 SIMULATED EMAIL BODY PREVIEW POPUP ──                               */}
         {/* ========================================================================= */}
         {previewEmail && (
-          <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-            <div
-              style={{
-                backgroundColor: previewModalBg,
-                borderRadius: `${Math.round(20 * VarOverallCornerRoundednessAdjuster)}px`,
-              }}
-              className="w-full max-w-2xl overflow-hidden shadow-2xl border border-black/10 dark:border-white/20 flex flex-col transition-colors"
-            >
-              <div className="px-5 py-3 border-b border-black/10 dark:border-white/10 flex items-center justify-between bg-white/40 dark:bg-black/30 backdrop-blur-xs">
-                <span className="text-xs font-voda font-bold text-slate-900 dark:text-white uppercase tracking-wide">
-                  Simulated Email Payload Preview
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPreviewEmail(null)}
-                  aria-label="Close email preview"
-                  className="p-1 rounded text-slate-500 hover:text-black dark:text-slate-400 dark:hover:text-white cursor-pointer transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
 
-              <div className="p-5 bg-black/5 dark:bg-black/40">
-                {/* sandbox="" blocks scripts, forms and navigation inside the email HTML */}
-                <iframe
-                  title="Email preview"
-                  sandbox=""
-                  srcDoc={(previewEmail.item.AnnouncementEmailBody || "")
-                    .replaceAll("{{userName}}", "Alex Morgan")
-                    .replaceAll("{{phishLink}}", "#simulated-phish-link")}
-                  className="w-full h-[55vh] rounded-xl border border-slate-200/80 bg-white"
-                />
-              </div>
-            </div>
-          </div>
+          <EmailBodyPreviewModal
+                          open={Boolean(previewEmail)}
+                          variant="client"
+                          html={detailModalItem.AnnouncementEmailBody || ""}
+                          title="Email Body Preview"
+                          isDark={isDark}
+                          subject={detailModalItem.AnnouncementEmailSubject || ""}
+                          senderName={detailModalItem.AnnouncementSenderName || ""}
+                          senderEmail={detailModalItem.AnnouncementSenderEmailID || ""}
+                          initialView="pane"
+                          onClose={() => setPreviewEmail(null)}
+                        />
+          
         )}
       </div>
 
