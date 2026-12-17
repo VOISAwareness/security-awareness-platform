@@ -482,6 +482,22 @@ Resources:
                 Effect: Allow
                 Action: s3:ListBucket
                 Resource: !Sub arn:${AWS::Partition}:s3:::awareness-assets-${AWS::AccountId}
+              - Sid: PublishTheApp
+                Effect: Allow
+                # the built frontend, into the assets bucket's app/ folder only
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub arn:${AWS::Partition}:s3:::awareness-assets-${AWS::AccountId}/app/*
+              - Sid: ListTheApp
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub arn:${AWS::Partition}:s3:::awareness-assets-${AWS::AccountId}
+                Condition:
+                  StringLike:
+                    "s3:prefix": ["app", "app/*"]
+              - Sid: RefreshTheApp
+                Effect: Allow
+                Action: [cloudfront:CreateInvalidation, cloudfront:GetInvalidation]
+                Resource: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*
               - Sid: OnlyThroughTheExecutionRole
                 Effect: Allow
                 Action: iam:PassRole

@@ -4,7 +4,8 @@ name: Deploy to AWS (CloudFormation)
 # stack "awareness") with the same script a person would run, deploy.sh:
 #   Actions -> Deploy to AWS (CloudFormation) -> Run workflow (branch: main)
 #     change-set - build, package and list what WOULD change; changes nothing
-#     execute    - apply it
+#     execute    - apply it, then build the app and publish it (CloudFront, AppUrl)
+#     app-only   - build and publish the app only (a frontend change; no stack change)
 # Plan first, then apply: run change-set, read the list (nothing may be removed
 # or replaced among the tables and the bucket), then run execute. The role it
 # runs as (GitHubActionsCloudFormationRole, from the awareness-ci stack, ci.yaml)
@@ -23,11 +24,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'change-set = list what would change (changes nothing); execute = apply it'
+        description: 'change-set = list what would change (changes nothing); execute = apply it and publish the app; app-only = publish the app only'
         type: choice
         options:
           - change-set
           - execute
+          - app-only
         default: change-set
 
 permissions:
@@ -75,6 +77,7 @@ jobs:
           aws-region: ${{ env.AWS_REGION_NAME }}
 
       - name: Build, package and ${{ inputs.mode }}
+        if: inputs.mode != 'app-only'
         env:
           MODE: ${{ inputs.mode }}
           EMAIL_SENDER_FROM: ${{ vars.EMAIL_SENDER_FROM }}
@@ -101,3 +104,40 @@ jobs:
           aws cloudformation describe-change-set --stack-name awareness --change-set-name "$name" \
             --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
           echo "Nothing may be Removed or Replaced among tables and the bucket. Run again with execute to apply."
+
+      # --- the app: built with the API on the same address (/api, no CORS), then
+      # published to the assets bucket's app/ folder, which CloudFront serves at /.
+      - uses: actions/setup-node@v7
+        if: inputs.mode != 'change-set'
+        with:
+          node-version: "22"
+
+      - name: Build the app
+        if: inputs.mode != 'change-set'
+        working-directory: frontend/VShield
+        env:
+          # these win over the sandbox's values in .env
+          VITE_API_BASE_URL: /api
+          VITE_COVERS_BASE_URL: /covers
+          VITE_CONTENT_MODEL: v3
+        run: |
+          npm ci
+          npm run build
+
+      - name: Publish the app
+        if: inputs.mode != 'change-set'
+        run: |
+          out() {
+            aws cloudformation describe-stacks --stack-name awareness \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+          }
+          bucket=$(out AssetsBucketName); distribution=$(out DistributionId)
+          dist=frontend/VShield/dist
+          # hashed files first (kept for a while: an open tab may still ask for the old ones),
+          # then everything else, and index.html last, never cached for long
+          aws s3 sync "$dist/assets" "s3://$bucket/app/assets" --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync "$dist" "s3://$bucket/app" --exclude "assets/*" --exclude "index.html" --delete
+          aws s3 cp "$dist/index.html" "s3://$bucket/app/index.html" --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "$distribution" --paths "/*" \
+            --query "Invalidation.Id" --output text
+          echo "The app: $(out AppUrl)"

@@ -1,6 +1,6 @@
 {
-  "_comment": "Vodafone's account: the platform's one and final production environment (SES out of its sandbox, real users), so names have no prefix and the bucket is awareness-assets-<account id> (main.yaml). Values from infra/terraform/environments/prod.tfvars. Never put addresses or secrets here: pass EmailSenderFrom, EmailSenderSmokeRecipient, AnnouncementSenderEmail and AlarmEmail as Key=Value to deploy.sh (or as GitHub variables to the deploy workflow). SendRatePerSecond must stay at or below the account's SES maximum send rate in this region (SES console, Account dashboard). CorsAllowedOrigins: add the app's address once it is hosted.",
-  "CorsAllowedOrigins": "http://localhost:5173,http://localhost:5174",
+  "_comment": "Vodafone's account: the platform's one and final production environment (SES out of its sandbox, real users), so names have no prefix and the bucket is awareness-assets-<account id> (main.yaml). Values from infra/terraform/environments/prod.tfvars. Never put addresses or secrets here: pass EmailSenderFrom, EmailSenderSmokeRecipient, AnnouncementSenderEmail and AlarmEmail as Key=Value to deploy.sh (or as GitHub variables to the deploy workflow). SendRatePerSecond must stay at or below the account's SES maximum send rate in this region (SES console, Account dashboard). CorsAllowedOrigins: the app's address (CloudFront, AppUrl) first, then the local dev servers.",
+  "CorsAllowedOrigins": "https://d3tjp5edpo50pn.cloudfront.net,http://localhost:5173,http://localhost:5174",
   "TableDeletionProtection": "true",
   "TableBackups": "true",
   "AlarmEmail": "",

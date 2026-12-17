@@ -104,6 +104,34 @@ Resources:
             return request;
           }
 
+  # The app itself: the built frontend (frontend/VShield/dist) lives under app/ in
+  # the assets bucket, published by the deploy workflow. Not in Terraform: the
+  # sandbox runs the app locally. A path with a file extension is that file;
+  # any other path is a page of the app (React Router), so it gets index.html.
+  AppPathFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: app-path
+      AutoPublish: true
+      FunctionConfig:
+        Comment: / and app pages -> app/index.html, files -> app/<path>
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+          // CloudFront viewer-request function (cloudfront-js-2.0): the app.
+          //   /assets/index-abc.js  ->  /app/assets/index-abc.js   (a file)
+          //   /campaigns/CMP-00001  ->  /app/index.html            (a page of the app)
+          // A path that tries to climb out with ".." is 404.
+          function handler(event) {
+            var request = event.request;
+            var uri = request.uri;
+            if (/(^|\/)(\.|%2e){2}(\/|$)/i.test(uri)) {
+              return { statusCode: 404, statusDescription: 'Not Found' };
+            }
+            var last = uri.substring(uri.lastIndexOf('/') + 1);
+            request.uri = last.indexOf('.') > 0 ? '/app' + uri : '/app/index.html';
+            return request;
+          }
+
   ApiCachePolicy:
     Type: AWS::CloudFront::CachePolicy
     Properties:
@@ -139,7 +167,7 @@ Resources:
     Properties:
       DistributionConfig:
         Enabled: true
-        Comment: Awareness training packages (/scorm/*), pictures (/media/*), cover catalogue (/covers/*) and the API (/api/*)
+        Comment: Awareness app (/), training packages (/scorm/*), pictures (/media/*), cover catalogue (/covers/*) and the API (/api/*)
         PriceClass: PriceClass_200 # includes India
         HttpVersion: http2and3
         IPV6Enabled: true
@@ -158,6 +186,40 @@ Resources:
               OriginSSLProtocols: [TLSv1.2]
               OriginReadTimeout: 30
         CacheBehaviors:
+          # training packages, pictures and the cover catalogue: as before
+          - PathPattern: /scorm/*
+            TargetOriginId: training-content
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized (managed)
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # SecurityHeadersPolicy (managed)
+            FunctionAssociations:
+              - EventType: viewer-request
+                FunctionARN: !GetAtt ScormPathFunction.FunctionARN
+          - PathPattern: /media/*
+            TargetOriginId: training-content
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized (managed)
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # SecurityHeadersPolicy (managed)
+            FunctionAssociations:
+              - EventType: viewer-request
+                FunctionARN: !GetAtt ScormPathFunction.FunctionARN
+          - PathPattern: /covers/*
+            TargetOriginId: training-content
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized (managed)
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # SecurityHeadersPolicy (managed)
+            FunctionAssociations:
+              - EventType: viewer-request
+                FunctionARN: !GetAtt ScormPathFunction.FunctionARN
           - PathPattern: /api/*
             TargetOriginId: http-api
             ViewerProtocolPolicy: https-only
@@ -179,14 +241,14 @@ Resources:
           ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # SecurityHeadersPolicy (managed)
           FunctionAssociations:
             - EventType: viewer-request
-              FunctionARN: !GetAtt ScormPathFunction.FunctionARN
+              FunctionARN: !GetAtt AppPathFunction.FunctionARN
         Restrictions:
           GeoRestriction:
             RestrictionType: none
         ViewerCertificate:
           CloudFrontDefaultCertificate: true
 
-  # Only CloudFront reads, and only these three folders.
+  # Only CloudFront reads, and only these four folders (the app and the three below).
   AssetsBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -204,6 +266,14 @@ Resources:
             Condition:
               Bool:
                 "aws:SecureTransport": "false"
+          - Sid: CloudFrontReadsTheApp
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/app/*
+            Condition:
+              StringEquals:
+                "AWS:SourceArn": !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
           - Sid: CloudFrontReadsTrainingContent
             Effect: Allow
             Principal: { Service: cloudfront.amazonaws.com }
@@ -243,3 +313,9 @@ Outputs:
   ApiCdnBaseUrl:
     Description: The API through CloudFront (the app's VITE_API_BASE_URL)
     Value: !Sub https://${Distribution.DomainName}/api
+  DistributionId:
+    Description: For the deploy workflow's cache invalidation after it publishes the app
+    Value: !Ref Distribution
+  AppUrl:
+    Description: The app
+    Value: !Sub https://${Distribution.DomainName}/

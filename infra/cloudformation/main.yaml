@@ -221,8 +221,14 @@ Outputs:
   ApiCdnBaseUrl:
     Description: The API through CloudFront (the app's VITE_API_BASE_URL)
     Value: !GetAtt Edge.Outputs.ApiCdnBaseUrl
+  AppUrl:
+    Description: The app (CloudFront serves the built frontend from the assets bucket's app/ folder)
+    Value: !GetAtt Edge.Outputs.AppUrl
+  DistributionId:
+    Description: The CloudFront distribution (the deploy workflow invalidates it after publishing the app)
+    Value: !GetAtt Edge.Outputs.DistributionId
   CdnDomainName:
-    Description: CloudFront's host for /scorm/*, /media/* and /covers/*
+    Description: CloudFront's host for the app, /scorm/*, /media/*, /covers/* and /api/*
     Value: !GetAtt Edge.Outputs.CdnDomainName
   AlarmsTopicArn:
     Description: Subscribe more addresses or a chat integration to it
