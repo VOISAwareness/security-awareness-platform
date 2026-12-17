@@ -339,8 +339,22 @@ const Insights = () => {
     api.insightsTargets.get().catch(() => {}); // the view reports a failed read
   }, []);
   if (source.status !== 'ready') return <Waiting {...source} isDark={isDark} />;
+  // no one in the directory yet (a new account): GET /insights has no
+  // organisation steps to work from until people are loaded
+  if (Array.isArray(source.data.org) && !source.data.org.length) return <NoPeopleYet isDark={isDark} />;
   return <InsightsView data={source.data} />;
 };
+
+function NoPeopleYet({ isDark }) {
+  return (
+    <div className="ins-page" data-ins-state="empty" style={{ ...themeVars(isDark), width: '100%', height: '100%', display: 'grid', placeItems: 'center', background: 'transparent', color: 'var(--text)' }}>
+      <div role="status" style={{ display: 'grid', justifyItems: 'center', gap: 10, textAlign: 'center', maxWidth: 380, padding: 16 }}>
+        <strong style={{ fontSize: TYPE.figure, fontWeight: 800 }}>Nothing to show yet</strong>
+        <span style={{ ...small, fontSize: TYPE.body }}>Insights starts once people are in the directory. It is worked out every hour, so new people show up within the hour.</span>
+      </div>
+    </div>
+  );
+}
 
 function InsightsView({ data }) {
   const { isDark, hasAccess, user } = useUserType() || {};
