@@ -309,6 +309,33 @@ Resources:
                        iam:PutRolePolicy, iam:DeleteRolePolicy, iam:TagRole, iam:UntagRole,
                        iam:UpdateRoleDescription]
               Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/awareness/*
+            - Sid: FunctionRolesByPlainName
+              Effect: Allow
+              # IAM checks a role that does not exist (CloudFormation's GetRole before it
+              # creates one, a rollback's deletes after a failed create) by its plain name,
+              # without the /awareness/ path, so reading and deleting also name the 17
+              # roles plainly. Creating, changing and passing stay on role/awareness/*.
+              # The first full deploy failed on iam:GetRole without this.
+              Action: [iam:GetRole, iam:GetRolePolicy, iam:ListRolePolicies, iam:ListAttachedRolePolicies,
+                       iam:DeleteRolePolicy, iam:DetachRolePolicy, iam:DeleteRole]
+              Resource:
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/reference-api-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/campaigns-api-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/insights-api-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/points-engine-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/campaign-scheduler-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/report-pull-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/send-worker-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/tracking-worker-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/recipient-ingest-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/package-extract-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/announcement-sender-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/announcement-feedback-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/approval-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/campaign-reader-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/email-sender-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/report-event-role
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/tracking-role
             - Sid: FunctionRolesLoggingOnly
               Effect: Allow
               Action: [iam:AttachRolePolicy, iam:DetachRolePolicy]

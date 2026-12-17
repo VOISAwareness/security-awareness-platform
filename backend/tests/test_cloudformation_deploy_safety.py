@@ -357,6 +357,14 @@ def test_the_cleanup_removes_a_rolled_back_root_stack_first(tmp_path):
     assert first < min(i for i, c in enumerate(calls) if "list-stacks" in c)
 
 
+def test_the_cleanup_also_removes_a_root_whose_rollback_failed(tmp_path):
+    """A first create whose rollback could not delete something (ROLLBACK_FAILED) is
+    still a failed first create: removed the same way."""
+    result, calls = cleanup(tmp_path, "--delete", stack=["ROLLBACK_FAILED\n", 0, ""])
+    assert result.returncode == 0, result.stderr
+    assert "cloudformation delete-stack --stack-name awareness" in calls
+
+
 def test_the_cleanup_stops_when_it_cannot_look_a_table_up(tmp_path):
     """An administrator without DynamoDB rights got "Done." with the 27 tables
     still there: a denied lookup was read as "no such table"."""

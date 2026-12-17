@@ -56,14 +56,15 @@ lookup() {
   return 2
 }
 
-# 1. The root stack: only a failed first create (ROLLBACK_COMPLETE) is removed.
+# 1. The root stack: only a failed first create is removed: ROLLBACK_COMPLETE, or
+#    ROLLBACK_FAILED when the rollback itself could not delete something.
 status="$(lookup cloudformation describe-stacks --stack-name "$stack" \
   --query 'Stacks[0].StackStatus' --output text)" && rc=0 || rc=$?
 case $rc in 0) ;; 3) status=GONE ;; *) exit 1 ;; esac
 case "$status" in
   GONE) echo "Stack $stack: none." ;;
-  ROLLBACK_COMPLETE)
-    did "stack $stack (ROLLBACK_COMPLETE)"
+  ROLLBACK_COMPLETE|ROLLBACK_FAILED)
+    did "stack $stack ($status)"
     if [ "$delete" = true ]; then
       aws cloudformation delete-stack --stack-name "$stack"
       aws cloudformation wait stack-delete-complete --stack-name "$stack"
