@@ -118,6 +118,15 @@ def test_data_is_never_deleted_by_cloudformation():
     assert deny and set(deny[0]["Action"]) == {"dynamodb:DeleteTable", "s3:DeleteBucket"}
 
 
+def test_the_execution_role_can_tag_the_api_stage_as_it_creates_it():
+    """deploy.sh tags the stack, so CloudFormation tags the HTTP API's stage as it
+    creates it, which API Gateway authorises as apigateway:TagResource (the first
+    deploy's Edge stack failed on HttpApiStage without it)."""
+    allowed = {a for s in execution_statements() if s["Effect"] == "Allow"
+               for a in (s["Action"] if isinstance(s["Action"], list) else [s["Action"]])}
+    assert {"apigateway:TagResource", "apigateway:UntagResource"} <= allowed
+
+
 def test_the_execution_role_can_tag_and_can_remove_what_the_stack_makes():
     """deploy.sh tags the stack, and CloudFormation passes the tags on: nested
     stacks need cloudformation:TagResource, and a tagged distribution is

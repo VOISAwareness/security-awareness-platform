@@ -4,7 +4,8 @@ CloudFormation spends ten minutes finding out.
     python3 preflight.py <stack> Key=Value ...   (the resolved parameters)
 
 1. The stack is not half-way through something, and not ROLLBACK_COMPLETE
-   (a failed first create: it can only be deleted).
+   (a failed first create: it can only be deleted). REVIEW_IN_PROGRESS (a
+   first create's change set from an earlier change-set run) is a first create.
 2. On a first create, nothing is left over from an earlier failed one. The
    tables, the bucket and the Data stack are DeletionPolicy Retain, so a
    rolled-back create leaves them behind under the same fixed names and the
@@ -57,6 +58,13 @@ def check_stack(stack):
     if not found:
         return None
     status = found["Stacks"][0]["StackStatus"]
+    if status == "REVIEW_IN_PROGRESS":
+        # A first create's change set, made by an earlier change-set run and not
+        # executed: the stack holds no resources yet. `aws cloudformation deploy`
+        # treats it as "no stack" and creates, so this is a first create too.
+        print(f"pre-flight: stack {stack} is REVIEW_IN_PROGRESS (a first create's change set, "
+              "not executed yet): first create")
+        return None
     if status == "ROLLBACK_COMPLETE":
         return [f"Stack {stack} is ROLLBACK_COMPLETE (a failed first create); it can only be deleted. "
                 "An administrator runs infra/cloudformation/clean-failed-create.sh (a dry run, then "
@@ -117,7 +125,7 @@ def main():
         print(f"pre-flight: WARNING, cannot read stack {stack} ({e}); skipped")
         state = []
     if state is None:
-        print(f"pre-flight: stack {stack} does not exist yet: first create")
+        print(f"pre-flight: stack {stack}: first create")
         checks = [("left-overs", lambda: check_leftovers(stack, account))]
     else:
         problems += state
