@@ -214,6 +214,27 @@ def test_preflight_stops_on_what_a_failed_create_left_behind(tmp_path):
     assert "someone-elses" not in result.stderr and "awareness-ci," not in result.stderr
 
 
+def test_preflight_lets_execute_follow_a_first_change_set(tmp_path):
+    """A first deploy's change-set run leaves the stack REVIEW_IN_PROGRESS (empty, its
+    change set waiting). The execute run that follows must pass: it is a first create,
+    so the left-overs are still checked."""
+    review = ["cloudformation describe-stacks", '{"Stacks": [{"StackStatus": "REVIEW_IN_PROGRESS"}]}', 0, ""]
+    result, calls = preflight(tmp_path, [review, *nothing_left()[1:], concurrency(1000)])
+    assert result.returncode == 0, result.stderr
+    assert "first create" in result.stdout and "pre-flight: OK" in result.stdout
+    assert any("list-tables" in c for c in calls)  # left-overs looked for, as on any first create
+
+
+def test_preflight_still_stops_a_change_set_run_that_meets_left_overs(tmp_path):
+    review = ["cloudformation describe-stacks", '{"Stacks": [{"StackStatus": "REVIEW_IN_PROGRESS"}]}', 0, ""]
+    left = [review, ["cloudformation list-stacks", '{"StackSummaries": []}', 0, ""],
+            ["dynamodb list-tables", '{"TableNames": ["campaigns"]}', 0, ""],
+            ["s3api head-bucket", "", 254, "An error occurred (404) when calling the HeadBucket operation: Not Found"],
+            concurrency(1000)]
+    result, _ = preflight(tmp_path, left)
+    assert result.returncode == 1 and "campaigns" in result.stderr
+
+
 def test_preflight_stops_on_a_rolled_back_stack(tmp_path):
     rolled = ["cloudformation describe-stacks", '{"Stacks": [{"StackStatus": "ROLLBACK_COMPLETE"}]}', 0, ""]
     result, calls = preflight(tmp_path, [rolled, concurrency(1000)])
