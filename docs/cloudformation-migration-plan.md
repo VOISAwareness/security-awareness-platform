@@ -262,6 +262,30 @@ Changing a table's key (or its name) replaces the table in CloudFormation,
 which the deny refuses: such a change is a new table plus a copy, as in the
 V3 move. Adding or removing an index is an in-place update.
 
+### The app (frontend hosting)
+
+The built frontend is served by the same CloudFront distribution, at its root
+(`AppUrl` in the stack's outputs):
+
+- The deploy workflow's `execute` (and `app-only`, for a frontend change alone)
+  builds `frontend/VShield` with `VITE_API_BASE_URL=/api` and
+  `VITE_COVERS_BASE_URL=/covers`, so the app calls the API on its own address
+  (no CORS), and publishes `dist/` to the assets bucket's `app/` folder. Hashed
+  files are cached for a year, `index.html` is not, and CloudFront is
+  invalidated after each publish.
+- CloudFront's default behaviour runs `app-path`: a path with a file extension is
+  that file under `app/`, any other path is a page of the app (React Router), so
+  it gets `app/index.html`. `/scorm/*`, `/media/*` and `/covers/*` keep the
+  `scorm-path` function, unchanged, and `/api/*` goes to the API.
+- Uploads go straight to S3 from the browser, so `CorsAllowedOrigins` in
+  `parameters/vodafone.json` lists the CloudFront address first.
+- The deploy role may write only the bucket's `app/` folder and invalidate the
+  distribution (`ci.yaml`: `PublishTheApp`, `ListTheApp`, `RefreshTheApp`), so
+  `awareness-ci` is updated once before the first publish.
+- Until Entra ID sign-in is in place the app loads, but every request that needs
+  to know who is calling answers "Sign in to continue" (`AllowRequestIdentity`
+  stays `false` in production; the sandbox's user picker is never on here).
+
 ## 7. Moving the data
 
 Only if the development account should start with the sandbox's data (test

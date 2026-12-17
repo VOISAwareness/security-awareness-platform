@@ -495,7 +495,7 @@ def workflow(name):
 def test_the_deploy_workflow_hands_deploy_sh_every_value_the_parameter_file_leaves_open():
     import json
     wf = workflow("deploy-cloudformation.yml")
-    assert wf[True]["workflow_dispatch"]["inputs"]["mode"]["options"] == ["change-set", "execute"]
+    assert wf[True]["workflow_dispatch"]["inputs"]["mode"]["options"] == ["change-set", "execute", "app-only"]
     job = wf["jobs"]["deploy"]
     assert "refs/heads/main" in job["if"] and "AWS_DEPLOY_ROLE_ARN" in job["if"]  # main only, and where the role is set
     steps = {st.get("name", ""): st for st in job["steps"]}
@@ -510,6 +510,44 @@ def test_the_deploy_workflow_hands_deploy_sh_every_value_the_parameter_file_leav
     header = (WORKFLOWS / "deploy-cloudformation.yml").read_text().split("\non:")[0]
     for var in re.findall(r"vars\.([A-Z_]+)", (WORKFLOWS / "deploy-cloudformation.yml").read_text()):
         assert var in header, var
+
+
+def test_cloudfront_serves_the_app_at_the_root_and_the_rest_as_before():
+    edge = resources("edge")
+    config = edge["Distribution"]["Properties"]["DistributionConfig"]
+    default = config["DefaultCacheBehavior"]["FunctionAssociations"][0]["FunctionARN"]
+    assert default == {"GetAtt": "AppPathFunction.FunctionARN"}
+    by_path = {b["PathPattern"]: b for b in config["CacheBehaviors"]}
+    for path in ("/scorm/*", "/media/*", "/covers/*"):  # the old function, unchanged, on its three paths
+        assert by_path[path]["FunctionAssociations"][0]["FunctionARN"] == {"GetAtt": "ScormPathFunction.FunctionARN"}
+        assert by_path[path]["TargetOriginId"] == "training-content"
+    assert by_path["/api/*"]["TargetOriginId"] == "http-api"
+    reads = [st["Resource"]["Sub"] for st in edge["AssetsBucketPolicy"]["Properties"]["PolicyDocument"]["Statement"]
+             if st.get("Action") == "s3:GetObject"]
+    assert any(r.endswith("/app/*") for r in reads)
+    code = edge["AppPathFunction"]["Properties"]["FunctionCode"]
+    assert "'/app/index.html'" in code and "'/app' + uri" in code and "404" in code
+
+
+def test_the_deploy_workflow_builds_the_app_for_this_address_and_publishes_it():
+    wf = workflow("deploy-cloudformation.yml")
+    steps = {st.get("name", ""): st for st in wf["jobs"]["deploy"]["steps"]}
+    build = steps["Build the app"]
+    assert build["env"]["VITE_API_BASE_URL"] == "/api" and build["env"]["VITE_COVERS_BASE_URL"] == "/covers"
+    publish = steps["Publish the app"]["run"]
+    assert '/app' in publish and "create-invalidation" in publish and 'index.html" --cache-control "no-cache"' in publish
+    assert steps["Build, package and ${{ inputs.mode }}"]["if"] == "inputs.mode != 'app-only'"
+    statements = load(CFN / "ci.yaml")["Resources"]["GitHubDeployRole"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
+    sids = {st["Sid"]: st for st in statements}
+    assert sids["PublishTheApp"]["Resource"]["Sub"].endswith("/app/*")  # the app's folder only
+    assert "cloudfront:CreateInvalidation" in sids["RefreshTheApp"]["Action"]
+
+
+def test_uploads_from_the_app_are_allowed_by_the_bucket():
+    import json
+    values = json.loads((CFN / "parameters" / "vodafone.json").read_text())
+    origins = values["CorsAllowedOrigins"].split(",")
+    assert any(o.startswith("https://") and o.endswith(".cloudfront.net") for o in origins)
 
 
 def test_the_deploy_role_can_do_what_deploy_sh_does():
