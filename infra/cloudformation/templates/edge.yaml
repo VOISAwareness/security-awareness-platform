@@ -14,6 +14,17 @@ Parameters:
     Type: String
   CorsAllowedOrigins:
     Type: CommaDelimitedList
+  SiteGateHash:
+    Type: String
+    NoEcho: true
+    Default: ""
+    AllowedPattern: "^([0-9a-f]{64})?$"
+    Description: >-
+      The shared password in front of the app and /api (main.yaml): sha256 hex of
+      the whole Authorization header, "Basic " + base64(user:password). Empty: no gate.
+
+Conditions:
+  SiteGated: !Not [!Equals [!Ref SiteGateHash, ""]]
 
 Resources:
   # --- the HTTP API (apigateway.tf, api_stage.tf) ------------------------------------
@@ -114,21 +125,70 @@ Resources:
       Name: app-path
       AutoPublish: true
       FunctionConfig:
-        Comment: / and app pages -> app/index.html, files -> app/<path>
+        Comment: The shared password, then / and app pages -> app/index.html, files -> app/<path>
         Runtime: cloudfront-js-2.0
-      FunctionCode: |
+      FunctionCode: !Sub |
           // CloudFront viewer-request function (cloudfront-js-2.0): the app.
           //   /assets/index-abc.js  ->  /app/assets/index-abc.js   (a file)
           //   /campaigns/CMP-00001  ->  /app/index.html            (a page of the app)
           // A path that tries to climb out with ".." is 404.
+          // The shared password first (SiteGateHash; none when it is empty): the
+          // browser asks for it once and sends it with every request to this address,
+          // /api included. Only its sha256 is here, never the password.
+          var crypto = require('crypto');
+          var GATE = '${SiteGateHash}';
           function handler(event) {
             var request = event.request;
+            var auth = request.headers.authorization;
+            if (GATE && !(auth && crypto.createHash('sha256').update(auth.value).digest('hex') === GATE)) {
+              return {
+                statusCode: 401,
+                statusDescription: 'Unauthorized',
+                headers: { 'www-authenticate': { value: 'Basic realm="Awareness", charset="UTF-8"' } }
+              };
+            }
             var uri = request.uri;
             if (/(^|\/)(\.|%2e){2}(\/|$)/i.test(uri)) {
               return { statusCode: 404, statusDescription: 'Not Found' };
             }
             var last = uri.substring(uri.lastIndexOf('/') + 1);
             request.uri = last.indexOf('.') > 0 ? '/app' + uri : '/app/index.html';
+            return request;
+          }
+
+  # /api/* behind the same password (only when it is set; otherwise ApiPathFunction,
+  # word for word Terraform's). The same rewrite, after the check. Open without it:
+  # what emails and the training player reach without the app (opens, clicks,
+  # acknowledgements, reports: /track, /ack, /report) and a browser's CORS preflight
+  # (OPTIONS carries no data). The password itself is not passed on to the API.
+  ApiGatedPathFunction:
+    Type: AWS::CloudFront::Function
+    Condition: SiteGated
+    Properties:
+      Name: api-path-gated
+      AutoPublish: true
+      FunctionConfig:
+        Comment: The shared password, then /api/<route> -> /<route> for the HTTP API
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub |
+          var crypto = require('crypto');
+          var GATE = '${SiteGateHash}';
+          var OPEN = /^\/api\/(track|ack|report)(\/|$)/;
+          function handler(event) {
+            var request = event.request;
+            var auth = request.headers.authorization;
+            var open = request.method === 'OPTIONS' || OPEN.test(request.uri);
+            if (!open && !(auth && crypto.createHash('sha256').update(auth.value).digest('hex') === GATE)) {
+              return {
+                statusCode: 401,
+                statusDescription: 'Unauthorized',
+                headers: { 'www-authenticate': { value: 'Basic realm="Awareness", charset="UTF-8"' } }
+              };
+            }
+            if (auth && /^basic /i.test(auth.value)) {
+              delete request.headers.authorization;
+            }
+            request.uri = request.uri.replace(/^\/api(?=\/|$)/, '') || '/';
             return request;
           }
 
@@ -230,7 +290,7 @@ Resources:
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # AllViewerExceptHostHeader (managed)
             FunctionAssociations:
               - EventType: viewer-request
-                FunctionARN: !GetAtt ApiPathFunction.FunctionARN
+                FunctionARN: !If [SiteGated, !GetAtt ApiGatedPathFunction.FunctionARN, !GetAtt ApiPathFunction.FunctionARN]
         DefaultCacheBehavior:
           TargetOriginId: training-content
           ViewerProtocolPolicy: redirect-to-https

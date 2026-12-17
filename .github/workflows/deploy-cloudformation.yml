@@ -19,6 +19,11 @@ name: Deploy to AWS (CloudFormation)
 #   ANNOUNCEMENT_SENDER_EMAIL  the address announcements are sent from
 #   ALARM_EMAIL                (optional) the inbox that gets alarm mail
 #   AWS_REGION                 (optional) eu-central-1 when unset
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions -> Secrets):
+#   SITE_USER, SITE_PASSWORD   the one shared sign-in in front of the app until
+#                              Entra ID. Only its sha256 reaches AWS (SiteGateHash).
+#                              Change the password: change the secret, run execute.
 
 on:
   workflow_dispatch:
@@ -56,6 +61,8 @@ jobs:
           EMAIL_SENDER_FROM: ${{ vars.EMAIL_SENDER_FROM }}
           EMAIL_SMOKE_RECIPIENT: ${{ vars.EMAIL_SMOKE_RECIPIENT }}
           ANNOUNCEMENT_SENDER_EMAIL: ${{ vars.ANNOUNCEMENT_SENDER_EMAIL }}
+          SITE_USER: ${{ secrets.SITE_USER }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
         run: |
           missing=""
           [ -n "$EMAIL_SENDER_FROM" ] || missing="$missing EMAIL_SENDER_FROM"
@@ -63,6 +70,21 @@ jobs:
           [ -n "$ANNOUNCEMENT_SENDER_EMAIL" ] || missing="$missing ANNOUNCEMENT_SENDER_EMAIL"
           if [ -n "$missing" ]; then
             echo "::error::Set these repository variables:$missing"
+            exit 1
+          fi
+          missing=""
+          [ -n "$SITE_USER" ] || missing="$missing SITE_USER"
+          [ -n "$SITE_PASSWORD" ] || missing="$missing SITE_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Set these repository secrets:$missing"
+            exit 1
+          fi
+          case "$SITE_USER" in *:*)
+            echo "::error::SITE_USER may not contain a colon"
+            exit 1 ;;
+          esac
+          if [ "${#SITE_PASSWORD}" -lt 16 ]; then
+            echo "::error::SITE_PASSWORD: at least 16 characters"
             exit 1
           fi
 
@@ -84,8 +106,15 @@ jobs:
           EMAIL_SMOKE_RECIPIENT: ${{ vars.EMAIL_SMOKE_RECIPIENT }}
           ANNOUNCEMENT_SENDER_EMAIL: ${{ vars.ANNOUNCEMENT_SENDER_EMAIL }}
           ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
+          SITE_USER: ${{ secrets.SITE_USER }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
         run: |
+          # the browser sends "Basic " + base64(user:password); CloudFront compares its sha256
+          gate=$(printf 'Basic %s' "$(printf '%s:%s' "$SITE_USER" "$SITE_PASSWORD" | base64 -w0)" \
+            | sha256sum | cut -d' ' -f1)
+          echo "::add-mask::$gate"
           args=(vodafone
+            "SiteGateHash=$gate"
             "EmailSenderFrom=$EMAIL_SENDER_FROM"
             "EmailSenderSmokeRecipient=$EMAIL_SMOKE_RECIPIENT"
             "AnnouncementSenderEmail=$ANNOUNCEMENT_SENDER_EMAIL"
