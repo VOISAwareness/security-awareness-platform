@@ -118,6 +118,18 @@ def test_data_is_never_deleted_by_cloudformation():
     assert deny and set(deny[0]["Action"]) == {"dynamodb:DeleteTable", "s3:DeleteBucket"}
 
 
+def test_the_execution_role_can_check_and_delete_the_function_roles_by_plain_name():
+    """IAM checks a role that does not exist by its plain name, without the path:
+    CloudFormation's GetRole before creating one, and a rollback's deletes. The first
+    full deploy failed on iam:GetRole for every function role without this."""
+    names = set(re.findall(r"RoleName: ([a-z-]+)", TEMPLATES["functions"].read_text()))
+    (statement,) = (s for s in execution_statements() if s.get("Sid") == "FunctionRolesByPlainName")
+    plain = {r["Sub"].rsplit(":role/", 1)[1] for r in statement["Resource"]}
+    assert plain == names and len(names) == 17
+    assert {"iam:GetRole", "iam:DeleteRole", "iam:DeleteRolePolicy"} <= set(statement["Action"])
+    assert "iam:CreateRole" not in statement["Action"] and "iam:PassRole" not in statement["Action"]
+
+
 def test_the_execution_role_can_tag_the_api_stage_as_it_creates_it():
     """deploy.sh tags the stack, so CloudFormation tags the HTTP API's stage as it
     creates it, which API Gateway authorises as apigateway:TagResource (the first
