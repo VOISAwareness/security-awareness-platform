@@ -1625,19 +1625,32 @@ def owned_scan(name):
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
 
 
-def rules_rows():
-    """The gamification rules as today's rows (one per event)."""
+def rules_state():
+    """The gamification rules as today's rows (one per event), and the V3
+    DEFAULT row's version (None on today's tables): the Gamification Engine
+    sends it back with a change, so two people never overwrite each other."""
     if not progress_v3():
-        return scan_all("gamification-rules")
+        return scan_all("gamification-rules"), None
     vp, data = v3_progress()
     item = dynamodb.Table(data.table_name("gamification-rules")).get_item(
         Key={"scopeId": vp.DEFAULT_SCOPE}).get("Item")
-    return vp.rules_to_legacy(item)
+    return vp.rules_to_legacy(item), int((item or {}).get("version") or 0)
 
 
-def set_rule_points(event_operation, points, by, on):
-    """One rule's new points -> today's row, or None for no such rule (only
-    the seeded rules exist; an unknown name must not quietly create one)."""
+def rules_rows():
+    """The gamification rules as today's rows (one per event)."""
+    return rules_state()[0]
+
+
+class RulesChanged(Exception):
+    """Someone else changed the rules since the editor read them."""
+
+
+def set_rule_points(event_operation, points, by, on, expected=None):
+    """One rule's new points -> (today's row, the rules' version), or None for
+    no such rule (only the seeded rules exist; an unknown name must not quietly
+    create one). With `expected` (the version the editor read), a change made
+    in between is refused: RulesChanged."""
     if not progress_v3():
         try:
             return table("gamification-rules").update_item(
@@ -1646,7 +1659,7 @@ def set_rule_points(event_operation, points, by, on):
                 ConditionExpression="attribute_exists(EventOperation)",
                 ExpressionAttributeValues={":points": points, ":by": by, ":on": on},
                 ReturnValues="ALL_NEW",
-            )["Attributes"]
+            )["Attributes"], None
         except ClientError as e:
             if conditional_failed(e):
                 return None
@@ -1656,21 +1669,29 @@ def set_rule_points(event_operation, points, by, on):
     column = vp.rule_column(tbl.get_item(Key={"scopeId": vp.DEFAULT_SCOPE}).get("Item"), event_operation)
     if not column:
         return None
+    condition, values = "attribute_exists(#lr.#c)", {":points": points, ":by": by, ":on": on, ":one": 1,
+                                                    ":at": iso_now()}
+    if expected is not None:
+        condition += " AND version = :expected"
+        values[":expected"] = expected
     try:
         item = tbl.update_item(
             Key={"scopeId": vp.DEFAULT_SCOPE},
             UpdateExpression="SET #c = :points, #lr.#c.ModifiedBy = :by, #lr.#c.LastModifiedOn = :on, "
             "modifiedAt = :at, modifiedBy = :by ADD version :one",
-            ConditionExpression="attribute_exists(#lr.#c)",
+            ConditionExpression=condition,
             ExpressionAttributeNames={"#c": column, "#lr": vp.LEGACY_RULES},
-            ExpressionAttributeValues={":points": points, ":by": by, ":on": on, ":one": 1, ":at": iso_now()},
+            ExpressionAttributeValues=values,
             ReturnValues="ALL_NEW",
         )["Attributes"]
     except ClientError as e:
-        if conditional_failed(e):
-            return None
-        raise
-    return next(r for r in vp.rules_to_legacy(item) if r.get("EventOperation") == event_operation)
+        if not conditional_failed(e):
+            raise
+        if expected is not None:
+            raise RulesChanged() from None  # the rule was there a moment ago: the version moved on
+        return None
+    row = next(r for r in vp.rules_to_legacy(item) if r.get("EventOperation") == event_operation)
+    return row, int(item.get("version") or 0)
 
 
 # --- the people directory (GET /users) ---------------------------------------
@@ -4489,7 +4510,8 @@ GET_BY_ID = {
 SHARED_CACHE_SECONDS = {
     "GET /users": 300,
     "GET /landing-pages": 60,
-    "GET /gamification-rules": 300,
+    # GET /gamification-rules is not here: the Gamification Engine needs the
+    # version others just saved (it sends it back with a change).
     "GET /training/paths": 60,
     "GET /training/videos": 60,
     "GET /training/quizzes": 60,
@@ -4857,7 +4879,9 @@ def handle(event, context):
             elif name in LIST_KEYS:
                 items = lists_store().all(name)
             elif name == "gamification-rules":
-                items = rules_rows()
+                items, version = rules_state()
+                if version is not None:  # what the Gamification Engine sends back with a change
+                    return ok(items, count=len(items), version=version)
             else:
                 items = scan_all(name)
             if route in ("GET /training/videos", "GET /training/certificates"):
@@ -4893,12 +4917,26 @@ def handle(event, context):
             points, problem = parse_points(body.get("PointsAssigned"))
             if problem:
                 return err(400, problem)
+            expected = body.get("version")
+            if expected is not None:
+                if isinstance(expected, bool) or not str(expected).strip().isdigit():
+                    return err(400, "version must be a whole number")
+                expected = int(str(expected).strip())
             now = datetime.now(UTC)
-            row = set_rule_points(params["id"], points, str(body.get("ModifiedBy") or "unknown"),
-                                  f"{now.day}-{now.strftime('%b-%y')}")
-            if row is None:
+            try:
+                saved = set_rule_points(params["id"], points, str(body.get("ModifiedBy") or "unknown"),
+                                        f"{now.day}-{now.strftime('%b-%y')}", expected)
+            except RulesChanged:
+                # what is there now, so the screen can show it and the editor decide again
+                rows, version = rules_state()
+                return respond(409, {"error": {"message": "Someone else changed the Gamification Engine's points "
+                                               "while you were editing. Here they are now; change them again if you "
+                                               "still want to.", "code": "RULES_CHANGED"},
+                                     "data": rows, "count": len(rows), "version": version})
+            if saved is None:
                 return err(404, f"No gamification rule named {params['id']}")
-            return ok(row)
+            row, version = saved
+            return ok(row, version=version) if version is not None else ok(row)
 
         # --- landing-pages (catalogue screen): the scenario rules --------
         # A page without createdBy is a template (the seeded catalogue and

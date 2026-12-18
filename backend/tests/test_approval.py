@@ -259,6 +259,81 @@ def test_changes_requested_can_be_resubmitted(mod, monkeypatch):
     assert body["currentStatus"] == "PENDING_APPROVAL"
 
 
+# --- one campaign, one set of points ------------------------------------------
+# A campaign gets its own copy when it is created (campaigns-api); approval only
+# gives one to a campaign made before that, and checks the approver saw the
+# points as they are.
+
+def test_submit_keeps_the_campaign_s_own_points(mod, monkeypatch):
+    item = {**READY, "selectedListId": "UL-1", "campaignId": "CMP-1", "status": "DRAFT",
+            "pointsRules": {"Clicked": -10}, "pointsVersion": 3}
+    monkeypatch.setattr(mod, "utc_now", lambda: mod.datetime(2026, 1, 1, tzinfo=mod.UTC))
+    monkeypatch.setattr(mod, "current_points", lambda: {"Clicked": -999})  # the engine, edited since
+    status, _, table = call(mod, monkeypatch, item, "submit", {"actor": "c@x.com"})
+    assert status == 200
+    assert "pointsRules" not in table.updates[0]["UpdateExpression"]
+
+
+def test_a_campaign_without_its_own_points_gets_them_at_submit(mod, monkeypatch):
+    item = {**READY, "selectedListId": "UL-1", "campaignId": "CMP-1", "status": "DRAFT"}
+    monkeypatch.setattr(mod, "utc_now", lambda: mod.datetime(2026, 1, 1, tzinfo=mod.UTC))
+    monkeypatch.setattr(mod, "current_points", lambda: {"Clicked": -30, "Reported": 80})
+    status, _, table = call(mod, monkeypatch, item, "submit", {"actor": "c@x.com"})
+    assert status == 200
+    update = table.updates[0]
+    assert "pointsRules = :points, pointsVersion = :pointsOne" in update["UpdateExpression"]
+    assert update["ExpressionAttributeValues"][":points"] == {"Clicked": -30, "Reported": 80}
+
+
+def test_approving_points_that_changed_since_is_refused(mod, monkeypatch):
+    monkeypatch.setattr(mod, "utc_now", lambda: mod.datetime(2026, 1, 1, tzinfo=mod.UTC))
+    item = pending(pointsRules={"Clicked": -50}, pointsVersion=4)
+    status, body, table = call(mod, monkeypatch, item, "approve", {"actor": "m@x.com", "pointsVersion": 3})
+    assert status == 409 and body["code"] == "POINTS_CHANGED"
+    assert table.updates == []
+
+
+def test_approving_the_points_seen_holds_them_to_that_version(mod, monkeypatch):
+    monkeypatch.setattr(mod, "utc_now", lambda: mod.datetime(2026, 1, 1, tzinfo=mod.UTC))
+    item = pending(pointsRules={"Clicked": -50}, pointsVersion=4)
+    status, _, table = call(mod, monkeypatch, item, "approve", {"actor": "m@x.com", "pointsVersion": 4})
+    assert status == 200
+    update = table.updates[0]
+    assert update["ConditionExpression"].endswith(" AND pointsVersion = :seenPoints")
+    assert update["ExpressionAttributeValues"][":seenPoints"] == 4
+    assert "pointsRules" not in update["UpdateExpression"]  # its own points stand
+
+
+def test_points_it_may_not_read_never_block_a_submit(mod, monkeypatch):
+    item = {**READY, "selectedListId": "UL-1", "campaignId": "CMP-1", "status": "DRAFT"}
+    monkeypatch.setattr(mod, "utc_now", lambda: mod.datetime(2026, 1, 1, tzinfo=mod.UTC))
+
+    def denied():
+        raise mod.ClientError({"Error": {"Code": "AccessDeniedException"}}, "GetItem")
+
+    monkeypatch.setattr(mod, "current_points", denied)
+    status, body, table = call(mod, monkeypatch, item, "submit", {"actor": "c@x.com"})
+    assert status == 200 and body["currentStatus"] == "PENDING_APPROVAL"
+    assert "pointsRules" not in table.updates[0]["UpdateExpression"]  # scored with the live rules, as before
+
+
+def test_current_points_reads_the_v3_default_row(mod, monkeypatch):
+    class Rules:
+        def get_item(self, Key):
+            assert Key == {"scopeId": "DEFAULT"}
+            return {"Item": {"scopeId": "DEFAULT", "clicked": -30, "reported": 80, "junk": "x",
+                             "legacyRules": {"clicked": {"EventOperation": "Clicked"},
+                                             "reported": {"EventOperation": "Reported"},
+                                             "junk": {"EventOperation": "Junk"}}}}
+
+    monkeypatch.setenv("PROGRESS_MODEL", "v3")
+    monkeypatch.setenv("V3_TABLE_NAMES", "bare")
+    names = []
+    monkeypatch.setattr(mod.dynamodb, "Table", lambda name: names.append(name) or Rules())
+    assert mod.current_points() == {"Clicked": -30, "Reported": 80}
+    assert names == ["gamification-rules"]
+
+
 # --- nothing is approved or submitted to start in the past -------------------
 
 def test_start_instant_prefers_the_utc_instant(mod):

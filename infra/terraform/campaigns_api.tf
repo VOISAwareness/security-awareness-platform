@@ -26,6 +26,11 @@ data "archive_file" "campaigns_api" {
     content  = file("${path.module}/../../backend/shared/v3_outcomes.py")
     filename = "v3_outcomes.py"
   }
+  # a new campaign's own copy of the points (V3 rules row, M32)
+  source {
+    content  = file("${path.module}/../../backend/shared/v3_progress.py")
+    filename = "v3_progress.py"
+  }
   # Same bytes on every machine (Codespace, GitHub Actions…), so the code hash
   # only changes when the code does.
   output_file_mode = "0644"
@@ -80,6 +85,12 @@ resource "aws_iam_role_policy" "campaigns_api" {
           "${aws_dynamodb_table.users.arn}/index/email-index",
           aws_dynamodb_table.training_assignments.arn,
         ]
+        },
+      # a new campaign's own copy of the Gamification Engine's points
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:Scan", "dynamodb:GetItem"]
+        Resource = [aws_dynamodb_table.gamification_rules.arn]
         }], [for s in [
         {
           # V3 (PEOPLE_MODEL=v3): a person, found by their email (the key)
@@ -92,6 +103,12 @@ resource "aws_iam_role_policy" "campaigns_api" {
           Effect   = "Allow"
           Action   = "dynamodb:BatchGetItem"
           Resource = lookup(local.v3_table_arns, "training-assignments", "")
+        },
+        {
+          # V3 (PROGRESS_MODEL=v3): a new campaign's own copy of the points (the DEFAULT row)
+          Effect   = "Allow"
+          Action   = "dynamodb:GetItem"
+          Resource = lookup(local.v3_table_arns, "gamification-rules", "")
         },
         {
           # V3 (CAMPAIGNS_MODEL=v3): the campaign rows, and their status list
@@ -170,6 +187,8 @@ locals {
     # new dates (ON_HOLD -> APPROVED)
     "POST /campaigns/{campaignId}/hold",
     "POST /campaigns/{campaignId}/resume",
+    # the campaign's own points, until it is approved or rejected
+    "PUT /campaigns/{campaignId}/points",
   ]
 }
 

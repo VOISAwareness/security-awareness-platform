@@ -199,6 +199,10 @@ def test_reference_api_answers_exactly_as_today(env, monkeypatch):
     v3 = script(env)
     labels = {a[0]: a[1] for a in today}
     assert labels["rule unknown"][0] == 404 and labels["quiz"][1]["result"]["passed"] is True
+    # V3 adds one thing: the rules' version, which the Gamification Engine sends
+    # back with a change (two people never overwrite each other); the rest is equal
+    versions = {a[0]: a[1][1].pop("version") for a in v3 if isinstance(a[1][1], dict) and "version" in a[1][1]}
+    assert versions == {"rules": 1, "rule edit": 2, "rules after": 2}, versions
     for a, b in zip(normalised(today), normalised(v3), strict=True):
         assert b == a, a[0]
 

@@ -176,6 +176,34 @@ The five drafts sections (V2 §1.1, §1.3, §1.5, §1.8, §1.10) are removed.
 | 18 | `gamification-rules` | `scopeId` | (none) | `isLocked` |
 | 19 | `points-ledger` | `userEmail` + `entryId` | source | (append-only) |
 
+**One campaign, one set of points.** Every campaign carries its own copy of
+what each action is worth, `pointsRules` (`{"Clicked": -30, "Reported": 80, ...}`),
+taken from the Gamification Engine (the `DEFAULT` row of `gamification-rules`)
+when campaigns-api creates it. points-engine scores the campaign with that
+copy, so an edit in the Gamification Engine, or to another campaign, never
+reaches it.
+
+- The copy changes only through `PUT /campaigns/{id}/points`
+  (`{points, pointsVersion, actor, role}`): by the campaign's creator, an Admin
+  or a Campaign Manager, while it is `DRAFT`, `PENDING_APPROVAL` or sent back
+  for changes. Once it is approved or rejected, the points are fixed.
+- `pointsVersion` moves on with each change, and a change made against an
+  older version is refused (409 `POINTS_CHANGED`, with the points as they are
+  now), so two people never overwrite each other unseen. An approver's approve
+  carries the `pointsVersion` they saw; if the points changed since, it is
+  refused and they review them again.
+- The Gamification Engine works the same way: `GET /gamification-rules` says
+  the `DEFAULT` row's `version`, a change sends it back, and a change against
+  an older version is refused (409 `RULES_CHANGED`, with the rules as they are
+  now).
+- A campaign made before this has no copy: the approval Lambda gives it one at
+  submit (or approve). One that still has none is scored with the live rules,
+  as before.
+- Clients never set `pointsRules` or `pointsVersion` with the rest of a
+  campaign (campaigns-api drops them from that input).
+- A new account starts with the platform's starting points
+  (`infra/cloudformation/seed_points.py`, run once).
+
 ---
 
 ## 5. Additional safeguards (new in V3)

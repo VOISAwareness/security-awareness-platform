@@ -48,7 +48,7 @@ plus a CI stack deployed once by an administrator:
 | Data | `templates/data.yaml` | The assets bucket (encryption, public access block, CORS), the 27 V3 tables, the two SQS queues and their dead-letter queues, the alarms SNS topic, the SES configuration set and its feedback topic | `s3.tf`, `s3_cors.tf`, `v3_tables.tf`, `send_queue.tf`, `tracking_queue.tf`, `monitoring.tf` (topic), `announcement_feedback.tf` (SES) |
 | Edge | `templates/edge.yaml` | The HTTP API and its `$default` stage, CloudFront (SCORM and assets), its functions, cache policy, origin access control and the bucket policy | `apigateway.tf`, `api_stage.tf`, `scorm_cdn.tf`, `functions/*.js` |
 | Functions | `templates/functions.yaml` (SAM) | The 19 Lambdas, each with its own role, a `live` alias, its schedules and its queue / stream / SNS triggers; keep-warm; provisioned concurrency where set | the Lambda files, `lambda_role.tf`, `legacy_lambdas.tf`, `lambda_aliases.tf`, `keep_warm.tf`, `provisioned_concurrency.tf`, `table_env.tf` |
-| Routes | `templates/routes.yaml` | The 7 API integrations (to the `live` aliases), their invoke permissions, the 111 routes | `api_original_routes.tf`, `send_routes.tf`, `approval_routes.tf`, `tracking_*_route.tf`, the route parts of each Lambda file |
+| Routes | `templates/routes.yaml` | The 7 API integrations (to the `live` aliases), their invoke permissions, the 112 routes | `api_original_routes.tf`, `send_routes.tf`, `approval_routes.tf`, `tracking_*_route.tf`, the route parts of each Lambda file |
 | Monitoring | `templates/monitoring.yaml` | 13 alarms and the dashboard | `monitoring.tf` |
 
 Edge comes before Functions because reference-api needs CloudFront's domain
@@ -65,9 +65,9 @@ and `deploy-lambda.yml` zip today (a test checks the lists match).
 
 | Choice | Why |
 |---|---|
-| **Nested stacks**, not one template | Once SAM expands the functions (role, version, alias, permissions, schedules per Lambda) and the 111 routes are added, one template would be close to CloudFormation's 500-resource limit. Each nested stack can also be read and changed on its own |
+| **Nested stacks**, not one template | Once SAM expands the functions (role, version, alias, permissions, schedules per Lambda) and the 112 routes are added, one template would be close to CloudFormation's 500-resource limit. Each nested stack can also be read and changed on its own |
 | **SAM** (`AWS::Serverless-2016-10-31`) for the functions | `AutoPublishAlias: live` gives the same published version + alias as Terraform's `lambda_aliases.tf`, with far less YAML |
-| **`AWS::LanguageExtensions`** for routes | `Fn::ForEach` writes the 111 routes as five loops over lists of paths, one per integration |
+| **`AWS::LanguageExtensions`** for routes | `Fn::ForEach` writes the 112 routes as five loops over lists of paths, one per integration |
 | **`DeletionPolicy: Retain`** and **`UpdateReplacePolicy: Retain`** on every table, the bucket and the Data stack | Deleting a stack never deletes data |
 | **The execution role denies `DeleteTable` and `DeleteBucket`** | As Terraform's `NeverDeleteData`: even a change set that would replace a table can't remove the old one |
 | **Change set first** (`deploy.sh` without `--execute`) | The same habit as `terraform plan` before `apply` |
@@ -98,7 +98,7 @@ and `deploy-lambda.yml` zip today (a test checks the lists match).
     `test_v3_tables.py`'s specs);
   - every table and the bucket keep `Retain`; the execution role denies
     deleting them;
-  - the 111 routes match Terraform's exactly, method and path;
+  - the 112 routes match Terraform's exactly, method and path;
   - integrations and permissions target the `live` aliases;
   - the CloudFront function code is identical to `infra/terraform/functions/`;
   - each package holds every file Terraform's archive and the deploy workflow

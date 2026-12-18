@@ -109,6 +109,73 @@ def rules_to_legacy(item):
     return rows
 
 
+# --- a campaign's own points (pointsRules) ---------------------------------------------
+# Every campaign carries its own copy of what each action is worth, taken from the
+# Gamification Engine (the DEFAULT row) when it is created. Its creator, an Admin or a
+# Campaign Manager may change that copy until it is approved or rejected; points-engine
+# scores the campaign with it, so another campaign's edits never reach it.
+
+POINT_EVENTS = ("Opened", "Clicked", "Compromised", "Reported", "Trained", "Evaluated")
+POINTS_LIMIT = 1000  # reference-api's, for the Gamification Engine
+# the platform's starting values (the POC's GamificationData.json), for a new account
+STARTING_POINTS = {"Opened": 0, "Clicked": -30, "Compromised": -50, "Reported": 80, "Trained": 30, "Evaluated": 30}
+
+
+def points_of(rows):
+    """Today's rule rows -> {EventOperation: points}; a row whose points are
+    not a whole number is left out (it scores nothing, as in points-engine)."""
+    points = {}
+    for row in rows or ():
+        value = row.get("PointsAssigned")
+        if isinstance(value, bool):
+            continue
+        try:
+            number = float(str(value))
+        except (TypeError, ValueError):
+            continue
+        if number == number and number not in (float("inf"), float("-inf")) and number == int(number):
+            points[str(row.get("EventOperation"))] = int(number)
+    return points
+
+
+def clean_points(value):
+    """A campaign's points as sent by a client -> ({event: points}, None), or
+    (None, why not). Every event, whole numbers within +/-POINTS_LIMIT, nothing else."""
+    if not isinstance(value, dict):
+        return None, "points must name each action's points"
+    unknown = sorted(str(k) for k in value if k not in POINT_EVENTS)
+    if unknown:
+        return None, "Unknown action: " + ", ".join(unknown)
+    missing = [e for e in POINT_EVENTS if e not in value]
+    if missing:
+        return None, "Points missing for: " + ", ".join(missing)
+    out = {}
+    for event in POINT_EVENTS:
+        raw = value[event]
+        if isinstance(raw, bool):
+            return None, f"{event}: a whole number"
+        try:
+            number = float(str(raw).strip())
+        except (TypeError, ValueError):
+            return None, f"{event}: a whole number"
+        if number != number or number in (float("inf"), float("-inf")) or number != int(number):
+            return None, f"{event}: a whole number"
+        if abs(number) > POINTS_LIMIT:
+            return None, f"{event}: between -{POINTS_LIMIT} and {POINTS_LIMIT}"
+        out[event] = int(number)
+    return out, None
+
+
+def starting_rules_item(by, at):
+    """The DEFAULT row for an account that has none, with STARTING_POINTS."""
+    rows = [{"EventOperation": e, "PointsAssigned": p, "ModifiedBy": by, "LastModifiedOn": at}
+            for e, p in STARTING_POINTS.items()]
+    points, legacy = rules_to_v3(rows)
+    return {"scopeId": DEFAULT_SCOPE, "scopeType": "DEFAULT", "isLocked": False, **points,
+            LEGACY_RULES: legacy, "createdAt": at, "createdBy": by, "modifiedAt": at, "modifiedBy": by,
+            "version": 1}
+
+
 def rule_column(item, event_operation):
     """The DEFAULT row's column for today's EventOperation, or None."""
     for column, rest in ((item or {}).get(LEGACY_RULES) or {}).items():

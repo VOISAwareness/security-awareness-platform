@@ -26,6 +26,11 @@ def test_clean_input_drops_server_owned_fields(mod):
     assert cleaned == {"campaignTitle": "keep"}
 
 
+def test_a_client_cannot_set_the_campaign_s_frozen_points(mod):
+    """pointsRules is fixed at submit by the approval Lambda, never sent in."""
+    assert mod.clean_input({"campaignTitle": "keep", "pointsRules": {"Clicked": 1000}}) == {"campaignTitle": "keep"}
+
+
 def test_clean_input_strips_loaded_data(mod):
     """loadedData embeds the whole recipient list and must never be persisted."""
     cleaned = mod.clean_input(

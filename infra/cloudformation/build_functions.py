@@ -32,6 +32,7 @@ PACKAGES = {
     ]),
     "campaigns-api": ("campaigns-api", [
         "shared/v3_people.py", "shared/vshield_data.py", "shared/v3_campaigns.py", "shared/v3_outcomes.py",
+        "shared/v3_progress.py",
     ]),
     # insights-builder and insights-summarise run this same package
     "insights-api": ("insights-api", [
@@ -73,7 +74,7 @@ PACKAGES = {
     ]),
     # the five first made by hand (deploy-lambda.yml's zip steps)
     "approval": ("approval", [
-        "shared/v3_lists.py", "shared/vshield_data.py", "shared/v3_campaigns.py",
+        "shared/v3_lists.py", "shared/vshield_data.py", "shared/v3_campaigns.py", "shared/v3_progress.py",
     ]),
     "campaign-reader": ("campaign-reader", [
         "shared/v3_campaigns.py", "shared/vshield_data.py",

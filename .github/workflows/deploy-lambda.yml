@@ -93,6 +93,10 @@ jobs:
             if [ "$fn" = approval ] || [ "$fn" = campaign-reader ] || [ "$fn" = email-sender ]; then
               zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_campaigns.py backend/shared/vshield_data.py
             fi
+            # the points approval freezes on a campaign at submit (V3 rules row, M32)
+            if [ "$fn" = approval ]; then
+              zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_progress.py backend/shared/vshield_data.py
+            fi
             # results and events (M34, M35): email-sender, tracking, report-event
             if [ "$fn" = email-sender ] || [ "$fn" = tracking ] || [ "$fn" = report-event ]; then
               zip -q -j "backend/$fn/lambda.zip" backend/shared/v3_outcomes.py backend/shared/v3_campaigns.py \

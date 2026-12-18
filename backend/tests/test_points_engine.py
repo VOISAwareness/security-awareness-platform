@@ -211,6 +211,42 @@ def test_rules_are_read_live_with_a_short_cache(engine, monkeypatch):
     assert rows(engine)["TOTAL"]["points"] == 260
 
 
+def test_a_campaign_keeps_its_own_points_whatever_is_edited_later(engine, monkeypatch):
+    """Campaign A was submitted with Clicked = -30, Reported = 80. Someone then
+    changes the Gamification Engine for campaign B: A's people still earn A's."""
+    monkeypatch.setattr(engine.mod, "RULES_TTL_SECONDS", -1)  # every read sees the edit at once
+    engine.campaigns.put_item(Item={"campaignId": "CMP-1", "campaignTitle": "A",
+                                    "pointsRules": {"Clicked": -30, "Reported": 80}})
+    run(engine, record("CLICK"))
+    engine.rules.put_item(Item={"EventOperation": "Clicked", "PointsAssigned": -100})
+    engine.rules.put_item(Item={"EventOperation": "Reported", "PointsAssigned": 200})
+    engine.campaigns.put_item(Item={"campaignId": "CMP-2", "campaignTitle": "B",
+                                    "pointsRules": {"Clicked": -100, "Reported": 200}})
+    run(engine, record("CLICK", recipient="R-ben"), record("REPORT"), record("REPORT", campaign="CMP-2"))
+    ana, ben = rows(engine), rows(engine, BEN)
+    assert ana["E#CMP-1#Clicked"]["delta"] == -30
+    assert ben["E#CMP-1#Clicked"]["delta"] == -30  # after the edit, still A's
+    assert ana["E#CMP-1#Reported"]["delta"] == 80
+    assert ana["E#CMP-2#Reported"]["delta"] == 200  # B's own
+    assert ana["TOTAL"]["points"] == -30 + 80 + 200
+
+
+def test_a_campaign_without_its_own_points_or_rule_uses_the_live_ones(engine):
+    # submitted before points were frozen, or an action its copy does not name
+    engine.campaigns.put_item(Item={"campaignId": "CMP-1", "campaignTitle": "A", "pointsRules": {"Reported": 5}})
+    run(engine, record("CLICK"), record("REPORT"), record("REPORT", campaign="CMP-2"))
+    ana = rows(engine)
+    assert ana["E#CMP-1#Clicked"]["delta"] == -30
+    assert ana["E#CMP-1#Reported"]["delta"] == 5
+    assert ana["E#CMP-2#Reported"]["delta"] == 80
+
+
+def test_a_frozen_zero_scores_nothing(engine):
+    engine.campaigns.put_item(Item={"campaignId": "CMP-1", "campaignTitle": "A", "pointsRules": {"Clicked": 0}})
+    run(engine, record("CLICK"))
+    assert rows(engine) == {}
+
+
 def test_a_junk_rule_is_not_scored(engine):
     engine.rules.put_item(Item={"EventOperation": "Clicked", "PointsAssigned": "abc"})
     run(engine, record("CLICK"))

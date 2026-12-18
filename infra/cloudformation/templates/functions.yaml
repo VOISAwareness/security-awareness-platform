@@ -316,6 +316,10 @@ Resources:
               - Effect: Allow
                 Action: dynamodb:BatchGetItem
                 Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/training-assignments
+              # a new campaign's own copy of the Gamification Engine's points
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/gamification-rules
               - Effect: Allow
                 Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
                 Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/campaign-media/*
@@ -1069,6 +1073,10 @@ Resources:
               - Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/campaign-media/*
+              # the points frozen on a campaign when it is submitted (pointsRules)
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/gamification-rules
 
   ApprovalFunction:
     Type: AWS::Serverless::Function
