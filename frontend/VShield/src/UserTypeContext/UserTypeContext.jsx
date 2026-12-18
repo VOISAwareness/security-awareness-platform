@@ -71,14 +71,6 @@ export const ROLE_PERMISSIONS = {
     'my-space',
     'my-training'
   ],
-  'Gamification Engine Manager': [
-    'gamification-engine',
-    'leaderboard',
-    'leaderboard-campaigns',
-    'leaderboard-reports',
-    'my-space',
-    'my-training'
-  ],
   'Regular User': [
     'leaderboard',
     'my-space',
@@ -100,7 +92,6 @@ export const ROLE_DEFAULT_ROUTES = {
   'Campaign Creator': '/home',
   'Campaign Manager': '/home',
   'Regular User': '/my-space',
-  'Gamification Engine Manager': '/gamification',
   'GMT': '/analytics'
 };
 

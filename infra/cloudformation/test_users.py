@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Adds (or removes) six test people, one per sign-in role, so the app's
+"""Adds (or removes) five test people, one per sign-in role, so the app's
 sign-in screen has someone to pick before the real directory is loaded.
 
     python3 test_users.py             # shows what it would write; writes nothing
     python3 test_users.py --write     # adds them (never overwrites anyone)
-    python3 test_users.py --delete    # removes them again (only these six, only if
+    python3 test_users.py --delete    # removes them again (only these five, only if
                                       # still marked as test people)
 
 Run it in CloudShell in the account and region of the stack (eu-central-1).
@@ -23,10 +23,12 @@ ROLES = (
     ("Admin", "admin"),
     ("Campaign Creator", "campaign.creator"),
     ("Campaign Manager", "campaign.manager"),
-    ("Gamification Engine Manager", "gamification.manager"),
     ("Regular User", "regular.user"),
     ("GMT", "gmt"),
 )
+# test people of roles the app no longer has (the Gamification Engine Manager):
+# --write and --delete remove them, if still marked as test people
+RETIRED = ("gamification.manager",)
 
 
 def directory_attrs(name, email, department):
@@ -82,9 +84,11 @@ def main(argv=None):
 
     table = boto3.resource("dynamodb", region_name=args.region).Table(args.table)
     failed = 0
-    for p in people:
+    retired = [{"userEmail": f"test.{local}@{DOMAIN}"} for local in RETIRED]
+    for p, remove in ([(p, False) for p in people] if args.write else [(p, True) for p in people]) + \
+            [(p, True) for p in retired]:
         try:
-            if args.write:
+            if not remove:
                 table.put_item(Item=p, ConditionExpression="attribute_not_exists(userEmail)")
                 print(f"added    {p['userEmail']}")
             else:
@@ -93,7 +97,9 @@ def main(argv=None):
                 print(f"removed  {p['userEmail']}")
         except ClientError as e:
             if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
-                print(f"skipped  {p['userEmail']} ({'already there' if args.write else 'not there, or not a test person'})")
+                if p in retired:
+                    continue  # never added, or already gone
+                print(f"skipped  {p['userEmail']} ({'already there' if not remove else 'not there, or not a test person'})")
             else:
                 failed += 1
                 print(f"FAILED   {p['userEmail']}: {e}", file=sys.stderr)

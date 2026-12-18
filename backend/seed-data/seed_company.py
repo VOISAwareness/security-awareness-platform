@@ -74,7 +74,7 @@ DEPARTMENTS = {
 COUNTRIES = (("India", 0.30), ("UK", 0.16), ("Germany", 0.13), ("Egypt", 0.14),
              ("Italy", 0.12), ("Spain", 0.12), ("Albania", 0.03))
 ROLES = (("Admin", 4), ("Campaign Creator", 12), ("Campaign Manager", 8),
-         ("Gamification Engine Manager", 3), ("GMT", 6))  # everyone else: Regular User
+         ("GMT", 6))  # everyone else: Regular User
 FIRST = ("Aarav", "Aisha", "Alba", "Ana", "Arjun", "Ben", "Carla", "Dario", "Elena", "Emre",
          "Farah", "Felix", "Giulia", "Hana", "Hugo", "Ines", "Ivan", "Jana", "Karim", "Lena",
          "Luca", "Maya", "Mona", "Nadia", "Nikhil", "Olga", "Omar", "Paolo", "Priya", "Rosa",

@@ -19,7 +19,6 @@ export const ROLES = Object.freeze([
   'Admin',
   'Campaign Manager',
   'Campaign Creator',
-  'Gamification Engine Manager',
   'GMT',
   'Regular User',
 ]);

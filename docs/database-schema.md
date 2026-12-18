@@ -64,7 +64,7 @@ The local copy of what Active Directory will supply.
 | `UserID` (PK) | display id, `VSLD-000001` |
 | `UserEMailID` (index) | lower-cased; the identity everywhere else |
 | `UserName`, `Department`, `Country` | as today |
-| `role` **new** | Admin, Campaign Creator, Campaign Manager, Gamification Engine Manager, GMT, Regular User. Later set from the AD security group |
+| `role` **new** | Admin, Campaign Creator, Campaign Manager, GMT, Regular User (the Gamification Engine Manager role is retired). Later set from the AD security group |
 | `jobTitle`, `managerEmail`, `location` **new** | optional AD attributes |
 | `active` **new** | false when a person leaves; they stay in history |
 | `source` **new** | `seed` now, `ad` later |

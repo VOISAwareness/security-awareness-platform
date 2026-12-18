@@ -30,3 +30,28 @@ def test_the_rows_are_what_the_v3_directory_reads():
 def test_a_dry_run_writes_nothing(capsys):
     assert test_users.main([]) == 0
     assert "Dry run" in capsys.readouterr().out
+
+
+def test_write_adds_the_five_and_removes_the_retired_test_person(monkeypatch):
+    import boto3
+    from moto import mock_aws
+
+    for name, value in (("AWS_ACCESS_KEY_ID", "testing"), ("AWS_SECRET_ACCESS_KEY", "testing"),
+                        ("AWS_DEFAULT_REGION", "eu-central-1")):
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    with mock_aws():
+        db = boto3.resource("dynamodb", region_name="eu-central-1")
+        table = db.create_table(TableName="master-user-database",
+                                KeySchema=[{"AttributeName": "userEmail", "KeyType": "HASH"}],
+                                AttributeDefinitions=[{"AttributeName": "userEmail", "AttributeType": "S"}],
+                                BillingMode="PAY_PER_REQUEST")
+        # the Gamification Engine Manager test person an earlier run added
+        table.put_item(Item={"userEmail": "test.gamification.manager@example.com", "testUser": True,
+                             "role": "Gamification Engine Manager"})
+        assert test_users.main(["--write"]) == 0
+        emails = sorted(i["userEmail"] for i in table.scan()["Items"])
+        assert emails == sorted(p["userEmail"] for p in test_users.test_people())
+        assert len(emails) == 5
+        assert test_users.main(["--delete"]) == 0
+        assert table.scan()["Count"] == 0

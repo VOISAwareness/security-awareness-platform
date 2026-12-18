@@ -60,7 +60,7 @@ PK `UserID` · GSI `email-index` (`UserEMailID`) · on-demand
 | `UserName` | S | `Aarav Patel` |
 | `Department` | S | `Cyber Security` |
 | `Country` | S | `India` |
-| `role` | S | `Regular User` (or `Admin`, `Campaign Creator`, `Campaign Manager`, `Gamification Engine Manager`, `GMT`) |
+| `role` | S | `Regular User` (or `Admin`, `Campaign Creator`, `Campaign Manager`, `GMT`) |
 | `jobTitle` | S | `Associate` / `Head of Cyber Security` |
 | `managerEmail` | S | `lena.rossi@vshield-demo.example` |
 | `location` | S | `India` |
