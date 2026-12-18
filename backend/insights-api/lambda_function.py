@@ -137,7 +137,7 @@ log.setLevel(logging.INFO)
 # the roles with the Analytics page, and those with the Leaderboard's My
 # Campaigns and Big Picture views (frontend UserTypeContext.jsx)
 INSIGHTS_ROLES = frozenset({"Admin", "Campaign Creator", "Campaign Manager", "GMT"})
-BOARD_ROLES = INSIGHTS_ROLES | {"Gamification Engine Manager"}
+BOARD_ROLES = INSIGHTS_ROLES  # the Gamification Engine Manager role is retired
 CACHE_SECONDS = int(os.environ.get("CACHE_SECONDS", "300"))
 STEP_DAYS = 30
 STEPS = 24  # two years of 30-day steps: a period, the one before, and the trends

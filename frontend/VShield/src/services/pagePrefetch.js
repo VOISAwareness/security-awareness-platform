@@ -44,7 +44,7 @@ export const pageCode = {
 };
 
 // insights-api's BOARD_ROLES: the roles the Leaderboard's boards are read for.
-const BOARD_ROLES = new Set(['Admin', 'Campaign Creator', 'Campaign Manager', 'GMT', 'Gamification Engine Manager']);
+const BOARD_ROLES = new Set(['Admin', 'Campaign Creator', 'Campaign Manager', 'GMT']);
 const trainingCatalogue = (role) => [api.training.paths(), api.training.videos(), api.training.quizzes(role), api.training.certificates()];
 
 // The first reads each page makes, exactly as it makes them (same paths).

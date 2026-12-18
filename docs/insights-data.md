@@ -56,7 +56,7 @@ is `{ id, name, type, started, total, status, endsAt }` and each person
 total today and each event `[campaign index, when (epoch ms), clicked,
 reported, gave]`, one per email delivered. `you` is the viewer's own key.
 The roles with My Campaigns or the Big Picture get it (Admin, Campaign
-Creator, Campaign Manager, Gamification Engine Manager, GMT).
+Creator, Campaign Manager, GMT).
 
 ## 2. From sources to pages
 

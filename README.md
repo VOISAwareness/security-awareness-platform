@@ -504,10 +504,9 @@ requires signing out and back in.
 
 | Role | Access |
 |---|---|
-| Admin | Everything |
+| Admin | Everything, including the Gamification Engine's default points |
 | Campaign Creator | Campaigns, scenarios, training, lists, domains, approvals, analytics |
 | Campaign Manager | Same as Campaign Creator |
-| Gamification Manager | Gamification engine, analytics, personal pages |
 | GMT (Leadership) | Analytics and personal pages |
 | Regular User | My Space, My Training |
 

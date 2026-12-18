@@ -23,7 +23,6 @@ vi.mock("../../UserTypeContext/UserTypeContext", () => ({
   ROLE_DEFAULT_ROUTES: {
     Admin: "/home",
     "Regular User": "/my-space",
-    "Gamification Engine Manager": "/gamification",
     GMT: "/analytics",
   },
 

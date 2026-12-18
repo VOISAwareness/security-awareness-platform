@@ -39,7 +39,7 @@ def test_800_people_each_once_with_addresses_that_cannot_get_mail(tables):
     assert len({u["UserID"] for u in users}) == len({u["UserEMailID"] for u in users}) == 800
     assert all(u["UserEMailID"].endswith(".example") and u["UserEMailID"] == u["UserEMailID"].lower() for u in users)
     roles = Counter(u["role"] for u in users)
-    assert roles["Admin"] == 4 and roles["Regular User"] == 800 - 33
+    assert roles["Admin"] == 4 and roles["Regular User"] == 800 - 30  # 4 + 12 + 8 + 6 with a role
     assert len({u["Department"] for u in users}) == 16
 
 

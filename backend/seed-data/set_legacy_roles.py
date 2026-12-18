@@ -4,7 +4,7 @@ Give the original demo users their roles in the users table.
 
 The login picker used to keep this list in the frontend. Roles now live on
 each person's row (`role`), as they will when Active Directory fills the
-table, so the 16 demo users who had a role need it written once. Everyone
+table, so the 14 demo users who have a role need it written once. Everyone
 else can sign in as a Regular User without one.
 
 Nothing is written without --write (the default prints what would change).
@@ -29,8 +29,8 @@ ROLES = {
     "VSLD-000005": "Campaign Creator",
     "VSLD-000007": "Campaign Creator",
     "VSLD-000008": "Campaign Creator",
-    "VSLD-000023": "Gamification Engine Manager",
-    "VSLD-000039": "Gamification Engine Manager",
+    # VSLD-000023 and VSLD-000039 were Gamification Engine Managers: that role
+    # is retired, so they are Regular Users (the default)
     "VSLD-000103": "GMT",
     "VSLD-000104": "GMT",
     "VSLD-000030": "GMT",

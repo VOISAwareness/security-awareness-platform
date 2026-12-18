@@ -149,11 +149,9 @@ const LandingPage = () => {
           (ROLE_DEFAULT_ROUTES && ROLE_DEFAULT_ROUTES[role]) ||
           (role === "Regular User"
             ? "/my-space"
-            : role === "Gamification Engine Manager"
-              ? "/gamification"
-              : role === "GMT"
-                ? "/analytics"
-                : "/home");
+            : role === "GMT"
+              ? "/analytics"
+              : "/home");
         navigate(targetRoute);
       } else {
         setError("Authentication failed. Please verify credentials.");
@@ -173,7 +171,6 @@ const LandingPage = () => {
     "Admin",
     "Campaign Creator",
     "Campaign Manager",
-    "Gamification Engine Manager",
     "Regular User",
     "GMT",
   ];

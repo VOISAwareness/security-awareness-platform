@@ -53,5 +53,5 @@ def test_a_dry_run_writes_nothing(mod, capsys):
 
 def test_only_the_apps_roles_are_used(mod):
     assert set(mod.ROLES.values()) == {
-        "Admin", "Campaign Manager", "Campaign Creator", "Gamification Engine Manager", "GMT",
+        "Admin", "Campaign Manager", "Campaign Creator", "GMT",
     }
