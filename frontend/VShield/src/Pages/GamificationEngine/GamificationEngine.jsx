@@ -200,7 +200,14 @@ const GamificationEngine = () => {
   const location = useLocation();
   // Set when another screen (the campaign wizard) sent the user here.
   const returnTo = location.state?.returnTo || null;
-  const { rows: savedRules, error: loadError } = useGamificationRules();
+  const { rows: loadedRules, version: loadedVersion, error: loadError } = useGamificationRules({ withVersion: true });
+  // The rules as last read (loaded, or handed back by a refused change) and
+  // their version, sent back with each change: a change someone else saved
+  // meanwhile is never overwritten (409 RULES_CHANGED).
+  const [freshRules, setFreshRules] = useState(null);
+  const savedRules = freshRules || loadedRules;
+  const [rulesVersion, setRulesVersion] = useState(null);
+  const version = rulesVersion ?? loadedVersion ?? undefined;
   const [savingId, setSavingId] = useState(null);
 
   // Per-card hover animation trigger counters (Initial value 0 triggers 2-second animation on mount)
@@ -278,11 +285,15 @@ const GamificationEngine = () => {
 
     setSavingId(id);
     try {
-      const saved = await api.gamificationRules.update(
+      const answer = await api.gamificationRules.update(
         eventName(id),
         val,
         actorFor(user),
+        version,
       );
+      // { data: the rule, version } (an older API: the rule itself)
+      const saved = answer && typeof answer === "object" && "data" in answer ? answer.data : answer;
+      if (Number.isInteger(answer?.version)) setRulesVersion(answer.version);
       const points = Number(saved?.PointsAssigned ?? val);
       setElements((prev) =>
         prev.map((item) =>
@@ -300,6 +311,12 @@ const GamificationEngine = () => {
         `Updated ${target?.title} to ${points > 0 ? `+${points}` : points} points`,
       );
     } catch (e) {
+      const now = e?.status === 409 ? e?.payload : null;
+      if (now && Array.isArray(now.data)) {
+        // someone else saved first: show the rules as they are now
+        setFreshRules(now.data);
+        if (Number.isInteger(now.version)) setRulesVersion(now.version);
+      }
       showToast(e?.message || `Could not update ${target?.title}`, true);
     } finally {
       setSavingId(null);

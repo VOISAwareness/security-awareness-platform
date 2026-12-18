@@ -480,6 +480,7 @@ describe("GamificationEngine", () => {
         "GAMIFICATION_OPENED",
         15,
         currentActorData,
+        undefined, // no version read (an older API): nothing to check against
       );
     });
 
@@ -767,5 +768,44 @@ describe("GamificationEngine", () => {
         name: /^opened$/i,
       }),
     ).toBeInTheDocument();
+  });
+});
+
+
+describe("GamificationEngine: two people changing the points", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useUserType.mockReturnValue({ isDark: false, user: currentUser });
+    mockUseLocation.mockReturnValue({ pathname: "/gamification", state: null });
+    mockActorFor.mockReturnValue(currentActorData);
+    mockEventName.mockImplementation((id) => `GAMIFICATION_${id.toUpperCase()}`);
+  });
+
+  test("sends back the version it read, and shows the rules as they are now when someone saved first", async () => {
+    useGamificationRules.mockReturnValue({ rows: savedRules, version: 4, error: null });
+    const now = savedRules.map((r, i) => (i === 0 ? { ...r, PointsAssigned: 7, ModifiedBy: "b@x.com" } : r));
+    mockUpdateRule.mockRejectedValueOnce(
+      Object.assign(new Error("Someone else changed the Gamification Engine's points"), {
+        status: 409,
+        payload: { data: now, version: 5 },
+      }),
+    );
+    renderPage();
+    await waitFor(() => expect(getOpenedInput()).toHaveValue(10));
+    fireEvent.change(getOpenedInput(), { target: { value: "15" } });
+    fireEvent.click(getOpenedUpdateButton());
+    await waitFor(() =>
+      expect(mockUpdateRule).toHaveBeenCalledWith("GAMIFICATION_OPENED", 15, currentActorData, 4),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed");
+    await waitFor(() => expect(getOpenedInput()).toHaveValue(7));
+
+    // the next change goes against the version handed back
+    mockUpdateRule.mockResolvedValueOnce({ data: { ...now[0], PointsAssigned: 20 }, version: 6 });
+    fireEvent.change(getOpenedInput(), { target: { value: "20" } });
+    fireEvent.click(getOpenedUpdateButton());
+    await waitFor(() =>
+      expect(mockUpdateRule).toHaveBeenLastCalledWith("GAMIFICATION_OPENED", 20, currentActorData, 5),
+    );
   });
 });

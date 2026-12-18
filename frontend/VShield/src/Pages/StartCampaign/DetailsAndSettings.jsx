@@ -19,6 +19,9 @@ import DateTimeField from '../../GlobalComponents/DateTimeField';
 import gamificationCardLogo from '../../assets/GamificationCardLogoStartNewCamapignScreen.png';
 import { useGamificationRules } from '../../services/useGamificationRules';
 import { GAMIFICATION_EVENTS, formatPoints } from '../../services/gamificationPoints';
+import { campaignPoints, canEditPoints } from '../../services/campaignPoints';
+import { actorFor } from '../../services/identity';
+import CampaignPointsEditor from '../../GlobalComponents/CampaignPointsEditor';
 import PageLoading from '../../GlobalComponents/PageLoading';
 import SaveDraftButton from '../../GlobalComponents/SaveDraftButton';
 import { useSaveCampaignAsDraft } from '../../services/useSaveCampaignAsDraft';
@@ -98,10 +101,17 @@ const DetailsAndSettings = () => {
   // Read the saved draft from step 1 — server-backed now, so it arrives
   // asynchronously and is null until then. Edits made in the meantime are safe:
   // flush() waits for the load before saving.
-  const { draft, update, flush, loading: draftLoading } = useCampaignDraft({ step: CURRENT_STEP_NUMBER });
+  const { draft, update, adopt, flush, loading: draftLoading } = useCampaignDraft({ step: CURRENT_STEP_NUMBER });
 
-  // Live gamification scores, as last saved in the Gamification Engine.
+  // The Gamification Engine's points: what a campaign made before campaigns
+  // had their own copy shows (and takes when it is submitted).
   const gamificationRules = useGamificationRules();
+  // This campaign's own points (services/campaignPoints.js): copied from the
+  // engine when it was created, changed here, never by anyone else's edits.
+  const ownPoints = campaignPoints(draft, gamificationRules.points);
+  const pointsLoading = draftLoading || (!ownPoints.own && gamificationRules.loading);
+  const mayEditPoints = canEditPoints(draft, { role: userContext.user?.role, actor: actorFor(userContext.user) });
+  const [editingPoints, setEditingPoints] = useState(false);
 
   // Base L-shape container color
   const lCardBg = isDark ? '#1C1E24' : '#F1F5F7';
@@ -579,7 +589,7 @@ const DetailsAndSettings = () => {
                               key={name}
                               className="px-3 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-white text-[9.5px] font-bold whitespace-nowrap text-center shadow-2xs"
                             >
-                              {name}: {gamificationRules.loading ? '…' : formatPoints(gamificationRules.points[name])}
+                              {name}: {pointsLoading ? '…' : formatPoints(ownPoints.points[name])}
                             </span>
                           ))}
                         </div>
@@ -608,18 +618,33 @@ const DetailsAndSettings = () => {
                         }}
                       >
                         <h4 className="text-[13px] font-voda font-bold text-white tracking-tight leading-tight">
-                          No Access to Edit Gamification<br />Points Here!
+                          {mayEditPoints ? <>This campaign&apos;s own points</> : <>Only its creator, an Admin or a<br />Campaign Manager can change these</>}
                         </h4>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenGamification();
-                          }}
-                          className="px-5 py-1 rounded-full bg-[#8ED973] hover:bg-[#7ec963] text-white text-[10px] font-bold shadow-xs hover:scale-105 active:scale-95 transition-all cursor-pointer"
-                        >
-                          Click here to go to Gamification Engine
-                        </button>
+                        {mayEditPoints && (
+                          <button
+                            type="button"
+                            disabled={!draft?.campaignId}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingPoints(true);
+                            }}
+                            className="px-5 py-1 rounded-full bg-[#8ED973] hover:bg-[#7ec963] text-white text-[10px] font-bold shadow-xs hover:scale-105 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
+                          >
+                            Edit points for this campaign
+                          </button>
+                        )}
+                        {userContext.user?.role === 'Admin' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenGamification();
+                            }}
+                            className="text-[9.5px] font-semibold text-white/85 underline underline-offset-2 cursor-pointer"
+                          >
+                            Change the defaults for new campaigns
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -721,6 +746,15 @@ const DetailsAndSettings = () => {
         {/* ========================================================================= */}
         {/* ── 🌟 SCREEN TOP-RIGHT CORNER TOASTER                                     */}
         {/* ========================================================================= */}
+        {editingPoints && draft?.campaignId && (
+          <CampaignPointsEditor
+            campaign={draft}
+            enginePoints={gamificationRules.points}
+            isDark={isDark}
+            onClose={() => setEditingPoints(false)}
+            onSaved={(saved) => adopt({ pointsRules: saved.pointsRules, pointsVersion: saved.pointsVersion })}
+          />
+        )}
         {errorMsg && (
           <Toast
             message={errorMsg}

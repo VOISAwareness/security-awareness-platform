@@ -154,7 +154,7 @@ const RequestAndApprovals = () => {
   // Approvers approve, reject, or reject with a notification. They never edit.
   const handleApprove = (camp) =>
     runAction(
-      () => approve(camp.campaignId),
+      () => approve(camp.campaignId, "", { pointsVersion: Number(camp.pointsVersion) || 0 }),
       "Could not approve that campaign.",
     );
 

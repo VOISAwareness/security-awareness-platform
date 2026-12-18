@@ -455,6 +455,15 @@ describe("ApprovalQueueGallery", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the approver this campaign's own points", () => {
+    const points = { Opened: 5, Clicked: -10, Compromised: -20, Reported: 100, Trained: 40, Evaluated: 40 };
+    setup({ campaigns: [{ ...pendingCampaignOne, pointsRules: points, pointsVersion: 2 }, pendingCampaignTwo] });
+    openDetails("CAMP-001");
+    expect(screen.getByText(/gamification points for this campaign/i)).toBeInTheDocument();
+    expect(screen.getByText("+100")).toBeInTheDocument();
+    expect(screen.getByText("-10")).toBeInTheDocument();
+  });
+
   it("notifies for changes from the specification modal and closes it", () => {
     setup();
 

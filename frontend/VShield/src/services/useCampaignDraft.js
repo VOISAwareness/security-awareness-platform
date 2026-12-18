@@ -276,6 +276,15 @@ export function useCampaignDraft({ step, lazy = false } = {}) {
   );
 
   /**
+   * Fields the server already holds, saved through their own route (the
+   * campaign's own points: PUT /campaigns/{id}/points): shown at once and never
+   * sent again with the draft.
+   */
+  const adopt = useCallback((fields) => {
+    setDraft((prev) => ({ ...(prev || {}), ...fields }));
+  }, []);
+
+  /**
    * Leave the current campaign as it is (it stays a DRAFT, listed under
    * Start New Campaign -> Drafts) and start this user on a brand-new one. Nothing is
    * deleted. Resolves to the new draft, or null if it could not be created.
@@ -404,6 +413,7 @@ export function useCampaignDraft({ step, lazy = false } = {}) {
     error,
     campaignId,
     update,
+    adopt,
     flush,
     startNew,
   };
