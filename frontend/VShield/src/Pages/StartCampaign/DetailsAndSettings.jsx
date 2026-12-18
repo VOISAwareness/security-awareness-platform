@@ -21,7 +21,6 @@ import { useGamificationRules } from '../../services/useGamificationRules';
 import { GAMIFICATION_EVENTS, formatPoints } from '../../services/gamificationPoints';
 import { campaignPoints, canEditPoints } from '../../services/campaignPoints';
 import { actorFor } from '../../services/identity';
-import CampaignPointsEditor from '../../GlobalComponents/CampaignPointsEditor';
 import PageLoading from '../../GlobalComponents/PageLoading';
 import SaveDraftButton from '../../GlobalComponents/SaveDraftButton';
 import { useSaveCampaignAsDraft } from '../../services/useSaveCampaignAsDraft';
@@ -101,7 +100,7 @@ const DetailsAndSettings = () => {
   // Read the saved draft from step 1 — server-backed now, so it arrives
   // asynchronously and is null until then. Edits made in the meantime are safe:
   // flush() waits for the load before saving.
-  const { draft, update, adopt, flush, loading: draftLoading } = useCampaignDraft({ step: CURRENT_STEP_NUMBER });
+  const { draft, update, flush, loading: draftLoading } = useCampaignDraft({ step: CURRENT_STEP_NUMBER });
 
   // The Gamification Engine's points: what a campaign made before campaigns
   // had their own copy shows (and takes when it is submitted).
@@ -111,7 +110,6 @@ const DetailsAndSettings = () => {
   const ownPoints = campaignPoints(draft, gamificationRules.points);
   const pointsLoading = draftLoading || (!ownPoints.own && gamificationRules.loading);
   const mayEditPoints = canEditPoints(draft, { role: userContext.user?.role, actor: actorFor(userContext.user) });
-  const [editingPoints, setEditingPoints] = useState(false);
 
   // Base L-shape container color
   const lCardBg = isDark ? '#1C1E24' : '#F1F5F7';
@@ -256,12 +254,16 @@ const DetailsAndSettings = () => {
     navigate('/start-campaign/email', IN_WIZARD);
   };
 
-  // Save what has been typed, then open the Gamification Engine with a way
-  // back here; the card re-reads the scores when this step mounts again.
-  const handleOpenGamification = async () => {
+  // Save what has been typed, then open the Gamification page with a way
+  // back here: for this campaign's own points (forCampaign), or the engine's
+  // defaults (an Admin). The card re-reads the points when this step mounts again.
+  const handleOpenGamification = async ({ forCampaign = false } = {}) => {
     persistChanges(detailsPatch());
     await flush();
-    navigate('/gamification', { state: { returnTo: '/start-campaign/details' } });
+    const campaignId = forCampaign ? draft?.campaignId : null;
+    navigate('/gamification', {
+      state: { returnTo: '/start-campaign/details', ...(campaignId ? { campaignId } : {}) },
+    });
   };
 
   // Save what has been typed and leave the campaign under Drafts.
@@ -626,7 +628,7 @@ const DetailsAndSettings = () => {
                             disabled={!draft?.campaignId}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setEditingPoints(true);
+                              handleOpenGamification({ forCampaign: true });
                             }}
                             className="px-5 py-1 rounded-full bg-[#8ED973] hover:bg-[#7ec963] text-white text-[10px] font-bold shadow-xs hover:scale-105 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
                           >
@@ -746,15 +748,6 @@ const DetailsAndSettings = () => {
         {/* ========================================================================= */}
         {/* ── 🌟 SCREEN TOP-RIGHT CORNER TOASTER                                     */}
         {/* ========================================================================= */}
-        {editingPoints && draft?.campaignId && (
-          <CampaignPointsEditor
-            campaign={draft}
-            enginePoints={gamificationRules.points}
-            isDark={isDark}
-            onClose={() => setEditingPoints(false)}
-            onSaved={(saved) => adopt({ pointsRules: saved.pointsRules, pointsVersion: saved.pointsVersion })}
-          />
-        )}
         {errorMsg && (
           <Toast
             message={errorMsg}
