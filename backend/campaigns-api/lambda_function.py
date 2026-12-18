@@ -331,6 +331,63 @@ def set_points(campaign_id, body):
     return ok(points_view(updated))
 
 
+def update_campaign(campaign_id, changes, attempts=3):
+    """PUT /campaigns/{id}: the campaign with `changes`, written only if its
+    status and its own points are still as read (a submit, or someone changing
+    the points, in between would otherwise be undone by this save); read again
+    and retried when they moved on."""
+    problem = type_problem(changes)
+    if problem:
+        return err(400, problem)
+    for _ in range(attempts):
+        existing = get_campaign(campaign_id)
+        if not existing:
+            return err(404, "Campaign not found")
+        current_status = existing.get("status", "DRAFT")
+        # A plain reject is final; only one sent back for changes is edited.
+        if current_status == "REJECTED" and existing.get("changesRequested") is not True:
+            return err(
+                409,
+                "This campaign was rejected and is closed. Copy it to a new draft to try again.",
+            )
+        if current_status not in EDITABLE_STATUSES:
+            return err(
+                409,
+                f"Campaign cannot be edited while it is {current_status}. "
+                "Only DRAFT or REJECTED campaigns are editable.",
+            )
+        merged = {
+            **existing,
+            **changes,
+            "campaignId": campaign_id,
+            "status": current_status,
+            "createdAt": existing.get("createdAt", now_iso()),
+            "updatedAt": now_iso(),
+        }
+        oversized = too_large(merged)
+        if oversized:
+            return size_error(oversized)
+        values = {":status": current_status}
+        if "pointsVersion" in existing:
+            points_check = "pointsVersion = :pv"
+            values[":pv"] = existing["pointsVersion"]
+        else:
+            points_check = "attribute_not_exists(pointsVersion)"
+        try:
+            campaigns_tbl().put_item(
+                Item=merged,
+                ConditionExpression=f"#status = :status AND {points_check}",
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues=values,
+            )
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
+            continue  # it changed under us: merge into what is there now
+        return ok(merged)
+    return err(409, "The campaign keeps changing while it is saved. Reload it and try again.")
+
+
 def points_view(campaign):
     return {"campaignId": campaign.get("campaignId"), "status": campaign.get("status"),
             "pointsRules": campaign.get("pointsRules"), "pointsVersion": int(campaign.get("pointsVersion") or 0),
@@ -814,39 +871,7 @@ def lambda_handler(event, context):
             return ok(item) if item else err(404, "Campaign not found")
 
         if route == "PUT /campaigns/{campaignId}":
-            existing = get_campaign(params["campaignId"])
-            if not existing:
-                return err(404, "Campaign not found")
-            current_status = existing.get("status", "DRAFT")
-            # A plain reject is final; only one sent back for changes is edited.
-            if current_status == "REJECTED" and existing.get("changesRequested") is not True:
-                return err(
-                    409,
-                    "This campaign was rejected and is closed. Copy it to a new draft to try again.",
-                )
-            if current_status not in EDITABLE_STATUSES:
-                return err(
-                    409,
-                    f"Campaign cannot be edited while it is {current_status}. "
-                    "Only DRAFT or REJECTED campaigns are editable.",
-                )
-            changes = clean_input(parse_body(event))
-            problem = type_problem(changes)
-            if problem:
-                return err(400, problem)
-            merged = {
-                **existing,
-                **changes,
-                "campaignId": params["campaignId"],
-                "status": current_status,
-                "createdAt": existing.get("createdAt", now_iso()),
-                "updatedAt": now_iso(),
-            }
-            oversized = too_large(merged)
-            if oversized:
-                return size_error(oversized)
-            campaigns_tbl().put_item(Item=merged)
-            return ok(merged)
+            return update_campaign(params["campaignId"], clean_input(parse_body(event)))
 
         if route == "GET /campaigns/{campaignId}/results":
             return results(params["campaignId"])

@@ -190,3 +190,41 @@ def test_the_seed_script_writes_the_same_starting_row():
     assert seed.starting_item("by", "at") == vp.starting_rules_item("by", "at")
     assert seed.STARTING_POINTS == vp.STARTING_POINTS
     assert seed.main([]) == 0  # a dry run writes nothing
+
+
+def test_a_draft_save_racing_a_points_change_never_undoes_it(env, monkeypatch):
+    """The wizard's autosave reads the campaign, then writes it whole. Someone
+    changes the points in between: the save merges into the new row instead."""
+    cid = create(env)["campaignId"]
+    real_get, raced = env.api.get_campaign, []
+
+    def get_then_race(campaign_id):
+        row = real_get(campaign_id)
+        if not raced:  # between this read and the save's write
+            raced.append(None)
+            raced[0] = set_points(env, cid, MINE, 1, actor=ADMIN, role="Admin")
+        return row
+
+    monkeypatch.setattr(env.api, "get_campaign", get_then_race)
+    status, body = call(env.api, "PUT /campaigns/{campaignId}", {"campaignTitle": "B"}, {"campaignId": cid})
+    assert raced[0][0] == 200 and status == 200
+    row = env.db.Table("t-campaigns").get_item(Key={"campaignId": cid})["Item"]
+    assert row["campaignTitle"] == "B" and row["pointsRules"] == MINE and row["pointsVersion"] == 2
+
+
+def test_a_draft_save_racing_a_submit_never_reopens_it(env, monkeypatch):
+    cid = create(env)["campaignId"]
+    real_get, raced = env.api.get_campaign, []
+
+    def get_then_submit(campaign_id):
+        row = real_get(campaign_id)
+        if not raced:
+            raced.append(True)
+            with_status(env, cid, status="PENDING_APPROVAL")
+        return row
+
+    monkeypatch.setattr(env.api, "get_campaign", get_then_submit)
+    status, _ = call(env.api, "PUT /campaigns/{campaignId}", {"campaignTitle": "B"}, {"campaignId": cid})
+    assert status == 409  # read again: it is waiting for approval now, not editable
+    row = env.db.Table("t-campaigns").get_item(Key={"campaignId": cid})["Item"]
+    assert row["status"] == "PENDING_APPROVAL" and row["campaignTitle"] == "A"
