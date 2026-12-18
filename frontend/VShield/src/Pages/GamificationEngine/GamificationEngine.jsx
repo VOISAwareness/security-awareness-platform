@@ -209,7 +209,10 @@ const AnimatedLogoBadge = ({ icon: Icon, tagBg, isDark, animTriggerKey }) => {
   );
 };
 
-const GamificationEngine = () => {
+// As a pop-up over the campaign wizard (GamificationPointsPopup): `campaignId`
+// for that campaign's own points (none: the engine's defaults), `onClose` for
+// its Done button, `onSaved` with the points as saved, so the wizard shows them.
+const GamificationEngine = ({ campaignId: campaignIdProp = null, onClose = null, onSaved = null } = {}) => {
   const { isDark, user } = useUserType?.() || { isDark: false };
   const [elements, setElements] = useState(INITIAL_GAMIFICATION_DATA);
   const navigate = useNavigate();
@@ -223,7 +226,7 @@ const GamificationEngine = () => {
   // (PUT /campaigns/{id}/points), never in the Gamification Engine, so no other
   // campaign changes. Without a campaign: the engine, the defaults new
   // campaigns start with.
-  const campaignId = location.state?.campaignId || null;
+  const campaignId = campaignIdProp || location.state?.campaignId || null;
   const [campaign, setCampaign] = useState(null);
   const [campaignError, setCampaignError] = useState(null);
   useEffect(() => {
@@ -339,10 +342,14 @@ const GamificationEngine = () => {
         role: user?.role || "",
       });
       setCampaign((prev) => ({ ...(prev || {}), ...saved }));
+      onSaved?.(saved);
       showToast(`Updated ${target?.title} to ${val > 0 ? `+${val}` : val} points for this campaign`);
     } catch (e) {
       const now = pointsNow(e);
-      if (now) setCampaign((prev) => ({ ...(prev || {}), ...now }));
+      if (now) {
+        setCampaign((prev) => ({ ...(prev || {}), ...now }));
+        onSaved?.(now);
+      }
       showToast(e?.message || `Could not update ${target?.title}`, true);
     } finally {
       setSavingId(null);
@@ -431,7 +438,20 @@ const GamificationEngine = () => {
                 : "GAMIFICATION ENGINE"}
             </h1>
           </div>
-          {returnTo && (
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                isDark
+                  ? "bg-[#0B1121] text-white hover:bg-black"
+                  : "bg-white text-[#06080D] hover:bg-slate-100"
+              }`}
+            >
+              <Check className="w-3.5 h-3.5" />
+              Done
+            </button>
+          ) : returnTo && (
             <button
               type="button"
               onClick={() => navigate(returnTo)}

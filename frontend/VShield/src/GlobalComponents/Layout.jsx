@@ -14,7 +14,6 @@ import {
   Users,
   AtSign,
   MessagesSquare,
-  Sparkles,
   BarChart2,
   User,
   GraduationCap,
@@ -43,7 +42,6 @@ const MENU_PAGES = [
   ['/user-dls', 'user-dls'],
   ['/email-domains', 'email-domains'],
   ['/requests-approvals', 'requests-approvals'],
-  ['/gamification', 'gamification-engine'],
   ['/analytics', 'analytics'],
   ['/my-space', 'always'],
   ['/my-training', 'always'],
@@ -511,7 +509,6 @@ const Layout = () => {
               perm="requests-approvals"
             />
 
-            <NavLink to="/gamification" label="GAMIFICATION ENGINE" icon={Sparkles} perm="gamification-engine" />
             <NavLink to="/analytics" label="INSIGHTS" icon={BarChart2} perm="analytics" />
             <NavLink to="/my-space" label="MY SPACE" icon={User} perm="always" />
             <NavLink to="/my-training" label="MY TRAINING" icon={GraduationCap} perm="always" />

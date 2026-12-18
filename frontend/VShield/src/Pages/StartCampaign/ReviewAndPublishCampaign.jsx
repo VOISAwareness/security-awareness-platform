@@ -28,6 +28,7 @@ import gamificationCardLogo from '../../assets/GamificationCardLogoStartNewCamap
 import { useGamificationRules } from '../../services/useGamificationRules';
 import { GAMIFICATION_EVENTS, formatPoints } from '../../services/gamificationPoints';
 import { campaignPoints, canEditPoints } from '../../services/campaignPoints';
+import GamificationPointsPopup from '../GamificationEngine/GamificationPointsPopup';
 import { DEMO_USER } from '../../appConfig';
 import PageLoading from '../../GlobalComponents/PageLoading';
 import SaveDraftButton from '../../GlobalComponents/SaveDraftButton';
@@ -131,7 +132,7 @@ const ReviewAndPublishCampaign = () => {
 
   // Server-backed draft from previous steps (null until it has loaded, so every
   // derived value below falls back to its original default in the meantime).
-  const { draft: serverDraft, flush, campaignId, loading: draftLoading } = useCampaignDraft({ step: CURRENT_STEP_NUMBER });
+  const { draft: serverDraft, flush, adopt, campaignId, loading: draftLoading } = useCampaignDraft({ step: CURRENT_STEP_NUMBER });
   // The Gamification Engine's points: what a campaign made before campaigns had
   // their own copy shows (and takes when it is submitted).
   const gamificationRules = useGamificationRules();
@@ -139,6 +140,7 @@ const ReviewAndPublishCampaign = () => {
   // This campaign's own points (services/campaignPoints.js): what everyone in it earns.
   const ownPoints = campaignPoints(serverDraft, gamificationRules.points);
   const pointsLoading = draftLoading || (!ownPoints.own && gamificationRules.loading);
+  const [pointsPopup, setPointsPopup] = useState(false);
   const mayEditPoints = Boolean(serverDraft?.campaignId)
     && canEditPoints(serverDraft, { role: userContext.user?.role, actor: actorFor(userContext.user) });
   const activeCampaignId = campaignId || draft.campaignId || '';
@@ -710,13 +712,7 @@ const ReviewAndPublishCampaign = () => {
                     {mayEditPoints && (
                       <button
                         type="button"
-                        onClick={async () => {
-                          // the Gamification page, for this campaign's own points, and back here
-                          await flush();
-                          navigate('/gamification', {
-                            state: { returnTo: '/start-campaign/review', campaignId: serverDraft.campaignId },
-                          });
-                        }}
+                        onClick={() => setPointsPopup(true)}
                         className="self-start z-10 px-3 py-0.5 rounded-full bg-white/90 hover:bg-white text-[#5965A2] text-[9.5px] font-bold shadow-2xs cursor-pointer"
                       >
                         Edit points
@@ -1276,6 +1272,14 @@ const ReviewAndPublishCampaign = () => {
         {/* ========================================================================= */}
         {/* ── 🌟 SCREEN TOP-RIGHT CORNER TOASTER (PUBLISH FAILURE)                   */}
         {/* ========================================================================= */}
+        {pointsPopup && serverDraft?.campaignId && (
+          <GamificationPointsPopup
+            campaignId={serverDraft.campaignId}
+            isDark={isDark}
+            onClose={() => setPointsPopup(false)}
+            onSaved={(saved) => adopt({ pointsRules: saved.pointsRules, pointsVersion: saved.pointsVersion })}
+          />
+        )}
         {publishError && (
           <Toast
             message={publishError}

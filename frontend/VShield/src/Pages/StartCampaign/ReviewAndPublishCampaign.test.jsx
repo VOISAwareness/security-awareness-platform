@@ -33,6 +33,15 @@ vi.mock("../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal", () =
   ),
 }));
 
+vi.mock("../GamificationEngine/GamificationPointsPopup", () => ({
+  default: ({ campaignId, onClose }) => (
+    <div role="dialog" aria-label="Gamification points">
+      <span>{`Points for ${campaignId}`}</span>
+      <button type="button" onClick={onClose}>Done</button>
+    </div>
+  ),
+}));
+
 const BASE = {
   campaignId: "CMP-1",
   status: "DRAFT",
@@ -44,6 +53,19 @@ const BASE = {
   emailBody: '<p>Hello</p><a href="{{phishLink}}">Keep it</a>',
   browserPageHtml: "",
 };
+
+describe("Start New Campaign: Review & Publish points", () => {
+  test("Edit points opens the Gamification Engine screen for this campaign as a pop-up", () => {
+    // signed in with no email: the actor is the "wizard-user" stand-in, the campaign's creator here
+    draftState.draft = { ...BASE, createdBy: "wizard-user", pointsRules: { Clicked: -10 }, pointsVersion: 2 };
+    render(<ReviewAndPublishCampaign />);
+    expect(screen.getByText("Clicked: -10")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit points" }));
+    expect(screen.getByRole("dialog", { name: "Gamification points" })).toHaveTextContent("Points for CMP-1");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Gamification points" })).not.toBeInTheDocument();
+  });
+});
 
 describe("Start New Campaign: Review & Publish previews", () => {
   beforeEach(() => {

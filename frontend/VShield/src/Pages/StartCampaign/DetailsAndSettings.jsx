@@ -20,6 +20,7 @@ import gamificationCardLogo from '../../assets/GamificationCardLogoStartNewCamap
 import { useGamificationRules } from '../../services/useGamificationRules';
 import { GAMIFICATION_EVENTS, formatPoints } from '../../services/gamificationPoints';
 import { campaignPoints, canEditPoints } from '../../services/campaignPoints';
+import GamificationPointsPopup from '../GamificationEngine/GamificationPointsPopup';
 import { actorFor } from '../../services/identity';
 import PageLoading from '../../GlobalComponents/PageLoading';
 import SaveDraftButton from '../../GlobalComponents/SaveDraftButton';
@@ -100,7 +101,7 @@ const DetailsAndSettings = () => {
   // Read the saved draft from step 1 — server-backed now, so it arrives
   // asynchronously and is null until then. Edits made in the meantime are safe:
   // flush() waits for the load before saving.
-  const { draft, update, flush, loading: draftLoading } = useCampaignDraft({ step: CURRENT_STEP_NUMBER });
+  const { draft, update, adopt, flush, loading: draftLoading } = useCampaignDraft({ step: CURRENT_STEP_NUMBER });
 
   // The Gamification Engine's points: what a campaign made before campaigns
   // had their own copy shows (and takes when it is submitted).
@@ -254,16 +255,12 @@ const DetailsAndSettings = () => {
     navigate('/start-campaign/email', IN_WIZARD);
   };
 
-  // Save what has been typed, then open the Gamification page with a way
-  // back here: for this campaign's own points (forCampaign), or the engine's
-  // defaults (an Admin). The card re-reads the points when this step mounts again.
-  const handleOpenGamification = async ({ forCampaign = false } = {}) => {
-    persistChanges(detailsPatch());
-    await flush();
-    const campaignId = forCampaign ? draft?.campaignId : null;
-    navigate('/gamification', {
-      state: { returnTo: '/start-campaign/details', ...(campaignId ? { campaignId } : {}) },
-    });
+  // The Gamification Engine screen as a pop-up over this step (nothing here
+  // is left or lost): this campaign's own points, or (an Admin) the engine's
+  // defaults. Saved points show on the card at once.
+  const [pointsPopup, setPointsPopup] = useState(null);
+  const handleOpenGamification = ({ forCampaign = false } = {}) => {
+    setPointsPopup({ campaignId: forCampaign ? draft?.campaignId || null : null });
   };
 
   // Save what has been typed and leave the campaign under Drafts.
@@ -748,6 +745,14 @@ const DetailsAndSettings = () => {
         {/* ========================================================================= */}
         {/* ── 🌟 SCREEN TOP-RIGHT CORNER TOASTER                                     */}
         {/* ========================================================================= */}
+        {pointsPopup && (
+          <GamificationPointsPopup
+            campaignId={pointsPopup.campaignId}
+            isDark={isDark}
+            onClose={() => setPointsPopup(null)}
+            onSaved={(saved) => adopt({ pointsRules: saved.pointsRules, pointsVersion: saved.pointsVersion })}
+          />
+        )}
         {errorMsg && (
           <Toast
             message={errorMsg}
