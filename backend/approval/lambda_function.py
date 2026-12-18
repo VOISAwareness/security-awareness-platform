@@ -1,6 +1,7 @@
 import json
 import os
 from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
 
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
@@ -35,6 +36,66 @@ def campaigns_tbl(html=True):
     except ImportError:  # running from the repository (tests)
         from shared import v3_campaigns
     return v3_campaigns.V3Campaigns(dynamodb=dynamodb, html=html)
+
+
+def progress_v3():
+    return os.environ.get("PROGRESS_MODEL", "").strip().lower() == "v3"
+
+
+def current_points():
+    """What each action is worth in the Gamification Engine right now:
+    {"Clicked": -30, "Reported": 50, ...} (EventOperation -> points), or None
+    where this Lambda has no rules table to read.
+
+    A campaign keeps these from the moment it is submitted (pointsRules), so
+    an edit made later, for another campaign, never changes what its people
+    earn (points-engine scores with the campaign's own copy)."""
+    if progress_v3():
+        try:  # in the Lambda zip, the modules sit next to this file
+            import v3_progress as vp
+            import vshield_data as vd
+        except ImportError:  # running from the repository (tests)
+            from shared import v3_progress as vp
+            from shared import vshield_data as vd
+        item = dynamodb.Table(vd.table_name("gamification-rules")).get_item(
+            Key={"scopeId": vp.DEFAULT_SCOPE}).get("Item")
+        rows = vp.rules_to_legacy(item)
+    else:
+        name = os.environ.get("GAMIFICATION_RULES_TABLE")
+        if not name:
+            return None
+        rows, kwargs, table = [], {}, dynamodb.Table(name)
+        while True:
+            page = table.scan(**kwargs)
+            rows.extend(page.get("Items", []))
+            if not page.get("LastEvaluatedKey"):
+                break
+            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    points = {}
+    for row in rows:
+        try:
+            points[str(row.get("EventOperation"))] = int(Decimal(str(row.get("PointsAssigned"))))
+        except (ArithmeticError, ValueError):  # a junk rule is not frozen (points-engine skips it too)
+            continue
+    return points
+
+
+def frozen_points(context, campaign_id):
+    """current_points() for SUBMIT, or None (the campaign is then scored with
+    the live rules, as before) when they cannot be read: a role not yet allowed
+    to read them (the sandbox before its Terraform apply) never blocks a submit."""
+    try:
+        points = current_points()
+    except ClientError as error:
+        code = error.response.get("Error", {}).get("Code", "")
+        if code != "AccessDeniedException":
+            raise
+        points = None
+    if not points:
+        print(json.dumps({"message": "Points not frozen on the campaign; it is scored with the live rules",
+                          "campaignId": campaign_id, "requestId": context.aws_request_id}))
+        return None
+    return points
 
 
 # `required_statuses` is a tuple: SUBMIT accepts more than one starting state.
@@ -470,6 +531,13 @@ def lambda_handler(event, context):
                 "submissionComments = :comments, "
                 "updatedAt = :changedAt"
             )
+            # One campaign, one set of points: what each action is worth is
+            # fixed now, for this campaign, until it ends (a resubmission after
+            # changes takes the points as they are then).
+            points = frozen_points(context, campaign_id)
+            if points:
+                update_expression += ", pointsRules = :points"
+                extra_values[":points"] = points
 
         elif action == "APPROVE":
             # The same checks again: a campaign submitted before a check

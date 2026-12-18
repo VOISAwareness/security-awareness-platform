@@ -86,6 +86,12 @@ resource "aws_iam_role_policy" "legacy_lambda_v3_campaigns" {
         Resource = "${aws_s3_bucket.assets.arn}/campaign-media/*"
       },
       {
+        # approval: the points a campaign keeps from its submit (pointsRules, M32's DEFAULT row)
+        Effect   = "Allow"
+        Action   = "dynamodb:GetItem"
+        Resource = lookup(local.v3_table_arns, "gamification-rules", "")
+      },
+      {
         # email-sender: one row per person, written before the email; tracking
         # and report-event: a press found by its token and marked (M34)
         Effect = "Allow"
@@ -147,6 +153,13 @@ resource "aws_iam_role_policy" "legacy_lambda_app" {
         Effect   = "Allow"
         Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:Scan"]
         Resource = [aws_dynamodb_table.campaigns.arn]
+      },
+      {
+        # approval: the points a campaign keeps from its submit (pointsRules), today's rules table
+        Sid      = "ReadGamificationRules"
+        Effect   = "Allow"
+        Action   = ["dynamodb:Scan"]
+        Resource = [aws_dynamodb_table.gamification_rules.arn]
       },
       {
         Sid      = "SendEmailThroughSES"

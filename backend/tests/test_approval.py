@@ -259,6 +259,57 @@ def test_changes_requested_can_be_resubmitted(mod, monkeypatch):
     assert body["currentStatus"] == "PENDING_APPROVAL"
 
 
+# --- one campaign, one set of points ------------------------------------------
+
+def test_submit_freezes_the_points_on_the_campaign(mod, monkeypatch):
+    item = {**READY, "selectedListId": "UL-1", "campaignId": "CMP-1", "status": "DRAFT"}
+    monkeypatch.setattr(mod, "utc_now", lambda: mod.datetime(2026, 1, 1, tzinfo=mod.UTC))
+    monkeypatch.setattr(mod, "current_points", lambda: {"Clicked": -30, "Reported": 80})
+    status, _, table = call(mod, monkeypatch, item, "submit", {"actor": "c@x.com"})
+    assert status == 200
+    update = table.updates[0]
+    assert "pointsRules = :points" in update["UpdateExpression"]
+    assert update["ExpressionAttributeValues"][":points"] == {"Clicked": -30, "Reported": 80}
+
+
+def test_only_submit_freezes_points(mod, monkeypatch):
+    monkeypatch.setattr(mod, "utc_now", lambda: mod.datetime(2026, 1, 1, tzinfo=mod.UTC))
+    monkeypatch.setattr(mod, "current_points", lambda: {"Clicked": -100})
+    status, _, table = call(mod, monkeypatch, pending(), "approve", {"actor": "m@x.com"})
+    assert status == 200
+    assert "pointsRules" not in table.updates[0]["UpdateExpression"]
+
+
+def test_points_it_may_not_read_never_block_a_submit(mod, monkeypatch):
+    item = {**READY, "selectedListId": "UL-1", "campaignId": "CMP-1", "status": "DRAFT"}
+    monkeypatch.setattr(mod, "utc_now", lambda: mod.datetime(2026, 1, 1, tzinfo=mod.UTC))
+
+    def denied():
+        raise mod.ClientError({"Error": {"Code": "AccessDeniedException"}}, "GetItem")
+
+    monkeypatch.setattr(mod, "current_points", denied)
+    status, body, table = call(mod, monkeypatch, item, "submit", {"actor": "c@x.com"})
+    assert status == 200 and body["currentStatus"] == "PENDING_APPROVAL"
+    assert "pointsRules" not in table.updates[0]["UpdateExpression"]  # scored with the live rules, as before
+
+
+def test_current_points_reads_the_v3_default_row(mod, monkeypatch):
+    class Rules:
+        def get_item(self, Key):
+            assert Key == {"scopeId": "DEFAULT"}
+            return {"Item": {"scopeId": "DEFAULT", "clicked": -30, "reported": 80, "junk": "x",
+                             "legacyRules": {"clicked": {"EventOperation": "Clicked"},
+                                             "reported": {"EventOperation": "Reported"},
+                                             "junk": {"EventOperation": "Junk"}}}}
+
+    monkeypatch.setenv("PROGRESS_MODEL", "v3")
+    monkeypatch.setenv("V3_TABLE_NAMES", "bare")
+    names = []
+    monkeypatch.setattr(mod.dynamodb, "Table", lambda name: names.append(name) or Rules())
+    assert mod.current_points() == {"Clicked": -30, "Reported": 80}
+    assert names == ["gamification-rules"]
+
+
 # --- nothing is approved or submitted to start in the past -------------------
 
 def test_start_instant_prefers_the_utc_instant(mod):

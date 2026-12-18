@@ -22,7 +22,9 @@ locals {
       memory  = 128
       env = merge({
         CAMPAIGNS_TABLE = aws_dynamodb_table.campaigns.name
-      }, local.lists_v3_env, local.campaigns_v3_env) # V3 lists (M29), campaigns (M33)
+        # the points frozen on a campaign at submit (pointsRules); the V3 row with progress_v3_env
+        GAMIFICATION_RULES_TABLE = aws_dynamodb_table.gamification_rules.name
+      }, local.lists_v3_env, local.campaigns_v3_env, local.progress_v3_env) # V3 lists (M29), campaigns (M33), rules (M32)
     }
     campaign-reader = {
       timeout = 3

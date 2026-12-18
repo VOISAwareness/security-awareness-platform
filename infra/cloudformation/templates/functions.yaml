@@ -1069,6 +1069,10 @@ Resources:
               - Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub arn:${AWS::Partition}:s3:::${AssetsBucketName}/campaign-media/*
+              # the points frozen on a campaign when it is submitted (pointsRules)
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/gamification-rules
 
   ApprovalFunction:
     Type: AWS::Serverless::Function

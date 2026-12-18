@@ -4,7 +4,9 @@ points-engine: turns tracked campaign events into points.
 Triggered by the events table's stream (new rows only). For each event it
 finds the person (the recipient row's email), looks up what that action is
 worth in the gamification rules, and writes two things to the points ledger
-in one transaction:
+in one transaction (what an action is worth: the campaign's own points,
+pointsRules, frozen when it was submitted; the live rules for a campaign
+without them):
 
   owner = <email>, entryId = "E#<campaignId>#<rule>"   the entry
   owner = <email>, entryId = "TOTAL"                   the running total
@@ -223,6 +225,20 @@ def rule_points(force=False):
     return _rules["points"]
 
 
+def frozen_points(campaign, rule):
+    """What `rule` is worth in this campaign's own points (pointsRules, fixed
+    when it was submitted: the approval Lambda), or None when the campaign has
+    none for it (submitted before points were frozen, or a rule added since):
+    it is then scored with the live rules, as before."""
+    frozen = (campaign or {}).get("pointsRules")
+    if not isinstance(frozen, dict) or rule not in frozen:
+        return None
+    try:
+        return int(Decimal(str(frozen[rule])))
+    except (ArithmeticError, ValueError):
+        return None
+
+
 def new_image(record):
     image = (record.get("dynamodb") or {}).get("NewImage") or {}
     return {k: _deserializer.deserialize(v) for k, v in image.items()}
@@ -333,7 +349,10 @@ def score(image, context, campaigns):
     if rule == ACKNOWLEDGED:
         delta = campaign["ackPoints"]
     else:
-        delta = rule_points().get(rule)
+        # one campaign, one set of points: its own, never a later edit's
+        delta = frozen_points(campaign, rule)
+        if delta is None:
+            delta = rule_points().get(rule)
         if delta is None:
             delta = rule_points(force=True).get(rule)
     if not delta:

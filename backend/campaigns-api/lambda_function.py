@@ -96,7 +96,8 @@ def campaigns_tbl(html=True):
 MAX_ITEM_BYTES = 380 * 1024
 
 # Fields the client may not set — the server owns these.
-SERVER_OWNED = {"campaignId", "createdAt", "updatedAt", "status"}
+# pointsRules: the points frozen at submit (approval Lambda), never the client's
+SERVER_OWNED = {"campaignId", "createdAt", "updatedAt", "status", "pointsRules"}
 
 # Never persisted: a denormalised copy of the whole recipient list.
 STRIPPED = {"loadedData"}

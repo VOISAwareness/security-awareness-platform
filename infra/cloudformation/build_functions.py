@@ -73,7 +73,7 @@ PACKAGES = {
     ]),
     # the five first made by hand (deploy-lambda.yml's zip steps)
     "approval": ("approval", [
-        "shared/v3_lists.py", "shared/vshield_data.py", "shared/v3_campaigns.py",
+        "shared/v3_lists.py", "shared/vshield_data.py", "shared/v3_campaigns.py", "shared/v3_progress.py",
     ]),
     "campaign-reader": ("campaign-reader", [
         "shared/v3_campaigns.py", "shared/vshield_data.py",

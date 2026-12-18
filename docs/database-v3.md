@@ -176,6 +176,17 @@ The five drafts sections (V2 §1.1, §1.3, §1.5, §1.8, §1.10) are removed.
 | 18 | `gamification-rules` | `scopeId` | (none) | `isLocked` |
 | 19 | `points-ledger` | `userEmail` + `entryId` | source | (append-only) |
 
+**One campaign, one set of points.** When a campaign is submitted, the approval
+Lambda copies what each action is worth right then (the `DEFAULT` row of
+`gamification-rules`) onto the campaign as `pointsRules`
+(`{"Clicked": -30, "Reported": 80, ...}`). points-engine scores that campaign's
+actions with its own copy until it ends, so a later edit in the Gamification
+Engine applies only to campaigns submitted after it. A resubmission (after
+changes were asked for) takes the points as they are then. A campaign without
+`pointsRules` (submitted before this, or a role not yet allowed to read the
+rules) is scored with the live rules, as before. Clients can never set
+`pointsRules` (campaigns-api drops it from their input).
+
 ---
 
 ## 5. Additional safeguards (new in V3)
