@@ -10,14 +10,22 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import { pointsByEvent } from './gamificationPoints';
 
-export function useGamificationRules() {
+export function useGamificationRules({ withVersion = false } = {}) {
   const [rows, setRows] = useState(null);
+  const [version, setVersion] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     let active = true;
-    api.gamificationRules
-      .list()
+    // withVersion: the Gamification Engine, which sends the version back with
+    // a change (never overwriting one saved by someone else meanwhile)
+    const read = withVersion
+      ? api.gamificationRules.listWithVersion().then((res) => {
+          if (active) setVersion(Number.isInteger(res?.version) ? res.version : null);
+          return res?.data;
+        })
+      : api.gamificationRules.list();
+    read
       .then((data) => {
         if (active) setRows(Array.isArray(data) ? data : []);
       })
@@ -28,7 +36,7 @@ export function useGamificationRules() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [withVersion]);
 
-  return { rows, points: pointsByEvent(rows), loading: rows === null && !error, error };
+  return { rows, version, points: pointsByEvent(rows), loading: rows === null && !error, error };
 }

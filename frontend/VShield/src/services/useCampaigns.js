@@ -114,9 +114,11 @@ export function useCampaigns({ status = null, actor = 'wizard-user' } = {}) {
     [refetchQuietly]
   );
 
+  // pointsVersion: the campaign's points as the approver saw them (its card);
+  // if they changed since, the approval is refused and they look again.
   const approve = useCallback(
-    (campaignId, comments = '') =>
-      runAction(campaignId, () => api.campaigns.approve(campaignId, actor, comments)),
+    (campaignId, comments = '', { pointsVersion } = {}) =>
+      runAction(campaignId, () => api.campaigns.approve(campaignId, actor, comments, { pointsVersion })),
     [actor, runAction]
   );
 

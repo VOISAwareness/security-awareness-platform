@@ -347,12 +347,17 @@ export const api = {
   },
   gamificationRules: {
     list: () => request('/gamification-rules'),
+    // The rules and their `version` ({ data, count, version }): the Gamification
+    // Engine sends the version back with a change, so it never overwrites one
+    // someone else saved meanwhile (409 RULES_CHANGED, with the rules as they are).
+    listWithVersion: () => request('/gamification-rules?view=edit', { envelope: true, fresh: true }),
     // eventOperation is the rule's name, e.g. "Clicked". actor is recorded as
     // ModifiedBy so the Gamification Engine shows who changed it last.
-    update: (eventOperation, points, actor) =>
+    update: (eventOperation, points, actor, version) =>
       request(`/gamification-rules/${encodeURIComponent(eventOperation)}`, {
         method: 'PUT',
-        body: { PointsAssigned: points, ModifiedBy: actor },
+        body: { PointsAssigned: points, ModifiedBy: actor, ...(version != null ? { version } : {}) },
+        envelope: true,
       }),
   },
   // Insights' sources (insights-api), for the roles with the Analytics page;
@@ -580,10 +585,20 @@ export const api = {
         method: 'POST',
         body: { actor, comments },
       }),
-    approve: (id, actor, comments) =>
+    // pointsVersion: the campaign's points as the approver saw them; if they
+    // changed since, the approval is refused (409 POINTS_CHANGED).
+    approve: (id, actor, comments, { pointsVersion } = {}) =>
       request(`/campaigns/${encodeURIComponent(id)}/approve`, {
         method: 'POST',
-        body: { actor, comments },
+        body: { actor, comments, ...(pointsVersion != null ? { pointsVersion } : {}) },
+      }),
+    // The campaign's own points (services/campaignPoints.js): its creator, an
+    // Admin or a Campaign Manager, until it is approved or rejected, against
+    // the pointsVersion they read (409 POINTS_CHANGED with the points as they are).
+    setPoints: (id, { points, pointsVersion, actor, role }) =>
+      request(`/campaigns/${encodeURIComponent(id)}/points`, {
+        method: 'PUT',
+        body: { points, pointsVersion, actor, role },
       }),
     // `notify: true` is "reject with notification": `comments` becomes the
     // message asking the creator for changes, and is then required.

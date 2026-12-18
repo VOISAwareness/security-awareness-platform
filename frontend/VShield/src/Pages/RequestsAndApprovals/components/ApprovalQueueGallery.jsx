@@ -1,5 +1,7 @@
 import { useState, useMemo } from "react";
 import { formatDateTime } from "../../../services/campaignStatus";
+import { campaignPoints } from "../../../services/campaignPoints";
+import { GAMIFICATION_EVENTS, formatPoints } from "../../../services/gamificationPoints";
 import { useCampaignEmail } from "../../../services/campaignEmail";
 import {
   Search,
@@ -573,6 +575,29 @@ const ApprovalQueueGallery = ({
                     {formatDateTime(detailModalItem.EndTime)}
                   </span>
                 </div>
+              </div>
+
+              {/* This campaign's own points: what the approver approves */}
+              <div className="p-4 rounded-xl bg-white/65 border border-black/10 flex flex-col gap-2 shadow-2xs">
+                <h4 className="text-[12.5px] font-voda font-bold uppercase text-slate-900">
+                  Gamification Points for this Campaign
+                </h4>
+                {campaignPoints(detailModalItem).own ? (
+                  <div className="grid grid-cols-3 gap-x-4 gap-y-1 text-[11.5px] text-slate-700 font-medium">
+                    {GAMIFICATION_EVENTS.map((name) => (
+                      <div key={name}>
+                        <strong>{name}: </strong>
+                        <span className="font-semibold">
+                          {formatPoints(campaignPoints(detailModalItem).points[name])}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11.5px] text-slate-700 font-medium">
+                    The Gamification Engine&apos;s points, fixed for this campaign when it is approved.
+                  </p>
+                )}
               </div>
 
               {/* Email & Target Setup Box */}

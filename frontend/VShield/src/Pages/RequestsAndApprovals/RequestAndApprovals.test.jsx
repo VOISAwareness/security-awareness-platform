@@ -488,7 +488,8 @@ describe("RequestAndApprovals", () => {
     );
 
     await waitFor(() => {
-      expect(mocks.approve).toHaveBeenCalledWith("CMP-001");
+      // the points as seen on its card: none of its own yet (0)
+      expect(mocks.approve).toHaveBeenCalledWith("CMP-001", "", { pointsVersion: 0 });
     });
 
     expect(mocks.approve).toHaveBeenCalledTimes(1);
