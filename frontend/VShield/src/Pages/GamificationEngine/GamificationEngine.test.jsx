@@ -894,6 +894,24 @@ describe("GamificationEngine: one campaign's own points (opened from the wizard)
     expect(getOpenedUpdateButton()).toBeDisabled();
   });
 
+  test("as the wizard's pop-up: its campaign, Done closes it, saved points go back to the wizard", async () => {
+    mockUseLocation.mockReturnValue({ pathname: "/start-campaign/details", state: null });
+    mockGetCampaign.mockResolvedValue(campaign);
+    const saved = { pointsRules: { ...OWN, Opened: 15 }, pointsVersion: 4 };
+    mockSetPoints.mockResolvedValue(saved);
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    render(<GamificationEngine campaignId="CMP-1" onClose={onClose} onSaved={onSaved} />);
+    expect(await screen.findByText(/GAMIFICATION POINTS · Payroll check/)).toBeInTheDocument();
+    await waitFor(() => expect(getOpenedInput()).toHaveValue(5));
+    fireEvent.change(getOpenedInput(), { target: { value: "15" } });
+    fireEvent.click(getOpenedUpdateButton());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    expect(screen.queryByRole("button", { name: /back to campaign/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /done/i }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
   test("opened from the menu it is the engine: the defaults for new campaigns", async () => {
     mockUseLocation.mockReturnValue({ pathname: "/gamification", state: null });
     useUserType.mockReturnValue({ isDark: false, user: { role: "Admin" } });
