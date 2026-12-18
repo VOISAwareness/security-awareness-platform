@@ -281,6 +281,7 @@ Resources:
       - "POST /campaigns/{campaignId}/reinvoke"
       - "POST /campaigns/{campaignId}/hold"
       - "POST /campaigns/{campaignId}/resume"
+      - "PUT /campaigns/{campaignId}/points"
       - "GET /campaigns/{campaignId}"
     - Camp&{Route}:
         Type: AWS::ApiGatewayV2::Route

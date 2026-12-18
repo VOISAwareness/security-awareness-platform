@@ -700,10 +700,6 @@ const ReviewAndPublishCampaign = () => {
                         </span>
                       ))}
                     </div>
-                    {/* the approval Lambda freezes these on the campaign at submit (pointsRules) */}
-                    <p className="text-[9px] font-bold leading-tight text-white/90 max-w-[62%] z-10">
-                      Fixed for this campaign when you submit it
-                    </p>
 
                     {/* 3D Asset pinned in bottom right */}
                     <div className="absolute -right-[3%] -bottom-[4%] w-[125px] h-[120px] pointer-events-none select-none flex items-center justify-center z-0">

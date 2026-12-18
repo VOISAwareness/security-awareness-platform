@@ -32,6 +32,7 @@ PACKAGES = {
     ]),
     "campaigns-api": ("campaigns-api", [
         "shared/v3_people.py", "shared/vshield_data.py", "shared/v3_campaigns.py", "shared/v3_outcomes.py",
+        "shared/v3_progress.py",
     ]),
     # insights-builder and insights-summarise run this same package
     "insights-api": ("insights-api", [

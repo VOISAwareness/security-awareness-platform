@@ -20,7 +20,7 @@ The plan, the design choices and the gates before a first deploy are in
 | `templates/data.yaml` | Assets bucket, the 27 V3 tables, SQS queues, alarms topic, SES configuration set |
 | `templates/edge.yaml` | HTTP API, CloudFront and its functions, bucket policy |
 | `templates/functions.yaml` | The 19 Lambdas (SAM), their roles, `live` aliases, schedules and triggers |
-| `templates/routes.yaml` | The 7 integrations, their permissions and the 111 routes |
+| `templates/routes.yaml` | The 7 integrations, their permissions and the 112 routes |
 | `templates/monitoring.yaml` | 13 alarms and the dashboard |
 | `parameters/vodafone.json` | The account's settings. No secrets, no addresses |
 | `build_functions.py` | Builds each Lambda package into `build/` (git-ignored) |

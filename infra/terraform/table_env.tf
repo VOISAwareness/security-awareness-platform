@@ -38,7 +38,7 @@ locals {
 
   # Which tables each function's code names.
   tables_used = {
-    "campaigns-api"    = ["campaigns", "recipients", "users", "training-assignments"]
+    "campaigns-api"    = ["campaigns", "recipients", "users", "training-assignments", "gamification-rules"]
     "insights"         = ["campaigns", "recipients", "users", "training-assignments", "training-paths", "points-ledger", "gamification-rules"]
     "package-extract"  = ["training-packages"]
     "points-engine"    = ["points-ledger", "gamification-rules", "announcements", "campaigns", "recipients"]

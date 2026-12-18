@@ -212,7 +212,7 @@ def cfn_routes():
 
 def test_every_route_key_calls_the_same_function():
     tf, cfn = tf_routes(), cfn_routes()
-    assert len(tf) == 111
+    assert len(tf) == 112
     assert cfn == tf
 
 

@@ -98,6 +98,18 @@ def frozen_points(context, campaign_id):
     return points
 
 
+def with_own_points(update_expression, extra_values, campaign, context, campaign_id):
+    """The update, also giving the campaign its own copy of the points when it
+    has none (campaigns made before campaigns-api copied them at creation)."""
+    if isinstance(campaign.get("pointsRules"), dict) and campaign["pointsRules"]:
+        return update_expression, extra_values
+    points = frozen_points(context, campaign_id)
+    if not points:
+        return update_expression, extra_values
+    return (update_expression + ", pointsRules = :points, pointsVersion = :pointsOne",
+            {**extra_values, ":points": points, ":pointsOne": 1})
+
+
 # `required_statuses` is a tuple: SUBMIT accepts more than one starting state.
 # A REJECTED campaign goes back for review only when the approver asked for
 # changes (changesRequested); a plain reject is final (checked in the handler).
@@ -511,6 +523,7 @@ def lambda_handler(event, context):
             )
 
         extra_values = {}
+        points_condition = ""
 
         if action == "SUBMIT":
             problems = validate_for_submit(campaign)
@@ -531,13 +544,10 @@ def lambda_handler(event, context):
                 "submissionComments = :comments, "
                 "updatedAt = :changedAt"
             )
-            # One campaign, one set of points: what each action is worth is
-            # fixed now, for this campaign, until it ends (a resubmission after
-            # changes takes the points as they are then).
-            points = frozen_points(context, campaign_id)
-            if points:
-                update_expression += ", pointsRules = :points"
-                extra_values[":points"] = points
+            # One campaign, one set of points: a campaign made before campaigns
+            # had their own copy (campaigns-api) gets one now.
+            update_expression, extra_values = with_own_points(update_expression, extra_values, campaign,
+                                                              context, campaign_id)
 
         elif action == "APPROVE":
             # The same checks again: a campaign submitted before a check
@@ -555,6 +565,28 @@ def lambda_handler(event, context):
                     }
                 )
 
+            # The approver approves the points they saw: if the campaign's own
+            # points changed since (pointsVersion), they review them again.
+            seen = request_body.get("pointsVersion")
+            if seen is not None:
+                try:
+                    seen = int(seen)
+                except (TypeError, ValueError):
+                    raise ValueError("pointsVersion must be a whole number") from None
+                if seen != int(campaign.get("pointsVersion") or 0):
+                    return build_response(
+                        409,
+                        {
+                            "message": "The campaign's points were changed after you opened it. Review them again.",
+                            "campaignId": campaign_id,
+                            "code": "POINTS_CHANGED"
+                        }
+                    )
+                points_condition = (" AND pointsVersion = :seenPoints" if seen
+                                    else " AND attribute_not_exists(pointsVersion)")
+                if seen:
+                    extra_values[":seenPoints"] = seen
+
             update_expression = (
                 "SET #status = :newStatus, "
                 "approvedBy = :actor, "
@@ -562,6 +594,8 @@ def lambda_handler(event, context):
                 "approvalComments = :comments, "
                 "updatedAt = :changedAt"
             )
+            update_expression, extra_values = with_own_points(update_expression, extra_values, campaign,
+                                                              context, campaign_id)
 
         elif action == "REJECT":
             # changesRequested separates "reject with notification" (the
@@ -593,7 +627,7 @@ def lambda_handler(event, context):
         }
         condition = (
             f"#status IN ({', '.join(status_placeholders)})"
-        )
+        ) + points_condition
 
         update_response = campaigns_tbl().update_item(
             Key={
@@ -655,7 +689,7 @@ def lambda_handler(event, context):
         return build_response(
             409,
             {
-                "message": "Campaign status changed before the action completed"
+                "message": "Campaign status or points changed before the action completed. Refresh and review it again."
             }
         )
 

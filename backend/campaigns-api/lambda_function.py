@@ -96,8 +96,10 @@ def campaigns_tbl(html=True):
 MAX_ITEM_BYTES = 380 * 1024
 
 # Fields the client may not set — the server owns these.
-# pointsRules: the points frozen at submit (approval Lambda), never the client's
-SERVER_OWNED = {"campaignId", "createdAt", "updatedAt", "status", "pointsRules"}
+# The campaign's own points (pointsRules) change only through
+# PUT /campaigns/{id}/points, never with the rest of the campaign.
+SERVER_OWNED = {"campaignId", "createdAt", "updatedAt", "status",
+                "pointsRules", "pointsVersion", "pointsModifiedBy", "pointsModifiedAt"}
 
 # Never persisted: a denormalised copy of the whole recipient list.
 STRIPPED = {"loadedData"}
@@ -218,6 +220,121 @@ def read_all(operation, **kwargs):
         if not resp.get("LastEvaluatedKey"):
             return items, False
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+
+
+# --- the campaign's own points ---------------------------------------------------------
+# A campaign keeps its own copy of what each action is worth (pointsRules), taken
+# from the Gamification Engine when it is created. points-engine scores it with
+# that copy, so an edit made for another campaign never reaches it. Its creator,
+# an Admin or a Campaign Manager may change the copy until it is approved or
+# rejected; pointsVersion moves on with every change, and a change made against
+# an older version is refused (two people never overwrite each other unseen).
+POINTS_EDITORS = {"Admin", "Campaign Manager"}  # any campaign; a creator, their own
+
+
+def progress_module():
+    try:  # in the Lambda zip, the modules sit next to this file
+        import v3_progress
+        import vshield_data
+    except ImportError:  # running from the repository (tests)
+        from shared import v3_progress, vshield_data
+    return v3_progress, vshield_data
+
+
+def engine_points():
+    """The Gamification Engine's points now: {"Clicked": -30, ...} ({} if none)."""
+    vp, vd = progress_module()
+    if progress_v3():
+        item = dynamodb.Table(vd.table_name("gamification-rules")).get_item(
+            Key={"scopeId": vp.DEFAULT_SCOPE}).get("Item")
+        return vp.points_of(vp.rules_to_legacy(item))
+    rows, kwargs, tbl = [], {}, dynamodb.Table(table_name("gamification-rules"))
+    while True:
+        page = tbl.scan(**kwargs)
+        rows.extend(page.get("Items", []))
+        if not page.get("LastEvaluatedKey"):
+            return vp.points_of(rows)
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+
+def starting_points(by, at):
+    """The fields a new campaign starts with: its copy of the engine's points.
+    None of them when the engine cannot be read or is empty; the approval
+    Lambda then copies them at submit."""
+    try:
+        points = engine_points()
+    except ClientError as e:
+        print(json.dumps({"message": "Campaign created without its own points", "code": e.response.get("Error", {}).get("Code")}))
+        return {}
+    if not points:
+        return {}
+    return {"pointsRules": points, "pointsVersion": 1, "pointsModifiedBy": by, "pointsModifiedAt": at}
+
+
+def set_points(campaign_id, body):
+    """PUT /campaigns/{id}/points {points, pointsVersion, actor, role}."""
+    vp, _ = progress_module()
+    actor, role = actor_of(body), str(body.get("role") or "").strip()
+    if not actor:
+        return err(400, "actor is required")
+    points, problem = vp.clean_points(body.get("points"))
+    if problem:
+        return err(400, problem)
+    try:
+        expected = int(body.get("pointsVersion") or 0)
+    except (TypeError, ValueError):
+        return err(400, "pointsVersion must be a whole number")
+    existing = get_campaign(campaign_id)
+    if not existing:
+        return err(404, "Campaign not found")
+    creator = str(existing.get("createdBy") or "").strip().lower()
+    if role not in POINTS_EDITORS and not (creator and creator == actor):
+        return err(403, "Only the campaign's creator, an Admin or a Campaign Manager can change its points.")
+    status = existing.get("status")
+    open_for_points = status in ("DRAFT", "PENDING_APPROVAL") or (
+        status == "REJECTED" and existing.get("changesRequested") is True)
+    if not open_for_points:
+        return err(409, f"The points are fixed once a campaign is approved or rejected; this one is {status}.")
+    current = int(existing.get("pointsVersion") or 0)
+    if current != expected:
+        return respond(409, {"error": {"message": "Someone else changed this campaign's points. Reload to see them.",
+                                       "code": "POINTS_CHANGED"}, "data": points_view(existing)})
+    now = now_iso()
+    names = {"#status": "status"}
+    values = {":points": points, ":by": actor, ":now": now, ":one": 1, ":draft": "DRAFT",
+              ":pending": "PENDING_APPROVAL", ":rejected": "REJECTED", ":yes": True}
+    if expected:
+        version_check = "pointsVersion = :expected"
+        values[":expected"] = expected
+    else:
+        version_check = "attribute_not_exists(pointsVersion)"
+    try:
+        updated = campaigns_tbl().update_item(
+            Key={"campaignId": campaign_id},
+            UpdateExpression=("SET pointsRules = :points, pointsModifiedBy = :by, pointsModifiedAt = :now, "
+                              "updatedAt = :now ADD pointsVersion :one"),
+            ConditionExpression=(f"{version_check} AND (#status IN (:draft, :pending) "
+                                 "OR (#status = :rejected AND changesRequested = :yes))"),
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues=values,
+            ReturnValues="ALL_NEW",
+        )["Attributes"]
+    except ClientError as e:
+        if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+            fresh = get_campaign(campaign_id) or {}
+            return respond(409, {"error": {"message": "The campaign changed while you were saving its points "
+                                           "(someone else changed them, or it was approved or rejected). Reload.",
+                                           "code": "POINTS_CHANGED"}, "data": points_view(fresh)})
+        raise
+    print(json.dumps({"message": "Campaign points changed", "campaignId": campaign_id,
+                      "pointsVersion": int(updated.get("pointsVersion") or 0)}))
+    return ok(points_view(updated))
+
+
+def points_view(campaign):
+    return {"campaignId": campaign.get("campaignId"), "status": campaign.get("status"),
+            "pointsRules": campaign.get("pointsRules"), "pointsVersion": int(campaign.get("pointsVersion") or 0),
+            "pointsModifiedBy": campaign.get("pointsModifiedBy"), "pointsModifiedAt": campaign.get("pointsModifiedAt")}
 
 
 def get_campaign(campaign_id):
@@ -679,6 +796,8 @@ def lambda_handler(event, context):
             created = now_iso()
             item = {
                 **body,
+                # its own copy of the Gamification Engine's points, from now on
+                **starting_points(actor_of(body) or str(body.get("createdBy") or "").strip().lower()[:200], created),
                 "campaignId": f"CMP-{uuid.uuid4().hex[:10]}",
                 "status": "DRAFT",
                 "createdAt": created,
@@ -731,6 +850,9 @@ def lambda_handler(event, context):
 
         if route == "GET /campaigns/{campaignId}/results":
             return results(params["campaignId"])
+
+        if route == "PUT /campaigns/{campaignId}/points":
+            return set_points(params["campaignId"], parse_body(event))
 
         if route == "POST /campaigns/{campaignId}/cancel":
             return cancel(params["campaignId"], parse_body(event))
