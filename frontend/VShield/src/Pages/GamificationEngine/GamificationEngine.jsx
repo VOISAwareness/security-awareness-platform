@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useUserType } from "../../UserTypeContext/UserTypeContext";
 import { api } from "../../services/api";
 import { actorFor } from "../../services/identity";
-import { eventName } from "../../services/gamificationPoints";
+import { GAMIFICATION_EVENTS, eventName } from "../../services/gamificationPoints";
+import { campaignPoints, canEditPoints, pointsNow, pointsOpen } from "../../services/campaignPoints";
 import { useGamificationRules } from "../../services/useGamificationRules";
 import Toast from "../../GlobalComponents/Toast";
 import { motion, AnimatePresence } from "framer-motion";
@@ -47,8 +48,10 @@ const VODAFONE_FONT_STYLE = `
 `;
 
 // Helper to format today's date matching "01-Aug-2026" / "1-Aug-26" pattern
-const getFormattedTodayDate = () => {
-  const d = new Date();
+const getFormattedTodayDate = (value) => {
+  // a saved time (ISO), else today
+  const parsed = value ? new Date(value) : null;
+  const d = parsed && !Number.isNaN(parsed.getTime()) ? parsed : new Date();
   const months = [
     "Jan",
     "Feb",
@@ -153,6 +156,19 @@ const buildElements = (rows) =>
 
 const INITIAL_GAMIFICATION_DATA = buildElements(gamificationJsonData);
 
+// A campaign's own points as rule rows, for the same cards: what the page
+// shows when the campaign wizard opens it for one campaign.
+const campaignRows = (campaign, enginePoints) => {
+  const { points } = campaignPoints(campaign, enginePoints);
+  const at = campaign?.pointsModifiedAt ? getFormattedTodayDate(campaign.pointsModifiedAt) : undefined;
+  return GAMIFICATION_EVENTS.filter((name) => points[name] !== null).map((name) => ({
+    EventOperation: name,
+    PointsAssigned: points[name],
+    LastModifiedOn: at,
+    ModifiedBy: campaign?.pointsModifiedBy || "",
+  }));
+};
+
 // =========================================================================
 // 🌟 2-SECOND TODDLE ANIMATED LOGO BADGE (INITIAL + ON HOVER)
 // =========================================================================
@@ -200,12 +216,46 @@ const GamificationEngine = () => {
   const location = useLocation();
   // Set when another screen (the campaign wizard) sent the user here.
   const returnTo = location.state?.returnTo || null;
-  const { rows: loadedRules, version: loadedVersion, error: loadError } = useGamificationRules({ withVersion: true });
+  const { rows: loadedRules, version: loadedVersion, points: enginePoints, error: engineError } =
+    useGamificationRules({ withVersion: true });
+  // Opened from the campaign wizard for one campaign: the same cards, for that
+  // campaign's own points (services/campaignPoints.js). Saved on the campaign
+  // (PUT /campaigns/{id}/points), never in the Gamification Engine, so no other
+  // campaign changes. Without a campaign: the engine, the defaults new
+  // campaigns start with.
+  const campaignId = location.state?.campaignId || null;
+  const [campaign, setCampaign] = useState(null);
+  const [campaignError, setCampaignError] = useState(null);
+  useEffect(() => {
+    if (!campaignId) return undefined;
+    let live = true;
+    api.campaigns
+      .get(campaignId)
+      .then((row) => {
+        if (live) setCampaign(row || null);
+      })
+      .catch((e) => {
+        if (live) setCampaignError(e);
+      });
+    return () => {
+      live = false;
+    };
+  }, [campaignId]);
+  const mayEdit = campaignId
+    ? Boolean(campaign) && canEditPoints(campaign, { role: user?.role, actor: actorFor(user) })
+    : true;
+  const loadError = campaignId ? campaignError : engineError;
   // The rules as last read (loaded, or handed back by a refused change) and
   // their version, sent back with each change: a change someone else saved
   // meanwhile is never overwritten (409 RULES_CHANGED).
   const [freshRules, setFreshRules] = useState(null);
-  const savedRules = freshRules || loadedRules;
+  const ownRows = useMemo(
+    () => (campaign ? campaignRows(campaign, enginePoints) : null),
+    // enginePoints is a new object each render; the engine's rows are what matter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [campaign, loadedRules],
+  );
+  const savedRules = campaignId ? ownRows : freshRules || loadedRules;
   const [rulesVersion, setRulesVersion] = useState(null);
   const version = rulesVersion ?? loadedVersion ?? undefined;
   const [savingId, setSavingId] = useState(null);
@@ -273,6 +323,32 @@ const GamificationEngine = () => {
     }));
   };
 
+  // One card's new points for this campaign: its whole set, against the
+  // version read. If someone else saved first, theirs are shown instead.
+  const saveCampaignPoint = async (id, val, target) => {
+    const points = Object.fromEntries(
+      elements.map((item) => [eventName(item.id), Number(item.currentPoints)]),
+    );
+    points[eventName(id)] = val;
+    setSavingId(id);
+    try {
+      const saved = await api.campaigns.setPoints(campaignId, {
+        points,
+        pointsVersion: Number(campaign?.pointsVersion) || 0,
+        actor: actorFor(user),
+        role: user?.role || "",
+      });
+      setCampaign((prev) => ({ ...(prev || {}), ...saved }));
+      showToast(`Updated ${target?.title} to ${val > 0 ? `+${val}` : val} points for this campaign`);
+    } catch (e) {
+      const now = pointsNow(e);
+      if (now) setCampaign((prev) => ({ ...(prev || {}), ...now }));
+      showToast(e?.message || `Could not update ${target?.title}`, true);
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   // Save the new points for one rule. The server stamps the date and who
   // changed it; the card shows what was actually saved.
   const handleUpdate = async (id) => {
@@ -283,6 +359,10 @@ const GamificationEngine = () => {
       return;
     }
 
+    if (campaignId) {
+      await saveCampaignPoint(id, val, target);
+      return;
+    }
     setSavingId(id);
     try {
       const answer = await api.gamificationRules.update(
@@ -346,7 +426,9 @@ const GamificationEngine = () => {
         >
           <div className="flex items-center gap-3">
             <h1 className="text-[13.5px] font-bold tracking-tight uppercase">
-              GAMIFICATION ENGINE
+              {campaignId
+                ? `GAMIFICATION POINTS${campaign?.campaignTitle ? ` · ${campaign.campaignTitle}` : ""}`
+                : "GAMIFICATION ENGINE"}
             </h1>
           </div>
           {returnTo && (
@@ -371,6 +453,23 @@ const GamificationEngine = () => {
             default scores; updates may not save.
           </div>
         )}
+
+        <div
+          data-testid="points-scope"
+          className={`w-full px-4 py-2 rounded-xl text-[11px] font-semibold border ${
+            isDark ? "bg-white/5 text-white/85 border-white/10" : "bg-slate-50 text-slate-700 border-slate-200"
+          }`}
+        >
+          {!campaignId
+            ? "Default points: every new campaign starts with these. Campaigns already created keep their own points."
+            : !campaign
+              ? "Loading this campaign's points…"
+              : mayEdit
+                ? "These points are for this campaign only. Everyone in it earns them; the Gamification Engine and other campaigns are not changed. They are fixed once the campaign is approved."
+                : pointsOpen(campaign)
+                  ? "Only this campaign's creator, an Admin or a Campaign Manager can change its points."
+                  : "These points are fixed: the campaign has been approved or rejected."}
+        </div>
 
         {/* ========================================================================= */}
         {/* ── 2. LARGE WRAPPER CONTAINER (WHITE IN LIGHT / BLACK IN DARK) ────────── */}
@@ -524,7 +623,7 @@ const GamificationEngine = () => {
                     <button
                       type="button"
                       onClick={() => handleUpdate(item.id)}
-                      disabled={savingId === item.id}
+                      disabled={savingId === item.id || !mayEdit}
                       className={`w-full max-w-[120px] h-8 sm:h-10 md:h-6 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs active:scale-98 flex items-center justify-center disabled:opacity-60 disabled:cursor-wait ${
                         isDark
                           ? "bg-[#32353E] hover:bg-[#3D404A] text-white border border-white/10"

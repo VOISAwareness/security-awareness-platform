@@ -12,12 +12,16 @@ const {
   mockUpdateRule,
   mockActorFor,
   mockEventName,
+  mockGetCampaign,
+  mockSetPoints,
 } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
   mockUseLocation: vi.fn(),
   mockUpdateRule: vi.fn(),
   mockActorFor: vi.fn(),
   mockEventName: vi.fn(),
+  mockGetCampaign: vi.fn(),
+  mockSetPoints: vi.fn(),
 }));
 
 vi.mock("react-router-dom", async () => {
@@ -45,6 +49,10 @@ vi.mock("../../services/api", () => ({
     gamificationRules: {
       update: mockUpdateRule,
     },
+    campaigns: {
+      get: mockGetCampaign,
+      setPoints: mockSetPoints,
+    },
   },
 }));
 
@@ -53,6 +61,7 @@ vi.mock("../../services/identity", () => ({
 }));
 
 vi.mock("../../services/gamificationPoints", () => ({
+  GAMIFICATION_EVENTS: ["Opened", "Clicked", "Compromised", "Reported", "Trained", "Evaluated"],
   eventName: mockEventName,
 }));
 
@@ -807,5 +816,90 @@ describe("GamificationEngine: two people changing the points", () => {
     await waitFor(() =>
       expect(mockUpdateRule).toHaveBeenLastCalledWith("GAMIFICATION_OPENED", 20, currentActorData, 5),
     );
+  });
+});
+
+
+describe("GamificationEngine: one campaign's own points (opened from the wizard)", () => {
+  const OWN = { Opened: 5, Clicked: -10, Compromised: -20, Reported: 100, Trained: 40, Evaluated: 40 };
+  const campaign = {
+    campaignId: "CMP-1",
+    campaignTitle: "Payroll check",
+    status: "DRAFT",
+    createdBy: "cara@x.example",
+    pointsRules: OWN,
+    pointsVersion: 3,
+  };
+  const creator = { role: "Campaign Creator", UserEMailID: "cara@x.example" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useUserType.mockReturnValue({ isDark: false, user: creator });
+    mockUseLocation.mockReturnValue({
+      pathname: "/gamification",
+      state: { returnTo: "/start-campaign/details", campaignId: "CMP-1" },
+    });
+    useGamificationRules.mockReturnValue({ rows: savedRules, version: 1, points: {}, error: null });
+    mockActorFor.mockReturnValue("cara@x.example");
+    mockEventName.mockImplementation((id) => id.charAt(0).toUpperCase() + id.slice(1));
+  });
+
+  test("shows this campaign's points on the same cards and saves them on the campaign, not the engine", async () => {
+    mockGetCampaign.mockResolvedValue(campaign);
+    mockSetPoints.mockResolvedValue({ pointsRules: { ...OWN, Opened: 15 }, pointsVersion: 4 });
+    renderPage();
+    expect(await screen.findByText(/GAMIFICATION POINTS · Payroll check/)).toBeInTheDocument();
+    await waitFor(() => expect(getOpenedInput()).toHaveValue(5));
+    expect(getClickedInput()).toHaveValue(-10);
+    expect(screen.getByTestId("points-scope")).toHaveTextContent("for this campaign only");
+
+    fireEvent.change(getOpenedInput(), { target: { value: "15" } });
+    fireEvent.click(getOpenedUpdateButton());
+    await waitFor(() =>
+      expect(mockSetPoints).toHaveBeenCalledWith("CMP-1", {
+        points: { ...OWN, Opened: 15 },
+        pointsVersion: 3,
+        actor: "cara@x.example",
+        role: "Campaign Creator",
+      }),
+    );
+    expect(mockUpdateRule).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("for this campaign");
+
+    fireEvent.click(screen.getByRole("button", { name: /back to campaign/i }));
+    expect(mockNavigate).toHaveBeenCalledWith("/start-campaign/details");
+  });
+
+  test("when someone else saved first, shows their points", async () => {
+    mockGetCampaign.mockResolvedValue(campaign);
+    mockSetPoints.mockRejectedValueOnce(
+      Object.assign(new Error("Someone else changed this campaign's points. Reload to see them."), {
+        status: 409,
+        payload: { data: { pointsRules: { ...OWN, Opened: 50 }, pointsVersion: 4 } },
+      }),
+    );
+    renderPage();
+    await waitFor(() => expect(getOpenedInput()).toHaveValue(5));
+    fireEvent.change(getOpenedInput(), { target: { value: "15" } });
+    fireEvent.click(getOpenedUpdateButton());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed");
+    await waitFor(() => expect(getOpenedInput()).toHaveValue(50));
+  });
+
+  test("an approved campaign's points are shown but fixed", async () => {
+    mockGetCampaign.mockResolvedValue({ ...campaign, status: "APPROVED" });
+    renderPage();
+    await waitFor(() => expect(getOpenedInput()).toHaveValue(5));
+    expect(screen.getByTestId("points-scope")).toHaveTextContent("fixed");
+    expect(getOpenedUpdateButton()).toBeDisabled();
+  });
+
+  test("opened from the menu it is the engine: the defaults for new campaigns", async () => {
+    mockUseLocation.mockReturnValue({ pathname: "/gamification", state: null });
+    useUserType.mockReturnValue({ isDark: false, user: { role: "Admin" } });
+    renderPage();
+    expect(screen.getByText("GAMIFICATION ENGINE")).toBeInTheDocument();
+    expect(screen.getByTestId("points-scope")).toHaveTextContent("every new campaign starts with these");
+    expect(mockGetCampaign).not.toHaveBeenCalled();
   });
 });
