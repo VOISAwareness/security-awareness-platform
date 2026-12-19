@@ -53,20 +53,19 @@ def solution(p):
     m365 = box(fill="#FFFFFF", stroke="#0078D4", font="#1F2D3D", size=11, align="left", valign="top")
     entra = p.vertex("<b>Microsoft Entra ID</b> <i>(planned)</i><br>• SSO for the app (OIDC)<br>• app roles: Admin, "
                      "CampaignManager, CampaignCreator, Approver, User<br>• source for the people directory",
-                     m365.replace("dashed=0", "dashed=1"), 330, 136, 260, 180)
+                     m365.replace("dashed=0", "dashed=1"), 330, 136, 260, 130)
     exo = p.vertex("<b>Exchange Online · Outlook</b><br>• employees' inboxes: simulated phishing and announcements "
-                   "arrive here<br>• <b>Report Phishing</b> button", m365, 620, 136, 270, 180)
+                   "arrive here<br>• <b>Report Phishing</b> button", m365, 620, 136, 270, 130)
     flow = p.vertex("<b>Power Automate flow</b><br>(Outlook team)<br>• reported message → one SharePoint list item "
-                    "(Message-ID, reported time)", m365, 920, 136, 250, 180)
+                    "(Message-ID, reported time)", m365, 920, 136, 250, 130)
     sp = p.vertex("<b>SharePoint Online list</b><br>Reported emails<br>• one row per report<br>• no message "
-                  "content is read by VShield", m365, 1200, 136, 250, 180)
+                  "content is read by VShield", m365, 1200, 136, 250, 130)
     graph = p.vertex("<b>Microsoft Graph API</b><br>• app registration, client credentials<br>• secret in SSM "
-                     "Parameter Store (SecureString)<br>• later: directory sync, mailbox", m365, 1480, 136, 270, 180)
+                     "Parameter Store (SecureString)<br>• later: directory sync, mailbox", m365, 1480, 136, 270, 130)
     p.vertex("<b>Vodafone mail team</b><br>• sender domain verification, DKIM / SPF<br>• Outlook allow-listing of "
-             "the simulation sender and links<br>• SES is out of its sandbox in this account", m365, 1780, 136, 330,
-             180)
+             "the simulation sender and links<br>• SES is out of its sandbox in this account", m365, 1780, 136, 330, 130)
     p.vertex("<b>Security Operations</b><br>Real phishing keeps its normal route: reports that don't match a VShield "
-             "email are counted as unmatched and left alone.", m365, 2140, 136, 310, 180)
+             "email are counted as unmatched and left alone.", m365, 2140, 136, 310, 130)
 
     # --- AWS --------------------------------------------------------------------------------
     p.vertex("AWS Cloud", aws_group("group_aws_cloud_alt", INK), 300, 380, 2180, 1185)
@@ -126,7 +125,7 @@ def solution(p):
                     ("SNS SES-feedback", "announcement-feedback", d2), ("tracking", "SQS tracking-followups", d3),
                     ("SQS tracking-followups", "tracking-worker", d3)):
         p.edge("", arrow("#E7157B", width=1.2), d[a], d[b])
-    eb = p.vertex("<b>EventBridge rules</b>: campaign-scheduler every minute · insights-builder 15 min / 1 h · "
+    eb = p.vertex("<b>EventBridge rules</b>: campaign-scheduler every minute · insights-builder 15 min / 1 h<br>"
                   "report-pull every few hours (off until configured) · keep-warm (off: provisioned concurrency)",
                   aws_icon("eventbridge", "integration") + "labelPosition=right;verticalLabelPosition=middle;"
                   "align=left;verticalAlign=middle;spacingLeft=8;", 970, 1110, 46, 46)
@@ -147,7 +146,7 @@ def solution(p):
         "<b>Insights</b>: insights-summaries, stats-daily, people-snapshots<br><b>Platform</b>: settings, "
         "notification-reads, audit-log</td></tr></table>")
     p.vertex(tables, box(fill="#FFFFFF", stroke="#E3A6E6", size=10, align="left", valign="top"), 1840, 500, 590,
-             215)
+             150)
     p.vertex("<b>S3</b><br>private", aws_icon("s3", "storage"), 1760, 745, 60, 60)
     p.vertex("uploads/ (presigned: recipient CSVs, SCORM zips, media) · campaign-media/ (email + page HTML) · "
              "scenario-, landing-page-, announcement-media/ · email-templates/ · insights-snapshots/ · "
@@ -196,12 +195,12 @@ def solution(p):
     num = lambda n, t: f"<b>{n}</b> {t}"  # noqa: E731
     p.edge(num("①", "HTTPS · shared sign-in now, Entra ID SSO planned"), LIVE_EDGE, team, cf,
            points=[(280, 508), (280, 530)])
-    p.edge("", LIVE_EDGE, cf, s3web)
-    p.edge("/api/*", LIVE_EDGE, cf, api)
+    p.edge("", LIVE_EDGE, cf, s3web, points=[(351, 535), (351, 860)])  # round the Functions box
+    p.edge("/api/*", LIVE_EDGE, cf, api, label_at=-0.55)
     p.edge(num("①", "app API"), LIVE_EDGE, api, g1, points=[(930, 535)])
     # public routes: down the gap between the API layer and the compute group
     p.edge(num("③", "/track · /ack · /report"), LIVE_EDGE, api, g3, points=[(930, 552), (930, 875)],
-           label_at=0.7, label_offset=(-40, 0))
+           label_at=0.93, label_offset=(-80, -7))
     # data: across the corridor between compute (ends 1710) and data (starts 1730)
     p.edge("R/W", arrow("#9B1BA1", width=2), g1, ddb, points=[(1720, 548)])
     p.edge(num("⑤", "streams"), arrow("#9B1BA1", dashed=1), ddb, g4, points=[(1724, 530), (1724, 1020)],
@@ -217,12 +216,12 @@ def solution(p):
     p.edge(num("③", "link clicks → /track (execute-api today, CloudFront planned)"), LIVE_EDGE, exo, api,
            points=[(785, 345)])
     p.edge("reads mail", LIVE_EDGE, staff, exo, points=[(30, 868), (30, 370), (660, 370)])
-    p.edge(num("④", "Report Phishing"), arrow("#0078D4"), exo, flow)
+    p.edge("④", arrow("#0078D4"), exo, flow)
     p.edge(num("④", ""), arrow("#0078D4"), flow, sp)
     p.edge("", arrow("#0078D4"), graph, sp)
     # report-pull: up the compute group's right margin, then along the channel above AWS
     p.edge(num("④", "read reported items (Graph)"), arrow("#0078D4"), d3["report-pull"], graph,
-           points=[(1704, 860), (1704, 374), (1615, 374)])
+           points=[(1704, 860), (1704, 374), (1615, 374)], label_at=0.72)
     p.edge("", LIVE_EDGE, leaders, cf, points=[(245, 1208), (245, 556), (440, 556)])
     p.edge("SSO (planned)", PLAN_EDGE, entra, team, points=[(460, 352), (140, 352)])
     p.edge("tokens (planned)", PLAN_EDGE, entra, jwt, points=[(560, 348), (640, 348), (640, 820)],
@@ -284,10 +283,10 @@ def delivery(p):
     p.vertex("Test in the sandbox, then promote the same commit to Vodafone's production account. Nothing reaches "
              "production except through a reviewed change set run by GitHub Actions with OIDC.",
              TEXT + "fontSize=12;fontColor=#545B64;", 40, 52, 1600, 22)
-    lane = lambda t, y, c: p.vertex(t, group(stroke=c, fill="#FFFFFF", font=c), 40, y, 2200, 300)  # noqa: E731
-    lane("Test environment · sandbox AWS account 798299234472 · ap-south-1 · Terraform", 100, "#5A6C86")
-    lane("Production · Vodafone AWS account 916852432765 · eu-central-1 · CloudFormation", 440, "#00A4A6")
-    lane("Guardrails that hold in production", 780, "#DD344C")
+    lane = lambda t, y, c, h: p.vertex(t, group(stroke=c, fill="#FFFFFF", font=c), 40, y, 2200, h)  # noqa: E731
+    lane("Test environment · sandbox AWS account 798299234472 · ap-south-1 · Terraform", 100, "#5A6C86", 220)
+    lane("Production · Vodafone AWS account 916852432765 · eu-central-1 · CloudFormation", 380, "#00A4A6", 280)
+    lane("Guardrails that hold in production", 700, "#DD344C", 190)
     b = box(fill="#FFFFFF", stroke="#5A6C86", size=11)
     dev = p.vertex("<b>Developer</b><br>branch per change · one concern per PR", b, 70, 160, 220, 90)
     pr = p.vertex("<b>Pull request</b> (VOISAwareness)<br>CI: ruff · pytest (moto, no AWS) · vitest · node tests · "
@@ -303,20 +302,21 @@ def delivery(p):
         p.edge("", arrow("#5A6C86"), a, c)
     bp = box(fill="#FFFFFF", stroke="#00A4A6", size=11)
     cs = p.vertex("<b>Deploy workflow · change-set</b><br>build Lambda packages, package templates, list what would "
-                  "change (nothing may be removed or replaced among tables and the bucket)", bp, 70, 500, 340, 110)
-    rev = p.vertex("<b>Review</b> the change set<br>(GitHub log)", bp, 450, 515, 200, 80)
+                  "change (nothing may be removed or replaced among tables and the bucket)", bp, 70, 430, 340, 110)
+    rev = p.vertex("<b>Review</b> the change set<br>(GitHub log)", bp, 450, 445, 200, 80)
     ex = p.vertex("<b>Deploy workflow · execute</b><br>pre-flight checks → CloudFormation as "
-                  "cloudformation-execution → build and publish the app → CloudFront invalidation", bp, 690, 500,
+                  "cloudformation-execution → build and publish the app → CloudFront invalidation", bp, 690, 430,
                   360, 110)
-    app = p.vertex("<b>app-only</b><br>frontend change: build + publish, no stack change", bp, 690, 640, 360, 70)
+    app = p.vertex("<b>app-only</b><br>frontend change: build + publish, no stack change", bp, 690, 565, 360, 70)
     stacks = p.vertex("<b>Stacks</b><br>awareness: data (Retain) · edge · functions · routes · monitoring<br>"
                       "awareness-ci: OIDC provider, deploy role, execution role, artifacts bucket (admin-run)", bp,
-                      1090, 500, 420, 110)
+                      1090, 430, 420, 110)
     once = p.vertex("<b>One-off data steps</b> (CloudShell, by a person)<br>seed_points.py · test_users.py · "
-                    "cover catalogue copy · clean-failed-create.sh", bp, 1550, 500, 380, 110)
-    for a, c in ((push, cs), (cs, rev), (rev, ex), (ex, stacks)):
+                    "cover catalogue copy · clean-failed-create.sh", bp, 1550, 430, 380, 110)
+    p.edge("the same commit", arrow("#00A4A6"), push, cs, points=[(1680, 350), (240, 350)])
+    for a, c in ((cs, rev), (rev, ex), (ex, stacks)):
         p.edge("", arrow("#00A4A6"), a, c)
-    p.edge("frontend only", arrow("#00A4A6", dashed=1), push, app, points=[(1520, 205), (1520, 675)])
+    p.edge("frontend only", arrow("#00A4A6", dashed=1), push, app, points=[(1990, 205), (1990, 600)])
     p.edge("", arrow("#00A4A6", dashed=1), stacks, once)
     g = box(fill="#FFFFFF", stroke="#DD344C", size=11, align="left", valign="top")
     for i, t in enumerate([
@@ -331,4 +331,4 @@ def delivery(p):
         "<b>Secrets</b><br>Shared sign-in only as a hash (NoEcho); Graph secret in SSM; addresses and secrets "
         "never in git; GitHub secrets and variables for the rest.",
     ]):
-        p.vertex(t, g, 70 + i * 432, 840, 410, 200)
+        p.vertex(t, g, 70 + i * 432, 740, 410, 120)

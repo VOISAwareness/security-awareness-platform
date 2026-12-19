@@ -221,8 +221,8 @@ def model(p):
 
     rel = lambda a, b, label, card="ERzeroToMany", one="ERmandOne", **kw: p.edge(  # noqa: E731
         label, arrow("#5A6C86", end=card, start=one, size=10, width=1.2), ids[a], ids[b], **kw)
-    rel("campaigns", "campaign-outcome", "1 campaign · * recipients")
-    rel("campaigns", "events", "1 · * events")
+    rel("campaigns", "campaign-outcome", "1 : *")
+    rel("campaigns", "events", "1 : *")
     top = "exitX=0.5;exitY=0;entryX={};entryY=0;"
     p.edge("scenarioId", arrow("#5A6C86", end="ERzeroToMany", start="ERmandOne", size=10, width=1.2)
            + top.format(0.25), ids["scenarios"], ids["campaigns"], points=[(230, 112), (1295, 112)])
@@ -234,7 +234,7 @@ def model(p):
     rel("training-paths", "training-videos", "steps")
     rel("training-paths", "training-packages", "steps")
     rel("userlists-data", "userlists-recipient-wise", "1 list · * members")
-    rel("master-user-database", "userlists-recipient-wise", "email")
+    rel("master-user-database", "userlists-recipient-wise", "email", points=[(1565, 900), (1565, 937)])
     p.edge("copied when a campaign is created (pointsRules, pointsVersion 1)",
            arrow("#8C4FFF", dashed=1, size=10, width=1.6) + top.format(0.75), ids["gamification-rules"],
            ids["campaigns"], points=[(2160, 136), (1465, 136)])
@@ -244,7 +244,7 @@ def model(p):
     # S3 object store
     sx, sy = 40, s3_top
     p.vertex("H · S3 object store · bucket awareness-assets-&lt;account&gt; (private; CloudFront reads with OAC)",
-             group(stroke="#7AA116", fill="#F3F8EA", font="#4F6F0F", size=14), sx, sy, 2720, 300)
+             group(stroke="#7AA116", fill="#F3F8EA", font="#4F6F0F", size=14), sx, sy, 2720, 170)
     prefixes = [
         ("Served by CloudFront", "app/ — the built React app<br>training-content/&lt;packageId&gt;/ — unpacked SCORM"
                                  "<br>public-media/ — pictures in pages and mails<br>cover-catalogue/ — "
@@ -260,7 +260,7 @@ def model(p):
     ]
     for i, (head, body) in enumerate(prefixes):
         p.vertex(f"<b>{head}</b><br>{body}", box(fill="#FFFFFF", stroke="#9CC35A", size=11, align="left",
-                                                 valign="top"), sx + 20 + i * 672, sy + 45, 652, 235)
+                                                 valign="top"), sx + 20 + i * 672, sy + 42, 652, 112)
 
 
 def lifecycle(p):

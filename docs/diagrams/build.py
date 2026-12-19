@@ -24,12 +24,12 @@ from drawio import Page, write  # noqa: E402
 
 
 def main():
-    a, b = Page("1 · Solution architecture", 2880, 1840), Page("2 · Environments & delivery", 2300, 1100)
+    a, b = Page("1 · Solution architecture", 2880, 1840), Page("2 · Environments & delivery", 2300, 920)
     hld.solution(a)
     hld.delivery(b)
     write(HERE / "vshield-hld.drawio", [a, b])
 
-    m, life = Page("1 · Data model (UML/ER)", 2800, 1540), Page("2 · Lifecycle, retention & access", 2040, 780)
+    m, life = Page("1 · Data model (UML/ER)", 2800, 1400), Page("2 · Lifecycle, retention & access", 2040, 780)
     database.model(m)
     database.lifecycle(life)
     write(HERE / "vshield-database-v3.drawio", [m, life])

@@ -15,7 +15,7 @@ STEP = 40
 def sequence(p, title, subtitle, parts, steps, gap=205, status=None):
     """parts: [(key, label, kind)]; steps: tuples, see below. Messages are numbered."""
     p.vertex(f"<b>{title}</b>", TEXT + "fontSize=22;", 40, 16, 1300, 34)
-    p.vertex(subtitle, TEXT + "fontSize=12;fontColor=#545B64;", 40, 52, 2200, 40)
+    p.vertex(subtitle, TEXT + "fontSize=12;fontColor=#545B64;", 40, 52, len(parts) * gap, 40)
     if status:
         p.vertex(status, box(fill="#FFF8E1", stroke="#E0A800", size=11, bold=1), 40 + len(parts) * gap - 420, 20,
                  420, 36)
@@ -45,14 +45,14 @@ def sequence(p, title, subtitle, parts, steps, gap=205, status=None):
             y += 38
         elif kind == "frame":
             _, label, a, b = st
-            open_frames.append([label, a, b, y - 6, []])
+            open_frames.append([label, a, b, y - 6, [], len(open_frames)])
             y += 30
         elif kind == "else":
             open_frames[-1][4].append((y - 4, st[1]))
             y += 26
         elif kind == "end":
-            label, a, b, top, elses = open_frames.pop()
-            frames.append((label, a, b, top, y + 2, elses))
+            label, a, b, top, elses, depth = open_frames.pop()
+            frames.append((label, a, b, top, y + 2, elses, depth))
             y += 18
     bottom = y + 20
     # lifelines
@@ -70,8 +70,8 @@ def sequence(p, title, subtitle, parts, steps, gap=205, status=None):
         p.edge("", f"endArrow=none;dashed=1;strokeColor={stroke};strokeWidth=1;html=1;", src_pt=(cx[k], top),
                dst_pt=(cx[k], bottom))
     # frames
-    for label, a, b, top, bot, elses in frames:
-        left, right = min(cx[a], cx[b]) - 80, max(cx[a], cx[b]) + 80
+    for label, a, b, top, bot, elses, depth in frames:
+        left, right = min(cx[a], cx[b]) - 80 + 14 * depth, max(cx[a], cx[b]) + 80 - 14 * depth
         p.vertex(label, "shape=umlFrame;whiteSpace=wrap;html=1;width=230;height=24;boundedLbl=1;verticalAlign=middle;"
                         "align=left;spacingLeft=6;fillColor=none;strokeColor=#5A6C86;fontColor=#232F3E;fontSize=11;"
                         "fontStyle=1;swimlaneFillColor=none;", left, top, right - left, bot - top)
@@ -81,6 +81,7 @@ def sequence(p, title, subtitle, parts, steps, gap=205, status=None):
                      right - left - 16, 20)
     # messages, notes, phases
     width = len(parts) * gap
+    extent = x0 + width
     for op in ops:
         kind = op[0]
         if kind in ("msg", "ret", "async"):
@@ -92,9 +93,12 @@ def sequence(p, title, subtitle, parts, steps, gap=205, status=None):
             p.edge(text, style, src_pt=(cx[a], yy), dst_pt=(cx[b], yy))
         elif kind == "self":
             _, a, _, text, yy = op
-            p.edge(text, "html=1;endArrow=block;endFill=1;strokeColor=#232F3E;fontSize=11;align=left;"
-                         "verticalAlign=middle;labelBackgroundColor=#FFFFFF;spacingLeft=6;rounded=0;",
+            p.edge("", "html=1;endArrow=block;endFill=1;strokeColor=#232F3E;rounded=0;",
                    src_pt=(cx[a], yy), dst_pt=(cx[a], yy + 24), points=[(cx[a] + 40, yy), (cx[a] + 40, yy + 24)])
+            tw = int(len(text) * 6.2) + 20
+            p.vertex(text, TEXT + "fontSize=11;fontColor=#232F3E;whiteSpace=nowrap;verticalAlign=middle;",
+                     cx[a] + 48, yy + 2, tw, 20)
+            extent = max(extent, cx[a] + 48 + tw)
         elif kind == "note":
             _, a, b, text, yy, h = op
             left = min(cx[a], cx[b]) - 70
@@ -106,7 +110,7 @@ def sequence(p, title, subtitle, parts, steps, gap=205, status=None):
             _, _, _, text, yy = op
             p.vertex(text, box(fill="#232F3E", stroke="#232F3E", font="#FFFFFF", size=11, bold=1, align="left",
                                rounded=0), x0, yy - 14, width, 24)
-    p.width, p.height = max(p.width, width + 80), max(p.height, bottom + 60)
+    p.width, p.height = max(p.width, int(extent) + 40), max(p.height, bottom + 60)
 
 
 # --- 1 authoring, points, approval ------------------------------------------------------------
@@ -428,7 +432,7 @@ def states(p):
     p.vertex("<b>9 · Campaign lifecycle (UML state machine)</b>", TEXT + "fontSize=22;", 40, 16, 1400, 34)
     p.vertex("Every transition is one conditional write on campaigns.status, so two actions can never both apply. "
              "Points: editable in DRAFT, PENDING_APPROVAL and REJECTED (changes requested); fixed from APPROVED.",
-             TEXT + "fontSize=12;fontColor=#545B64;", 40, 52, 1800, 40)
+             TEXT + "fontSize=12;fontColor=#545B64;", 40, 52, 1700, 40)
     st = lambda label, x, y, fill="#FFFFFF", stroke="#232F3E", w=210: p.vertex(  # noqa: E731
         label, box(fill=fill, stroke=stroke, size=12, bold=1, arc=30), x, y, w, 64)
     start = p.vertex("", "ellipse;html=1;fillColor=#232F3E;strokeColor=#232F3E;", 70, 290, 26, 26)
@@ -448,20 +452,23 @@ def states(p):
     fail = st("SEND_FAILED", 1180, 520, "#FDEDEE", "#C7131F")
     e = lambda a, b, label, **kw: p.edge(label, arrow("#232F3E", size=10), a, b, **kw)  # noqa: E731
     e(start, draft, "")
-    e(draft, pend, "submit · approval")
+    e(draft, pend, "submit", label_offset=(0, -12))
     e(pend, draft, "withdraw · creator", points=[(615, 240), (265, 240)])
-    e(pend, appr, "approve (pointsVersion as seen)")
-    e(pend, rej, "reject · with or without changes")
-    e(rej, pend, "resubmit (changes requested)", points=[(700, 470), (700, 360)])
-    e(appr, hold, "hold")
-    e(hold, appr, "resume with new dates", points=[(1060, 152), (1060, 270)])
-    e(appr, sending, "start time · email-sender lock")
-    e(sending, sent, "last chunk sent")
+    e(pend, appr, "approve<br>(pointsVersion as seen)", label_offset=(0, -22))
+    e(pend, rej, "reject", label_at=-0.3)
+    p.edge("resubmit", arrow("#232F3E", size=10) + "exitX=0.87;exitY=0;entryX=0.87;entryY=1;", rej, pend,
+           label_at=0.3)
+    p.edge("hold", arrow("#232F3E", size=10) + "exitX=0.3;exitY=0;entryX=0.3;entryY=1;", appr, hold)
+    p.edge("resume with new dates", arrow("#232F3E", size=10) + "exitX=0.81;exitY=1;entryX=0.81;entryY=0;", hold,
+           appr)
+    e(appr, sending, "start time", label_offset=(0, -12))
+    e(sending, sent, "all sent", label_offset=(0, -12))
     e(sent, end, "")
     e(appr, canc, "cancel (reason)")
-    e(pend, canc, "cancel", points=[(615, 470), (985, 470)])
+    p.edge("cancel", arrow("#232F3E", size=10) + "exitX=0.96;exitY=1;", pend, canc, points=[(720, 460), (955, 460)])
     e(hold, canc, "cancel", points=[(800, 152), (800, 552)])
-    e(appr, fail, "cannot send (no recipients / start time)", points=[(1285, 380)])
+    p.edge("cannot send (no recipients / start time)", arrow("#232F3E", size=10) + "exitX=0.85;exitY=1;", appr, fail,
+           points=[(1058, 420), (1285, 420)])
     e(canc, draft, "reinvoke (new dates)", points=[(985, 640), (265, 640)])
     e(fail, draft, "reinvoke", points=[(1285, 670), (230, 670), (230, 334)])
     p.vertex("Actors: campaigns-api (create, edit, points, cancel, hold, resume, reinvoke) · approval (submit, "
@@ -477,7 +484,7 @@ PAGES = [("1 · Authoring, points, approval", authoring), ("2 · Sending", sendi
 def build_pages():
     pages = []
     for name, fn in PAGES:
-        p = Page(name, 2400, 1600)
+        p = Page(name, 400, 300) if fn is not states else Page(name, 1800, 760)
         fn(p)
         pages.append(p)
     return pages
