@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { parseDate } from "./announcementHelpers";
 import { formatShortDate as shortDateUK } from '../../../../shared/dateTime';
+import EmailBodyPreviewModal from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal";
 
 export const VarOverallCornerRoundednessAdjuster = 0.6;
 export const VarGallaryCardLenghtAdjuster = 1.0;
@@ -71,7 +72,7 @@ const ApprovalQueueGallery = ({
       setDetailModalIndex(idx);
     }
   };
-  
+
   const processedItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
 
@@ -167,11 +168,10 @@ const ApprovalQueueGallery = ({
                           setSortBy(option);
                           setShowSortDropdown(false);
                         }}
-                        className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${
-                          sortBy === option
-                            ? "bg-[#D9D7F9] text-indigo-950 dark:bg-indigo-950 dark:text-indigo-300"
-                            : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                        }`}
+                        className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${sortBy === option
+                          ? "bg-[#D9D7F9] text-indigo-950 dark:bg-indigo-950 dark:text-indigo-300"
+                          : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          }`}
                       >
                         {option}
                       </button>
@@ -241,11 +241,10 @@ const ApprovalQueueGallery = ({
                         {item.announcementId}
                       </span>
                       <span
-                        className={`px-2.5 py-0.5 mt-1 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${
-                          isScenario
-                            ? "bg-violet-100 text-violet-800 border-violet-300/40"
-                            : "bg-amber-100 text-amber-800 border-amber-300/40"
-                        }`}
+                        className={`px-2.5 py-0.5 mt-1 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${isScenario
+                          ? "bg-violet-100 text-violet-800 border-violet-300/40"
+                          : "bg-amber-100 text-amber-800 border-amber-300/40"
+                          }`}
                       >
                         {isScenario ? "Scenario Email" : "Custom Email"}
                       </span>
@@ -278,14 +277,16 @@ const ApprovalQueueGallery = ({
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 items-center">
-                    <h4 className="text-[13px] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-tight">
+                    <h4 title={item.AnnouncementTitle} className="block w-[300px] truncate text-[13px] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-tight">
                       {item.AnnouncementTitle}
                     </h4>
-                    <p className="text-[10px] font-medium text-slate-700 dark:text-slate-300 leading-snug mt-1 max-w-xl line-clamp-2">
+                    <p className="w-full max-w-[1000px] truncate block text-[10px] font-medium text-slate-700 dark:text-slate-300 leading-snug mt-1 max-w-xl">
                       <strong className="font-bold text-slate-900 dark:text-white">
                         Description:{" "}
                       </strong>
-                      {item.AnnouncementDescription}
+                      <span title={item.AnnouncementDescription}>
+                        {item.AnnouncementDescription || "NA"}
+                      </span>
                     </p>
                   </div>
 
@@ -301,7 +302,7 @@ const ApprovalQueueGallery = ({
                     <span className="font-bold flex items-center gap-1">
                       <Send className="w-2.5 h-2.5 text-red-500" />
                       Sender:{" "}
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      <span title={item.AnnouncementSenderName} className="block w-[300px] truncate font-semibold text-slate-700 dark:text-slate-300">
                         {item.AnnouncementSenderName}
                       </span>
                     </span>
@@ -406,12 +407,16 @@ const ApprovalQueueGallery = ({
 
               {/* Title & Description */}
               <div className="flex flex-col gap-1 text-left">
-                <h3 className="text-xl font-voda font-bold tracking-tight text-slate-950 dark:text-white">
+                <h3 title={detailModalItem.AnnouncementTitle} className="block w-[400px] truncate text-xl font-voda font-bold tracking-tight text-slate-950 dark:text-white">
                   {detailModalItem.AnnouncementTitle}
                 </h3>
-                <p className="text-[12px] font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
-                  <strong>Description: </strong>
-                  {detailModalItem.AnnouncementDescription}
+                <p className="w-full max-w-[700px] line-clamp-2 text-[12px] font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
+                  <strong className="font-bold">
+                    Description:{" "}
+                  </strong>
+                  <span title={detailModalItem.AnnouncementDescription}>
+                    {detailModalItem.AnnouncementDescription || "NA"}
+                  </span>
                 </p>
                 <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 mt-0.5">
                   Created on:{" "}
@@ -457,7 +462,7 @@ const ApprovalQueueGallery = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-1.5 gap-x-6 text-[11.5px] text-slate-800 dark:text-slate-200 font-medium">
                   <div>
                     <strong>Sender Name: </strong>
-                    <span>
+                    <span title={detailModalItem.AnnouncementSenderName || "Not set"} className="block w-[300px] truncate">
                       {detailModalItem.AnnouncementSenderName || "Not set"}
                     </span>
                   </div>
@@ -469,7 +474,7 @@ const ApprovalQueueGallery = ({
                   </div>
                   <div className="sm:col-span-2">
                     <strong>Email Subject: </strong>
-                    <span>{detailModalItem.AnnouncementEmailSubject}</span>
+                    <span title={detailModalItem.AnnouncementEmailSubject} className="block w-[600px] truncate">{detailModalItem.AnnouncementEmailSubject}</span>
                   </div>
                   <div>
                     <strong>User List ID: </strong>
@@ -500,86 +505,25 @@ const ApprovalQueueGallery = ({
                 )}
               </div>
 
-              
+
             </div>
           </div>
         )}
 
         {/* EMAIL PREVIEW MODAL */}
         {previewEmailItem && (
-          <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-            <div
-              style={{
-                backgroundColor: getCardBgColor(detailModalIndex, isDark),
-              }}
-              className="w-full max-w-2xl overflow-hidden shadow-2xl border border-black/10 dark:border-white/20 flex flex-col transition-colors"
-            >
-              {/* Modal Window Header */}
-              <div className="px-5 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
-                <span className="text-xs font-voda font-bold text-slate-900 dark:text-white uppercase tracking-wide">
-                  Simulated Email Payload Preview
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPreviewEmailItem(null)}
-                  aria-label="Close email preview"
-                  className="p-1 rounded text-slate-400 hover:text-black dark:hover:text-white cursor-pointer transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
 
-              {/* Email Envelope Header Bar */}
-              <div className="px-5 py-2.5 border-b border-slate-200 dark:border-white/5 flex flex-col gap-1 text-[11px] text-slate-600 dark:text-slate-300 text-left">
-                <div>
-                  <strong className="text-slate-900 dark:text-white">
-                    Subject:{" "}
-                  </strong>
-                  <span>
-                    {(previewEmailItem.AnnouncementEmailSubject || "").replace(
-                      "@UserName",
-                      "Alex",
-                    )}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-4">
-                  <div>
-                    <strong className="text-slate-900 dark:text-white">
-                      From:{" "}
-                    </strong>
-                    <span>
-                      {previewEmailItem.AnnouncementSenderName || "Not set"}
-                    </span>
-                    <span className="text-slate-400 font-mono text-[10px] ml-1">
-                      {"<"}
-                      {previewEmailItem.AnnouncementSenderEmailID || "Not set"}
-                      {">"}
-                    </span>
-                  </div>
-                  <div>
-                    <strong className="text-slate-900 dark:text-white">
-                      To:{" "}
-                    </strong>
-                    <span>
-                      {previewEmailItem.AnnouncementUserListID || "Not set"}
-                    </span>
-                  </div>
-                </div>
-              </div>
 
-              {/* Rendered email. sandbox="" blocks scripts, forms and navigation inside the email HTML */}
-              <div className="p-5 bg-slate-100/70 dark:bg-black/50">
-                <iframe
-                  title="Email preview"
-                  sandbox=""
-                  srcDoc={(previewEmailItem.AnnouncementEmailBody || "")
-                    .replaceAll("{{userName}}", "Alex Morgan")
-                    .replaceAll("{{phishLink}}", "#simulated-phish-link")}
-                  className="w-full h-[55vh] rounded-xl border border-slate-200/80 bg-white"
+          <EmailBodyPreviewModal
+                  open={previewEmailItem}
+                  variant="client"
+                  html={detailModalItem.AnnouncementEmailBody}
+                  senderName={detailModalItem.AnnouncementSenderName}
+                  senderEmail={detailModalItem.AnnouncementSenderEmailID}
+                  subject={detailModalItem.AnnouncementEmailSubject}
+                  isDark={isDark}
+                  onClose={() => setPreviewEmailItem(false)}
                 />
-              </div>
-            </div>
-          </div>
         )}
       </div>
     </>

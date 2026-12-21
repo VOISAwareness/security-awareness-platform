@@ -201,11 +201,10 @@ const RequestedQueueGallery = ({
                           setSortBy(option);
                           setShowSortDropdown(false);
                         }}
-                        className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${
-                          sortBy === option
-                            ? "bg-[#D9D7F9] text-indigo-950 dark:bg-indigo-950 dark:text-indigo-300"
-                            : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                        }`}
+                        className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${sortBy === option
+                          ? "bg-[#D9D7F9] text-indigo-950 dark:bg-indigo-950 dark:text-indigo-300"
+                          : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          }`}
                       >
                         {option}
                       </button>
@@ -275,11 +274,10 @@ const RequestedQueueGallery = ({
                         {item.announcementId}
                       </span>
                       <span
-                        className={`px-2.5 py-0.5 mt-1 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${
-                          isScenario
-                            ? "bg-violet-100 text-violet-800 border-violet-300/40"
-                            : "bg-amber-100 text-amber-800 border-amber-300/40"
-                        }`}
+                        className={`px-2.5 py-0.5 mt-1 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${isScenario
+                          ? "bg-violet-100 text-violet-800 border-violet-300/40"
+                          : "bg-amber-100 text-amber-800 border-amber-300/40"
+                          }`}
                       >
                         {isScenario ? "Scenario Email" : "Custom Email"}
                       </span>
@@ -306,14 +304,17 @@ const RequestedQueueGallery = ({
                     </div>
                   </div>
                   <div className="grid grid-cols-1 gap-4 items-center">
-                    <h4 className="text-[13px] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-tight">
+                    <h4 title={item.AnnouncementTitle} className="block w-[400px] truncate text-[13px] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-tight">
                       {item.AnnouncementTitle}
                     </h4>
-                    <p className="text-[10px] font-medium text-slate-700 dark:text-slate-300 leading-snug mt-1 max-w-xl line-clamp-2">
+
+                    <p className="w-full max-w-[1000px] truncate block text-[10px] font-medium text-slate-700 dark:text-slate-300 leading-snug">
                       <strong className="font-bold text-slate-900 dark:text-white">
                         Description:{" "}
                       </strong>
-                      {item.AnnouncementDescription}
+                      <span title={item.AnnouncementDescription}>
+                        {item.AnnouncementDescription || "NA"}
+                      </span>
                     </p>
                   </div>
 
@@ -329,7 +330,7 @@ const RequestedQueueGallery = ({
                     <span className="font-bold flex items-center gap-1">
                       <Send className="w-2.5 h-2.5 text-red-500" />
                       Sender:{" "}
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      <span title={item.AnnouncementSenderName} className="block w-[300px] truncate font-semibold text-slate-700 dark:text-slate-300">
                         {item.AnnouncementSenderName}
                       </span>
                     </span>
@@ -388,12 +389,17 @@ const RequestedQueueGallery = ({
 
               {/* Title & Description */}
               <div className="flex flex-col gap-1">
-                <h3 className="text-xl font-voda font-bold tracking-tight text-slate-950 dark:text-white">
+                <h3 title={detailModalItem.AnnouncementTitle} className="block w-[400px] truncate text-xl font-voda font-bold tracking-tight text-slate-950 dark:text-white">
                   {detailModalItem.AnnouncementTitle}
                 </h3>
-                <p className="text-[12px] font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
-                  <strong>Description: </strong>
-                  {detailModalItem.AnnouncementDescription}
+
+                <p className="w-full max-w-[700px] line-clamp-2 text-[12px] font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
+                  <strong className="font-bold">
+                    Description:{" "}
+                  </strong>
+                  <span title={detailModalItem.AnnouncementDescription}>
+                    {detailModalItem.AnnouncementDescription || "NA"}
+                  </span>
                 </p>
                 <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 mt-0.5">
                   Created on:{" "}
@@ -445,7 +451,7 @@ const RequestedQueueGallery = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-1.5 gap-x-6 text-[11.5px] text-slate-800 dark:text-slate-200 font-medium">
                   <div>
                     <strong>Sender Name: </strong>
-                    <span>
+                    <span title={detailModalItem.AnnouncementSenderName || "Not set"} className="w-[200px] truncate block">
                       {detailModalItem.AnnouncementSenderName || "Not set"}
                     </span>
                   </div>
@@ -457,7 +463,7 @@ const RequestedQueueGallery = ({
                   </div>
                   <div className="sm:col-span-2">
                     <strong>Email Subject: </strong>
-                    <span>{detailModalItem.AnnouncementEmailSubject}</span>
+                    <span title={detailModalItem.AnnouncementEmailSubject || "Not set"} className="w-[600px] truncate block">{detailModalItem.AnnouncementEmailSubject}</span>
                   </div>
 
                   <div>
@@ -492,17 +498,17 @@ const RequestedQueueGallery = ({
 
         {previewEmailHtml && (
           <EmailBodyPreviewModal
-                open={Boolean(previewEmailHtml)}
-                variant="client"
-                html={previewEmailHtml || ""}
-                title="Email Body Preview"
-                isDark={isDark}
-                subject={detailModalItem.AnnouncementEmailSubject || ""}
-                senderName={detailModalItem.AnnouncementSenderName || ""}
-                senderEmail={detailModalItem.AnnouncementSenderEmailID || ""}
-                initialView="pane"
-                onClose={() => setPreviewEmailHtml(null)}
-              />
+            open={Boolean(previewEmailHtml)}
+            variant="client"
+            html={previewEmailHtml || ""}
+            title="Email Body Preview"
+            isDark={isDark}
+            subject={detailModalItem.AnnouncementEmailSubject || ""}
+            senderName={detailModalItem.AnnouncementSenderName || ""}
+            senderEmail={detailModalItem.AnnouncementSenderEmailID || ""}
+            initialView="pane"
+            onClose={() => setPreviewEmailHtml(null)}
+          />
         )}
       </div>
     </>

@@ -1,13 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
-import { ChevronDown } from "lucide-react";
-import DropdownSelect from "../../../../GlobalComponents/DropdownSelect";
+import {
+  ChevronDown,
+  Search,
+  Check,
+  ArrowDownUp,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+} from "lucide-react";
 
 import EmailBodyRichTextEditor from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailBodyRichTextEditor";
 import { SUBJECT_FX } from "../../../../services/simulationPages";
 import { announcementTemplatesLive, useAnnouncementData } from "../../../../services/announcements";
 import { api } from "../../../../services/api";
-import { noVerifiedSender, senderChoices } from "../../../../services/campaignSenders";
+import {
+  noVerifiedSender,
+  senderChoices,
+  sortByAdded,
+} from "../../../../services/campaignSenders";
 // Templates and user lists from the backend (services/announcements.js),
 // kept in objects shaped like the sample files they replace.
 const announcamentScenariosJsonData = announcementTemplatesLive;
@@ -59,6 +69,14 @@ const AnnouncementEmailDetailsTab = ({
   const subjectInputRef = useRef(null);
   const subjectFxRef = useRef(null);
 
+  const senderMenuRef = useRef(null);
+
+  const [showSenderMenu, setShowSenderMenu] = useState(false);
+
+  const [senderSearch, setSenderSearch] = useState("");
+
+  const [senderOrder, setSenderOrder] = useState(null);
+
   const [showSubjectFxMenu, setShowSubjectFxMenu] = useState(false);
 
   const [draft, setDraft] = useState(() => {
@@ -109,7 +127,52 @@ const AnnouncementEmailDetailsTab = ({
       active = false;
     };
   }, []);
-  const senderOptions = senderChoices(senderRows || [], formData?.announcementSenderEmailId);
+  const senderOptions = senderChoices(
+    senderRows || [],
+    formData?.announcementSenderEmailId
+  );
+
+  const senderQuery = senderSearch.trim().toLowerCase();
+
+  const shownSenders = sortByAdded(
+    senderQuery
+      ? senderOptions.filter((choice) =>
+        choice.email.toLowerCase().includes(senderQuery)
+      )
+      : senderOptions,
+    senderOrder
+  );
+
+  const nextSenderOrder = {
+    null: "newest",
+    newest: "oldest",
+    oldest: null,
+  }[String(senderOrder)];
+
+  const senderOrderTip = {
+    null: "Sort by date added. Click to show the newest Email IDs first.",
+    newest: "Sorted by date added, newest first. Click for oldest first.",
+    oldest: "Sorted by date added, oldest first. Click to go back to A to Z.",
+  }[String(senderOrder)];
+
+  const addedLabel = (choice) => {
+    if (!Number.isFinite(choice.addedAt)) return "";
+
+    return new Date(choice.addedAt).toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
+  const senderNote = (choice) => {
+    return choice.label === choice.email
+      ? "Verified"
+      : choice.label
+        .slice(choice.email.length)
+        .trim()
+        .replace(/^\(|\)$/g, "");
+  };
 
   const announcementEmailSubject = formData?.announcementEmailSubject ?? "";
 
@@ -152,26 +215,30 @@ const AnnouncementEmailDetailsTab = ({
     });
   };
 
-  const handleEmailIdChange = (event) => {
-    const chosenEmail = event.target.value;
-
+  const handleEmailIdChange = (chosenEmail) => {
     updateField("announcementSenderEmailId", chosenEmail);
 
-    // Clear validation error when user selects Email ID
     if (chosenEmail) {
       setErrorMsg("");
     }
 
     const matchingScenario = (
       announcamentScenariosJsonData?.announcement || []
-    ).find((scenario) => scenario.announcementSenderEmailId === chosenEmail);
+    ).find(
+      (scenario) =>
+        scenario.announcementSenderEmailId?.toLowerCase() ===
+        chosenEmail.toLowerCase()
+    );
 
     if (matchingScenario?.announcementSenderName) {
       updateField(
         "announcementSenderName",
-        matchingScenario.announcementSenderName,
+        matchingScenario.announcementSenderName
       );
     }
+
+    setShowSenderMenu(false);
+    setSenderSearch("");
   };
 
   const insertFxToSubject = (param) => {
@@ -207,6 +274,25 @@ const AnnouncementEmailDetailsTab = ({
       updateField("announcementEmailSubject", updated);
     }
   };
+
+  useEffect(() => {
+    if (!showSenderMenu) return;
+
+    const handleClickOutside = (event) => {
+      if (
+        senderMenuRef.current &&
+        !senderMenuRef.current.contains(event.target)
+      ) {
+        setShowSenderMenu(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [showSenderMenu]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -249,11 +335,10 @@ const AnnouncementEmailDetailsTab = ({
         ================================================== */}
 
         <div
-          className={`absolute top-0 left-0 w-[164px] h-[122px] p-3.5 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
-            isDark
-              ? "bg-[#ECE8FF] text-slate-900"
-              : "bg-[#ECE8FF] text-slate-900"
-          }`}
+          className={`absolute top-0 left-0 w-[164px] h-[122px] p-3.5 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${isDark
+            ? "bg-[#ECE8FF] text-slate-900"
+            : "bg-[#ECE8FF] text-slate-900"
+            }`}
         >
           <div>
             <h3
@@ -330,7 +415,8 @@ const AnnouncementEmailDetailsTab = ({
     rounded-t-xl
     px-4
     py-3
-    z-10
+    relative
+    z-30
     overflow-visible
   "
         >
@@ -379,32 +465,275 @@ const AnnouncementEmailDetailsTab = ({
                 </label>
 
                 {/* The app's dropdown; an unverified address is listed but can't be chosen. */}
-                <DropdownSelect
-                  value={formData?.announcementSenderEmailId || ""}
-                  onChange={handleEmailIdChange}
-                  ariaLabel="Email ID"
-                  searchable
-                  searchPlaceholder="Search Email IDs..."
-                  sortable="date"
-                  placeholder={senderRows === null ? "Loading Email IDs…" : "Select Email"}
-                  emptyText={
-                    senderRows === null
-                      ? "Loading Email IDs…"
-                      : "No verified Email IDs yet: add one on Email IDs & Domains"
-                  }
-                  options={[
-                    ...(senderRows !== null && senderOptions.length && noVerifiedSender(senderOptions)
-                      ? [{ value: "__none", label: "No verified Email IDs yet: add one on Email IDs & Domains", disabled: true }]
-                      : []),
-                    ...senderOptions.map((choice) => ({
-                      value: choice.email,
-                      label: choice.label,
-                      addedAt: choice.addedAt,
-                      disabled: !choice.selectable,
-                    })),
-                  ]}
-                  className="mb-2"
-                />
+                <div ref={senderMenuRef} className="relative z-40 mb-2">
+
+                  {/* SELECTED EMAIL ID */}
+                  <button
+                    type="button"
+                    aria-label="Email ID"
+                    aria-haspopup="listbox"
+                    aria-expanded={showSenderMenu}
+                    onClick={() => {
+                      setShowSenderMenu((previous) => !previous);
+                      setSenderSearch("");
+                    }}
+                    className="
+      w-full
+      h-7
+      px-2.5
+      rounded-xl
+      flex
+      items-center
+      justify-between
+      shadow-2xs
+      bg-white
+      text-slate-900
+      dark:bg-[#15161A]
+      dark:text-white
+      cursor-pointer
+      select-none
+    "
+                  >
+                    <span
+                      className={`text-[10.5px] font-medium truncate pr-2 ${formData?.announcementSenderEmailId
+                          ? ""
+                          : "text-slate-400"
+                        }`}
+                    >
+                      {formData?.announcementSenderEmailId ||
+                        "Select from dropdown"}
+                    </span>
+
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  </button>
+
+                  {/* DROPDOWN PANEL */}
+                  {showSenderMenu && (
+                    <div
+                      role="listbox"
+                      aria-label="Email ID"
+                      className={`
+        absolute
+        top-full
+        left-0
+        right-0
+        mt-1
+        z-[9999]
+        rounded-2xl
+        p-2
+        shadow-2xl
+        border
+        flex
+        flex-col
+        gap-1.5
+        ${isDark
+                          ? "bg-[#181A20] border-white/15 text-white"
+                          : "bg-white border-slate-200 text-slate-900"
+                        }
+      `}
+                    >
+
+                      {/* SEARCH AND SORT */}
+                      <div
+                        className={`
+          px-2.5
+          py-1
+          rounded-lg
+          border
+          flex
+          items-center
+          gap-1.5
+          ${isDark
+                            ? "bg-white/5 border-white/10"
+                            : "bg-slate-50 border-slate-200"
+                          }
+        `}
+                      >
+                        <Search className="w-3 h-3 text-slate-400 shrink-0" />
+
+                        <input
+                          type="text"
+                          autoFocus
+                          value={senderSearch}
+                          onChange={(event) =>
+                            setSenderSearch(event.target.value)
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === "Escape") {
+                              setShowSenderMenu(false);
+                            }
+                          }}
+                          placeholder="Filter by email ID..."
+                          aria-label="Filter email IDs"
+                          className="
+            w-full
+            bg-transparent
+            text-[9.5px]
+            outline-none
+          "
+                        />
+
+                        {/* SORT BUTTON */}
+                        <span className="group relative shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setSenderOrder(nextSenderOrder)}
+                            aria-label={senderOrderTip}
+                            className={`
+              flex
+              h-4
+              w-4
+              items-center
+              justify-center
+              rounded
+              cursor-pointer
+              ${senderOrder
+                                ? "text-[#2563EB] bg-[#2563EB]/10"
+                                : isDark
+                                  ? "text-slate-400 hover:text-white hover:bg-white/10"
+                                  : "text-slate-400 hover:text-slate-700 hover:bg-slate-200"
+                              }
+            `}
+                          >
+                            {senderOrder === "newest" ? (
+                              <ArrowDownWideNarrow className="h-3 w-3" />
+                            ) : senderOrder === "oldest" ? (
+                              <ArrowUpNarrowWide className="h-3 w-3" />
+                            ) : (
+                              <ArrowDownUp className="h-3 w-3" />
+                            )}
+                          </button>
+
+                          <span
+                            role="tooltip"
+                            className="
+              pointer-events-none
+              absolute
+              right-0
+              top-full
+              z-10
+              mt-1.5
+              w-44
+              rounded-lg
+              bg-[#1A1C23]
+              px-2
+              py-1.5
+              text-[8.5px]
+              text-white
+              opacity-0
+              shadow-xl
+              group-hover:opacity-100
+            "
+                          >
+                            {senderOrderTip}
+                          </span>
+                        </span>
+                      </div>
+
+                      {/* EMAIL OPTIONS */}
+                      <div className="flex flex-col gap-1 max-h-60 overflow-y-auto pr-1">
+
+                        {/* LOADING */}
+                        {senderRows === null && (
+                          <span className="p-2 text-[9.5px] text-slate-400">
+                            Loading Email IDs...
+                          </span>
+                        )}
+
+                        {/* NO VERIFIED EMAIL IDS */}
+                        {senderRows !== null &&
+                          noVerifiedSender(senderOptions) && (
+                            <span className="p-2 text-[9.5px] text-slate-400">
+                              No verified Email IDs yet: add one on Email IDs
+                              &amp; Domains.
+                            </span>
+                          )}
+
+                        {/* NO SEARCH RESULTS */}
+                        {senderRows !== null &&
+                          senderOptions.length > 0 &&
+                          shownSenders.length === 0 && (
+                            <span className="p-2 text-[9.5px] text-slate-400">
+                              No Email ID matches "{senderSearch.trim()}".
+                            </span>
+                          )}
+
+                        {/* EMAIL ID ROWS */}
+                        {shownSenders.map((choice) => {
+                          const isSelected =
+                            choice.email.toLowerCase() ===
+                            String(
+                              formData?.announcementSenderEmailId || ""
+                            ).toLowerCase();
+
+                          const note = senderNote(choice);
+                          const dateAdded = addedLabel(choice);
+
+                          return (
+                            <button
+                              key={choice.email}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              disabled={!choice.selectable}
+                              data-sender-choice={
+                                choice.selectable ? "verified" : "unverified"
+                              }
+                              onClick={() =>
+                                handleEmailIdChange(choice.email)
+                              }
+                              title={
+                                choice.selectable
+                                  ? choice.email
+                                  : `${choice.email}: ${note}. Verify it on Email IDs & Domains first.`
+                              }
+                              className={`
+                p-2
+                rounded-xl
+                flex
+                items-center
+                justify-between
+                gap-2
+                text-left
+                transition-all
+                ${!choice.selectable
+                                  ? "opacity-45 cursor-not-allowed"
+                                  : isSelected
+                                    ? isDark
+                                      ? "bg-white/10 cursor-pointer"
+                                      : "bg-[#EBF1F5] cursor-pointer"
+                                    : isDark
+                                      ? "hover:bg-white/5 cursor-pointer"
+                                      : "hover:bg-[#F2F5F8] cursor-pointer"
+                                }
+              `}
+                            >
+                              <span className="flex min-w-0 flex-col pr-2">
+                                <span className="text-[10px] font-bold truncate">
+                                  {choice.email}
+                                </span>
+
+                                <span
+                                  className={`text-[8.5px] truncate ${isDark
+                                      ? "text-slate-400"
+                                      : "text-slate-500"
+                                    }`}
+                                >
+                                  {note}
+                                  {dateAdded && ` · Added ${dateAdded}`}
+                                </span>
+                              </span>
+
+                              {isSelected && (
+                                <Check className="w-3 h-3 shrink-0 text-emerald-500" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* SENDER NAME */}

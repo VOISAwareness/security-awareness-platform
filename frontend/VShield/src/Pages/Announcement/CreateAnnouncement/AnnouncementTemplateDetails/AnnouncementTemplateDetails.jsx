@@ -979,7 +979,7 @@ const AnnouncementTemplateDetails = () => {
             border
             overflow-hidden
             shadow-xs
-            flex-1 
+            flex-1
             min-h-0
 
             ${
@@ -1075,7 +1075,7 @@ const AnnouncementTemplateDetails = () => {
       dark:text-black
     `}
               >
-                BACK
+                {activeTab === 0 ? "BACK" : "PREVIOUS"}
               </button>
 
               {/* NEXT / PUBLISH */}

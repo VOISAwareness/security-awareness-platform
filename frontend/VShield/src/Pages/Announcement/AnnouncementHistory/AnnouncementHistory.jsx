@@ -37,7 +37,7 @@ export const VarThreeButtonsHeightAdjuster = 80; // Height of the category capsu
 // =========================================================================
 const VODAFONE_FONT_STYLE = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');
-  
+
   .font-voda-exb {
     font-family: 'Vodafone ExB', 'Montserrat', sans-serif;
     font-weight: 900;
@@ -269,24 +269,22 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
       >
         {/* ── TOP HEADER BAR ── */}
         <div
-          className={`w-full h-[40px] py-2.5 px-6 -mt-2 rounded-2xl border flex items-center justify-between flex-shrink-0 transition-colors duration-300 shadow-sm ${
-            isDark
+          className={`w-full h-[40px] py-2.5 px-6 -mt-2 rounded-2xl border flex items-center justify-between flex-shrink-0 transition-colors duration-300 shadow-sm ${isDark
               ? "bg-white text-black border-white/10"
               : "bg-[#000000] text-white border-black/10"
-          }`}
+            }`}
         >
           <div className="flex items-center gap-3 w-full">
             <h1 className="text-[13.5px] font-bold tracking-tight uppercase flex items-center justify-between w-full">
               <span>Announcement Template History</span>
               <button
-                  type="button"
-                  onClick={() => navigate("/announcements")}
-                  className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${
-                    isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
+                type="button"
+                onClick={() => navigate("/announcements")}
+                className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
                   } cursor-pointer transition-all scale-100 active:scale-98`}
-                >
-                  Back
-                </button>
+              >
+                Back
+              </button>
             </h1>
           </div>
         </div>
@@ -328,15 +326,14 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
                     </h3>
                   </div>
                   <p
-                    className={`text-[9px] font-medium leading-tight relative z-10 max-w-[145px] ${
-                      isSelected
+                    className={`text-[9px] font-medium leading-tight relative z-10 max-w-[145px] ${isSelected
                         ? isDark
                           ? "text-slate-700"
                           : "text-slate-300"
                         : isDark
                           ? "text-slate-400"
                           : "text-slate-500"
-                    }`}
+                      }`}
                   >
                     {cfg.subtitle}
                   </p>
@@ -425,11 +422,10 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
                             setSortBy(option);
                             setShowSortDropdown(false);
                           }}
-                          className={`px-3 py-1 text-left text-[9px] font-bold cursor-pointer transition-colors ${
-                            sortBy === option
+                          className={`px-3 py-1 text-left text-[9px] font-bold cursor-pointer transition-colors ${sortBy === option
                               ? "bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-300"
                               : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                          }`}
+                            }`}
                         >
                           {option}
                         </button>
@@ -539,12 +535,16 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
 
               {/* Title & Description */}
               <div className="flex flex-col gap-1 text-left">
-                <h3 className="text-xl font-voda font-bold tracking-tight text-slate-950 dark:text-white">
+                <h3 title={detailModalItem.AnnouncementTitle} className="block w-[400px] truncate text-xl font-voda font-bold tracking-tight text-slate-950 dark:text-white">
                   {detailModalItem.AnnouncementTitle}
                 </h3>
-                <p className="text-[12px] font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
-                  <strong>Description: </strong>
-                  {detailModalItem.AnnouncementDescription}
+                <p className="w-full max-w-[700px] line-clamp-2 text-[12px] font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
+                  <strong className="font-bold">
+                    Description:{" "}
+                  </strong>
+                  <span title={detailModalItem.AnnouncementDescription}>
+                    {detailModalItem.AnnouncementDescription || "NA"}
+                  </span>
                 </p>
                 <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 mt-0.5">
                   Created on:{" "}
@@ -599,7 +599,7 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-1.5 gap-x-6 text-[11.5px] text-slate-800 dark:text-slate-200 font-medium">
                   <div>
                     <strong>Sender Name: </strong>
-                    <span>
+                    <span className="block w-[300px] truncate" title={detailModalItem.AnnouncementSenderName || "Not set"}>
                       {detailModalItem.AnnouncementSenderName || "Not set"}
                     </span>
                   </div>
@@ -611,7 +611,7 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
                   </div>
                   <div className="sm:col-span-2">
                     <strong>Email Subject: </strong>
-                    <span>{detailModalItem.AnnouncementEmailSubject}</span>
+                    <span title={detailModalItem.AnnouncementEmailSubject} className="block w-[600px] truncate">{detailModalItem.AnnouncementEmailSubject}</span>
                   </div>
                   <div>
                     <strong>Template ID: </strong>
@@ -675,18 +675,18 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
         {previewEmail && (
 
           <EmailBodyPreviewModal
-                          open={Boolean(previewEmail)}
-                          variant="client"
-                          html={detailModalItem.AnnouncementEmailBody || ""}
-                          title="Email Body Preview"
-                          isDark={isDark}
-                          subject={detailModalItem.AnnouncementEmailSubject || ""}
-                          senderName={detailModalItem.AnnouncementSenderName || ""}
-                          senderEmail={detailModalItem.AnnouncementSenderEmailID || ""}
-                          initialView="pane"
-                          onClose={() => setPreviewEmail(null)}
-                        />
-          
+            open={Boolean(previewEmail)}
+            variant="client"
+            html={detailModalItem.AnnouncementEmailBody || ""}
+            title="Email Body Preview"
+            isDark={isDark}
+            subject={detailModalItem.AnnouncementEmailSubject || ""}
+            senderName={detailModalItem.AnnouncementSenderName || ""}
+            senderEmail={detailModalItem.AnnouncementSenderEmailID || ""}
+            initialView="pane"
+            onClose={() => setPreviewEmail(null)}
+          />
+
         )}
       </div>
 
@@ -699,7 +699,7 @@ const AnnouncementHistory = ({ isDark: propIsDark }) => {
         detail={
           cancelling && (
             <label className="flex flex-col gap-1.5 text-left font-normal">
-              <span className="text-[11px] font-bold">
+              <span title={`${cancelling.announcementId} · ${cancelling.AnnouncementTitle}`} className="block w-[350px] truncate text-[11px] font-bold">
                 {cancelling.announcementId} · {cancelling.AnnouncementTitle}
               </span>
               <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">

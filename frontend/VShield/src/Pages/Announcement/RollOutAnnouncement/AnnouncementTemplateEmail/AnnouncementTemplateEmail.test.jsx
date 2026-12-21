@@ -617,7 +617,7 @@ describe("AnnouncementTemplateEmail Component", () => {
       render(<AnnouncementTemplateEmail />);
       await waitFor(() => expect(api.senderIdentities.list).toHaveBeenCalled());
 
-      fireEvent.click(screen.getByRole("button", { name: /Back/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Previous/i }));
 
       expect(mockNavigate).toHaveBeenCalledWith("/announcements/details");
       const savedDraft = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY));

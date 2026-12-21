@@ -60,7 +60,7 @@ const VarOverallRoundednessScale = 0.5;
 
 const VODAFONE_FONT_STYLE = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:wght@600;700;800;900&family=Montserrat:wght@700;800;900&family=Plus+Jakarta+Sans:wght@700;800;900&display=swap');
-  
+
   .font-voda-exb {
     font-family: 'Vodafone ExB', 'Montserrat', sans-serif;
     font-weight: 900;
@@ -677,7 +677,7 @@ const Announcement = () => {
                   {filteredAnnouncements.map((scenario, cardIndex) => {
                     const dotColor =
                       INTENSITY_COLORS[scenario.intensityColor] ||
-                      INTENSITY_COLORS.yellow;
+                      INTENSITY_COLORS.red;
 
                     // Six background colors, rotating by visible card position.
                     const cardBackgroundTheme =
@@ -966,10 +966,10 @@ const Announcement = () => {
 
                       {/* Title & Description */}
                       <div className="flex flex-col gap-1">
-                        <h3 className="text-xl font-black tracking-tight text-slate-950 dark:text-white">
+                        <h3 className="block w-[500px] min-w-0 truncate text-xl font-black tracking-tight text-slate-950 dark:text-white" title={detailModalItem.announcementScenarioName}>
                           {detailModalItem.announcementScenarioName}
                         </h3>
-                        <p className="text-[12px] font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
+                        <p title={detailModalItem.announcementDescription} className="block w-[700px] min-w-0 truncate text-[12px] font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
                           <strong>Description: </strong>
                           {detailModalItem.announcementDescription}
                         </p>
@@ -1027,7 +1027,7 @@ const Announcement = () => {
                           </div>
                           <div>
                             <strong>Sender Name: </strong>
-                            <span>
+                            <span className="block w-[250px] min-w-0 truncate" title={detailModalItem.announcementSenderName} >
                               {detailModalItem.announcementSenderName}
                             </span>
                           </div>
@@ -1040,7 +1040,7 @@ const Announcement = () => {
                           </div>
                           <div className="sm:col-span-2">
                             <strong>Email Subject: </strong>
-                            <span>
+                            <span title={detailModalItem.announcementEmailSubject} className="block w-[600px] min-w-0 truncate">
                               {detailModalItem.announcementEmailSubject}
                             </span>
                           </div>

@@ -146,11 +146,9 @@ const AnnouncementGalleryCard = ({
       {/* Middle Row: Title & Description + Start-to-End Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
         <div className="lg:col-span-7 flex flex-col text-left">
-          <h4 className="text-[13px] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-tight">
+          <h4 className="w-[400px] block truncate text-[13px] font-voda font-bold tracking-tight text-slate-950 dark:text-white leading-tight">
             <strong title={camp.AnnouncementTitle}>
-                     {camp.AnnouncementTitle?.length > 30
-                        ? `${camp.AnnouncementTitle.slice(0, 30).trimEnd()}...`
-                        : camp.AnnouncementTitle}
+                     {camp.AnnouncementTitle}
                     </strong>
           </h4>
           {tab === "cancelled" ? (
@@ -165,17 +163,14 @@ const AnnouncementGalleryCard = ({
             </p>
           ) : (
             camp.AnnouncementDescription && (
-              <p className="text-[10px] font-medium text-slate-700 dark:text-slate-300 leading-snug mt-1 max-w-xl line-clamp-2">
-                <strong className="font-bold text-slate-900 dark:text-white">
-                  Description:{" "}
-                </strong>
-                
-                <span title={camp.AnnouncementDescription}>
-                  {camp.AnnouncementDescription?.length > 100
-                        ? `${camp.AnnouncementDescription.slice(0, 100).trimEnd()}...`
-                        : camp.AnnouncementDescription}
+              <p className="w-full max-w-[700px] line-clamp-2 truncate text-[10px] font-medium text-slate-700 dark:text-slate-300 leading-snug mt-1 max-w-xl">
+                  <strong className="font-bold text-slate-900 dark:text-white">
+                    Description:{" "}
+                  </strong>
+                  <span title={camp.AnnouncementDescription}>
+                    {camp.AnnouncementDescription || "NA"}
                   </span>
-              </p>
+                </p>
             )
           )}
         </div>

@@ -498,7 +498,16 @@ const Layout = () => {
               subItems={TRAINING_SUB_ITEMS}
             />
             <NavLink to="/landing-page-catalogue" label="LANDING PAGE CATALOGUE" icon={LayoutTemplate} perm="landing-page-catalogue" />
-            <NavLink to="/user-dls" label="RECIPIENTS LIST" icon={Users} perm="user-dls" />
+            <NavLink
+              to="/user-dls"
+              label="RECIPIENTS LIST"
+              icon={Users}
+              perm="user-dls"
+              activePaths={[
+                '/user-lists/bulk-upload',
+                '/user-lists/add-dl'
+              ]}
+            />
             <NavLink to="/email-domains" label="EMAIL IDs & DOMAINS" icon={AtSign} perm="email-domains" />
 
             {/* REQUESTS & APPROVALS LINK */}
