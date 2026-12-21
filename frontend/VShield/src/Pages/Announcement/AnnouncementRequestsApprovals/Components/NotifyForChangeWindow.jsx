@@ -70,13 +70,17 @@ const NotifyForChangeWindow = ({
               </span>
             </div>
 
-            <h3 className="text-[15px] font-black text-slate-900 tracking-tight leading-tight mt-0.5">
+            <h3 title={announcement.AnnouncementTitle} className="block w-[300px] truncate text-[15px] font-black text-slate-900 tracking-tight leading-tight mt-0.5">
               {announcement.AnnouncementTitle}
             </h3>
 
-            <p className="text-[11.5px] font-medium text-slate-700 leading-snug">
-              <strong className="text-slate-900 font-bold">Description: </strong>
-              {announcement.AnnouncementDescription}
+            <p className="w-full max-w-[700px] line-clamp-2 truncate block text-[11.5px] font-medium text-slate-700 leading-snug">
+              <strong className="font-bold">
+                Description:{" "}
+              </strong>
+              <span title={announcement.AnnouncementDescription}>
+                {announcement.AnnouncementDescription || "NA"}
+              </span>
             </p>
 
             <div className="flex items-center gap-6 text-[11px] font-bold text-slate-800 pt-1">

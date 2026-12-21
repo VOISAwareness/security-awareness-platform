@@ -327,7 +327,7 @@ const AnnouncementsReviewPublish = () => {
     return () => observer.disconnect();
   }, [senderName]);
 
-  /*Truncate Sender Name Priview text with fixed width  */
+  /*Truncate Email Subject Priview text with fixed width  */
 
   const emailSubjectRef = useRef(null);
   const [isEmailSubjectTruncated, setIsEmailSubjectTruncated] = useState(false);
@@ -1127,7 +1127,7 @@ const AnnouncementsReviewPublish = () => {
               onClick={() => navigate(needsTraining ? "/announcements/training" : "/announcements/email")}
               className="w-[90px] h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase transition-all cursor-pointer shadow-xs flex items-center justify-center tracking-wider"
             >
-              BACK
+              PREVIOUS
             </button>
             <button
               type="button"

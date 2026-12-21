@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import { Eye, FileText, Send, X, ArrowLeft } from "lucide-react";
 
@@ -64,9 +64,8 @@ const LShapeCard = ({
       >
         <div>
           <h3
-            className={`text-[14px] font-voda font-bold tracking-normal leading-tight ${
-              isDark ? "text-white" : "text-slate-900"
-            }`}
+            className={`text-[14px] font-voda font-bold tracking-normal leading-tight ${isDark ? "text-white" : "text-slate-900"
+              }`}
           >
             {titleLine1}
             <br />
@@ -75,9 +74,8 @@ const LShapeCard = ({
         </div>
 
         <p
-          className={`text-[9.5px] font-medium leading-tight opacity-75 ${
-            isDark ? "text-slate-300" : "text-slate-600"
-          }`}
+          className={`text-[9.5px] font-medium leading-tight opacity-75 ${isDark ? "text-slate-300" : "text-slate-600"
+            }`}
         >
           {description}
         </p>
@@ -117,9 +115,8 @@ const LShapeCard = ({
         ) : (
           Icon && (
             <Icon
-              className={`w-8 h-8 ${
-                isDark ? "text-white/15" : "text-slate-900/10"
-              }`}
+              className={`w-8 h-8 ${isDark ? "text-white/15" : "text-slate-900/10"
+                }`}
             />
           )
         )}
@@ -140,7 +137,6 @@ const LShapeCard = ({
           sm:p-5
           flex-1
           flex-col
-          z-10
         "
       >
         {children}
@@ -153,34 +149,92 @@ const LShapeCard = ({
 // SCENARIO SUMMARY FIELD
 // Matches the field design used in ReviewAndPublishCampaign
 // ============================================================
-const ScenarioSummaryField = ({ label, value, isDark, className = "" }) => {
+const ScenarioSummaryField = ({
+  label,
+  value,
+  isDark,
+  className = "",
+}) => {
   const displayValue = value || "NA";
+
+  const textRef = useRef(null);
+
+  const [isTruncated, setIsTruncated] = useState(false);
+
+  useEffect(() => {
+    const element = textRef.current;
+
+    if (!element) return;
+
+    const checkTruncation = () => {
+      const isOverflowing =
+        element.scrollWidth > element.clientWidth + 1;
+
+      setIsTruncated(isOverflowing);
+    };
+
+    // Check when the value changes
+    checkTruncation();
+
+    // Check when the container resizes
+    const observer = new ResizeObserver(checkTruncation);
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [displayValue]);
+
   return (
     <div className={`flex flex-col gap-1 ${className} min-w-0`}>
       <label
         className="text-[11.5px] font-bold text-slate-700 dark:text-slate-300 truncate"
-        title={displayValue}
       >
         {label}
       </label>
-      <div className="relative group w-full">
+
+      <div className="relative group w-full min-w-0">
+        {/* FIELD */}
         <div
-          className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${
-            isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
-          }`}
+          className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${isDark
+            ? "bg-[#15161A] text-white"
+            : "bg-white text-slate-900"
+            }`}
         >
-          {/* Inner span handles the '...' truncation */}
-          <span className="truncate w-full">{displayValue}</span>
+          <span
+            ref={textRef}
+            className="block w-full min-w-0 truncate"
+          >
+            {displayValue}
+          </span>
         </div>
-        {/* Custom Hover Tooltip (only shows if there is an actual value) */}
-        {value && (
-          <div className="absolute top-full right-0 pt-1.5 hidden group-hover:block z-50 w-full min-w-[220px] max-w-sm">
+
+        {/* TOOLTIP: ONLY WHEN TEXT IS TRUNCATED */}
+        {isTruncated && value && (
+          <div
+            className="
+              absolute
+              top-full
+              right-0
+              pt-1.5
+              hidden
+              group-hover:block
+              z-50
+              w-full
+              min-w-[220px]
+              max-w-sm
+            "
+          >
             <div
-              className={`max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border min-h-0 content-start [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-white/10 [&::-webkit-scrollbar-thumb]:rounded-md ${
-                isDark
+              className={`max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border min-h-0 content-start
+                [&::-webkit-scrollbar]:w-1.5
+                [&::-webkit-scrollbar-thumb]:bg-slate-300
+                dark:[&::-webkit-scrollbar-thumb]:bg-white/10
+                [&::-webkit-scrollbar-thumb]:rounded-md
+                ${isDark
                   ? "bg-[#1E2028] text-white border-slate-700"
                   : "bg-black text-white border-slate-700"
-              }`}
+                }
+              `}
             >
               {displayValue}
             </div>
@@ -235,19 +289,65 @@ const AnnouncementReviewPublishDashboard = ({
 
 <body>
   ${(formData.landingPageContent || formData.outcomeRichText || "")
-    .replace(/{{userName}}/g, formData.userName || "Abhay H S")
-    .replace(/{{userEmailID}}/g, "abhay.hs1@vodafone.com")
-    .replace(/{{department}}/g, "AI & Data Analytics")
-    .replace(/{{phishLink}}/g, "#training")}
+        .replace(/{{userName}}/g, formData.userName || "Abhay H S")
+        .replace(/{{userEmailID}}/g, "abhay.hs1@vodafone.com")
+        .replace(/{{department}}/g, "AI & Data Analytics")
+        .replace(/{{phishLink}}/g, "#training")}
 </body>
 </html>`;
   };
+
+  /*Truncate Sender Name Priview text with fixed width  */
+
+  const senderRef = useRef(null);
+  const [isSenderNameTruncated, setIsSenderNameTruncated] = useState(false);
+
+  useEffect(() => {
+    const element = senderRef.current;
+    if (!element) return;
+
+    const checkTruncation = () => {
+      setIsSenderNameTruncated(
+        element.scrollWidth > element.clientWidth + 1
+      );
+    };
+
+    checkTruncation();
+
+    const observer = new ResizeObserver(checkTruncation);
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [formData.announcementSenderName]);
+
+  /*Truncate Sender Name Priview text with fixed width  */
+
+  const emailSubjectRef = useRef(null);
+  const [isEmailSubjectTruncated, setIsEmailSubjectTruncated] = useState(false);
+
+  useEffect(() => {
+    const element = emailSubjectRef.current;
+    if (!element) return;
+
+    const checkTruncation = () => {
+      setIsEmailSubjectTruncated(
+        element.scrollWidth > element.clientWidth + 1
+      );
+    };
+
+    checkTruncation();
+
+    const observer = new ResizeObserver(checkTruncation);
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [formData.announcementEmailSubject]);
 
   return (
     <div className="w-full">
       {/* =====================================================
           2 x 2 GRID
-          
+
           CARD 1 = SCENARIO
           CARD 2 = EMAIL
           CARD 3 = LANDING PAGE
@@ -297,9 +397,8 @@ const AnnouncementReviewPublishDashboard = ({
 
               {/* Scenario ID Field */}
               <div
-                className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${
-                  isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
-                }`}
+                className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
+                  }`}
               >
                 {formData.announcementScenarioId || nextTemplateId || "NA"}
               </div>
@@ -384,50 +483,53 @@ const AnnouncementReviewPublishDashboard = ({
               <div className="relative group w-full min-w-0 z-30">
                 {/* Sender Name Field */}
                 <div
-                  className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium ${
-                    isDark
-                      ? "bg-[#15161A] text-white"
-                      : "bg-white text-slate-900"
-                  }`}
+                  className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium ${isDark
+                    ? "bg-[#15161A] text-white"
+                    : "bg-white text-slate-900"
+                    }`}
                 >
-                  <span className="truncate w-full">
+                  <span
+                    ref={senderRef}
+                    className="block w-full min-w-0 truncate"
+                  >
                     {formData.announcementSenderName || "NA"}
                   </span>
                 </div>
 
-                {/* Sender Name Tooltip */}
-                {/* Email Subject Tooltip */}
-                {formData.announcementSenderName && (
+                {/* Tooltip only when Sender Name is truncated */}
+                {isSenderNameTruncated && formData.announcementSenderName && (
                   <div
                     className="
-      absolute
-      top-full
-      right-0
-      pt-1.5
-      hidden
-      group-hover:block
-      w-full
-      min-w-[220px]
-      max-w-sm
-      overflow-visible
-    "
+        absolute
+        top-full
+        right-0
+        pt-1.5
+        hidden
+        group-hover:block
+        w-full
+        min-w-[220px]
+        max-w-sm
+        overflow-visible
+        z-50
+      "
                   >
                     <div
                       className={`h-auto max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border
-        [&::-webkit-scrollbar]:w-1.5
-        [&::-webkit-scrollbar-thumb]:bg-slate-300
-        [&::-webkit-scrollbar-thumb]:rounded-md
-        ${
-          isDark
-            ? "bg-[#1E2028] text-white border-slate-700"
-            : "bg-black text-white border-slate-700"
-        }`}
+          [&::-webkit-scrollbar]:w-1.5
+          [&::-webkit-scrollbar-thumb]:bg-slate-300
+          [&::-webkit-scrollbar-thumb]:rounded-md
+          ${isDark
+                          ? "bg-[#1E2028] text-white border-slate-700"
+                          : "bg-black text-white border-slate-700"
+                        }
+        `}
                     >
                       {formData.announcementSenderName}
                     </div>
                   </div>
                 )}
               </div>
+
             </div>
           }
         >
@@ -444,9 +546,8 @@ const AnnouncementReviewPublishDashboard = ({
               </label>
 
               <div
-                className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${
-                  isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
-                }`}
+                className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${isDark ? "bg-[#15161A] text-white" : "bg-white text-slate-900"
+                  }`}
               >
                 {formData.announcementSenderEmailId || "NA"}
               </div>
@@ -455,58 +556,54 @@ const AnnouncementReviewPublishDashboard = ({
             {/* =================================================
     EMAIL SUBJECT
 ================================================= */}
-            <div className="flex flex-col gap-0.5">
-              <label className="text-[12px] font-bold text-slate-900 dark:text-white">
-                Email Subject
-              </label>
-
-              <div className="relative group w-full min-w-0">
-                {/* Email Subject Field */}
-                <div
-                  className={`w-full min-h-[34px] px-3 py-1.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium leading-snug ${
-                    isDark
-                      ? "bg-[#15161A] text-white"
-                      : "bg-white text-slate-900"
+            <div className="relative group w-full min-w-0">
+              {/* Email Subject Field */}
+              <div
+                className={`w-full min-h-[34px] px-3 py-1.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium leading-snug ${isDark
+                  ? "bg-[#15161A] text-white"
+                  : "bg-white text-slate-900"
                   }`}
+              >
+                <span
+                  ref={emailSubjectRef}
+                  className="block w-full min-w-0 truncate"
                 >
-                  <span className="truncate w-full">
-                    {formData.announcementEmailSubject || "NA"}
-                  </span>
-                </div>
-
-                {/* Email Subject Tooltip */}
-                {formData.announcementEmailSubject && (
-                  <div
-                    className="
-          absolute
-          top-full
-          right-0
-          pt-1.5
-          hidden
-          group-hover:block
-          z-50
-          w-full
-          min-w-[220px]
-          max-w-sm
-        "
-                  >
-                    <div
-                      className={`max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border min-h-0 content-start
-            [&::-webkit-scrollbar]:w-1.5
-            [&::-webkit-scrollbar-thumb]:bg-slate-300
-            dark:[&::-webkit-scrollbar-thumb]:bg-white/10
-            [&::-webkit-scrollbar-thumb]:rounded-md
-            ${
-              isDark
-                ? "bg-[#1E2028] text-white border-slate-700"
-                : "bg-black text-white border-slate-700"
-            }`}
-                    >
-                      {formData.announcementEmailSubject}
-                    </div>
-                  </div>
-                )}
+                  {formData.announcementEmailSubject || "NA"}
+                </span>
               </div>
+
+              {/* Tooltip only when Email Subject is truncated */}
+              {isEmailSubjectTruncated && formData.announcementEmailSubject && (
+                <div
+                  className="
+        absolute
+        top-full
+        right-0
+        pt-1.5
+        hidden
+        group-hover:block
+        z-50
+        w-full
+        min-w-[220px]
+        max-w-sm
+      "
+                >
+                  <div
+                    className={`max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border min-h-0 content-start
+          [&::-webkit-scrollbar]:w-1.5
+          [&::-webkit-scrollbar-thumb]:bg-slate-300
+          dark:[&::-webkit-scrollbar-thumb]:bg-white/10
+          [&::-webkit-scrollbar-thumb]:rounded-md
+          ${isDark
+                        ? "bg-[#1E2028] text-white border-slate-700"
+                        : "bg-black text-white border-slate-700"
+                      }
+        `}
+                  >
+                    {formData.announcementEmailSubject}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* =================================================

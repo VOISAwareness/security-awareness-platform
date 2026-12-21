@@ -3366,7 +3366,7 @@ const AnnouncementTemplateEmail = () => {
                         justify-center
                       "
                     >
-                      Back
+                      Previous
                     </button>
 
                     {/* NEXT */}

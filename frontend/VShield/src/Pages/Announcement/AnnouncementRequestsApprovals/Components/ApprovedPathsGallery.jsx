@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { parseDate, norm, APPROVER_KEY } from "./announcementHelpers";
 import { formatShortDate as shortDateUK } from '../../../../shared/dateTime';
+import EmailBodyPreviewModal from "../../../Scenarios/CreateNewScenario/EmailDetailsTab/EmailPreviewModal";
 
 export const VarOverallCornerRoundednessAdjuster = 0.6;
 export const VarGallaryCardLenghtAdjuster = 1.0;
@@ -193,11 +194,10 @@ const ApprovedPathsGallery = ({
                           setSortBy(option);
                           setShowSortDropdown(false);
                         }}
-                        className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${
-                          sortBy === option
-                            ? "bg-[#D9F2D0] text-[#16A34A] dark:bg-emerald-950 dark:text-emerald-300"
-                            : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                        }`}
+                        className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${sortBy === option
+                          ? "bg-[#D9F2D0] text-[#16A34A] dark:bg-emerald-950 dark:text-emerald-300"
+                          : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          }`}
                       >
                         {option}
                       </button>
@@ -266,11 +266,10 @@ const ApprovedPathsGallery = ({
                         {item.announcementId}
                       </span>
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${
-                          isScenario
-                            ? "bg-violet-100 text-violet-800 border-violet-300/40"
-                            : "bg-amber-100 text-amber-800 border-amber-300/40"
-                        }`}
+                        className={`px-2.5 py-0.5 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${isScenario
+                          ? "bg-violet-100 text-violet-800 border-violet-300/40"
+                          : "bg-amber-100 text-amber-800 border-amber-300/40"
+                          }`}
                       >
                         {isScenario ? "Scenario Email" : "Custom Email"}
                       </span>
@@ -296,14 +295,22 @@ const ApprovedPathsGallery = ({
                   </div>
 
                   {/* Title & Description */}
-                  <h4 className="text-[12px] font-voda font-bold tracking-tight leading-tight text-slate-900 dark:text-white text-left">
+                  <h4 title={item.AnnouncementTitle} className="block w-[300px] truncate text-[12px] font-voda font-bold tracking-tight leading-tight text-slate-900 dark:text-white text-left">
                     {item.AnnouncementTitle}
                   </h4>
-                  <p className="text-[9px] font-medium text-slate-700 dark:text-slate-300 leading-snug line-clamp-1 text-left">
+
+
+                  <p className="flex items-center gap-1 w-full max-w-[1000px] min-w-0 text-[9px] font-medium text-slate-700 dark:text-slate-300 leading-snug line-clamp-1 text-left">
                     <span className="font-bold text-slate-900 dark:text-white">
-                      Description:{" "}
+                      Description:
                     </span>
-                    {item.AnnouncementDescription}
+
+                    <span
+                      title={item.AnnouncementDescription}
+                      className="min-w-0 flex-1 truncate"
+                    >
+                      {item.AnnouncementDescription || "NA"}
+                    </span>
                   </p>
 
                   {/* Identities & Actions Row */}
@@ -373,11 +380,16 @@ const ApprovedPathsGallery = ({
               </div>
               <div className="flex flex-col gap-1">
                 <h3 className="text-xl font-voda font-bold tracking-tight text-slate-950">
-                  {detailModalItem.AnnouncementTitle}
+                  <span title={detailModalItem.AnnouncementTitle} className="block w-[400px] truncate">{detailModalItem.AnnouncementTitle}</span>
                 </h3>
-                <p className="text-[12px] font-medium text-slate-800 leading-relaxed">
-                  <strong>Description: </strong>
-                  {detailModalItem.AnnouncementDescription}
+
+                <p className="w-full max-w-[700px] line-clamp-2 text-[12px] font-medium text-slate-800 leading-relaxed">
+                  <strong className="font-bold">
+                    Description:{" "}
+                  </strong>
+                  <span title={detailModalItem.AnnouncementDescription}>
+                    {detailModalItem.AnnouncementDescription || "NA"}
+                  </span>
                 </p>
                 <div className="text-[11px] font-bold text-slate-700 mt-0.5">
                   Created on:{" "}
@@ -399,7 +411,7 @@ const ApprovedPathsGallery = ({
                   <span className="font-mono-tech text-[#E60000] font-bold">
                     {detailModalItem.AnnouncementUserListID} (
                     {detailModalItem.AnnouncementRecipientGroupType ===
-                    "UserList"
+                      "UserList"
                       ? "User list"
                       : "Individual entry"}
                     )
@@ -431,7 +443,7 @@ const ApprovedPathsGallery = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-1.5 gap-x-6 text-[11.5px] text-slate-800 font-medium">
                   <div>
                     <strong>Sender Name: </strong>
-                    <span>
+                    <span className="block w-[200px] truncate" title={detailModalItem.AnnouncementSenderName || "Not set"}>
                       {detailModalItem.AnnouncementSenderName || "Not set"}
                     </span>
                   </div>
@@ -443,7 +455,7 @@ const ApprovedPathsGallery = ({
                   </div>
                   <div className="sm:col-span-2">
                     <strong>Email Subject: </strong>
-                    <span>{detailModalItem.AnnouncementEmailSubject}</span>
+                    <span className="block w-[600px] truncate" title={detailModalItem.AnnouncementEmailSubject}>{detailModalItem.AnnouncementEmailSubject}</span>
                   </div>
 
                   <div>
@@ -475,75 +487,19 @@ const ApprovedPathsGallery = ({
                 {/* ── 🌟 SIMULATED EMAIL BODY PREVIEW POPUP ──                               */}
                 {/* ========================================================================= */}
                 {previewEmailHtml && (
-                  <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-                    <div className="w-full max-w-2xl bg-white dark:bg-[#181A20] rounded-2xl overflow-hidden shadow-2xl border border-white/20 flex flex-col">
-                      {/* Modal Window Header */}
-                      <div className="px-5 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between bg-slate-100 dark:bg-[#121418]">
-                        <span className="text-xs font-voda font-bold text-slate-900 dark:text-white uppercase tracking-wide">
-                          Simulated Email Payload Preview
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setPreviewEmailHtml(null)}
-                          className="p-1 rounded text-slate-400 hover:text-black dark:hover:text-white cursor-pointer transition-colors"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
+                  <EmailBodyPreviewModal
+                    open={Boolean(previewEmailHtml)}
+                    variant="client"
+                    html={detailModalItem.AnnouncementEmailBody || ""}
+                    title="Email Body Preview"
+                    isDark={isDark}
+                    subject={detailModalItem.AnnouncementEmailSubject || ""}
+                    senderName={detailModalItem.AnnouncementSenderName || ""}
+                    senderEmail={detailModalItem.AnnouncementSenderEmailID || ""}
+                    initialView="pane"
+                    onClose={() => setPreviewEmailHtml(null)}
+                  />
 
-                      {/* Email Envelope Header Bar */}
-                      {detailModalItem && (
-                        <div className="px-5 py-2.5 bg-slate-50 dark:bg-[#15171C] border-b border-slate-200 dark:border-white/5 flex flex-col gap-1 text-[11px] text-slate-600 dark:text-slate-300">
-                          <div>
-                            <strong className="text-slate-900 dark:text-white">
-                              Subject:{" "}
-                            </strong>
-                            <span className="font-semibold text-slate-800 dark:text-slate-200">
-                              {detailModalItem.AnnouncementEmailSubject ||
-                                "Gateway TLS Certificate Refresh"}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-4">
-                            <div>
-                              <strong className="text-slate-900 dark:text-white">
-                                From:{" "}
-                              </strong>
-                              <span>
-                                {detailModalItem.AnnouncementSenderName ||
-                                  "Not set"}
-                              </span>
-                              <span className="text-slate-400 font-mono text-[10px] ml-1">
-                                &lt;
-                                {detailModalItem.AnnouncementSenderEmailID ||
-                                  "Not set"}
-                                &gt;
-                              </span>
-                            </div>
-                            <div>
-                              <strong className="text-slate-900 dark:text-white">
-                                To:{" "}
-                              </strong>
-                              <span>--</span>
-                              <span className="text-slate-400 font-mono text-[10px] ml-1">
-                                &lt;--&gt;
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Rendered Email Body with Preserved Headings & Button Styles */}
-                      <div className="p-5 overflow-y-auto max-h-[60vh] bg-slate-100/70 dark:bg-black/50">
-                        <div className="bg-white text-slate-900 p-6 rounded-xl shadow-xs border border-slate-200/80 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-bold [&_h3]:mb-2 [&_p]:mb-2.5 [&_p]:leading-relaxed [&_a]:text-[#E60000] [&_a]:underline [&_a]:font-semibold [&_ul]:list-disc [&_ul]:ml-4 [&_ol]:list-decimal [&_ol]:ml-4">
-                          <div
-                            dangerouslySetInnerHTML={{
-                              __html: formatEmailPayload(previewEmailHtml),
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
                 )}
               </div>
             </div>

@@ -158,14 +158,14 @@ const EmailPreviewModal = ({
 
   const header = (compact) => (
     <div className={compact ? "px-5 pt-4" : "px-6 pt-5"}>
-      <h2 className={`font-semibold text-[#242424] ${compact ? "text-[18px]" : "text-[20px]"} leading-snug`}>
+      <h2 title={title} className={`w-[600px] truncate block font-semibold text-[#242424] ${compact ? "text-[18px]" : "text-[20px]"} leading-snug`}>
         {title}
       </h2>
       <div className="mt-3 flex items-start gap-3">
         <Avatar name={from} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-1.5">
-            <span className="text-[14px] font-semibold text-[#242424]">{from}</span>
+            <span title={from} className="block w-[500px] truncate text-[14px] font-semibold text-[#242424]">{from}</span>
             {fromEmail && <span className="text-[12.5px] text-[#616161]">&lt;{fromEmail}&gt;</span>}
           </div>
           <div className="text-[12px] text-[#616161]">

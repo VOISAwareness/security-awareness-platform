@@ -36,7 +36,7 @@ export const VarThreeButtonsHeightAdjuster = 80; // Height of the top three cate
 // =========================================================================
 const VODAFONE_FONT_STYLE = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');
-  
+
   .font-voda-exb {
     font-family: 'Vodafone ExB', 'Montserrat', sans-serif;
     font-weight: 900;
@@ -431,8 +431,8 @@ const AnnouncementRequestsApprovals = ({ isDark: propIsDark, onEdit }) => {
                 Reject this campaign?
               </h2>
               <p className="text-[11.5px] font-medium text-slate-500 leading-snug">
-                <span
-                  className={`font-bold ${isDark ? "text-white" : "text-slate-900"}`}
+                <span title={rejectingItem.AnnouncementTitle}
+                  className={`w-[400px] truncate block font-bold ${isDark ? "text-white" : "text-slate-900"}`}
                 >
                   {rejectingItem.AnnouncementTitle}
                 </span>{" "}

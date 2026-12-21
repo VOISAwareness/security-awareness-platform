@@ -155,11 +155,10 @@ const RejectedPathsGallery = ({
                         setSortBy(option);
                         setShowSortDropdown(false);
                       }}
-                      className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${
-                        sortBy === option
-                          ? "bg-[#FCD5CE] text-[#BE123C] dark:bg-rose-950 dark:text-rose-300"
-                          : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      }`}
+                      className={`px-3 py-1 text-left text-[9.5px] font-bold cursor-pointer transition-colors ${sortBy === option
+                        ? "bg-[#FCD5CE] text-[#BE123C] dark:bg-rose-950 dark:text-rose-300"
+                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        }`}
                     >
                       {option}
                     </button>
@@ -224,16 +223,15 @@ const RejectedPathsGallery = ({
                         {item.announcementId}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${
-                          isScenario
-                            ? "bg-violet-100 text-violet-800 border-violet-300/40"
-                            : "bg-amber-100 text-amber-800 border-amber-300/40"
-                        }`}
+                        className={`px-2 py-0.5 rounded-full text-[8.5px] font-black tracking-wide shadow-2xs border ${isScenario
+                          ? "bg-violet-100 text-violet-800 border-violet-300/40"
+                          : "bg-amber-100 text-amber-800 border-amber-300/40"
+                          }`}
                       >
                         {isScenario ? "Scenario Email" : "Custom Email"}
                       </span>
                     </div>
-                    <h4 className="text-[12px] font-voda font-bold tracking-tight leading-tight text-slate-900 dark:text-white truncate mt-1">
+                    <h4 title={item.AnnouncementTitle} className="block w-[500px] truncate text-[12px] font-voda font-bold tracking-tight leading-tight text-slate-900 dark:text-white truncate mt-1">
                       {item.AnnouncementTitle}
                     </h4>
                     <p
@@ -349,13 +347,18 @@ const RejectedPathsGallery = ({
               </div>
 
               <div className="flex flex-col gap-1">
-                <h3 className="text-xl font-voda font-bold tracking-tight text-slate-950">
+                <h3 title={detailModalItem.AnnouncementTitle} className="block w-[400px] truncate text-xl font-voda font-bold tracking-tight text-slate-950">
                   {detailModalItem.AnnouncementTitle}
                 </h3>
-                <p className="text-[12px] font-medium text-slate-700 mb-2 leading-relaxed">
-                  <strong>Description: </strong>
-                  {detailModalItem.AnnouncementDescription ||
-                    "No description provided."}
+
+
+                <p className="w-full max-w-[700px] line-clamp-2 text-[12px] font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
+                  <strong className="font-bold">
+                    Description:{" "}
+                  </strong>
+                  <span title={detailModalItem.AnnouncementDescription}>
+                    {detailModalItem.AnnouncementDescription || "NA"}
+                  </span>
                 </p>
                 <div className="text-[11px] font-bold text-slate-800 mt-0.5">
                   Created on:{" "}
@@ -396,7 +399,7 @@ const RejectedPathsGallery = ({
                   <span className="font-mono-tech text-[#E60000] font-bold">
                     {detailModalItem.AnnouncementUserListID} (
                     {detailModalItem.AnnouncementRecipientGroupType ===
-                    "UserList"
+                      "UserList"
                       ? "User list"
                       : "Individual entry"}
                     )

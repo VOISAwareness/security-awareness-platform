@@ -473,7 +473,7 @@ describe("AnnouncementsReviewPublish", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /^back$/i,
+        name: /^previous$/i,
       })
     );
 
@@ -489,7 +489,7 @@ describe("AnnouncementsReviewPublish", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /^back$/i,
+        name: /^previous$/i,
       })
     );
 
