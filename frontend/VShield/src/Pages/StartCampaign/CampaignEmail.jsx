@@ -277,7 +277,7 @@ const CampaignEmail = () => {
 
   const [senderSearch, setSenderSearch] = useState("");
 
-  const [senderOrder, setSenderOrder] = useState(null);
+  const [senderOrder, setSenderOrder] = useState('newest');
 
   // ============================================================
   // SENDER EMAIL ID SEARCH AND SORT
