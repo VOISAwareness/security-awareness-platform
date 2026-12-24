@@ -69,7 +69,7 @@ const VarOverallRoundednessScale = 0.5;
 
 const VODAFONE_FONT_STYLE = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');
-  
+
   .font-voda-exb {
     font-family: 'Vodafone ExB', 'Montserrat', sans-serif;
     font-weight: 900;
@@ -512,11 +512,19 @@ const AddTrainingPath = () => {
           isDark ? 'bg-white text-black border-white/10' : 'bg-[#000000] text-white border-black/10'
         }`}
       >
-        <div className="flex items-center gap-3">
-          <h1 className="text-[13.5px] font-bold tracking-tight uppercase">
-              Start New Campaign
-            </h1>
-          </div>
+        <div className="flex items-center gap-3 w-full">
+          <h1 className="text-[13.5px] font-bold tracking-tight uppercase flex items-center justify-between w-full">
+            <span>Start New Campaign</span>
+            <button
+              type="button"
+              onClick={() => navigate("/start-campaign")}
+              className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
+                } cursor-pointer transition-all scale-100 active:scale-98`}
+            >
+              Back
+            </button>
+          </h1>
+        </div>
         </div>
 
         {/* ========================================================================= */}
@@ -1110,7 +1118,7 @@ const AddTrainingPath = () => {
                   onClick={handleGoBack}
                   className="w-[90px] h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase cursor-pointer shadow-xs flex items-center justify-center"
                 >
-                  Back
+                  Previous
                 </button>
                 <button
                   type="button"

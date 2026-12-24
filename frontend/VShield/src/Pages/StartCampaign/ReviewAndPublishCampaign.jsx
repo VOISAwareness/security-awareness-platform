@@ -48,7 +48,7 @@ const VarOverallRoundednessScale = 0.5;
 
 const VODAFONE_FONT_STYLE = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');
-  
+
   .font-voda-exb {
     font-family: 'Vodafone ExB', 'Montserrat', sans-serif;
     font-weight: 900;
@@ -175,6 +175,110 @@ const ReviewAndPublishCampaign = () => {
   const senderEmailId = draft.senderEmailId || matchedScenario?.senderEmailId || 'no-reply.vodafonepasswordnotification.com';
   const emailSubject = draft.emailSubject || matchedScenario?.emailSubject || '@UserName, your Vodafone account password has expired';
   const emailBody = draft.emailBody || matchedScenario?.emailBody || '<p>Dear Employee, please verify your credentials immediately to prevent mailbox disruption.</p>';
+
+  // ============================================================
+  // SENDER NAME TRUNCATION
+  // ============================================================
+
+  const senderRef = useRef(null);
+
+  const [isSenderNameTruncated, setIsSenderNameTruncated] =
+    useState(false);
+
+  useEffect(() => {
+    const element = senderRef.current;
+
+    if (!element) return;
+
+    const checkTruncation = () => {
+      setIsSenderNameTruncated(
+        element.scrollWidth > element.clientWidth + 1
+      );
+    };
+
+    // Check when Sender Name changes
+    checkTruncation();
+
+    // Recheck when available width changes
+    if (typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(checkTruncation);
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [senderName]);
+
+  // ============================================================
+  // EMAIL SUBJECT TRUNCATION
+  // ============================================================
+
+  const emailSubjectRef = useRef(null);
+
+  const [isEmailSubjectTruncated, setIsEmailSubjectTruncated] =
+    useState(false);
+
+  useEffect(() => {
+    const element = emailSubjectRef.current;
+
+    if (!element) return;
+
+    const checkTruncation = () => {
+      setIsEmailSubjectTruncated(
+        element.scrollWidth > element.clientWidth + 1
+      );
+    };
+
+    // Check when Email Subject changes
+    checkTruncation();
+
+    // Recheck when available width changes
+    if (typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(checkTruncation);
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [emailSubject]);
+
+  // ============================================================
+  // CAMPAIGN DESCRIPTION TOOLTIP
+  // ============================================================
+
+  const descriptionRef = useRef(null);
+
+  const [isDescriptionOverflowing, setIsDescriptionOverflowing] =
+    useState(false);
+
+  useEffect(() => {
+    const element = descriptionRef.current;
+
+    if (!element) return;
+
+    const checkOverflow = () => {
+      const hasOverflow =
+        element.scrollHeight > element.clientHeight + 1;
+
+      setIsDescriptionOverflowing(hasOverflow);
+    };
+
+    const frame = requestAnimationFrame(checkOverflow);
+
+    if (typeof ResizeObserver === "undefined") {
+      return () => cancelAnimationFrame(frame);
+    }
+
+    const observer = new ResizeObserver(checkOverflow);
+
+    observer.observe(element);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [campaignDescription]);
+
   // Page 2, the browser page an email element can open (step 3).
   const browserPageHtml = draft.browserPageHtml || '';
   const hasBrowserPage = !isBlankHtml(browserPageHtml);
@@ -202,25 +306,25 @@ const ReviewAndPublishCampaign = () => {
   const mappedServerLists = (serverUserLists || []).map((l) =>
     l.listType === 'SYNCED' || l.dlName
       ? {
-          id: l.dlId || l.userListId,
-          name: l.dlName,
-          subText: l.dlId || l.description || '',
-          type: 'Distribution List',
-          totalUsers: l.totalUsers !== undefined ? l.totalUsers : (l.members ? l.members.length : 0),
-          hookRate: l.aggregatedHookRate || '0%',
-          reportRate: l.aggregatedReportRate || '0%',
-          users: l.members || []
-        }
+        id: l.dlId || l.userListId,
+        name: l.dlName,
+        subText: l.dlId || l.description || '',
+        type: 'Distribution List',
+        totalUsers: l.totalUsers !== undefined ? l.totalUsers : (l.members ? l.members.length : 0),
+        hookRate: l.aggregatedHookRate || '0%',
+        reportRate: l.aggregatedReportRate || '0%',
+        users: l.members || []
+      }
       : {
-          id: l.id || l.userListId,
-          name: l.name,
-          subText: l.dlId || l.description || '',
-          type: l.type || 'Bulk Upload',
-          totalUsers: l.totalUsers !== undefined ? l.totalUsers : (l.users ? l.users.length : 0),
-          hookRate: l.aggregatedHookRate || '0%',
-          reportRate: l.aggregatedReportRate || '0%',
-          users: l.users || []
-        }
+        id: l.id || l.userListId,
+        name: l.name,
+        subText: l.dlId || l.description || '',
+        type: l.type || 'Bulk Upload',
+        totalUsers: l.totalUsers !== undefined ? l.totalUsers : (l.users ? l.users.length : 0),
+        hookRate: l.aggregatedHookRate || '0%',
+        reportRate: l.aggregatedReportRate || '0%',
+        users: l.users || []
+      }
   );
 
   const bundledAvailableLists = [
@@ -251,15 +355,15 @@ const ReviewAndPublishCampaign = () => {
   const activeUserList = draft.loadedData ||
     allAvailableLists.find((l) => l.id === draft.selectedListId) ||
     allAvailableLists[0] || {
-      id: 'ul-001',
-      name: 'VOIS Egypt & India Core Delivery DL',
-      subText: 'dl-phishingcampaignvoisshield@vodafone.com',
-      type: 'Distribution List',
-      totalUsers: 1420,
-      hookRate: '12%',
-      reportRate: '68%',
-      users: []
-    };
+    id: 'ul-001',
+    name: 'VOIS Egypt & India Core Delivery DL',
+    subText: 'dl-phishingcampaignvoisshield@vodafone.com',
+    type: 'Distribution List',
+    totalUsers: 1420,
+    hookRate: '12%',
+    reportRate: '68%',
+    users: []
+  };
 
   // Landing Page — the campaign carries its own copy (name + content) from step
   // 4; the catalogue only fills gaps in older drafts. It is read from the same
@@ -359,6 +463,36 @@ const ReviewAndPublishCampaign = () => {
     { id: 'review', step: 6, titleLine1: 'Review &', titleLine2: 'Publish', path: '/start-campaign/review' }
   ];
 
+  // ============================================================
+  // REVIEW & PUBLISH STEPPER NAVIGATION
+  // ============================================================
+
+  const handleStepNavigation = async (step) => {
+    // Allow navigation only to previous steps
+    if (step.step >= CURRENT_STEP_NUMBER) {
+      return;
+    }
+
+    // Prevent navigation while the draft is loading
+    if (draftLoading || isPublishing) {
+      return;
+    }
+
+    try {
+      // Save any pending draft changes before navigation
+      await flush();
+
+      // Navigate to the selected step
+      navigate(step.path, IN_WIZARD);
+    } catch (error) {
+      console.error("Failed to navigate to campaign step:", error);
+
+      setPublishError(
+        "Unable to save your campaign changes. Please try again."
+      );
+    }
+  };
+
   // Publish Action — submits the draft to the approval workflow on the server.
   // A ref guards the submit itself: the disabled attribute alone can still let a
   // second click through before React has re-rendered the button.
@@ -400,13 +534,12 @@ const ReviewAndPublishCampaign = () => {
 
   // Renderable landing page preview HTML
   const getRenderablePreviewHtml = () => {
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><style>* { box-sizing: border-box; } html, body { margin: 0; padding: 0; width: 100%; min-height: 100vh; font-family: 'Segoe UI', Arial, sans-serif; background: #ffffff; }</style></head><body>${
-      (landingPageContent || '')
-        .replace(/{{userName}}/g, draft.userName || DEMO_USER.name)
-        .replace(/{{userEmailID}}/g, DEMO_USER.email)
-        .replace(/{{department}}/g, 'AI & Data Analytics')
-        .replace(/{{phishLink}}/g, '#training')
-    }</body></html>`;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><style>* { box-sizing: border-box; } html, body { margin: 0; padding: 0; width: 100%; min-height: 100vh; font-family: 'Segoe UI', Arial, sans-serif; background: #ffffff; }</style></head><body>${(landingPageContent || '')
+      .replace(/{{userName}}/g, draft.userName || DEMO_USER.name)
+      .replace(/{{userEmailID}}/g, DEMO_USER.email)
+      .replace(/{{department}}/g, 'AI & Data Analytics')
+      .replace(/{{phishLink}}/g, '#training')
+      }</body></html>`;
   };
 
   return (
@@ -423,13 +556,20 @@ const ReviewAndPublishCampaign = () => {
         {/* ── 1. TOP HEADER BAR: "Start New Campaign" (MATCHED EXACTLY)              */}
         {/* ========================================================================= */}
         <div
-        className={`w-full h-[40px] py-2.5 px-6 -mt-2 rounded-2xl border flex items-center justify-between flex-shrink-0 transition-colors duration-300 shadow-sm ${
-          isDark ? 'bg-white text-black border-white/10' : 'bg-[#000000] text-white border-black/10'
-        }`}
-      >
-        <div className="flex items-center gap-3">
-          <h1 className="text-[13.5px] font-bold tracking-tight uppercase">
-              Start New Campaign
+          className={`w-full h-[40px] py-2.5 px-6 -mt-2 rounded-2xl border flex items-center justify-between flex-shrink-0 transition-colors duration-300 shadow-sm ${isDark ? 'bg-white text-black border-white/10' : 'bg-[#000000] text-white border-black/10'
+            }`}
+        >
+          <div className="flex items-center gap-3 w-full">
+            <h1 className="text-[13.5px] font-bold tracking-tight uppercase flex items-center justify-between w-full">
+              <span>Start New Campaign</span>
+              <button
+                type="button"
+                onClick={() => navigate("/start-campaign")}
+                className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
+                  } cursor-pointer transition-all scale-100 active:scale-98`}
+              >
+                Back
+              </button>
             </h1>
           </div>
         </div>
@@ -438,30 +578,53 @@ const ReviewAndPublishCampaign = () => {
         {/* ── 2. MAIN CONTAINER WITH DOCKED STEPPER STRIP & FIXED FOOTER             */}
         {/* ========================================================================= */}
         <div
-          className={`w-full flex-1 min-h-0 rounded-2xl border flex flex-col justify-between overflow-hidden shadow-xs relative ${
-            isDark ? 'bg-[#0F1015] border-white/10' : 'bg-white border-slate-200'
-          }`}
+          className={`w-full flex-1 min-h-0 rounded-2xl border flex flex-col justify-between overflow-hidden shadow-xs relative ${isDark ? 'bg-[#0F1015] border-white/10' : 'bg-white border-slate-200'
+            }`}
         >
           {/* The campaign is on its way from the server. */}
           <PageLoading show={draftLoading} isDark={isDark} />
 
           {/* ── DOCKED CONTINUOUS STEPPER STRIP ── */}
           <div
-            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default ${
-              isDark ? 'border-white/10 bg-[#12141A]' : 'border-slate-200/90 bg-white'
-            }`}
+            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none ${isDark ? 'border-white/10 bg-[#12141A]' : 'border-slate-200/90 bg-white'
+              }`}
           >
             {stepsList.map((step) => {
-              const isCompleted = step.step < CURRENT_STEP_NUMBER;
-              const isCurrent = step.step === CURRENT_STEP_NUMBER;
-              const isFilled = step.step <= CURRENT_STEP_NUMBER;
+              const isCompleted =
+                step.step < CURRENT_STEP_NUMBER;
+
+              const isCurrent =
+                step.step === CURRENT_STEP_NUMBER;
+
+              const isFilled =
+                step.step <= CURRENT_STEP_NUMBER;
+
+              const canNavigate =
+                isCompleted && !draftLoading && !isPublishing;
 
               return (
-                <div
+                <button
                   key={step.id}
-                  className={`flex-1 flex items-center justify-center gap-2.5 px-4 h-full transition-colors duration-200 select-none ${
-                    isFilled ? 'bg-black dark:bg-white text-white dark:text-black' : 'bg-transparent'
-                  }`}
+                  type="button"
+                  disabled={!canNavigate}
+                  aria-label={
+                    canNavigate
+                      ? `Go to step ${step.step}: ${step.titleLine1} ${step.titleLine2}`
+                      : undefined
+                  }
+                  title={
+                    canNavigate
+                      ? `Go back to ${step.titleLine1} ${step.titleLine2}`
+                      : undefined
+                  }
+                  onClick={() => handleStepNavigation(step)}
+                  className={`flex-1 flex items-center justify-center gap-2.5 px-4 h-full transition-colors duration-200 select-none ${canNavigate
+                    ? "cursor-pointer hover:opacity-90"
+                    : "cursor-default"
+                    } ${isFilled
+                      ? "bg-black dark:bg-white text-white dark:text-black"
+                      : "bg-transparent"
+                    }`}
                 >
                   {/* Step Icon */}
                   {isCompleted ? (
@@ -474,9 +637,10 @@ const ReviewAndPublishCampaign = () => {
                     </div>
                   ) : (
                     <div
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 ${
-                        isDark ? 'bg-white text-black' : 'bg-black text-white'
-                      }`}
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 ${isDark
+                        ? "bg-white text-black"
+                        : "bg-black text-white"
+                        }`}
                     >
                       {step.step}
                     </div>
@@ -484,20 +648,19 @@ const ReviewAndPublishCampaign = () => {
 
                   {/* Step Label */}
                   <div
-                    className={`flex flex-col text-left leading-tight text-[11.5px] font-bold ${
-                      isCompleted
-                        ? 'text-[#8ED973] dark:text-[#74D054]'
-                        : isCurrent
-                        ? 'text-white dark:text-black'
+                    className={`flex flex-col text-left leading-tight text-[11.5px] font-bold ${isCompleted
+                      ? "text-[#8ED973] dark:text-[#74D054]"
+                      : isCurrent
+                        ? "text-white dark:text-black"
                         : isDark
-                        ? 'text-white opacity-85'
-                        : 'text-slate-900 opacity-85'
-                    }`}
+                          ? "text-white opacity-85"
+                          : "text-slate-900 opacity-85"
+                      }`}
                   >
                     <span>{step.titleLine1}</span>
                     <span>{step.titleLine2}</span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -507,16 +670,15 @@ const ReviewAndPublishCampaign = () => {
           {/* ========================================================================= */}
           <div className="flex-1 min-h-0 overflow-y-auto custom-light-scrollbar p-3.5 sm:p-4 flex flex-col">
             <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-4 pb-2">
-              
+
               {/* ═══════════════════════════════════════════════════════════════ */}
               {/* 🌟 ROW 1, COL 1: SCENARIO & CAMPAIGN DETAILS                   */}
               {/* ═══════════════════════════════════════════════════════════════ */}
               <div className="relative flex flex-col min-h-[440px]">
                 {/* 1. Isolated Soft Purple Capsule (#ECE8FF) */}
                 <div
-                  className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
-                    isDark ? 'bg-[#251C3D] text-purple-100' : 'bg-[#ECE8FF] text-slate-900'
-                  }`}
+                  className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${isDark ? 'bg-[#251C3D] text-purple-100' : 'bg-[#ECE8FF] text-slate-900'
+                    }`}
                 >
                   <div>
                     <h3 className="text-[14px] -mt-1 font-voda font-bold tracking-normal leading-tight">
@@ -547,9 +709,8 @@ const ReviewAndPublishCampaign = () => {
                     Scenario ID
                   </span>
                   <div
-                    className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${
-                      isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                    }`}
+                    className={`w-full h-7 px-2.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech font-bold ${isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
+                      }`}
                   >
                     {scenarioId}
                   </div>
@@ -566,9 +727,8 @@ const ReviewAndPublishCampaign = () => {
                       Scenario Name
                     </label>
                     <div
-                      className={`w-full min-h-[34px] px-3 py-1.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium leading-snug ${
-                        isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                      }`}
+                      className={`w-full min-h-[34px] px-3 py-1.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium leading-snug ${isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
+                        }`}
                     >
                       {scenarioName}
                     </div>
@@ -583,9 +743,8 @@ const ReviewAndPublishCampaign = () => {
                       Campaign Title
                     </label>
                     <div
-                      className={`w-full min-h-[32px] px-3 py-1.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium ${
-                        isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                      }`}
+                      className={`w-full min-h-[32px] px-3 py-1.5 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium ${isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
+                        }`}
                     >
                       {campaignTitle}
                     </div>
@@ -593,17 +752,66 @@ const ReviewAndPublishCampaign = () => {
 
                   {/* Campaign Description */}
                   <div className="flex flex-col gap-1 flex-1 min-h-0">
+
                     <label className="text-[11.5px] font-bold text-slate-700 dark:text-slate-300">
                       Campaign Description
                     </label>
-                    <div
-                      className={`w-full flex-1 min-h-[85px] p-2.5 rounded-xl shadow-2xs text-[10px] font-medium leading-relaxed overflow-y-auto custom-light-scrollbar ${
-                        isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                      }`}
-                    >
-                      {campaignDescription}
+
+                    <div className="relative group w-full h-[85px] flex-none">
+
+                      {/* Description Container */}
+                      <div
+                        ref={descriptionRef}
+                        className={`w-full h-[85px] p-2.5 rounded-xl shadow-2xs
+        text-[10px] font-medium leading-relaxed
+        overflow-y-auto custom-light-scrollbar
+        whitespace-pre-wrap break-words line-clamp-3
+        ${isDark
+                            ? "bg-[#15161A] text-white"
+                            : "bg-white text-slate-900"
+                          }`}
+                      >
+                        {campaignDescription}
+                      </div>
+
+                      {/* Tooltip */}
+                      {isDescriptionOverflowing && campaignDescription && (
+                        <div
+                          className="
+          absolute
+          top-full
+          right-0
+          pt-1.5
+          hidden
+          group-hover:block
+          z-[9999]
+          w-full
+          min-w-[220px]
+          max-w-sm
+
+        "
+                        >
+                          <div
+                            className={`max-h-[150px] overflow-y-auto
+            whitespace-pre-wrap break-words
+            rounded-lg px-3 py-2
+            text-[10.5px] font-mono-tech
+            shadow-xl border
+            [&::-webkit-scrollbar]:w-1.5
+            [&::-webkit-scrollbar-thumb]:bg-slate-300
+            [&::-webkit-scrollbar-thumb]:rounded-md
+            ${isDark
+                                ? "bg-[#1E2028] text-white border-slate-700"
+                                : "bg-black text-white border-slate-700"
+                              }`}
+                          >
+                            {campaignDescription}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
+
                 </div>
               </div>
 
@@ -613,9 +821,8 @@ const ReviewAndPublishCampaign = () => {
               <div className="relative flex flex-col min-h-[440px]">
                 {/* 1. Isolated Soft Pink/Lilac Capsule */}
                 <div
-                  className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
-                    isDark ? 'bg-[#3D1E3A] text-pink-100' : 'bg-[#F4D6F4] text-slate-900'
-                  }`}
+                  className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${isDark ? 'bg-[#3D1E3A] text-pink-100' : 'bg-[#F4D6F4] text-slate-900'
+                    }`}
                 >
                   <div>
                     <h3 className="text-[14px] -mt-1 font-voda font-bold tracking-normal leading-tight">
@@ -646,9 +853,8 @@ const ReviewAndPublishCampaign = () => {
                     Start Time
                   </span>
                   <div
-                    className={`w-full h-7 px-3 rounded-xl flex items-center justify-between shadow-2xs text-[10.5px] font-medium ${
-                      isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                    }`}
+                    className={`w-full h-7 px-3 rounded-xl flex items-center justify-between shadow-2xs text-[10.5px] font-medium ${isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
+                      }`}
                   >
                     <span className="truncate pr-1">{startTimeDisplay}</span>
                     <Calendar className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
@@ -666,9 +872,8 @@ const ReviewAndPublishCampaign = () => {
                       End Time
                     </span>
                     <div
-                      className={`w-full h-7 px-3 rounded-xl flex items-center justify-between shadow-2xs text-[10.5px] font-medium ${
-                        isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                      }`}
+                      className={`w-full h-7 px-3 rounded-xl flex items-center justify-between shadow-2xs text-[10.5px] font-medium ${isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
+                        }`}
                     >
                       <span className="truncate pr-1">{endTimeDisplay}</span>
                       <Calendar className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
@@ -740,9 +945,8 @@ const ReviewAndPublishCampaign = () => {
               <div className="relative flex flex-col h-full min-h-[440px]">
                 {/* 1. Isolated Black Capsule */}
                 <div
-                  className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
-                    isDark ? 'bg-white text-black' : 'bg-black text-white'
-                  }`}
+                  className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${isDark ? 'bg-white text-black' : 'bg-black text-white'
+                    }`}
                 >
                   <div>
                     <h3 className="text-[14px] -mt-1 font-voda font-bold tracking-normal leading-tight">
@@ -764,7 +968,7 @@ const ReviewAndPublishCampaign = () => {
                 {/* 3. Top-Right Arm of L-Shape Container */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-[calc(100%-170px)] ml-auto h-[129px] rounded-t-xl px-4 py-2 flex flex-col justify-center gap-1.5 z-10"
+                  className="w-[calc(100%-170px)] ml-auto h-[129px] rounded-t-xl px-4 py-2 flex flex-col justify-center gap-1.5"
                 >
                   <label className="text-[12.5px] mb-1 font-bold text-slate-900 dark:text-white leading-none">
                     Sender Details
@@ -772,19 +976,66 @@ const ReviewAndPublishCampaign = () => {
                   <span className="text-[9.5px] font-bold text-slate-600 dark:text-slate-400">
                     Sender Name
                   </span>
-                  <div
-                    className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium truncate ${
-                      isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                    }`}
-                  >
-                    {senderName}
+                  {/* =====================================================
+                      SENDER NAME WITH CONDITIONAL TOOLTIP
+                  ===================================================== */}
+
+                  <div className="relative group w-full min-w-0">
+
+                    {/* Sender Name Field */}
+                    <div
+                      className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium ${isDark
+                        ? "bg-[#15161A] text-white"
+                        : "bg-white text-slate-900"
+                        }`}
+                    >
+                      <span
+                        ref={senderRef}
+                        className="block w-full min-w-0 truncate"
+                      >
+                        {senderName || "NA"}
+                      </span>
+                    </div>
+
+                    {/* Tooltip only when Sender Name is truncated */}
+                    {isSenderNameTruncated && senderName && (
+                      <div
+                        className="
+        absolute
+        top-full
+        right-0
+        pt-1.5
+        hidden
+        group-hover:block
+        z-50
+        w-full
+        min-w-[220px]
+        max-w-sm
+        overflow-visible
+      "
+                      >
+                        <div
+                          className={`max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border
+          [&::-webkit-scrollbar]:w-1.5
+          [&::-webkit-scrollbar-thumb]:bg-slate-300
+          [&::-webkit-scrollbar-thumb]:rounded-md
+          ${isDark
+                              ? "bg-[#1E2028] text-white border-slate-700"
+                              : "bg-black text-white border-slate-700"
+                            }
+        `}
+                        >
+                          {senderName}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 {/* 4. Continuous Bottom Base */}
                 <div
                   style={{ backgroundColor: lCardBg }}
-                  className="w-full flex-1 rounded-tl-xl rounded-b-lg p-3 sm:p-4 flex flex-col justify-between gap-2.5 z-10"
+                  className="w-full flex-1 rounded-tl-xl rounded-b-lg p-3 sm:p-4 flex flex-col justify-between gap-2.5"
                 >
                   {/* Sender Email ID */}
                   <div className="flex flex-col gap-0.5">
@@ -792,25 +1043,71 @@ const ReviewAndPublishCampaign = () => {
                       Sender Email ID
                     </label>
                     <div
-                      className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech truncate ${
-                        isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                      }`}
+                      className={`w-full h-7 px-3 rounded-xl flex items-center shadow-2xs text-[10.5px] font-mono-tech truncate ${isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
+                        }`}
                     >
                       {senderEmailId}
                     </div>
                   </div>
 
-                  {/* Email Subject */}
-                  <div className="flex flex-col gap-0.5">
+                  {/* =====================================================
+                      EMAIL SUBJECT WITH CONDITIONAL TOOLTIP
+                  ===================================================== */}
+
+                  <div className="flex flex-col gap-0.5 min-w-0">
                     <label className="text-[12px] font-bold text-slate-900 dark:text-white">
                       Email Subject
                     </label>
-                    <div
-                      className={`w-full min-h-[46px] px-3 py-2 rounded-xl flex items-start shadow-2xs text-[10.5px] font-medium leading-snug line-clamp-2 ${
-                        isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                      }`}
-                    >
-                      {emailSubject}
+
+                    <div className="relative group w-full min-w-0">
+
+                      {/* Email Subject Field */}
+                      <div
+                        className={`w-full min-h-[60px] px-3 py-2 rounded-xl flex items-center shadow-2xs text-[10.5px] font-medium leading-snug ${isDark
+                          ? "bg-[#15161A] text-white"
+                          : "bg-white text-slate-900"
+                          }`}
+                      >
+                        <span
+                          ref={emailSubjectRef}
+                          className="block w-full min-w-0 truncate"
+                        >
+                          {emailSubject || "NA"}
+                        </span>
+                      </div>
+
+                      {/* Tooltip only when Email Subject is truncated */}
+                      {isEmailSubjectTruncated && emailSubject && (
+                        <div
+                          className="
+          absolute
+          top-full
+          right-0
+          pt-1.5
+          hidden
+          group-hover:block
+          z-50
+          w-full
+          min-w-[220px]
+          max-w-sm
+          overflow-visible
+        "
+                        >
+                          <div
+                            className={`line-clamp-3 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[10.5px] font-mono-tech shadow-xl border
+            [&::-webkit-scrollbar]:w-1.5
+            [&::-webkit-scrollbar-thumb]:bg-slate-300
+            [&::-webkit-scrollbar-thumb]:rounded-md
+            ${isDark
+                                ? "bg-[#1E2028] text-white border-slate-700"
+                                : "bg-black text-white border-slate-700"
+                              }
+          `}
+                          >
+                            {emailSubject}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -844,76 +1141,74 @@ const ReviewAndPublishCampaign = () => {
 
                   {/* A test campaign goes only to its own email IDs (step 3). */}
                   {usesTestRecipients(draft) ? (
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[12px] font-bold text-slate-900 dark:text-white">
-                        Test Recipients
-                      </label>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFD6DE] text-slate-900 text-[8.5px] font-bold">
-                        Test campaign
-                      </span>
-                    </div>
-                    <div
-                      className={`w-full p-2.5 rounded-xl shadow-2xs flex flex-col gap-1 ${
-                        isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                      }`}
-                    >
-                      <h5 className="text-[10.5px] font-bold leading-tight">
-                        {testRecipientEmails(draft).length} email ID{testRecipientEmails(draft).length === 1 ? '' : 's'}, no recipient list
-                      </h5>
-                      <ul aria-label="Test recipients" className="max-h-[30px] overflow-y-auto pt-1 border-t border-slate-100 dark:border-white/5">
-                        {testRecipientEmails(draft).map((email) => (
-                          <li key={email} className="text-[8.5px] font-mono-tech text-slate-600 dark:text-slate-300 truncate">
-                            {email}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                  ) : (
-                  /* Recipient List Box */
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[12px] font-bold text-slate-900 dark:text-white">
-                        Recipient List
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setShowUserListModal(true)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black hover:bg-black/80 text-white text-[8.5px] font-bold transition-all cursor-pointer shadow-2xs"
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[12px] font-bold text-slate-900 dark:text-white">
+                          Test Recipients
+                        </label>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFD6DE] text-slate-900 text-[8.5px] font-bold">
+                          Test campaign
+                        </span>
+                      </div>
+                      <div
+                        className={`w-full p-2.5 rounded-xl shadow-2xs flex flex-col gap-1 ${isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
+                          }`}
                       >
-                        <span>View Full List</span>
-                        <Eye className="w-2.5 h-2.5" />
-                      </button>
-                    </div>
-
-                    <div
-                      className={`w-full p-2.5 rounded-xl shadow-2xs flex flex-col justify-between gap-1.5 ${
-                        isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
-                      }`}
-                    >
-                      <div>
-                        <h5 className="text-[10.5px] font-bold leading-tight truncate">
-                          {activeUserList.name}
+                        <h5 className="text-[10.5px] font-bold leading-tight">
+                          {testRecipientEmails(draft).length} email ID{testRecipientEmails(draft).length === 1 ? '' : 's'}, no recipient list
                         </h5>
-                        <p className="text-[8.5px] font-mono-tech text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                          {activeUserList.subText || activeUserList.id}
-                        </p>
+                        <ul aria-label="Test recipients" className="max-h-[30px] overflow-y-auto pt-1 border-t border-slate-100 dark:border-white/5">
+                          {testRecipientEmails(draft).map((email) => (
+                            <li key={email} className="text-[8.5px] font-mono-tech text-slate-600 dark:text-slate-300 truncate">
+                              {email}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Recipient List Box */
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[12px] font-bold text-slate-900 dark:text-white">
+                          Recipient List
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowUserListModal(true)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black hover:bg-black/80 text-white text-[8.5px] font-bold transition-all cursor-pointer shadow-2xs"
+                        >
+                          <span>View Full List</span>
+                          <Eye className="w-2.5 h-2.5" />
+                        </button>
                       </div>
 
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-white/5">
-                        <span className="text-[8.5px] font-mono-tech font-bold text-slate-500 dark:text-slate-400">
-                          {activeUserList.id}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
-                          <span className="text-[8.5px] font-medium text-slate-700 dark:text-slate-300">
-                            {activeUserList.type}
+                      <div
+                        className={`w-full p-2.5 rounded-xl shadow-2xs flex flex-col justify-between gap-1.5 ${isDark ? 'bg-[#15161A] text-white' : 'bg-white text-slate-900'
+                          }`}
+                      >
+                        <div>
+                          <h5 className="text-[10.5px] font-bold leading-tight truncate">
+                            {activeUserList.name}
+                          </h5>
+                          <p className="text-[8.5px] font-mono-tech text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {activeUserList.subText || activeUserList.id}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-white/5">
+                          <span className="text-[8.5px] font-mono-tech font-bold text-slate-500 dark:text-slate-400">
+                            {activeUserList.id}
                           </span>
+                          <div className="flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
+                            <span className="text-[8.5px] font-medium text-slate-700 dark:text-slate-300">
+                              {activeUserList.type}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
                   )}
                 </div>
               </div>
@@ -924,9 +1219,8 @@ const ReviewAndPublishCampaign = () => {
               <div className="relative flex flex-col min-h-[440px]">
                 {/* 1. Isolated Soft Rose Capsule (#FFE2E5) */}
                 <div
-                  className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${
-                    isDark ? 'bg-[#3B1C24] text-rose-100' : 'bg-[#FFE2E5] text-slate-900'
-                  }`}
+                  className={`absolute top-0 left-0 w-[164px] h-[122px] p-3 rounded-2xl flex flex-col justify-between shadow-xs z-20 ${isDark ? 'bg-[#3B1C24] text-rose-100' : 'bg-[#FFE2E5] text-slate-900'
+                    }`}
                 >
                   <div>
                     <h3 className="text-[14px] -mt-1 font-voda font-bold tracking-normal leading-tight">
@@ -955,9 +1249,8 @@ const ReviewAndPublishCampaign = () => {
                   </label>
                   {/* White Underlay for Landing Page Section */}
                   <div
-                    className={`w-full p-2.5 rounded-2xl shadow-2xs flex flex-col gap-1 transition-colors ${
-                      isDark ? 'bg-[#15161A] text-white border border-white/10' : 'bg-white text-slate-900'
-                    }`}
+                    className={`w-full p-2.5 rounded-2xl shadow-2xs flex flex-col gap-1 transition-colors ${isDark ? 'bg-[#15161A] text-white border border-white/10' : 'bg-white text-slate-900'
+                      }`}
                   >
                     <div className="flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-[#16A34A] flex-shrink-0" />
@@ -992,9 +1285,8 @@ const ReviewAndPublishCampaign = () => {
                     </h4>
                     {/* White Underlay for Training Path Section */}
                     <div
-                      className={`w-full p-3.5 rounded-2xl shadow-2xs flex flex-col gap-2 transition-colors ${
-                        isDark ? 'bg-[#15161A] text-white border border-white/10' : 'bg-white text-slate-900'
-                      }`}
+                      className={`w-full p-3.5 rounded-2xl shadow-2xs flex flex-col gap-2 transition-colors ${isDark ? 'bg-[#15161A] text-white border border-white/10' : 'bg-white text-slate-900'
+                        }`}
                     >
                       <div className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-[#16A34A] flex-shrink-0" />
@@ -1074,9 +1366,8 @@ const ReviewAndPublishCampaign = () => {
           {/* ── 4. PERMANENT STICKY DOCKED FOOTER                                     */}
           {/* ========================================================================= */}
           <div
-            className={`w-full px-5 py-2.5 border-t flex items-center justify-end gap-2.5 flex-shrink-0 z-30 transition-colors shadow-xs ${
-              isDark ? 'bg-[#0F1015] border-white/10' : 'bg-white border-slate-100'
-            }`}
+            className={`w-full px-5 py-2.5 border-t flex items-center justify-end gap-2.5 flex-shrink-0 z-30 transition-colors shadow-xs ${isDark ? 'bg-[#0F1015] border-white/10' : 'bg-white border-slate-100'
+              }`}
           >
             <SaveDraftButton onClick={() => saveAsDraft()} busy={savingDraft} disabled={draftLoading} />
             <button
@@ -1084,7 +1375,7 @@ const ReviewAndPublishCampaign = () => {
               onClick={() => navigate('/start-campaign/training', IN_WIZARD)}
               className="w-[90px] h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase transition-all cursor-pointer shadow-xs flex items-center justify-center tracking-wider"
             >
-              BACK
+              PREVIOUS
             </button>
             <button
               type="button"

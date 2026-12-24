@@ -34,7 +34,7 @@ const VarOverallRoundednessScale = 0.5;
 
 const VODAFONE_FONT_STYLE = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');
-  
+
   .font-voda-exb {
     font-family: 'Vodafone ExB', 'Montserrat', sans-serif;
     font-weight: 900;
@@ -266,6 +266,17 @@ const DetailsAndSettings = () => {
   // Save what has been typed and leave the campaign under Drafts.
   const { saveAsDraft, saving: savingDraft } = useSaveCampaignAsDraft({ draft, update, flush, onError: setErrorMsg });
 
+  // ============================================================
+  // ENABLE / DISABLE PREVIOUS BUTTON
+  // ============================================================
+
+  const isPreviousDisabled =
+    draftLoading ||
+    !campaignTitle.trim() ||
+    !campaignDescription.trim() ||
+    !startTime.trim() ||
+    (!autoEndPostSending && !endTime.trim());
+
   // Step 1 does not record itself on mount (it may be about to offer
   // "Continue your campaign?"), so going back to it is recorded here. Back on
   // step 1 this is still the campaign being worked on: a template picked there
@@ -290,7 +301,7 @@ const DetailsAndSettings = () => {
       {/* Screen Shell */}
       <div
         style={{ zoom: PAGE_SCALE }}
-        className="w-full max-w-[2560px] mx-auto p-3 sm:p-3.5 -mt-2 select-none font-sans flex flex-col gap-2.5 h-[calc(109.5vh-0px)] overflow-hidden"
+        className="w-full max-w-[2560px] mx-auto p-3 sm:p-3.5 -mt-2 select-none font-sans flex flex-col gap-2.5 overflow-hidden"
       >
         {/* ========================================================================= */}
         {/* ── 1. TOP HEADER BAR: "Start New Campaign"                                */}
@@ -300,9 +311,17 @@ const DetailsAndSettings = () => {
           isDark ? 'bg-white text-black border-white/10' : 'bg-[#000000] text-white border-black/10'
         }`}
       >
-        <div className="flex items-center gap-3">
-          <h1 className="text-[13.5px] font-bold tracking-tight uppercase">
-              Start New Campaign
+       <div className="flex items-center gap-3 w-full">
+            <h1 className="text-[13.5px] font-bold tracking-tight uppercase flex items-center justify-between w-full">
+              <span>Start New Campaign</span>
+              <button
+                type="button"
+                onClick={() => navigate("/start-campaign")}
+                className={`h-6 px-3.5 rounded-lg text-[9px] font-voda font-black uppercase tracking-wider ${isDark ? 'bg-black/80 text-white border border-white/10' : 'bg-white/90 text-black'
+                  } cursor-pointer transition-all scale-100 active:scale-98`}
+              >
+                Back
+              </button>
             </h1>
           </div>
         </div>
@@ -378,7 +397,7 @@ const DetailsAndSettings = () => {
           {/* ── 3. MAIN WORKSPACE WITH 2 L-SHAPED BENTO COLUMNS ── */}
           <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col justify-between gap-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-              
+
               {/* ═══════════════════════════════════════════════════════════════ */}
               {/* 👈 LEFT COLUMN: CAMPAIGN DETAILS (SEAMLESS L-SHAPE CONTAINER) */}
               {/* ═══════════════════════════════════════════════════════════════ */}
@@ -722,10 +741,19 @@ const DetailsAndSettings = () => {
                     <SaveDraftButton onClick={() => saveAsDraft(detailsPatch())} busy={savingDraft} disabled={draftLoading} />
                     <button
                       type="button"
+                      disabled={isPreviousDisabled}
+                      title={
+                        isPreviousDisabled
+                          ? "Complete the required campaign details to enable Previous"
+                          : "Go back to Choose Scenario"
+                      }
                       onClick={handleGoBack}
-                      className="w-[90px] h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase transition-all cursor-pointer shadow-xs flex items-center justify-center"
+                      className={`w-[90px] h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase transition-all cursor-pointer shadow-xs flex items-center justify-center ${isPreviousDisabled
+                          ? "opacity-40 cursor-not-allowed"
+                          : "cursor-pointer"
+                        }`}
                     >
-                      Back
+                      Previous
                     </button>
                     <button
                       type="button"

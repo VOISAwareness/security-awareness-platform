@@ -368,7 +368,7 @@ const LandingPageDetails = () => {
     if (bytes > MAX_LANDING_BYTES) {
       showError(
         'This landing page is ' + Math.ceil(bytes / 1024) + ' KB; the limit is ' +
-          Math.round(MAX_LANDING_BYTES / 1024) + ' KB. Use smaller images.',
+        Math.round(MAX_LANDING_BYTES / 1024) + ' KB. Use smaller images.',
         'Too Large'
       );
       return;
@@ -425,44 +425,74 @@ const LandingPageDetails = () => {
         {/* ── 1. TOP HEADER BAR: "Start New Campaign"                                */}
         {/* ========================================================================= */}
         <div
-          className={`w-full h-[38px] py-2.5 px-6 -mt-2 rounded-2xl border flex items-center justify-between gap-4 flex-shrink-0 transition-colors duration-300 shadow-sm ${
-            isDark ? 'bg-white text-black border-white/10' : 'bg-[#000000] text-white border-black/10'
-          }`}
+          className={`w-full h-[38px] py-2.5 px-6 -mt-2 rounded-2xl border
+    flex items-center justify-between gap-4 flex-shrink-0
+    transition-colors duration-300 shadow-sm ${isDark
+              ? "bg-white text-black border-white/10"
+              : "bg-[#000000] text-white border-black/10"
+            }`}
         >
-          <div className="flex items-center gap-3">
-            <h1 className="text-[13.5px] font-bold tracking-tight uppercase">
+          {/* LEFT: PAGE TITLE */}
+          <div className="flex items-center gap-3 flex-shrink-0">
+            <h1 className="text-[13.5px] font-bold tracking-tight uppercase whitespace-nowrap">
               Start New Campaign
             </h1>
           </div>
-          {/* Edits on this step are written back to the stored landing page. */}
-          <p
-            role="note"
-            className="flex min-w-0 items-center gap-1.5 text-[10px] font-medium opacity-80"
-          >
-            <Info className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-            <span className="truncate">
-              Changes you make to this landing page here also update the saved landing page
-              {landingPageId ? ` ${landingPageId}` : ''} in the catalogue.
-            </span>
-          </p>
+
+          {/* RIGHT: INFORMATION MESSAGE + BACK BUTTON */}
+          <div className="ml-auto flex items-center justify-end gap-3 min-w-0">
+
+            {/* INFORMATION MESSAGE */}
+            <p
+              role="note"
+              className="flex items-center justify-end gap-1.5 min-w-0
+        text-[10px] font-medium opacity-80 text-right"
+            >
+              <Info
+                className="h-3.5 w-3.5 flex-shrink-0"
+                aria-hidden="true"
+              />
+
+              <span className="truncate">
+                Changes you make to this landing page here also update
+                the saved landing page
+                {landingPageId ? ` ${landingPageId}` : ""}
+                {" "}in the catalogue.
+              </span>
+            </p>
+
+            {/* BACK BUTTON */}
+            <button
+              type="button"
+              onClick={() => navigate("/start-campaign")}
+              className={`h-6 px-3.5 rounded-lg text-[9px]
+        font-voda font-black uppercase tracking-wider
+        flex-shrink-0 whitespace-nowrap
+        cursor-pointer transition-all scale-100 active:scale-98 ${isDark
+                  ? "bg-black/80 text-white border border-white/10"
+                  : "bg-white/90 text-black"
+                }`}
+            >
+              Back
+            </button>
+
+          </div>
         </div>
 
         {/* ========================================================================= */}
         {/* ── 2. MAIN CONTAINER WITH DOCKED PROGRESS-FILL STEPPER STRIP              */}
         {/* ========================================================================= */}
         <div
-          className={`w-full flex-1 min-h-0 rounded-2xl border flex flex-col justify-between overflow-hidden shadow-xs relative ${
-            isDark ? 'bg-[#0F1015] border-white/10' : 'bg-white border-slate-200'
-          }`}
+          className={`w-full flex-1 min-h-0 rounded-2xl border flex flex-col justify-between overflow-hidden shadow-xs relative ${isDark ? 'bg-[#0F1015] border-white/10' : 'bg-white border-slate-200'
+            }`}
         >
           {/* The campaign is on its way from the server. */}
           <PageLoading show={draftLoading} isDark={isDark} />
 
           {/* ── DOCKED CONTINUOUS STEPPER STRIP ── */}
           <div
-            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default ${
-              isDark ? 'border-white/10 bg-[#12141A]' : 'border-slate-200/90 bg-white'
-            }`}
+            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default ${isDark ? 'border-white/10 bg-[#12141A]' : 'border-slate-200/90 bg-white'
+              }`}
           >
             {stepsList.map((step) => {
               const isCompleted = step.step < CURRENT_STEP_NUMBER;
@@ -472,9 +502,8 @@ const LandingPageDetails = () => {
               return (
                 <div
                   key={step.id}
-                  className={`flex-1 flex items-center justify-center gap-2.5 px-4 h-full transition-colors duration-200 select-none ${
-                    isFilled ? 'bg-black dark:bg-white text-white dark:text-black' : 'bg-transparent'
-                  }`}
+                  className={`flex-1 flex items-center justify-center gap-2.5 px-4 h-full transition-colors duration-200 select-none ${isFilled ? 'bg-black dark:bg-white text-white dark:text-black' : 'bg-transparent'
+                    }`}
                 >
                   {/* Step Icon */}
                   {isCompleted ? (
@@ -487,9 +516,8 @@ const LandingPageDetails = () => {
                     </div>
                   ) : (
                     <div
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 ${
-                        isDark ? 'bg-white text-black' : 'bg-black text-white'
-                      }`}
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 ${isDark ? 'bg-white text-black' : 'bg-black text-white'
+                        }`}
                     >
                       {step.step}
                     </div>
@@ -497,15 +525,14 @@ const LandingPageDetails = () => {
 
                   {/* Step Label */}
                   <div
-                    className={`flex flex-col text-left leading-tight text-[11.5px] font-bold ${
-                      isCompleted
+                    className={`flex flex-col text-left leading-tight text-[11.5px] font-bold ${isCompleted
                         ? 'text-[#8ED973] dark:text-[#74D054]'
                         : isCurrent
-                        ? 'text-white dark:text-black'
-                        : isDark
-                        ? 'text-white opacity-85'
-                        : 'text-slate-900 opacity-85'
-                    }`}
+                          ? 'text-white dark:text-black'
+                          : isDark
+                            ? 'text-white opacity-85'
+                            : 'text-slate-900 opacity-85'
+                      }`}
                   >
                     <span>{step.titleLine1}</span>
                     <span>{step.titleLine2}</span>
@@ -525,9 +552,8 @@ const LandingPageDetails = () => {
 
               {/* 1. Left Isolated Purple Capsule */}
               <div
-                className={`w-full md:w-[155px] p-3 rounded-2xl flex flex-col justify-between shadow-xs flex-shrink-0 ${
-                  isDark ? 'bg-[#E9D5FF] text-slate-900' : 'bg-[#E9D5FF] text-slate-900'
-                }`}
+                className={`w-full md:w-[155px] p-3 rounded-2xl flex flex-col justify-between shadow-xs flex-shrink-0 ${isDark ? 'bg-[#E9D5FF] text-slate-900' : 'bg-[#E9D5FF] text-slate-900'
+                  }`}
               >
                 <div>
                   <h3 className="text-[15px] mb-1 font-voda font-bold tracking-tight leading-tight">
@@ -549,9 +575,8 @@ const LandingPageDetails = () => {
                   <label className="text-[13px] font-voda font-bold text-slate-800 dark:text-slate-200 w-24 flex-shrink-0 leading-tight">
                     Landing<br />Page ID
                   </label>
-                  <div className={`flex-1 h-7 px-3.5 rounded-lg flex items-center text-[11px] font-mono-tech font-bold ${
-                    isDark ? 'bg-[#15161A] text-slate-300' : 'bg-[#f1f5f7] text-slate-700'
-                  }`}>
+                  <div className={`flex-1 h-7 px-3.5 rounded-lg flex items-center text-[11px] font-mono-tech font-bold ${isDark ? 'bg-[#15161A] text-slate-300' : 'bg-[#f1f5f7] text-slate-700'
+                    }`}>
                     {landingPageId}
                   </div>
                 </div>
@@ -560,9 +585,8 @@ const LandingPageDetails = () => {
                   <label className="text-[13px] font-voda font-bold text-slate-800 dark:text-slate-200 w-24 flex-shrink-0 leading-tight">
                     Landing<br />Page Name
                   </label>
-                  <div className={`flex-1 h-10 px-3.5 rounded-lg flex items-center text-[11px] font-medium self-start text-left truncate ${
-                    isDark ? 'bg-[#15161A] text-slate-200' : 'bg-[#f1f5f7] text-slate-900'
-                  }`}>
+                  <div className={`flex-1 h-10 px-3.5 rounded-lg flex items-center text-[11px] font-medium self-start text-left truncate ${isDark ? 'bg-[#15161A] text-slate-200' : 'bg-[#f1f5f7] text-slate-900'
+                    }`}>
                     {landingPageName}
                   </div>
                 </div>
@@ -571,9 +595,8 @@ const LandingPageDetails = () => {
               {/* 3. "Attach any other" Action Card (Clipped 10% bottom & right) */}
               <div
                 onClick={() => setIsAttachModalOpen(true)}
-                className={`w-full md:w-[155px] p-3 rounded-2xl flex flex-col justify-between shadow-xs cursor-pointer hover:scale-[1.02] active:scale-95 transition-all relative overflow-hidden select-none ${
-                  isDark ? 'bg-[#164E63] text-cyan-100' : 'bg-[#CFFAFE] text-slate-900'
-                }`}
+                className={`w-full md:w-[155px] p-3 rounded-2xl flex flex-col justify-between shadow-xs cursor-pointer hover:scale-[1.02] active:scale-95 transition-all relative overflow-hidden select-none ${isDark ? 'bg-[#164E63] text-cyan-100' : 'bg-[#CFFAFE] text-slate-900'
+                  }`}
                 title="Choose from Existing Landing Page Catalogue"
               >
                 <div className="z-10">
@@ -601,9 +624,8 @@ const LandingPageDetails = () => {
               {/* 4. "Create New One" Action Card (Clipped 10% bottom & right) */}
               <div
                 onClick={handleCreateNewLandingPage}
-                className={`w-full md:w-[155px] p-3 rounded-2xl flex flex-col justify-between shadow-xs cursor-pointer hover:scale-[1.02] active:scale-95 transition-all relative overflow-hidden select-none ${
-                  isDark ? 'bg-[#7C2D12] text-amber-100' : 'bg-[#FED7AA] text-slate-900'
-                }`}
+                className={`w-full md:w-[155px] p-3 rounded-2xl flex flex-col justify-between shadow-xs cursor-pointer hover:scale-[1.02] active:scale-95 transition-all relative overflow-hidden select-none ${isDark ? 'bg-[#7C2D12] text-amber-100' : 'bg-[#FED7AA] text-slate-900'
+                  }`}
                 title="Design a Fresh Landing Page in Catalogue"
               >
                 <div className="z-10">
@@ -656,7 +678,7 @@ const LandingPageDetails = () => {
                 onClick={handleGoBack}
                 className="w-[90px] h-[24px] rounded-3xl bg-[#000000] dark:bg-[#ffffff] hover:bg-black/80 dark:hover:bg-white/80 text-white dark:text-black font-voda font-bold text-[10px] uppercase transition-all cursor-pointer shadow-xs flex items-center justify-center"
               >
-                Back
+                Previous
               </button>
               <button
                 type="button"
@@ -714,9 +736,8 @@ const LandingPageDetails = () => {
                     return (
                       <div
                         key={getItemId(item)}
-                        className={`relative rounded-xl overflow-hidden border shadow-sm flex flex-col justify-between h-[210px] transition-all bg-white dark:bg-[#1A1C23] ${
-                          isSelected ? 'ring-2 ring-[#E60000] border-transparent' : 'border-slate-200 dark:border-white/10'
-                        }`}
+                        className={`relative rounded-xl overflow-hidden border shadow-sm flex flex-col justify-between h-[210px] transition-all bg-white dark:bg-[#1A1C23] ${isSelected ? 'ring-2 ring-[#E60000] border-transparent' : 'border-slate-200 dark:border-white/10'
+                          }`}
                       >
                         {/* Scaled Preview Frame: a canvas page as the catalogue's cards draw it */}
                         <PickerPicture item={item} />
