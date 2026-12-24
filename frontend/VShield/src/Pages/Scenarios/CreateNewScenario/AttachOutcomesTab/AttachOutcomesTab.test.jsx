@@ -6,13 +6,79 @@ import AttachOutcomesTab from "./AttachOutcomesTab";
 
 const mocks = vi.hoisted(() => ({
   isDark: false,
+
   useCovers: vi.fn(),
   coverImageUrl: vi.fn(),
+
+  landingPagesList: vi.fn(),
+  fullLandingPage: vi.fn(),
+
+  currentActor: vi.fn(),
+  useCardPage: vi.fn(),
+  needsFull: vi.fn(),
+  isLaidOut: vi.fn(),
 }));
 
 // ============================================================
 // MOCKS
 // ============================================================
+
+// ============================================================
+// LANDING PAGE API MOCK
+// ============================================================
+
+vi.mock("../../../../services/api", () => ({
+  api: {
+    landingPages: {
+      list: mocks.landingPagesList,
+    },
+  },
+}));
+
+// ============================================================
+// IDENTITY MOCK
+// ============================================================
+
+vi.mock("../../../../services/identity", () => ({
+  currentActor: mocks.currentActor,
+}));
+
+// ============================================================
+// FULL LANDING PAGE MOCK
+// ============================================================
+
+vi.mock("../../../../services/fullRecord", () => ({
+  fullLandingPage: mocks.fullLandingPage,
+  needsFull: mocks.needsFull,
+}));
+
+// ============================================================
+// LANDING PAGE CARD HOOK MOCK
+// ============================================================
+
+vi.mock("../../../../services/useCardPage", () => ({
+  useCardPage: mocks.useCardPage,
+}));
+
+// ============================================================
+// CANVAS LAYOUT MOCK
+// ============================================================
+
+vi.mock("../../../../services/canvasLayout", () => ({
+  isLaidOut: mocks.isLaidOut,
+}));
+
+// ============================================================
+// CANVAS THUMBNAIL MOCK
+// ============================================================
+
+vi.mock("../../../LandingPageCatalogue/CanvasPageThumbnail", () => ({
+  default: ({ title }) => (
+    <div data-testid="canvas-page-thumbnail">
+      {title}
+    </div>
+  ),
+}));
 
 vi.mock("../../../../UserTypeContext/UserTypeContext", () => ({
   useUserType: () => ({
@@ -218,12 +284,46 @@ const getFormState = () =>
 
 describe("AttachOutcomesTab", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+  vi.clearAllMocks();
 
-    mocks.isDark = false;
+  mocks.isDark = false;
 
-    mocks.coverImageUrl.mockImplementation((cover) => `/resolved/${cover}`);
-  });
+  mocks.coverImageUrl.mockImplementation(
+    (cover) => `/resolved/${cover}`
+  );
+
+  // Mock logged-in actor
+  mocks.currentActor.mockReturnValue("test-user");
+
+  // Mock Landing Page API response
+  mocks.landingPagesList.mockResolvedValue([
+    {
+      LandingPageID: "LP-001",
+      LandingPageName: "Microsoft Login",
+      LandingPageContent: "<h1>Microsoft Login Page</h1>",
+    },
+    {
+      LandingPageID: "LP-002",
+      LandingPageName: "HR Portal",
+      LandingPageContent: "<h1>HR Portal Page</h1>",
+    },
+  ]);
+
+  // Return the complete selected Landing Page
+  mocks.fullLandingPage.mockImplementation(
+    async (item) => item
+  );
+
+  // Return the same catalogue item for preview
+  mocks.useCardPage.mockImplementation(
+    (item) => item
+  );
+
+  // Mock preview behavior
+  mocks.needsFull.mockReturnValue(false);
+
+  mocks.isLaidOut.mockReturnValue(false);
+});
 
   // ----------------------------------------------------------
   // Basic rendering
@@ -438,75 +538,118 @@ describe("AttachOutcomesTab", () => {
   // Landing page catalogue
   // ----------------------------------------------------------
 
-  it("opens the landing-page catalogue", () => {
-    const { container } = setup();
+  it("opens the landing-page catalogue", async () => {
+  const { container } = setup();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /choose from landing page catalogue/i,
-      }),
-    );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: /choose from landing page catalogue/i,
+    })
+  );
 
-    // Catalogue opened
-    expect(
-      screen.getByText(/attach landing page from catalogue/i),
-    ).toBeInTheDocument();
+  // Verify modal opened
+  expect(
+    screen.getByText(/attach landing page from catalogue/i)
+  ).toBeInTheDocument();
 
-    // Landing page names
-    expect(screen.getByText("Microsoft Login")).toBeInTheDocument();
+  // Wait for dynamic API data
+  expect(
+    await screen.findByText("Microsoft Login")
+  ).toBeInTheDocument();
 
-    expect(screen.getByText("HR Portal")).toBeInTheDocument();
+  expect(
+    await screen.findByText("HR Portal")
+  ).toBeInTheDocument();
 
-    // Verify preview iframes specifically
-    const microsoftFrame = container.querySelector(
-      'iframe[title="Microsoft Login"]',
-    );
+  // Verify API was called
+  expect(mocks.landingPagesList).toHaveBeenCalledWith(
+    "test-user"
+  );
 
-    const hrFrame = container.querySelector('iframe[title="HR Portal"]');
+  // Verify preview iframes
+  const microsoftFrame = container.querySelector(
+    'iframe[title="Microsoft Login"]'
+  );
 
-    expect(microsoftFrame).toBeInTheDocument();
-    expect(hrFrame).toBeInTheDocument();
+  const hrFrame = container.querySelector(
+    'iframe[title="HR Portal"]'
+  );
+
+  expect(microsoftFrame).toBeInTheDocument();
+
+  expect(hrFrame).toBeInTheDocument();
+});
+
+  it("selects a landing page from the catalogue", async () => {
+  setup();
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: /choose from landing page catalogue/i,
+    })
+  );
+
+  // Wait for API catalogue records
+  expect(
+    await screen.findByText("Microsoft Login")
+  ).toBeInTheDocument();
+
+  // Find Select buttons after records are rendered
+  const selectButtons = await screen.findAllByRole("button", {
+    name: "Select",
   });
 
-  it("selects a landing page from the catalogue", () => {
-    setup();
+  // Select first Landing Page
+  fireEvent.click(selectButtons[0]);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /choose from landing page catalogue/i,
-      }),
-    );
-
-    const selectButtons = screen.getAllByRole("button", {
-      name: "Select",
-    });
-
-    fireEvent.click(selectButtons[0]);
-
+  // Wait for fullLandingPage() and formData update
+  await waitFor(() => {
     expect(
-      screen.queryByText(/attach landing page from catalogue/i),
+      screen.queryByText(/attach landing page from catalogue/i)
     ).not.toBeInTheDocument();
-
-    const state = getFormState();
-
-    expect(state).toEqual(
-      expect.objectContaining({
-        landingPageSource: "catalogue",
-        landingPageContent: "<h1>Microsoft Login Page</h1>",
-        selectedLandingCatalogueImageId: "LP-001",
-        landingPageId: "LP-001",
-        outcomeSource: "",
-        outcomeRichText: "",
-        coverLandingImageName: "Microsoft Login",
-        coverLandingPagePreview: "",
-        landingPagePreviewImage: "",
-      }),
-    );
-
-    expect(screen.getByText("LP-001")).toBeInTheDocument();
-
-    expect(screen.getByText("Microsoft Login")).toBeInTheDocument();
   });
+
+  const state = getFormState();
+
+  expect(state).toEqual(
+    expect.objectContaining({
+      landingPageSource: "catalogue",
+
+      landingPageContent:
+        "<h1>Microsoft Login Page</h1>",
+
+      selectedLandingCatalogueImageId: "LP-001",
+
+      landingPageId: "LP-001",
+
+      outcomeSource: "",
+
+      outcomeRichText: "",
+
+      coverLandingImageName: "Microsoft Login",
+
+      coverLandingPagePreview: "",
+
+      landingPagePreviewImage: "",
+    })
+  );
+
+  expect(
+    mocks.fullLandingPage
+  ).toHaveBeenCalledWith(
+    expect.objectContaining({
+      LandingPageID: "LP-001",
+    })
+  );
+
+  expect(
+    screen.getByText("LP-001")
+  ).toBeInTheDocument();
+
+  expect(
+    screen.getByText("Microsoft Login")
+  ).toBeInTheDocument();
+});
 
   it("renders an existing catalogue landing-page preview", () => {
     const { container } = setup({

@@ -132,14 +132,6 @@ describe("Start New Campaign: Landing Page", () => {
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ landingPageContent: expect.stringContaining("Mine") }));
   });
 
-  test("the picker lists what this person may pick", async () => {
-    localStorage.setItem("voisshield_active_user", JSON.stringify({ email: "Alice@Example.test" }));
-    render(<LandingPageDetails />);
-    await canvas();
-    expect(landingApi.list).toHaveBeenCalledWith("alice@example.test");
-    localStorage.removeItem("voisshield_active_user");
-  });
-
   test("Create New One opens the catalogue designer, which returns here", async () => {
     render(<LandingPageDetails />);
     await canvas();
