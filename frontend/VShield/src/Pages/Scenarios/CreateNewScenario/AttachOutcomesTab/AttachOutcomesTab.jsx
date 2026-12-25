@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useUserType } from "../../../../UserTypeContext/UserTypeContext";
 import initialLandingCatalogues from "../../../LandingPageCatalogue/LandingPageCatalogues.json";
 import TrainingPathGrid from "./TrainingPathGrid";
 import CoverImageCatalogueModal from "../../../CoverImageCatalogue/CoverImageCatalogueModal";
 import CoverImageDropzone from "../../../CoverImageCatalogue/CoverImageDropzone";
 import { coverImageUrl, useCovers } from "../../../../services/coverCatalogue";
+import { api } from "../../../../services/api";
+import { currentActor } from "../../../../services/identity";
+import { fullLandingPage, needsFull } from "../../../../services/fullRecord";
+import { useCardPage } from "../../../../services/useCardPage";
+import CanvasPageThumbnail from "../../../LandingPageCatalogue/CanvasPageThumbnail";
+import { isLaidOut } from "../../../../services/canvasLayout";
 
 import {
   ChevronRight,
@@ -128,10 +134,9 @@ const SelectedTrainingPreview = ({ formData, onRedo, isDark }) => {
           font-bold
           transition-all
 
-          ${
-            isDark
-              ? "bg-white text-black hover:bg-slate-200"
-              : "bg-[#06080D] text-white hover:bg-slate-800"
+          ${isDark
+            ? "bg-white text-black hover:bg-slate-200"
+            : "bg-[#06080D] text-white hover:bg-slate-800"
           }
         `}
       >
@@ -395,77 +400,68 @@ const LandingPageSelectedPreview = ({
           LANDING PAGE PREVIEW
       ====================================================== */}
 
+      {/* ======================================================
+    LANDING PAGE PREVIEW
+====================================================== */}
+
       <div
         className="
-          absolute
-          inset-0
-          w-full
-          h-full
-          pointer-events-none
-          overflow-hidden
-          z-0
-        "
+    absolute
+    inset-0
+    w-full
+    h-full
+    pointer-events-none
+    overflow-hidden
+    z-0
+  "
       >
-        <iframe
-          title={itemName || "Selected Landing Page"}
-          srcDoc={`
-            <!DOCTYPE html>
-            <html>
+        {isLaidOut(itemContent) ? (
+          <CanvasPageThumbnail
+            html={itemContent}
+            title={itemName || "Selected Landing Page"}
+          />
+        ) : (
+          <iframe
+            title={itemName || "Selected Landing Page"}
+            srcDoc={`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8"/>
+            <style>
+              html, body {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                font-family: 'Segoe UI', Arial, sans-serif;
+                background: #ffffff;
+              }
 
-              <head>
+              * {
+                box-sizing: border-box;
+              }
+            </style>
+          </head>
 
-                <meta charset="utf-8"/>
-
-                <meta
-                  name="viewport"
-                  content="width=device-width, initial-scale=1"
-                />
-
-                <style>
-
-                  html,
-                  body {
-                    margin: 0;
-                    padding: 0;
-                    width: 100%;
-                    height: 100%;
-                    overflow: hidden;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    text-align: center;
-                    font-family:
-                      'Segoe UI',
-                      Arial,
-                      sans-serif;
-                    background: #ffffff;
-                  }
-
-                  * {
-                    box-sizing: border-box;
-                  }
-
-                </style>
-
-              </head>
-
-              <body>
-                ${itemContent}
-              </body>
-
-            </html>
-          `}
-          className="
-            w-[200%]
-            h-[200%]
-            border-none
-          "
-          style={{
-            transform: "scale(0.5)",
-            transformOrigin: "top left",
-          }}
-          sandbox="allow-same-origin"
-        />
+          <body>
+            ${itemContent}
+          </body>
+        </html>
+      `}
+            className="w-[200%] h-[200%] border-none"
+            style={{
+              transform: "scale(0.5)",
+              transformOrigin: "top left",
+            }}
+            sandbox=""
+          />
+        )}
       </div>
 
       {/* ======================================================
@@ -517,11 +513,10 @@ const LandingPageSelectedPreview = ({
           font-bold
           transition-all
 
-          ${
-            isDark
+          ${isDark
               ? "bg-white text-black hover:bg-slate-200"
               : "bg-[#06080D] text-white hover:bg-slate-800"
-          }
+            }
         `}
         >
           <span>↻ Redo</span>
@@ -593,6 +588,96 @@ const LandingPageSelectedPreview = ({
     </div>
   );
 };
+
+const LandingPageCataloguePreview = ({ item }) => {
+  const boxRef = useRef(null);
+
+  const shown = useCardPage(item, boxRef);
+
+  const itemName =
+    shown?.LandingPageName ||
+    shown?.landingPageName ||
+    shown?.name ||
+    "";
+
+  const itemContent =
+    shown?.LandingPageContent ||
+    shown?.landingPageContent ||
+    shown?.content ||
+    "";
+
+  const previewImageUrl =
+    shown?.previewImageUrl ||
+    shown?.PreviewImageUrl ||
+    shown?.thumbnailUrl ||
+    shown?.ThumbnailUrl ||
+    "";
+
+  return (
+    <div
+      ref={boxRef}
+      className="absolute inset-0 w-full h-full pointer-events-none overflow-hidden z-0"
+    >
+      {previewImageUrl && needsFull("landingPage", shown) ? (
+        <img
+          src={previewImageUrl}
+          alt=""
+          loading="lazy"
+          className="w-full h-full object-cover object-top bg-white"
+        />
+      ) : itemContent && isLaidOut(itemContent) ? (
+        <CanvasPageThumbnail
+          html={itemContent}
+          title={itemName}
+        />
+      ) : itemContent ? (
+        <iframe
+          title={itemName || "Landing Page Preview"}
+          srcDoc={`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <meta charset="utf-8"/>
+                <style>
+                  html, body {
+                    margin: 0;
+                    padding: 0;
+                    width: 100%;
+                    height: 100%;
+                    overflow: hidden;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    text-align: center;
+                    font-family: 'Segoe UI', Arial, sans-serif;
+                    background: #ffffff;
+                  }
+                  * { box-sizing: border-box; }
+                </style>
+              </head>
+              <body>${itemContent}</body>
+            </html>
+          `}
+          className="w-[200%] h-[200%] border-none"
+          style={{
+            transform: "scale(0.5)",
+            transformOrigin: "top left",
+          }}
+          sandbox=""
+        />
+      ) : previewImageUrl ? (
+        <img
+          src={previewImageUrl}
+          alt=""
+          loading="lazy"
+          className="w-full h-full object-cover object-top bg-white"
+        />
+      ) : (
+        <div className="w-full h-full bg-white" />
+      )}
+    </div>
+  );
+};
 /* ============================================================
    ATTACH OUTCOMES TAB
 ============================================================ */
@@ -640,7 +725,60 @@ const AttachOutcomesTab = ({
     },
   };
 
-  const landingPageCatalogue = initialLandingCatalogues?.landingPages || [];
+  // ============================================================
+  // DYNAMIC LANDING PAGE CATALOGUE FROM API
+  // ============================================================
+
+  const [landingPageCatalogue, setLandingPageCatalogue] = useState([]);
+
+  const [landingPagesLoading, setLandingPagesLoading] = useState(false);
+
+  const [landingPageError, setLandingPageError] = useState("");
+
+  useEffect(() => {
+    if (!isLandingPageCatalogueOpen) return;
+
+    let active = true;
+
+    const loadLandingPages = async () => {
+      setLandingPagesLoading(true);
+      setLandingPageError("");
+
+      try {
+        const rows = await api.landingPages.list(currentActor());
+
+        if (!active) return;
+
+        setLandingPageCatalogue(
+          Array.isArray(rows) && rows.length > 0
+            ? rows
+            : initialLandingCatalogues?.landingPages || []
+        );
+      } catch (error) {
+        if (!active) return;
+
+        console.error("Failed to load landing pages:", error);
+
+        setLandingPageCatalogue(
+          initialLandingCatalogues?.landingPages || []
+        );
+
+        setLandingPageError(
+          "Unable to load landing pages from the API."
+        );
+      } finally {
+        if (active) {
+          setLandingPagesLoading(false);
+        }
+      }
+    };
+
+    loadLandingPages();
+
+    return () => {
+      active = false;
+    };
+  }, [isLandingPageCatalogueOpen]);
 
   /* ==========================================================
      REDO TRAINING
@@ -771,50 +909,73 @@ const AttachOutcomesTab = ({
    LANDING PAGE SELECT
 ============================================================ */
 
-  const handleLandingPageImageSelect = (item) => {
-    const landingPageId =
-      item?.LandingPageID || item?.landingPageId || item?.id || "";
+  // ============================================================
+  // SELECT LANDING PAGE FROM DYNAMIC CATALOGUE
+  // ============================================================
 
-    const landingPageName =
-      item?.LandingPageName || item?.landingPageName || item?.name || "";
+  const handleLandingPageImageSelect = async (selectedItem) => {
+    if (!selectedItem) return;
 
-    const landingPageContent =
-      item?.LandingPageContent ||
-      item?.landingPageContent ||
-      item?.content ||
-      "";
+    try {
+      // Retrieve complete Landing Page details
+      const item = await fullLandingPage(selectedItem);
 
-    setFormData((previous) => ({
-      ...previous,
+      const landingPageId =
+        item?.LandingPageID ||
+        item?.landingPageId ||
+        item?.id ||
+        "";
 
-      landingPageSource: "catalogue",
+      const landingPageName =
+        item?.LandingPageName ||
+        item?.landingPageName ||
+        item?.name ||
+        "";
 
-      landingPageContent: landingPageContent,
+      const landingPageContent =
+        item?.LandingPageContent ||
+        item?.landingPageContent ||
+        item?.content ||
+        "";
 
-      selectedLandingCatalogueImageId: landingPageId,
+      // Update existing formData
+      setFormData((previous) => ({
+        ...previous,
 
-      // Published as the scenario's landingPageId. The catalogue page itself is
-      // only linked, never edited.
-      landingPageId,
+        landingPageSource: "catalogue",
 
-      // A catalogue pick replaces a page designed earlier.
-      outcomeSource: "",
+        landingPageContent,
 
-      outcomeRichText: "",
+        selectedLandingCatalogueImageId: landingPageId,
 
-      coverLandingImageName: landingPageName,
+        landingPageId,
 
-      coverLandingPagePreview: "",
+        outcomeSource: "",
 
-      landingPagePreviewImage: "",
-    }));
+        outcomeRichText: "",
 
-    setIsLandingPageCatalogueOpen(false);
+        coverLandingImageName: landingPageName,
+
+        coverLandingPagePreview: "",
+
+        landingPagePreviewImage: "",
+      }));
+
+      // Close catalogue after successful selection
+      setIsLandingPageCatalogueOpen(false);
+
+    } catch (error) {
+      console.error("Failed to select landing page:", error);
+
+      setLandingPageError(
+        "Unable to open the selected landing page. Please try again."
+      );
+    }
   };
 
   /* ==========================================================
      TRAINING PATH SELECT
-     
+
      IMPORTANT:
      Keep the COMPLETE training object received from
      TrainingPathGrid.
@@ -1004,7 +1165,7 @@ const AttachOutcomesTab = ({
 
           {/* ==================================================
               TRAINING GRID ONLY
-              
+
               Search / Training ID / Create New removed.
           ================================================== */}
 
@@ -1065,14 +1226,13 @@ const AttachOutcomesTab = ({
         transition-all
         cursor-pointer
 
-        ${
-          variant === "primary"
-            ? isDark
-              ? "bg-white text-black hover:bg-slate-200"
-              : "bg-[#06080D] text-white hover:bg-slate-800"
-            : isDark
-              ? "bg-white/10 text-white border border-white/15 hover:bg-white/15"
-              : "bg-white text-slate-800 border border-slate-300 hover:bg-slate-50"
+        ${variant === "primary"
+          ? isDark
+            ? "bg-white text-black hover:bg-slate-200"
+            : "bg-[#06080D] text-white hover:bg-slate-800"
+          : isDark
+            ? "bg-white/10 text-white border border-white/15 hover:bg-white/15"
+            : "bg-white text-slate-800 border border-slate-300 hover:bg-slate-50"
         }
       `}
     >
@@ -1132,8 +1292,7 @@ const AttachOutcomesTab = ({
         overflow-hidden
         border
         h-[210px]
-        ${
-          isDark ? "border-white/10 bg-white/5" : "border-slate-200 bg-slate-50"
+        ${isDark ? "border-white/10 bg-white/5" : "border-slate-200 bg-slate-50"
         }
       `}
     >
@@ -1152,10 +1311,9 @@ const AttachOutcomesTab = ({
           font-bold
           transition-all
 
-          ${
-            isDark
-              ? "bg-white text-black hover:bg-slate-200"
-              : "bg-[#06080D] text-white hover:bg-slate-800"
+          ${isDark
+            ? "bg-white text-black hover:bg-slate-200"
+            : "bg-[#06080D] text-white hover:bg-slate-800"
           }
         `}
       >
@@ -1174,10 +1332,9 @@ const AttachOutcomesTab = ({
             font-semibold
             truncate
 
-            ${
-              isDark
-                ? "border-white/10 text-slate-300"
-                : "border-slate-200 text-slate-600"
+            ${isDark
+              ? "border-white/10 text-slate-300"
+              : "border-slate-200 text-slate-600"
             }
           `}
         >
@@ -1326,7 +1483,18 @@ const AttachOutcomesTab = ({
               dark:bg-[#0c0d10]
             "
           >
-            {landingPageCatalogue.map((item) => {
+            {landingPagesLoading && (
+              <div className="col-span-full text-center py-6 text-[11px] text-slate-500">
+                Loading Landing Pages...
+              </div>
+            )}
+
+            {landingPageError && (
+              <div className="col-span-full text-center py-2 text-[10px] text-red-500">
+                {landingPageError}
+              </div>
+            )}
+            {!landingPagesLoading && landingPageCatalogue.map((item) => {
               const itemId = getItemId(item);
 
               const itemName = getItemName(item);
@@ -1352,80 +1520,14 @@ const AttachOutcomesTab = ({
                     bg-white
                     dark:bg-[#1A1C23]
 
-                    ${
-                      isSelected
-                        ? "ring-2 ring-[#E60000] border-transparent"
-                        : "border-slate-200 dark:border-white/10"
+                    ${isSelected
+                      ? "ring-2 ring-[#E60000] border-transparent"
+                      : "border-slate-200 dark:border-white/10"
                     }
                   `}
                 >
                   {/* LANDING PAGE PREVIEW */}
-
-                  <div
-                    className="
-                      absolute
-                      inset-0
-                      w-full
-                      h-full
-                      pointer-events-none
-                      overflow-hidden
-                      z-0
-                    "
-                  >
-                    <iframe
-                      title={itemName}
-                      srcDoc={`
-                        <!DOCTYPE html>
-                        <html>
-                          <head>
-                            <meta charset="utf-8"/>
-                            <meta
-                              name="viewport"
-                              content="width=device-width, initial-scale=1"
-                            />
-
-                            <style>
-                              html,
-                              body {
-                                margin: 0;
-                                padding: 0;
-                                width: 100%;
-                                height: 100%;
-                                overflow: hidden;
-                                display: flex;
-                                align-items: center;
-                                justify-content: center;
-                                text-align: center;
-                                font-family:
-                                  'Segoe UI',
-                                  Arial,
-                                  sans-serif;
-                                background: #ffffff;
-                              }
-
-                              * {
-                                box-sizing: border-box;
-                              }
-                            </style>
-                          </head>
-
-                          <body>
-                            ${itemContent}
-                          </body>
-                        </html>
-                      `}
-                      className="
-                        w-[200%]
-                        h-[200%]
-                        border-none
-                      "
-                      style={{
-                        transform: "scale(0.5)",
-                        transformOrigin: "top left",
-                      }}
-                      sandbox="allow-same-origin"
-                    />
-                  </div>
+                  <LandingPageCataloguePreview item={item} />
 
                   {/* TOP BADGE */}
 
@@ -1580,7 +1682,7 @@ const AttachOutcomesTab = ({
 
             {/* EMPTY */}
 
-            {landingPageCatalogue.length === 0 && (
+            {!landingPagesLoading && landingPageCatalogue.length === 0 && (
               <div
                 className="
                   col-span-full
@@ -1792,9 +1894,8 @@ const AttachOutcomesTab = ({
                   /* Uploaded, but no thumbnail was saved with the draft */
                   <div className="w-full h-[150px] flex items-center justify-center">
                     <ImageIcon
-                      className={`w-8 h-8 ${
-                        isDark ? "text-white/40" : "text-slate-400"
-                      }`}
+                      className={`w-8 h-8 ${isDark ? "text-white/40" : "text-slate-400"
+                        }`}
                     />
                   </div>
                 )}
@@ -1966,7 +2067,7 @@ const AttachOutcomesTab = ({
             "
           >
             {formData.landingPageSource === "catalogue" &&
-            formData.landingPageContent ? (
+              formData.landingPageContent ? (
               <LandingPageSelectedPreview
                 itemId={formData.selectedLandingCatalogueImageId}
                 itemName={formData.coverLandingImageName}
@@ -1993,12 +2094,12 @@ const AttachOutcomesTab = ({
                 <OrDivider isDark={isDark} />
 
                 <AttachButton
-  icon={() => <span className="text-[11px]">✎</span>}
-  label="Design a new one"
-  onClick={onDesignNewLandingPage}
-  variant="secondary"
-  isDark={isDark}
-/>
+                  icon={() => <span className="text-[11px]">✎</span>}
+                  label="Design a new one"
+                  onClick={onDesignNewLandingPage}
+                  variant="secondary"
+                  isDark={isDark}
+                />
               </>
             )}
           </div>

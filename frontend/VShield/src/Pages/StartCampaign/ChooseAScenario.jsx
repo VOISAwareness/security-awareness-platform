@@ -112,7 +112,7 @@ const VarOverallRoundednessScale = 0.5;
 
 const VODAFONE_FONT_STYLE = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');
-  
+
   .font-voda-exb {
     font-family: 'Vodafone ExB', 'Montserrat', sans-serif;
     font-weight: 900;
@@ -242,6 +242,27 @@ const ChooseAScenario = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
+
+  // ============================================================
+  // STEPPER NAVIGATION
+  // ============================================================
+
+  const CURRENT_STEP_NUMBER = 1;
+
+  const isReviewStep =
+    CURRENT_STEP_NUMBER === CAMPAIGN_STEPS.length;
+
+  const handleStepNavigation = (step) => {
+    const isCompleted =
+      step.step < CURRENT_STEP_NUMBER;
+
+    if (!isReviewStep || !isCompleted) {
+      return;
+    }
+
+    navigate(step.path, IN_WIZARD);
+  };
+
   const fromWizard = Boolean(location.state?.fromWizard);
   // Back from step 2: still working on the campaign in progress (a template
   // picked here changes it). Arriving any other way, a template starts a new one.
@@ -710,11 +731,10 @@ const ChooseAScenario = () => {
         {/* ── 1. TOP HEADER BAR: "Start New Campaign"                                */}
         {/* ========================================================================= */}
         <div
-          className={`w-full h-[40px] py-2.5 px-6 -mt-2 rounded-2xl border flex items-center justify-between flex-shrink-0 transition-colors duration-300 shadow-sm ${
-            isDark
-              ? "bg-white text-black border-white/10"
-              : "bg-[#000000] text-white border-black/10"
-          }`}
+          className={`w-full h-[40px] py-2.5 px-6 -mt-2 rounded-2xl border flex items-center justify-between flex-shrink-0 transition-colors duration-300 shadow-sm ${isDark
+            ? "bg-white text-black border-white/10"
+            : "bg-[#000000] text-white border-black/10"
+            }`}
         >
           <div className="flex items-center gap-3">
             <h1 className="text-[13.5px] font-bold tracking-tight uppercase">
@@ -739,11 +759,10 @@ const ChooseAScenario = () => {
         {/* ── 2. MAIN CONTAINER WITH DOCKED STEPPER STRIP                            */}
         {/* ========================================================================= */}
         <div
-          className={`w-full flex-1 min-h-0 rounded-2xl border flex flex-col justify-between overflow-hidden shadow-xs relative ${
-            isDark
-              ? "bg-[#0F1015] border-white/10"
-              : "bg-white border-slate-200"
-          }`}
+          className={`w-full flex-1 min-h-0 rounded-2xl border flex flex-col justify-between overflow-hidden shadow-xs relative ${isDark
+            ? "bg-[#0F1015] border-white/10"
+            : "bg-white border-slate-200"
+            }`}
         >
           {/* Covered while the view's own data is on its way: the templates and
               this person's draft (Create new), or their saved campaigns (Drafts). */}
@@ -754,51 +773,66 @@ const ChooseAScenario = () => {
 
           {/* ── DOCKED CONTINUOUS STEPPER STRIP ── */}
           <div
-            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none pointer-events-none cursor-default ${
-              isDark
-                ? "border-white/10 bg-[#12141A]"
-                : "border-slate-200/90 bg-white"
-            }`}
+            className={`w-full h-12 flex items-stretch flex-shrink-0 select-none ${isDark
+              ? "border-white/10 bg-[#12141A]"
+              : "border-slate-200/90 bg-white"
+              }`}
           >
             {CAMPAIGN_STEPS.map((step) => {
-              const isCurrent = step.id === "scenario";
+              const isCurrent =
+                step.step === CURRENT_STEP_NUMBER;
 
-              if (isCurrent) {
-                return (
-                  <div
-                    key={step.id}
-                    className="bg-black dark:bg-white text-white px-14 py-3 flex items-center gap-3 flex-shrink-0 shadow-sm cursor-default"
-                  >
-                    <div className="w-6 h-6 rounded-full bg-white dark:bg-black text-black dark:text-white font-black flex items-center justify-center text-[12px] flex-shrink-0">
-                      {step.step}
-                    </div>
-                    <div className="flex flex-col text-white dark:text-black text-left leading-tight text-[11px] font-voda font-bold tracking-tight">
-                      <span>{step.titleLine1}</span>
-                      <span>{step.titleLine2}</span>
-                    </div>
-                  </div>
-                );
-              }
+              const isCompleted =
+                step.step < CURRENT_STEP_NUMBER;
+
+              const canNavigate =
+                isReviewStep && isCompleted;
 
               return (
-                <div
+                <button
                   key={step.id}
-                  className={`flex-1 flex items-center justify-center gap-2.5 px-3 py-3 cursor-default transition-opacity ${
-                    isDark ? "opacity-80 text-white" : "opacity-85 text-black"
-                  }`}
-                >
-                  <div
-                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black flex-shrink-0 ${
-                      isDark ? "bg-white text-black" : "bg-black text-white"
+                  type="button"
+                  disabled={!canNavigate}
+                  onClick={() => handleStepNavigation(step)}
+                  title={
+                    canNavigate
+                      ? `Go back to ${step.titleLine1} ${step.titleLine2}`
+                      : undefined
+                  }
+                  className={`flex-1 flex items-center justify-center gap-2.5 px-3 py-3 transition-opacity ${canNavigate
+                      ? "cursor-pointer hover:opacity-80"
+                      : "cursor-default"
+                    } ${isCurrent
+                      ? "bg-black dark:bg-white text-white dark:text-black"
+                      : isDark
+                        ? "opacity-80 text-white"
+                        : "opacity-85 text-black"
                     }`}
+                >
+                  {/* STEP ICON */}
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black flex-shrink-0 ${isCurrent
+                        ? "bg-white dark:bg-black text-black dark:text-white"
+                        : isCompleted
+                          ? "bg-[#8ED973] text-white"
+                          : isDark
+                            ? "bg-white text-black"
+                            : "bg-black text-white"
+                      }`}
                   >
-                    {step.step}
+                    {isCompleted ? (
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    ) : (
+                      step.step
+                    )}
                   </div>
+
+                  {/* STEP LABEL */}
                   <div className="flex flex-col text-left leading-tight text-[11px] font-bold">
                     <span>{step.titleLine1}</span>
                     <span>{step.titleLine2}</span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -865,20 +899,18 @@ const ChooseAScenario = () => {
                 {/* 🌟 START FRESH CARD (FIRST IN THE GALLERY) */}
                 <div
                   onClick={() => pickScenario(START_FRESH_ID)}
-                  className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col justify-between overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${
-                    isDark
-                      ? "bg-white text-black border-slate-200"
-                      : "bg-black text-white border-black/20"
-                  } ${selectedScenarioId === START_FRESH_ID ? "ring-1 ring-[#e66565]" : ""}`}
+                  className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col justify-between overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${isDark
+                    ? "bg-white text-black border-slate-200"
+                    : "bg-black text-white border-black/20"
+                    } ${selectedScenarioId === START_FRESH_ID ? "ring-1 ring-[#e66565]" : ""}`}
                 >
                   {/* Top Bar: "No Template Needed" Badge with Green Dot */}
                   <div className="flex items-center justify-between mb-1.5 z-10">
                     <div
-                      className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[9px] font-bold shadow-2xs ${
-                        isDark
-                          ? "bg-black/95 text-white/90"
-                          : "bg-white/95 text-black/90"
-                      }`}
+                      className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[9px] font-bold shadow-2xs ${isDark
+                        ? "bg-black/95 text-white/90"
+                        : "bg-white/95 text-black/90"
+                        }`}
                     >
                       <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] inline-block flex-shrink-0" />
                       <span>No Template Needed</span>
@@ -894,9 +926,8 @@ const ChooseAScenario = () => {
                     </h3>
 
                     <p
-                      className={`text-[9.5px] font-medium line-clamp-8 leading-relaxed ${
-                        isDark ? "text-black/80" : "text-white/80"
-                      }`}
+                      className={`text-[9.5px] font-medium line-clamp-8 leading-relaxed ${isDark ? "text-black/80" : "text-white/80"
+                        }`}
                     >
                       <strong className={isDark ? "text-black" : "text-white"}>
                         Description:{" "}
@@ -916,11 +947,10 @@ const ChooseAScenario = () => {
                         e.stopPropagation();
                         handleStartFresh();
                       }}
-                      className={`px-3.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${
-                        isDark
-                          ? "bg-black/95 hover:bg-black/90 text-white border-black/20"
-                          : "bg-white/95 hover:bg-white/90 text-black border-white/20"
-                      }`}
+                      className={`px-3.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${isDark
+                        ? "bg-black/95 hover:bg-black/90 text-white border-black/20"
+                        : "bg-white/95 hover:bg-white/90 text-black border-white/20"
+                        }`}
                     >
                       <span>Let's Go</span>
                       <ArrowRight className="w-3 h-3 stroke-[2.5]" />
@@ -971,9 +1001,8 @@ const ChooseAScenario = () => {
                             ? theme.borderDark
                             : theme.border,
                       }}
-                      className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${
-                        isSelected ? "ring-1 ring-[#e66565]" : ""
-                      }`}
+                      className={`relative p-4 rounded-3xl border transition-all duration-150 cursor-pointer flex flex-col overflow-hidden select-none w-full h-[270px] shadow-2xs hover:shadow-md ${isSelected ? "ring-1 ring-[#e66565]" : ""
+                        }`}
                     >
                       {/* Top Bar: Pill Badge (Left) + who can see it & Expand Button (Right) */}
                       <div className="flex items-center justify-between mb-1.5 z-10">
@@ -1127,12 +1156,17 @@ const ChooseAScenario = () => {
 
                   {/* Title & Description */}
                   <div className="flex flex-col gap-1">
-                    <h3 className="text-xl font-black tracking-tight text-slate-950 dark:text-white">
+                    <h3 title={detailModalItem.scenarioName} className="block w-[500px] truncate text-xl font-black tracking-tight text-slate-950 dark:text-white">
                       {detailModalItem.scenarioName}
                     </h3>
-                    <p className="text-[12px] font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
-                      <strong>Description: </strong>
-                      {detailModalItem.description}
+
+                    <p className="w-full max-w-[800px] line-clamp-2 text-[12px] font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <strong>
+                        Description:{" "}
+                      </strong>
+                      <span title={detailModalItem.description}>
+                        {detailModalItem.description || "NA"}
+                      </span>
                     </p>
                     <div className="text-[11px] font-bold text-slate-800 dark:text-slate-300 mt-0.5">
                       Created on: {detailModalItem.CreatedOn}
@@ -1184,7 +1218,7 @@ const ChooseAScenario = () => {
                       </div>
                       <div>
                         <strong>Sender Name: </strong>
-                        <span>{detailModalItem.senderName}</span>
+                        <span className="w-[300px] block truncate" title={detailModalItem.senderName}>{detailModalItem.senderName}</span>
                       </div>
                       <div>
                         <strong>Training Id: </strong>
@@ -1194,7 +1228,7 @@ const ChooseAScenario = () => {
                       </div>
                       <div className="sm:col-span-2">
                         <strong>Email Subject: </strong>
-                        <span>{detailModalItem.emailSubject}</span>
+                        <span className="w-[500px] block truncate" title={detailModalItem.emailSubject}>{detailModalItem.emailSubject}</span>
                       </div>
                     </div>
 
